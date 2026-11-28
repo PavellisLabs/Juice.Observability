@@ -37,21 +37,33 @@ namespace Juice.Observability.Api.Integrations.Health
             using var onLost = pass.LeaseLost.Register(state.CancelRuns);
             using var onStop = ct.Register(state.CancelRuns);
             var runs = state.RunToken;
+            var completed = false;
             try
             {
                 var outcome = await IterateAsync(runs, ct);
                 while (state.HasRuns && !runs.IsCancellationRequested && !ct.IsCancellationRequested)
                 {
+                    // The pass is open for as long as a run is, and a pass open past the platform's threshold reads as stuck: each repetition is a pass done.
+                    using (var repetition = WorkerPulse.Begin(pass.Worker, ct))
+                    {
+                        repetition.Succeeded();
+                    }
                     await Task.WhenAny(state.WhenRunsDoneAsync(), Task.Delay(Interval, ct));
                     if (state.HasRuns && !runs.IsCancellationRequested)
                     {
                         await IterateAsync(runs, ct);
                     }
                 }
+                completed = true;
                 return outcome;
             }
             finally
             {
+                if (!completed)
+                {
+                    // An error, or the host stopping: the runs don't go on without a pass, and so without a lease.
+                    state.CancelRuns();
+                }
                 if (ct.IsCancellationRequested || pass.LeaseLost.IsCancellationRequested)
                 {
                     state.CancelRuns();
