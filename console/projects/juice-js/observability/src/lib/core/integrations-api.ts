@@ -41,7 +41,7 @@ export interface IntegrationInstanceDto {
 export interface IntegrationInstanceRequest {
   pluginKey?: string; name: string; config: Record<string, unknown>; scope?: Record<string, unknown>; secretRefs?: Record<string, string>; intervalSeconds?: number;
 }
-export interface ValidateResponse { instance: IntegrationInstanceDto; report: { passed: boolean; checks: ValidationCheckDto[] }; }
+export interface ValidateResponse { instance: IntegrationInstanceDto; report: LastValidationDto; }
 
 @Injectable({ providedIn: 'root' })
 export class IntegrationsApi {

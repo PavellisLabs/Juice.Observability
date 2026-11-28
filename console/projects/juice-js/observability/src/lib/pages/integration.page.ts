@@ -207,7 +207,7 @@ export class IntegrationPage {
     this.actionError.set('');
     this.stale.set(false);
     this.api.validate(i.id).subscribe({
-      next: r => { this.busy.set(false); this.fresh.set({ passed: r.report.passed, checks: r.report.checks, at: new Date().toISOString() }); this.data.reload(); },
+      next: r => { this.busy.set(false); this.fresh.set({ passed: r.report.passed, checks: r.report.checks, at: r.report.at }); this.data.reload(); },
       error: e => this.fail(e),
     });
   }
