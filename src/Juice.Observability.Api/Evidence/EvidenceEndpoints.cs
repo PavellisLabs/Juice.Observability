@@ -39,7 +39,7 @@ namespace Juice.Observability.Api.Evidence
             return Results.Ok(await runner.RunAsync(context, http.User, ct));
         }
 
-        /// <summary>A service's sections. Any other resource has none (<c>items: []</c>); an id that is neither is a 404.</summary>
+        /// <summary>A service's sections, or a resource's (the <see cref="EvidenceTarget.Resource"/> contributors; <c>items: []</c> when none); an id that is neither is a 404.</summary>
         private static async Task<IResult> ResourceAsync(Guid tenantId, Guid resourceId, Guid? environmentId, DateTimeOffset? from, DateTimeOffset? to,
             HttpContext http, PlatformDbContext db, EvidenceRunner runner, TimeProvider clock, CancellationToken ct)
         {
@@ -49,17 +49,20 @@ namespace Juice.Observability.Api.Evidence
             {
                 return Problem(StatusCodes.Status400BadRequest, "Invalid time range", "from must be before to, at most 7 days apart.");
             }
-            if (!await db.Services.AsNoTracking().AnyAsync(s => s.TenantId == tenantId && s.Id == resourceId, ct))
+            var isService = await db.Services.AsNoTracking().AnyAsync(s => s.TenantId == tenantId && s.Id == resourceId, ct);
+            if (!isService && !await db.Resources.AsNoTracking().AnyAsync(r => r.TenantId == tenantId && r.Id == resourceId, ct))
             {
-                return await db.Resources.AsNoTracking().AnyAsync(r => r.TenantId == tenantId && r.Id == resourceId, ct)
-                    ? Results.Ok(new EvidenceSectionsDto([]))
-                    : Problem(StatusCodes.Status404NotFound, "Resource not found", "No such resource.");
+                return Problem(StatusCodes.Status404NotFound, "Resource not found", "No such resource.");
             }
-            if (environmentId is { } environment && !await db.Environments.AsNoTracking().AnyAsync(e => e.TenantId == tenantId && e.Id == environment, ct))
+            // Unchanged: an unknown environment is a 404 for a service only; a non-service resource never checked it.
+            if (isService && environmentId is { } environment && !await db.Environments.AsNoTracking().AnyAsync(e => e.TenantId == tenantId && e.Id == environment, ct))
             {
                 return Problem(StatusCodes.Status404NotFound, "Environment not found", "No such environment.");
             }
-            var context = new EvidenceContext(tenantId, EvidenceTarget.Service, resourceId, resourceId, environmentId, start, end);
+            // Subject verified in the route tenant above; a non-service resource gets the Resource-target contributors (none: items []).
+            var context = isService
+                ? new EvidenceContext(tenantId, EvidenceTarget.Service, resourceId, resourceId, environmentId, start, end)
+                : new EvidenceContext(tenantId, EvidenceTarget.Resource, resourceId, null, environmentId, start, end);
             return Results.Ok(await runner.RunAsync(context, http.User, ct));
         }
     }
