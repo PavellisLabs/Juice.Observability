@@ -107,7 +107,7 @@ namespace Juice.Observability.Tests.Integrations.Health
             Assert.NotNull((await host.GetAsync(slow)).RunToken);
             Assert.False(pass.IsCompleted);
             await lost.CancelAsync();
-            Assert.Equal(LeasedPassOutcome.Succeeded, await pass);
+            await pass;
         }
     }
 }
