@@ -111,10 +111,19 @@ namespace Juice.Observability.Tests.Integrations.Views
             var golden = (await File.ReadAllTextAsync(TopologyGoldenSeed.GoldenPath(), Ct)).Replace("\r\n", "\n").Split("\n---\n");
             Assert.Equal(2, golden.Length);
 
+            // Nodes come from queries with no ORDER BY, so they are put in id order on both sides; the rest (edges in their newest-first order too) is compared as bytes.
+            static string NodesById(string json)
+            {
+                using var document = JsonDocument.Parse(json);
+                var nodes = document.RootElement.GetProperty("nodes");
+                var sorted = nodes.EnumerateArray().OrderBy(n => n.GetProperty("id").GetString(), StringComparer.Ordinal).Select(n => n.GetRawText());
+                return json.Replace(nodes.GetRawText(), "[" + string.Join(",", sorted) + "]", StringComparison.Ordinal);
+            }
+
             async Task Compare()
             {
-                Assert.Equal(golden[0], await RawAsync(host, "topology?environment=production"));
-                Assert.Equal(golden[1], await RawAsync(host, "topology"));
+                Assert.Equal(NodesById(golden[0]), NodesById(await RawAsync(host, "topology?environment=production")));
+                Assert.Equal(NodesById(golden[1]), NodesById(await RawAsync(host, "topology")));
             }
 
             await Compare();
