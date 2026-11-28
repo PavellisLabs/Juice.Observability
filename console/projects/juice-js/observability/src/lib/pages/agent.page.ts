@@ -43,6 +43,12 @@ function approvalName(policy: string): string {
   return policy === 'None' ? 'no approval' : policy === 'Admin' ? 'an admin' : 'a second person';
 }
 
+/** Whether policy `a` asks for less than `b` (None, then Admin, then SecondPerson). */
+function cheaper(a: string, b: string): boolean {
+  const rank = (p: string) => (p === 'None' ? 0 : p === 'Admin' ? 1 : 2);
+  return rank(a) < rank(b);
+}
+
 function formatUptime(seconds: number): string {
   const days = Math.floor(seconds / 86_400);
   const hours = Math.floor((seconds % 86_400) / 3600);
@@ -311,7 +317,7 @@ export class AgentPage {
    */
   protected readonly dryRunOn = computed(() => {
     const s = this.selected();
-    return !!s?.dryRunApproval && s.parameters.some(p => p.name === 'dryRun') && this.values()['dryRun'] === true;
+    return !!s?.dryRunApproval && cheaper(s.dryRunApproval, s.approval) && s.parameters.some(p => p.name === 'dryRun') && this.values()['dryRun'] === true;
   });
   protected readonly policy = computed(() => {
     const s = this.selected();
@@ -322,7 +328,8 @@ export class AgentPage {
   /** Said only when the action has a `dryRun` parameter and the server says what a dry run needs: it never claims more than the server does. */
   protected readonly dryRunHint = computed(() => {
     const s = this.selected();
-    if (!s || !s.dryRunApproval || !s.parameters.some(p => p.name === 'dryRun')) return '';
+    // Only when the server says a dry run is cheaper: a custom action keeps its own approval for a dry run too, and then there is nothing to say.
+    if (!s || !s.dryRunApproval || !s.parameters.some(p => p.name === 'dryRun') || !cheaper(s.dryRunApproval, s.approval)) return '';
     return `A dry run only reports and needs ${approvalName(s.dryRunApproval)}; the real run needs ${approvalName(s.approval)}.`;
   });
   protected readonly requests = apiResource({ params: () => this.id(), stream: ({ params }) => this.api.actionRequests({ agentId: params, limit: 20 }) });

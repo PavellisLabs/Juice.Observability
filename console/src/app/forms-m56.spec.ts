@@ -138,6 +138,15 @@ describe('agent form (M56)', () => {
     await flush(without.fixture);
     expect(q(without.fixture, 'command-issue').textContent!.trim()).toBe('Request');
 
+    // A custom action keeps its own approval for a dry run (dryRunApproval equals approval): nothing is cheaper, so no hint and no "only reports".
+    const same = await openAgent([cleanup({ custom: true, approval: 'Admin', dryRunApproval: 'Admin' })]);
+    expect(hasHint(same.fixture)).toBe(false);
+    ((same.fixture.nativeElement as HTMLElement).querySelector('[data-testid="command-param-dryRun"] input') as HTMLInputElement).click();
+    await flush(same.fixture);
+    expect(q(same.fixture, 'command-approval').textContent).not.toContain('reports only');
+    expect(q(same.fixture, 'command-approval').textContent).toContain('risk');
+    expect(q(same.fixture, 'command-issue').textContent!.trim()).toBe('Request');
+
     // An action without a dryRun parameter: never a hint, even when the field is present.
     const plain = await openAgent([action('host.restart', { dryRunApproval: 'None' })]);
     expect(hasHint(plain.fixture)).toBe(false);
