@@ -82,14 +82,6 @@
           {
             "path": "load-runs",
             "policy": null
-          },
-          {
-            "path": "integrations",
-            "policy": null
-          },
-          {
-            "path": "integrations/:id",
-            "policy": null
           }
         ],
         "menu": [
@@ -211,15 +203,6 @@
             "policy": null,
             "order": 320,
             "group": "configure"
-          },
-          {
-            "key": "integrations",
-            "label": "Integrations",
-            "route": "integrations",
-            "icon": "extension",
-            "policy": null,
-            "order": 330,
-            "group": "configure"
           }
         ]
       }
@@ -301,8 +284,27 @@
       "kind": "module",
       "console": {
         "package": "@juice-js/observability",
-        "routes": [],
-        "menu": []
+        "routes": [
+          {
+            "path": "integrations",
+            "policy": null
+          },
+          {
+            "path": "integrations/:id",
+            "policy": null
+          }
+        ],
+        "menu": [
+          {
+            "key": "integrations",
+            "label": "Integrations",
+            "route": "integrations",
+            "icon": "extension",
+            "policy": null,
+            "order": 330,
+            "group": "configure"
+          }
+        ]
       }
     }
   ]

@@ -19,8 +19,7 @@ namespace Juice.Observability.Api.Modules
             ComposeInternal(services, configuration, registry, new CoreModule(), InternalConsoleManifests.Core);
             ComposeInternal(services, configuration, registry, new SlosModule(), InternalConsoleManifests.Slos);
             ComposeInternal(services, configuration, registry, new AgentsModule(), InternalConsoleManifests.Agents);
-            // No page yet: the Integrations Console entry arrives with its page (slice C).
-            ComposeInternal(services, configuration, registry, new IntegrationsModule(), new ConsoleManifest(InternalConsoleManifests.Package, [], []));
+            ComposeInternal(services, configuration, registry, new IntegrationsModule(), InternalConsoleManifests.Integrations);
             return services;
         }
 

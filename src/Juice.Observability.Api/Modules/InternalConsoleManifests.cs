@@ -24,7 +24,6 @@ namespace Juice.Observability.Api.Modules
             Route(""), Route("services"), Route("services/:id"), Route("traces"), Route("traces/:id"), Route("topology"), Route("logs"), Route("metrics"),
             Route("resources"), Route("resources/:id"), Route("alerts"), Route("alerts/:id"), Route("rules"), Route("escalation"), Route("silences"),
             Route("incidents"), Route("incidents/:id"), Route("timeline"), Route("load-runs"),
-            Route("integrations"), Route("integrations/:id"),
         ],
         [
             Entry("overview", "Overview", "", "dashboard", 10),
@@ -41,7 +40,6 @@ namespace Juice.Observability.Api.Modules
             Entry("rules", "Rules", "rules", "rule", 300, ConsoleMenuGroups.Configure),
             Entry("silences", "Silences", "silences", "notifications_paused", 310, ConsoleMenuGroups.Configure),
             Entry("escalation", "Escalation selection", "escalation", "campaign", 320, ConsoleMenuGroups.Configure),
-            Entry("integrations", "Integrations", "integrations", "extension", 330, ConsoleMenuGroups.Configure),
         ]);
 
         /// <summary>Service level objectives.</summary>
@@ -57,13 +55,18 @@ namespace Juice.Observability.Api.Modules
                 Entry("approvals", "Approvals", "approvals", "approval", 210, ConsoleMenuGroups.Automation),
             ]);
 
+        /// <summary>Integration instances (integration core I1): the list and an instance's page, under Configure.</summary>
+        public static ConsoleManifest Integrations { get; } = new(Package,
+            [Route("integrations"), Route("integrations/:id")],
+            [Entry("integrations", "Integrations", "integrations", "extension", 330, ConsoleMenuGroups.Configure)]);
+
         /// <summary>
         /// First segments of Console routes that belong to the platform: every segment the three manifests use, the sign-in callback (<c>auth</c>) and the
         /// old notification pages' redirect (<c>notifications</c>). An external module's route can't start with one: the Console would otherwise hand the
         /// page to the module.
         /// </summary>
         public static IReadOnlySet<string> ReservedFirstSegments { get; } = new HashSet<string>(
-            new[] { Core, Slos, Agents }.SelectMany(m => m.Routes).Select(r => FirstSegment(r.Path)).Where(s => s.Length > 0).Concat(["auth", "notifications"]),
+            new[] { Core, Slos, Agents, Integrations }.SelectMany(m => m.Routes).Select(r => FirstSegment(r.Path)).Where(s => s.Length > 0).Concat(["auth", "notifications"]),
             StringComparer.Ordinal);
 
         /// <summary>
@@ -74,7 +77,7 @@ namespace Juice.Observability.Api.Modules
             => ReservedMenuKeys.Contains(key) || key.StartsWith("observability-", StringComparison.Ordinal) || key.StartsWith("notifications-admin-", StringComparison.Ordinal);
 
         private static readonly IReadOnlySet<string> ReservedMenuKeys = new HashSet<string>(
-            new[] { Core, Slos, Agents }.SelectMany(m => m.Menu).Select(e => e.Key), StringComparer.Ordinal);
+            new[] { Core, Slos, Agents, Integrations }.SelectMany(m => m.Menu).Select(e => e.Key), StringComparer.Ordinal);
 
         /// <summary>The text before the first <c>/</c>: <c>alerts</c> for <c>alerts/:id</c>, empty for the Overview.</summary>
         public static string FirstSegment(string path)

@@ -24,7 +24,7 @@ namespace Juice.Observability.Tests.ConsoleManifests
         private static ConsoleManifest External(IEnumerable<ConsoleRoute>? routes = null, IEnumerable<ConsoleMenuEntry>? menu = null, string package = OwnPackage)
             => new(package, (routes ?? [new ConsoleRoute("things", null)]).ToList(), (menu ?? [new ConsoleMenuEntry("things", "Things", "things", "list", null, 10)]).ToList());
 
-        private static readonly ConsoleManifest[] Internal = [InternalConsoleManifests.Core, InternalConsoleManifests.Slos, InternalConsoleManifests.Agents];
+        private static readonly ConsoleManifest[] Internal = [InternalConsoleManifests.Core, InternalConsoleManifests.Slos, InternalConsoleManifests.Agents, InternalConsoleManifests.Integrations];
 
         // ─── packages ─────────────────────────────────────────────────────────
 
@@ -142,7 +142,7 @@ namespace Juice.Observability.Tests.ConsoleManifests
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
             var items = (await response.Content.ReadFromJsonAsync<ModulesDto>(TestContext.Current.CancellationToken))!.Items;
             Assert.Equal(["core", "slos", "agents", "integrations"], items.Select(i => i.Name));
-            Assert.Equal(Internal.Select(m => m.Package).Append(InternalConsoleManifests.Package), items.Select(i => i.Console!.Package));
+            Assert.Equal(Internal.Select(m => m.Package), items.Select(i => i.Console!.Package));
         }
 
         [Fact]
