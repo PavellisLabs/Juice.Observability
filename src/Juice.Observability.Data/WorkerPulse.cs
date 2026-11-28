@@ -144,6 +144,9 @@ namespace Juice.Observability.Data
         /// </summary>
         public static void Declare(string worker) => Declared.TryAdd(worker, 0);
 
+        /// <summary>The worker is one of <see cref="KnownWorkers"/> or a module's, declared in this process: what the platform's status reports.</summary>
+        public static bool IsKnownOrDeclared(string worker) => KnownWorkers.Contains(worker) || Declared.ContainsKey(worker);
+
         private static TimeSpan Age(long since) => Stopwatch.GetElapsedTime(since);
 
         /// <summary>

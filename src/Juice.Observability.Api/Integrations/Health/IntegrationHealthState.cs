@@ -24,9 +24,11 @@ namespace Juice.Observability.Api.Integrations.Health
             _meter.CreateObservableGauge("juice.integration.freshness", Observe, "s", "Seconds since an instance last collected");
         }
 
-        private sealed class Entry
+        private sealed class Entry(int version, CancellationTokenSource cts)
         {
             public volatile Task? Plugin;
+            public int Version { get; } = version;
+            public CancellationTokenSource Cts { get; } = cts;
         }
 
         private readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, Entry> _running = new();
@@ -34,9 +36,47 @@ namespace Juice.Observability.Api.Integrations.Health
 
         /// <summary>
         /// Takes the instance for a run on this replica, or says it is still taken: its previous run, or the plugin call of it, hasn't finished. A plugin that
-        /// ignores its cancellation token keeps its instance taken after the run timed out, so it is never called twice at once.
+        /// ignores its cancellation token keeps its instance taken after the run timed out, so it is never called twice at once. The run gets a token of its
+        /// own, linked to <paramref name="lease"/>, that <see cref="Cancel"/> or a pass that finds the instance changed cancels.
         /// </summary>
-        public bool TryBegin(Guid id) => _running.TryAdd(id, new Entry());
+        public bool TryBegin(Guid id, int version, CancellationToken lease, out CancellationToken token)
+        {
+            var cts = CancellationTokenSource.CreateLinkedTokenSource(lease);
+            if (_running.TryAdd(id, new Entry(version, cts)))
+            {
+                token = cts.Token;
+                return true;
+            }
+            cts.Dispose();
+            token = default;
+            return false;
+        }
+
+        /// <summary>The runs in flight on this replica and the version of the instance each began with.</summary>
+        public IReadOnlyList<(Guid Id, int Version)> InFlight() => [.. _running.Select(r => (r.Key, r.Value.Version))];
+
+        /// <summary>Cancels the run of an instance an admin has just disabled or changed (a no-op when none is running here).</summary>
+        public void Cancel(Guid id)
+        {
+            if (_running.TryGetValue(id, out var entry))
+            {
+                try
+                {
+                    entry.Cts.Cancel();
+                }
+                catch (ObjectDisposedException)
+                {
+                }
+            }
+        }
+
+        private void Release(Guid id)
+        {
+            if (_running.TryRemove(id, out var entry))
+            {
+                entry.Cts.Dispose();
+            }
+        }
 
         /// <summary>The plugin call of a run that began: the instance stays taken until it ends, whatever the run did meanwhile.</summary>
         public void Attach(Guid id, Task plugin)
@@ -59,12 +99,12 @@ namespace Juice.Observability.Api.Integrations.Health
                 _ = plugin.ContinueWith(t =>
                 {
                     _ = t.Exception;
-                    _running.TryRemove(id, out _);
+                    Release(id);
                 }, TaskScheduler.Default);
             }
             else
             {
-                _running.TryRemove(id, out _);
+                Release(id);
             }
         }
 

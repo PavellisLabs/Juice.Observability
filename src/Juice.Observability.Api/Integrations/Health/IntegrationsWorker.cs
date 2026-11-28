@@ -44,17 +44,17 @@ namespace Juice.Observability.Api.Integrations.Health
                 var outcome = await IterateAsync(runs, ct);
                 while (state.HasRuns && !runs.IsCancellationRequested && !ct.IsCancellationRequested)
                 {
-                    // The pass is open for as long as a run is, and a pass open past the platform's threshold reads as stuck: each repetition is a pass done.
-                    using (var repetition = WorkerPulse.Begin(pass.Worker, ct))
-                    {
-                        repetition.Succeeded();
-                    }
-                    repeated = true;
                     await Task.WhenAny(state.WhenRunsDoneAsync(), Task.Delay(Interval, ct));
-                    if (state.HasRuns && !runs.IsCancellationRequested)
+                    if (!state.HasRuns || runs.IsCancellationRequested || ct.IsCancellationRequested)
                     {
-                        await IterateAsync(runs, ct);
+                        break;
                     }
+                    // The pass is open for as long as a run is, and a pass open past the platform's threshold reads as stuck: each repetition is a pass of its own,
+                    // timed over its own work (its duration, its age while it runs, its failure if it throws).
+                    using var repetition = WorkerPulse.Begin(pass.Worker, ct);
+                    await IterateAsync(runs, ct);
+                    repetition.Succeeded();
+                    repeated = true;
                 }
                 completed = true;
                 // A pass that stayed open has reported its repetitions: answering Idle keeps its whole length (the longest run's) out of the pass times.
@@ -77,6 +77,7 @@ namespace Juice.Observability.Api.Integrations.Health
 
         private async Task<LeasedPassOutcome> IterateAsync(CancellationToken runs, CancellationToken ct)
         {
+            await CancelStaleRunsAsync(ct);
             var now = clock.GetUtcNow();
             var active = await db.Instances.AsNoTracking().Where(i => Active.Contains(i.State)).ToListAsync(ct);
             var work = new List<IntegrationInstance>();
@@ -106,9 +107,9 @@ namespace Juice.Observability.Api.Integrations.Health
             // whose previous run (or its plugin call, which may outlive the run's timeout) hasn't ended is not started again.
             foreach (var instance in work)
             {
-                if (state.TryBegin(instance.Id))
+                if (state.TryBegin(instance.Id, instance.Version, runs, out var token))
                 {
-                    state.Track(StartRun(instance, runs));
+                    state.Track(StartRun(instance, token));
                 }
             }
             var reconciled = await ReconcileAsync(active.Count > 0, ct);
@@ -123,6 +124,30 @@ namespace Juice.Observability.Api.Integrations.Health
                 state.Replace([]);
             }
             return active.Count == 0 && !reconciled ? LeasedPassOutcome.Idle : LeasedPassOutcome.Succeeded;
+        }
+
+        /// <summary>
+        /// Cancels the runs in flight whose instance is no longer what they began with: disabled (or otherwise out of the active states), deleted, or at a newer
+        /// version (an admin's change). An admin's action on this replica cancels at once; this is how a run learns of one made on another, within a poll. With
+        /// no run in flight it reads nothing.
+        /// </summary>
+        private async Task CancelStaleRunsAsync(CancellationToken ct)
+        {
+            var inFlight = state.InFlight();
+            if (inFlight.Count == 0)
+            {
+                return;
+            }
+            var ids = inFlight.Select(r => r.Id).ToList();
+            var current = (await db.Instances.AsNoTracking().Where(i => ids.Contains(i.Id)).Select(i => new { i.Id, i.State, i.Version }).ToListAsync(ct))
+                .ToDictionary(i => i.Id);
+            foreach (var (id, version) in inFlight)
+            {
+                if (!current.TryGetValue(id, out var row) || row.Version != version || !Active.Contains(row.State))
+                {
+                    state.Cancel(id);
+                }
+            }
         }
 
         private async Task StartRun(IntegrationInstance instance, CancellationToken leaseLost)

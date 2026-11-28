@@ -40,6 +40,9 @@ namespace Juice.Observability.Tests.Integrations.Sample
         public int Validations { get; set; }
 
         public int Collections { get; set; }
+
+        /// <summary>The cancellation token the last collection received, so a test can see the core cancel it.</summary>
+        public CancellationToken CollectToken { get; set; }
     }
 
     /// <summary>
@@ -111,11 +114,13 @@ namespace Juice.Observability.Tests.Integrations.Sample
         public async Task<CollectionOutcome> CollectAsync(IntegrationRunContext context, ICollectionSinks sinks, CancellationToken ct)
         {
             control.Collections++;
+            control.CollectToken = ct;
             if (control.CollectDelay > TimeSpan.Zero)
             {
                 await Task.Delay(control.CollectDelay, ct);
             }
             var token = await context.Secrets.GetAsync("token", ct);
+            context.Logger.LogInformation("Collecting with {Token}", token);
             if (control.ThrowOnCollect)
             {
                 throw new InvalidOperationException($"the jobs service refused {token}");
