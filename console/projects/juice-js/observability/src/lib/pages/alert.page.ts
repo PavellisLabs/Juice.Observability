@@ -43,10 +43,15 @@ import { CorrelationDecision } from '../core/models';
           <a mat-flat-button [routerLink]="['services', d.alert.subjectId] | jcLink" [queryParams]="investigate(d.alert.environment)">Investigate</a>
           <a mat-stroked-button [routerLink]="['services', d.alert.subjectId] | jcLink" [queryParams]="investigate(d.alert.environment, { tab: 'traces', status: 'error' })">Error traces</a>
         }
+        @if (integrationId(d.alert.subjectType, d.alert.subjectKey); as integration) {
+          <a mat-flat-button data-testid="alert-open-integration" [routerLink]="['integrations', integration] | jcLink" [queryParams]="ctx.keep()">Open the integration</a>
+        }
         @for (l of d.links; track l.url) { <a mat-button [href]="l.url" target="_blank" rel="noopener">{{ l.title }} ↗</a> }
         @if (d.alert.state !== 'Resolved') {
           <a mat-stroked-button data-testid="alert-open-incident" [routerLink]="['incidents'] | jcLink" [queryParams]="incidentLink(d.alert.id, d.alert.rule, d.alert.subjectKey)">Open an incident</a>
-          <a mat-stroked-button data-testid="alert-silence" [routerLink]="['silences'] | jcLink" [queryParams]="silenceLink(d.alert.subjectKey, d.alert.environment, d.alert.subjectType)">Silence this</a>
+          @if (d.alert.subjectType !== 'integration') {
+            <a mat-stroked-button data-testid="alert-silence" [routerLink]="['silences'] | jcLink" [queryParams]="silenceLink(d.alert.subjectKey, d.alert.environment, d.alert.subjectType)">Silence this</a>
+          }
         }
       </div>
       @if (notifications.value(); as n) {
@@ -163,6 +168,11 @@ export class AlertPage {
   }
 
   incidentLink(alert: string, rule: string, subject: string) { return this.ctx.keep({ alert, title: `${rule} on ${subject}` }); }
+
+  /** The instance an integration alert is about: its subject key is <c>integration:&lt;id&gt;</c> (32 hex digits), anything else gives no link. */
+  integrationId(type: string, subject: string): string | null {
+    return type === 'integration' ? /^integration:([0-9a-f]{32})$/.exec(subject)?.[1] ?? null : null;
+  }
 
   /** The new-silence form, filled in for this alert's subject. */
   silenceLink(subject: string, environment: string | null, type: string) {
