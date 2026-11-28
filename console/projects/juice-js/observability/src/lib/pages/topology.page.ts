@@ -58,8 +58,8 @@ const EDGE_BAD_ERROR_RATE = 0.05;
           <span><i class="jc-line"></i> observed</span><span><i class="jc-line jc-dashed"></i> inferred</span>
           <span><i class="jc-line jc-line-warn"></i> errors ≥ 1%</span><span><i class="jc-line jc-line-bad"></i> errors ≥ 5%</span>
           <span><i class="jc-line jc-line-idle"></i> no calls in window</span>
-          @if (integrationEdges().length) {
-            <span data-testid="legend-integration"><i class="jc-line" style="border-top-style: dotted; border-top-color: var(--jc-series-2)"></i> declared by integration</span>
+          @if (drawnIntegrationEdges().length) {
+            <span data-testid="legend-integration"><i class="jc-line jc-line-integration"></i> declared by integration</span>
           }
           <span>■ service ◆ database ⬣ destination</span>
           <button mat-button (click)="fit()">Fit</button>
@@ -72,13 +72,13 @@ const EDGE_BAD_ERROR_RATE = 0.05;
 
       <aside class="jc-card jc-side">
         @if (selectedIntegrationEdge(); as e) {
-          <div data-testid="integration-edge">
+          <div class="jc-wrap" data-testid="integration-edge">
             <h2>{{ name(e.source) }} → {{ name(e.target) }}</h2>
             <p>{{ e.relation }} <jc-confidence [confidence]="e.confidence" /></p>
             <p class="jc-muted jc-small">Declared by an integration, not seen in traces. The text below comes from the plugin and is not verified.</p>
             <dl class="jc-facts">
-              <dt>Integration</dt><dd data-testid="integration-edge-name">{{ e.integration }}</dd>
-              <dt>Evidence</dt><dd data-testid="integration-edge-evidence">{{ e.evidence }}</dd>
+              <dt>Integration</dt><dd class="jc-wrap" data-testid="integration-edge-name">{{ e.integration }}</dd>
+              <dt>Evidence</dt><dd class="jc-wrap" data-testid="integration-edge-evidence">{{ e.evidence }}</dd>
               <dt>Last seen</dt><dd>{{ e.lastSeen | ago }}</dd>
             </dl>
             <a mat-stroked-button data-testid="integration-edge-instance" [routerLink]="['integrations', e.instanceId] | jcLink">Open the integration</a>
@@ -137,6 +137,8 @@ export class TopologyPage implements OnDestroy {
   private readonly nodes = computed(() => new Map((this.topology.value()?.nodes ?? []).map(n => [n.id, n])));
   protected readonly selectedEdge = computed(() => this.topology.value()?.edges.find(e => e.id === this.edge()) ?? null);
   protected readonly integrationEdges = computed(() => this.topology.value()?.integration?.edges ?? []);
+  /** Only the edges both of whose ends are nodes are drawn, so only they count for the legend. */
+  protected readonly drawnIntegrationEdges = computed(() => integrationEdgeElements(this.topology.value(), new Set(this.nodes().keys())));
   protected readonly selectedIntegrationEdge = computed(() => this.integrationEdges().find(e => e.id === this.edge()) ?? null);
   protected readonly selectedNode =computed(() => (this.node() ? this.nodes().get(this.node()!) : null) ?? null);
   protected readonly edgeStats = apiResource({

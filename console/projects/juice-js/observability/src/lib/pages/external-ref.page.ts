@@ -29,7 +29,14 @@ export function subjectRoute(m: Pick<ExternalRefMappingDto, 'subjectType' | 'sub
   return type === 'service' ? ['services', m.subjectId] : type === 'resource' ? ['resources', m.subjectId] : null;
 }
 
-const sameType = (a: string, b: DeclarableSubject) => a.toLowerCase() === b;
+const MAX_ATTRIBUTE_VALUE = 200;
+
+/** Attribute values cut to 200 characters, with an ellipsis. */
+export function capValues(values: Record<string, string>): Record<string, string> {
+  return Object.fromEntries(Object.entries(values).map(([k, v]) => [k, typeof v === 'string' && v.length > MAX_ATTRIBUTE_VALUE ? `${v.slice(0, MAX_ATTRIBUTE_VALUE)}…` : v]));
+}
+
+const sameType =(a: string, b: DeclarableSubject) => a.toLowerCase() === b;
 const SUBJECT_TYPES: { type: DeclarableSubject; label: string }[] = [{ type: 'service', label: 'Service' }, { type: 'resource', label: 'Resource' }];
 
 /**
@@ -52,7 +59,7 @@ const SUBJECT_TYPES: { type: DeclarableSubject; label: string }[] = [{ type: 'se
       @if (first.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
       @if (first.error()) { <p class="jc-error" data-testid="refs-error">{{ error() }}</p> }
       @for (r of rows(); track r.id) {
-        <div class="jc-list-row" data-testid="ref-row">
+        <div class="jc-list-row jc-wrap" data-testid="ref-row">
           <span class="jc-mono jc-muted" data-testid="ref-kind">{{ r.kind }}</span>
           <a data-testid="ref-link" [routerLink]="['integrations', instanceId(), 'refs', r.id] | jcLink">{{ r.displayName }}</a>
           @if (r.stale) { <span class="jc-badge jc-health-degraded" data-testid="ref-stale">stale</span> }
@@ -120,7 +127,7 @@ export class InstanceReferences {
     @if (data.error()) { <p class="jc-error" data-testid="ref-load-error">{{ error() }}</p> }
 
     @if (item(); as r) {
-      <section class="jc-card" data-testid="ref-detail">
+      <section class="jc-card jc-wrap" data-testid="ref-detail">
         <p>
           <span class="jc-mono" data-testid="ref-kind">{{ r.kind }}</span>
           <span class="jc-mono jc-muted" data-testid="ref-external-id"> {{ r.externalId }}</span>
@@ -129,14 +136,13 @@ export class InstanceReferences {
         <p class="jc-small jc-muted">First seen {{ r.firstSeen | date: 'MMM d, HH:mm' }} · last seen {{ r.lastSeen | ago }}.
           Reported by the integration; external text, not verified.</p>
         <h2>Attributes</h2>
-        <div data-testid="ref-attributes"><jc-kv [values]="r.attributes" empty="No attributes." /></div>
+        <div data-testid="ref-attributes"><jc-kv [values]="attributes()" empty="No attributes." /></div>
       </section>
 
       <section class="jc-card" data-testid="ref-mappings">
         <h2>Mappings</h2>
         @for (m of r.mappings; track m.id) {
-          <div class="jc-list-row" data-testid="mapping-row" [class.jc-muted]="!!m.supersededAt" [attr.data-superseded]="m.supersededAt ? 'true' : null"
-            [style.opacity]="m.supersededAt ? 0.55 : null">
+          <div class="jc-list-row jc-wrap" data-testid="mapping-row" [class.jc-superseded]="!!m.supersededAt" [attr.data-superseded]="m.supersededAt ? 'true' : null">
             <span class="jc-mono">{{ m.subjectType }}</span>
             @if (route(m); as to) { <a data-testid="mapping-subject" [routerLink]="to | jcLink">{{ m.subjectName ?? m.subjectId }}</a> }
             @else { <span data-testid="mapping-subject">{{ m.subjectName ?? m.subjectId }}</span> }
@@ -219,6 +225,13 @@ export class ExternalRefPage {
   protected readonly data = apiResource({ params: () => this.ref(), stream: ({ params }) => this.api.externalRef(params) });
   protected readonly error = computed(() => problemText(this.data.error()));
   protected readonly item = computed(() => this.data.value() ?? null);
+  /** The plugin's attributes with long values cut, so one can't take over the page. */
+  protected readonly attributes = computed(() => capValues(this.item()?.attributes ?? {}));
+
+  constructor() {
+    // The role went (the session changed): close the picker, so nothing of an admin's half-made change stays on screen.
+    effect(() => { if (!this.canAdmin()) { this.picking.set(null); this.chosen.set(null); } });
+  }
 
   /** Services and resources to pick from, read only once an admin opens the picker. */
   protected readonly subjects = apiResource({
@@ -270,7 +283,7 @@ export class ExternalRefPage {
 
   protected declare(r: ExternalRefDto, type: DeclarableSubject) {
     const subject = this.chosen();
-    if (!subject) return;
+    if (!subject || !this.canAdmin()) return;
     this.busy.set(true);
     this.actionError.set('');
     this.stale.set(false);
@@ -278,6 +291,7 @@ export class ExternalRefPage {
   }
 
   protected remove(r: ExternalRefDto, type: DeclarableSubject) {
+    if (!this.canAdmin()) return;
     this.busy.set(true);
     this.actionError.set('');
     this.stale.set(false);

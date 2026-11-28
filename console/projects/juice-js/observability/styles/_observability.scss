@@ -164,6 +164,9 @@ $_layout-tokens: (bg: bg, surface: surface, border: border, text: text, muted: m
   .jc-stale { font-weight: 400; }
   .jc-observed { background: var(--jc-select); color: var(--jc-accent); }
   .jc-inferred { background: transparent; color: var(--jc-muted); border: 1px dashed var(--jc-muted); }
+  .jc-declared { background: transparent; color: var(--jc-series-2); border: 1px dotted var(--jc-series-2); }
+  .jc-superseded { color: var(--jc-muted); text-decoration: line-through; text-decoration-thickness: 1px; }
+  .jc-wrap { overflow-wrap: anywhere; min-width: 0; }
 
   .jc-table { width: 100%; border-collapse: collapse; background: var(--jc-surface); font-size: 13px; margin-bottom: 8px;
     th { text-align: left; font-weight: 500; color: var(--jc-muted); padding: 6px 8px; border-bottom: 1px solid var(--jc-border); white-space: nowrap; }
@@ -279,6 +282,7 @@ $_layout-tokens: (bg: bg, surface: surface, border: border, text: text, muted: m
   .jc-line.jc-line-warn { border-top: 3px solid var(--jc-warn); }
   .jc-line.jc-line-bad { border-top: 3px solid var(--jc-bad); }
   .jc-line.jc-line-idle { opacity: 0.35; }
+  .jc-line.jc-line-integration { border-top: 2px dotted var(--jc-series-2); }
   .jc-side { align-self: start; }
 
   // A table wider than a narrow page scrolls inside itself, not the whole page. Only here: a block table shrinks to its content, which

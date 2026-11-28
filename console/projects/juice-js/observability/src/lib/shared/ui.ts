@@ -33,7 +33,6 @@ export class HealthBadge {
   selector: 'jc-confidence',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `<span class="jc-badge" [class.jc-observed]="observed()" [class.jc-inferred]="inferred()" [class.jc-declared]="declared()"
-    [style.border]="declared() ? '1px dotted currentColor' : null"
     [attr.title]="observed() ? 'Seen in traces: a call from one service to the other'
       : declared() ? 'Declared by an integration: reported by a plugin, not seen in traces' : 'Inferred from span attributes, not a confirmed call'">
     {{ observed() ? 'observed' : declared() ? 'declared' : 'inferred' }}</span>`,
