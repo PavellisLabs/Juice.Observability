@@ -98,7 +98,7 @@ namespace Juice.Observability.Api.Evidence
                 {
                     return (null, Outcome.Ok);
                 }
-                var checkedSection = EvidenceSanitizer.Check(section, catalog.RouteMatches);
+                var checkedSection = EvidenceSanitizer.Check(section, route => catalog.RouteMatches(info.Module, route));
                 if (checkedSection.Section is null)
                 {
                     logger.LogWarning("Evidence contributor {Key} returned a section the core refused (text or severity out of bounds).", info.Key);

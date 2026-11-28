@@ -4,10 +4,11 @@ namespace Juice.Observability.Extensibility;
 public enum EvidenceTarget { Alert, Service }
 
 /// <summary>
-/// A read-only, tenant-scoped contributor of evidence to an alert or service page (core 2.0 M3, E9). Scoped. It runs inside a read-only transaction, in a
-/// savepoint of its own, under a timeout and within the request's budget, and only for a caller its <see cref="Policy"/> allows. The context's tenant and subject
+/// A read-only, tenant-scoped contributor of evidence to an alert or service page (core 2.0 M3, E9). Scoped. It runs on a database connection of its own with a
+/// read-only session and transaction, under a timeout and within the request's budget (on an overrun its command is cancelled, and its backend is terminated
+/// after a grace period; a stuck contributor marks only itself timed out, the others still run), and only for a caller its <see cref="Policy"/> allows. The context's tenant and subject
 /// are the ones the core verified: the subject exists in that tenant. A module reads its own data through a context registered with <c>AddModuleData</c>,
-/// which joins the transaction; a context on any other connection isn't covered by the read-only guarantee.
+/// which shares the contributor's connection; a context on any other connection isn't covered by the read-only guarantee.
 /// </summary>
 public interface IEvidenceContributor
 {
@@ -35,7 +36,7 @@ public sealed record EvidenceSection(string Title, IReadOnlyList<EvidenceItem> I
 /// <summary><paramref name="Severity"/> is <c>info</c>, <c>warning</c> or <c>critical</c>.</summary>
 public sealed record EvidenceItem(string Label, string? Value, DateTimeOffset? At = null, EvidenceLink? Link = null, string? Severity = null);
 
-/// <summary>A route of the Console, relative, that matches a route pattern of a composed manifest (<c>slos/:id</c> matches <c>slos/abc</c>). Any other link is dropped and its item kept.</summary>
+/// <summary>A route of the Console, relative, that matches a route pattern of the contributor's own module's manifest (<c>slos/:id</c> matches <c>slos/abc</c>). Any other link is dropped and its item kept.</summary>
 public sealed record EvidenceLink(string Route, IReadOnlyDictionary<string, string>? Query = null);
 
 public static class EvidenceModuleExtensions
