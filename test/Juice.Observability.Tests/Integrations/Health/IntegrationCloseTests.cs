@@ -176,23 +176,99 @@ namespace Juice.Observability.Tests.Integrations.Health
             double[] seen; lock (durations) seen = [.. durations];
             Assert.True(seen.Any(d => d >= 0.5), "durations: " + string.Join(", ", seen));
 
-            // And a repetition that fails is counted as one.
+            // And a repetition that fails is counted once.
             await using (var db = host.Platform())
             {
                 await db.Database.ExecuteSqlRawAsync("ALTER TABLE integrations.integration_instances RENAME TO integration_instances_away", Ct);
             }
-            await Assert.ThrowsAnyAsync<Exception>(() => pass);
+            // The repetition that fails is the one failure; the pass itself ends (Idle) and is not counted again.
+            await pass.WaitAsync(TimeSpan.FromSeconds(10), Ct);
             await using (var db = host.Platform())
             {
                 await db.Database.ExecuteSqlRawAsync("ALTER TABLE integrations.integration_instances_away RENAME TO integration_instances", Ct);
             }
-            Assert.True(Volatile.Read(ref failures) >= 1);
+            Assert.Equal(1, Volatile.Read(ref failures));
+            await host.State.WhenRunsDoneAsync().WaitAsync(TimeSpan.FromSeconds(10), Ct);
+            Assert.False(host.State.HasRuns);
+        }
+
+        [Fact]
+        public async Task A_failing_first_iteration_is_left_to_the_pass_and_counted_by_no_pass_of_its_own()
+        {
+            await using var host = await IntegrationHealthHost.StartAsync();
+            await host.AddAsync();
+            var failures = 0;
+            using var listener = new MeterListener
+            {
+                InstrumentPublished = (instrument, l) =>
+                {
+                    if (instrument.Name == "juice.observability.worker.passes") l.EnableMeasurementEvents(instrument);
+                },
+            };
+            listener.SetMeasurementEventCallback<long>((i, v, tags, _) =>
+            {
+                var mine = false;
+                var failed = false;
+                foreach (var t in tags)
+                {
+                    mine |= t is { Key: "worker", Value: "integrations" };
+                    failed |= t is { Key: "outcome", Value: "failure" };
+                }
+                if (mine && failed) Interlocked.Increment(ref failures);
+            });
+            listener.Start();
+            await using (var db = host.Platform())
+            {
+                await db.Database.ExecuteSqlRawAsync("ALTER TABLE integrations.integration_instances RENAME TO integration_instances_away", Ct);
+            }
+            // The error reaches the caller, which (the leased service) records the one failure of that pass.
+            await Assert.ThrowsAnyAsync<Exception>(() => host.OnePassAsync());
+            await using (var db = host.Platform())
+            {
+                await db.Database.ExecuteSqlRawAsync("ALTER TABLE integrations.integration_instances_away RENAME TO integration_instances", Ct);
+            }
+            Assert.Equal(0, Volatile.Read(ref failures));
+        }
+
+        // ─── Concurrent renames ───────────────────────────────────────────────
+
+        [Fact]
+        public async Task Two_renames_holding_the_same_etag_give_one_200_and_one_412()
+        {
+            await using var host = await IntegrationHealthHost.StartAsync();
+            var id = await host.AddAsync();
+            var admin = host.Host.As("admin");
+            var (etag, _) = await ReadAsync(admin, host.Host.TenantId, id);
+
+            for (var round = 0; round < 5; round++)
+            {
+                var first = PutAsync(admin, host.Host.TenantId, id, etag, "rename-a-" + round, "https://jobs.example");
+                var second = PutAsync(admin, host.Host.TenantId, id, etag, "rename-b-" + round, "https://jobs.example");
+                var statuses = (await Task.WhenAll(first, second)).Select(r => r.StatusCode).Order().ToArray();
+                Assert.Equal([HttpStatusCode.OK, HttpStatusCode.PreconditionFailed], statuses);
+                (etag, _) = await ReadAsync(admin, host.Host.TenantId, id);
+            }
+            // A rename moves the tag but never the version a run depends on.
+            Assert.Equal(1, (await host.GetAsync(id)).Version);
         }
 
         [Fact]
         public void Module_workers_appear_in_the_platform_overview()
         {
             WorkerPulse.Declare("sample-module-worker");
+            try
+            {
+                Overview();
+            }
+            finally
+            {
+                // Process-wide: not left for the tests that run after this one.
+                WorkerPulse.Undeclare("sample-module-worker");
+            }
+        }
+
+        private static void Overview()
+        {
             var now = DateTimeOffset.UtcNow;
             var rows = new List<WorkerHeartbeat>
             {

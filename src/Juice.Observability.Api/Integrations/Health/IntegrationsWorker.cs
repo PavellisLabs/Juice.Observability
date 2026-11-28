@@ -38,10 +38,11 @@ namespace Juice.Observability.Api.Integrations.Health
             using var onStop = ct.Register(state.CancelRuns);
             var runs = state.RunToken;
             var completed = false;
-            var repeated = false;
             try
             {
-                var outcome = await IterateAsync(runs, ct);
+                // Every iteration is a pass of its own, timed over its own work only (its duration, its age while it runs, its failure if it throws): the pass the
+                // service times stays open for as long as a run does, so it ends Idle and neither counts that length nor counts a failure a second time.
+                await TimedIterateAsync(pass.Worker, runs, first: true, ct);
                 while (state.HasRuns && !runs.IsCancellationRequested && !ct.IsCancellationRequested)
                 {
                     await Task.WhenAny(state.WhenRunsDoneAsync(), Task.Delay(Interval, ct));
@@ -49,16 +50,20 @@ namespace Juice.Observability.Api.Integrations.Health
                     {
                         break;
                     }
-                    // The pass is open for as long as a run is, and a pass open past the platform's threshold reads as stuck: each repetition is a pass of its own,
-                    // timed over its own work (its duration, its age while it runs, its failure if it throws).
-                    using var repetition = WorkerPulse.Begin(pass.Worker, ct);
-                    await IterateAsync(runs, ct);
-                    repetition.Succeeded();
-                    repeated = true;
+                    try
+                    {
+                        await TimedIterateAsync(pass.Worker, runs, first: false, ct);
+                    }
+                    catch (Exception e) when (e is not OperationCanceledException && !ct.IsCancellationRequested)
+                    {
+                        // Recorded as a failed pass by the repetition itself: the runs don't go on without a pass that works, and the next pass starts afresh.
+                        logger.LogError(e, "A repeated pass of the integrations worker failed; the runs in flight are cancelled");
+                        state.CancelRuns();
+                        break;
+                    }
                 }
                 completed = true;
-                // A pass that stayed open has reported its repetitions: answering Idle keeps its whole length (the longest run's) out of the pass times.
-                return repeated ? LeasedPassOutcome.Idle : outcome;
+                return LeasedPassOutcome.Idle;
             }
             finally
             {
@@ -72,6 +77,32 @@ namespace Juice.Observability.Api.Integrations.Health
                     state.CancelRuns();
                     await Task.WhenAny(state.WhenRunsDoneAsync(), Task.Delay(StopGrace, CancellationToken.None));
                 }
+            }
+        }
+
+        /// <summary>
+        /// One iteration as a pass of its own. Nothing to do is a heartbeat only. The first iteration's error goes to the service's pass, which records that
+        /// failure once, so here it is not a failure; a repetition's error is its own failure.
+        /// </summary>
+        private async Task TimedIterateAsync(string worker, CancellationToken runs, bool first, CancellationToken ct)
+        {
+            using var timed = WorkerPulse.Begin(worker, ct);
+            try
+            {
+                var outcome = await IterateAsync(runs, ct);
+                if (outcome == LeasedPassOutcome.Idle)
+                {
+                    timed.Idle();
+                }
+                else
+                {
+                    timed.Succeeded();
+                }
+            }
+            catch (Exception) when (first)
+            {
+                timed.Idle();
+                throw;
             }
         }
 

@@ -318,8 +318,8 @@ namespace Juice.Observability.Tests.Integrations.Health
             {
                 await db.Database.ExecuteSqlRawAsync("ALTER TABLE integrations.integration_instances RENAME TO integration_instances_away", Ct);
             }
-            // The next repetition can't read the instances: the pass fails, and the run it started doesn't go on without it.
-            await Assert.ThrowsAnyAsync<Exception>(() => pass);
+            // The next repetition can't read the instances: it fails (counted as that pass's failure), and the run it started doesn't go on without it.
+            await pass.WaitAsync(TimeSpan.FromSeconds(10), Ct);
             await host.State.WhenRunsDoneAsync().WaitAsync(TimeSpan.FromSeconds(10), Ct);
             await using (var db = host.Platform())
             {

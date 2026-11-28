@@ -95,3 +95,21 @@ BEGIN
 END $EF$;
 COMMIT;
 
+START TRANSACTION;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM integrations.__ef_migrations_history WHERE "MigrationId" = '20261128230314_IntegrationsRowVersion') THEN
+    ALTER TABLE integrations.integration_instances ADD row_version integer NOT NULL DEFAULT 0;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM integrations.__ef_migrations_history WHERE "MigrationId" = '20261128230314_IntegrationsRowVersion') THEN
+    INSERT INTO integrations.__ef_migrations_history ("MigrationId", "ProductVersion")
+    VALUES ('20261128230314_IntegrationsRowVersion', '10.0.15');
+    END IF;
+END $EF$;
+COMMIT;
+
