@@ -46,7 +46,10 @@ escalations (`Notifications:HoldPassInterval`, 15 s, for silences that start or 
 the app (`Database:Migrate` false) can't start the new build until that schema exists, and the refusal names the module and the
 migration. Apply `deploy/migrations/integrations.sql` first, in the same step as the upgrade: it is idempotent (`psql -d <database> -f
 deploy/migrations/integrations.sql`), so it is safe to run again at the next upgrade. The module's tables are new and nothing of the
-core's is touched. A core-only install (no plugin) then holds two empty tables.
+core's is touched. A core-only install (no plugin) then holds two empty tables. External references, mappings and relationship evidence
+(integration core I2) add three more tables in the same schema (`external_refs`, `entity_mappings`, `relationship_evidence`) with migration
+`IntegrationsRefsMappings`, in the same script: run it again at that upgrade. **Rolling back** past it needs nothing: an older build ignores the tables
+(there is nothing to delete), and upgrading again finds its rows as they were.
 
 **Integration plugins and secrets.** Plugins are trusted code compiled into the host (W-15). An instance holds secret *references*
 (`env:` names with the prefix `Modules:integrations:SecretEnvPrefix`, default `JUICE_INTEGRATION_`, or `file:` paths inside the one

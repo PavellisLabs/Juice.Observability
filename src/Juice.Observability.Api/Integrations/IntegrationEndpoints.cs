@@ -29,14 +29,15 @@ namespace Juice.Observability.Api.Integrations
             group.MapPost("/instances/{id:guid}/validate", ValidateAsync);
             group.MapPost("/instances/{id:guid}/enable", EnableAsync);
             group.MapPost("/instances/{id:guid}/disable", DisableAsync);
+            RefEndpoints.Map(group);
             return group;
         }
 
-        private static IResult Problem(int status, string title, string detail) => Mutation.Problem(status, title, detail);
+        internal static IResult Problem(int status, string title, string detail) => Mutation.Problem(status, title, detail);
 
         private static IResult NotFound(Guid id) => Problem(StatusCodes.Status404NotFound, "Integration not found", $"No integration instance {id:N}.");
 
-        private static IResult Invalid(Dictionary<string, List<string>> errors)
+        internal static IResult Invalid(Dictionary<string, List<string>> errors)
             => Results.ValidationProblem(errors.ToDictionary(e => e.Key, e => e.Value.ToArray()), title: "Invalid request");
 
         // ── Reads ──────────────────────────────────────────────────────────────
@@ -91,9 +92,13 @@ namespace Juice.Observability.Api.Integrations
         // ── Mutations ──────────────────────────────────────────────────────────
 
         /// <summary>The admin role, then the deployment's own tenant: a refusal of either is audited as Denied. Nothing is written for a caller who passes both.</summary>
-        private static async Task<(IModuleMutation? Mutation, IResult? Refused)> BeginAsync(HttpContext http, Guid tenantId, string operation, string? target, CancellationToken ct)
+        private static Task<(IModuleMutation? Mutation, IResult? Refused)> BeginAsync(HttpContext http, Guid tenantId, string operation, string? target, CancellationToken ct)
+            => BeginAdminAsync(http, tenantId, $"integrations.instance.{operation}", TargetType, target, ct);
+
+        /// <summary>The same two checks for any of the module's admin mutations: <paramref name="operation"/> is the whole audit operation (<c>integrations.mapping.declare</c>).</summary>
+        internal static async Task<(IModuleMutation? Mutation, IResult? Refused)> BeginAdminAsync(HttpContext http, Guid tenantId, string operation, string targetType, string? target, CancellationToken ct)
         {
-            var mutation = http.RequestServices.GetRequiredService<IModuleMutations>().Begin(http, tenantId, $"integrations.instance.{operation}", TargetType);
+            var mutation = http.RequestServices.GetRequiredService<IModuleMutations>().Begin(http, tenantId, operation, targetType);
             if (await mutation.RequireAsync(target, ct, CoreRoles.Admin) is { } denied)
             {
                 return (null, denied);
@@ -114,7 +119,7 @@ namespace Juice.Observability.Api.Integrations
         };
 
         /// <summary>Saves the module's rows with the audit record, and turns a lost race (concurrency token) or a taken name into the refusal.</summary>
-        private static async Task<IResult?> SaveAsync(IModuleMutation mutation, int staleStatus, string staleTitle, CancellationToken ct)
+        internal static async Task<IResult?> SaveAsync(IModuleMutation mutation, int staleStatus, string staleTitle, CancellationToken ct)
         {
             try
             {
@@ -304,7 +309,9 @@ namespace Juice.Observability.Api.Integrations
         }
 
         /// <summary><c>If-Match</c> is required (428) and must be the instance's current version (412).</summary>
-        private static IResult? PreconditionFailure(HttpContext http, IntegrationInstance instance)
+        private static IResult? PreconditionFailure(HttpContext http, IntegrationInstance instance) => PreconditionFailure(http, instance.RowVersion);
+
+        internal static IResult? PreconditionFailure(HttpContext http, int rowVersion)
         {
             var match = http.Request.Headers.IfMatch.ToString();
             if (match.Trim().Length == 0)
@@ -312,7 +319,7 @@ namespace Juice.Observability.Api.Integrations
                 return Problem(StatusCodes.Status428PreconditionRequired, "If-Match required", "Send the ETag you read in If-Match.");
             }
             // A list of tags, weak ones (W/"3") and * are all forms of If-Match: any tag that is the current version, or *, satisfies it.
-            var current = instance.RowVersion.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            var current = rowVersion.ToString(System.Globalization.CultureInfo.InvariantCulture);
             var satisfied = match.Split(',').Select(t => t.Trim()).Any(t => t == "*" || (t.StartsWith("W/", StringComparison.Ordinal) ? t[2..] : t).Trim('"') == current && t.Contains('"'));
             return satisfied
                 ? null

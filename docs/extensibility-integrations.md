@@ -80,11 +80,55 @@ An admin's disable or change always wins over a run in progress: its plugin's ca
 - `POST /instances` takes an `Idempotency-Key`. `PUT` and `DELETE` need `If-Match` with the instance's ETag: 428 without it, 412 when stale.
 - A 409 means the name is taken, the state does not allow it, a validation went stale, or the plugin is not installed.
 
+## What a collection reports: references, mappings and relationships
+
+A collector gets `ICollectionSinks` with three sinks. Every call is checked and buffered, never saved at once; the buffer is saved in the same
+transaction as the run's outcome, and only when the run **Succeeded** or was **Partial** and still holds its claim. A Failed run, a timeout, a thrown
+exception, a lost lease, a disable or a change of the instance's configuration while it ran saves nothing. When the collection returns, the sinks close:
+a plugin that keeps them gets `SinkWrite.Closed`. The tenant is always the instance's.
+
+| Sink | Needs | What it takes |
+|---|---|---|
+| `ExternalRefs.Upsert(ExternalRefInput)` | Discovery or Metadata | A thing in the target system (a job, a queue) by its own id: kind, external id, display name, attributes |
+| `Mappings.Map(kind, externalId, CoreEntityRef, basis, evidence, confidence)` | Discovery or Correlation | Ties a reference (reported earlier or in this run) to a core entity. Basis `Identifier`, `Rule` or `Inferred`; `Declared` is refused (`Invalid`): only an admin declares |
+| `Relationships.Report(source, relation, target, evidence, environment?)` | Relationship | Evidence that a Service calls, publishes to, consumes from or uses a Service or Resource |
+
+Core entities are named by their **natural key**, never an id (`CoreEntityRef.Service(namespace, name)`, `Resource(type, key)`, `ServiceInstance(...)`,
+`Environment(key)`, `Application(key)`), and resolved at the commit in the instance's tenant only (retired services don't resolve). A key that matches
+nothing is dropped and counted `unresolved`; **a plugin never creates a core entity**, and never marks anything Observed: relationship evidence lives in
+the module's own table, is never a `dependencies` row, and in this release feeds neither correlation nor blast radius.
+
+A write returns `Accepted` (buffered), `Invalid`, `NotDeclared` (a sink the plugin's capabilities don't cover), `OverLimit` or `Closed`. A refused write
+makes a Succeeded run **Partial** (the instance Degraded), with the core's own count as the reason ("2 writes refused: invalid 2"), never plugin text.
+
+Bounds (`Modules:integrations:*`): per run `MaxRefsPerRun` 5000, `MaxMappingsPerRun` 5000, `MaxRelationshipsPerRun` 2000; per instance
+`MaxRefsPerInstance` 50000 (a new reference past it is dropped and counted `over_limit`, the ones it has still update). A kind is
+`<module>.<name>` of the plugin's own module (`^<module>\.[a-z][a-z0-9-]{0,30}$`); external id, display name, evidence and an entity key are 1 to 256
+characters; at most 32 attributes (key `^[a-z][a-z0-9_.]{0,63}$`, value at most 256 characters, 4 KB of UTF-8 in all). Control and bidirectional
+characters are `Invalid`. Inferred confidence is above 0 and below 1 (two places) and is always shown with the mapping; any other basis is 1.
+
+**Stale and purge.** Each sighting sets `stale_at` to now plus `RefStaleAfter` (7 days, never under three intervals of the instance); a stale row is
+marked and kept. The leased worker purges at most once per `RefSweepInterval` (1 hour), 1000 rows per table per pass: references and relationship evidence
+stale for `RefRetention` (30 days), superseded mappings older than that, and mappings and evidence whose core entity no longer exists in the tenant. With
+nothing stored it is one query and the pass stays Idle. Deleting an instance deletes all of its rows (foreign key cascade).
+
+**Declared mappings.** An admin (deployment tenant only) declares which core entity a reference is: `PUT
+/external-refs/{refId}/mappings/declared/{subjectType}` with `{ subjectId, note? }` and the reference's `If-Match` (428 without, 412 when stale; the
+subject must exist in the route tenant, else 400 `errors.subjectId`), and removes it with `DELETE` (no `If-Match`, 204, repeating it changes nothing).
+`subjectType` is `service`, `serviceInstance`, `resource`, `environment` or `application`. There is at most one active Declared mapping per reference
+and subject type; changing or removing it keeps the old row as history. While one is active, the plugin's mappings of that type to *other* subjects are
+superseded (shown as history; a plugin that reports one again keeps it superseded); removing it brings them back. Both changes are audited
+(`integrations.mapping.declare|remove`, with the reference, subject type and subject ids, never attributes) and take turns with a run's commit by
+locking the reference's row. `GET /external-refs` (`instance`, `kind`, `q`, `stale`, `limit`, `cursor`) and `GET /external-refs/{refId}` (active
+mappings plus the last 20 superseded, and an ETag) are for the Read floor. All plugin text is returned as text; consumers render it as text.
+
+**Rolling back.** An older build ignores the new tables (`external_refs`, `entity_mappings`, `relationship_evidence`); nothing needs deleting.
+
 ## Health, metrics and the alert
 
 Each pass of the `integrations` leased worker runs the due instances (at most `MaxConcurrentRuns`, 4, at once, each within `RunTimeout`, 5 minutes).
 Metrics on the platform meter: `juice_integration_runs_total{plugin,instance,outcome}`, `juice_integration_failures_total{plugin,instance,reason}`
-and `juice_integration_freshness_seconds{plugin,instance}`; the instance label is its id, never its name.
+`juice_integration_freshness_seconds{plugin,instance}` and `juice_integration_sink_writes_total{plugin,instance,sink,result}`; the instance label is its id, never its name.
 
 A Failed instance raises one alert from the platform-managed rule `integration-health` (Warning), created the first time one is needed, so an install
 without integrations has no such rule. The alert resolves when the instance is Enabled again, disabled or deleted. Its evidence names the plugin, the
