@@ -184,8 +184,9 @@ namespace Juice.Observability.Api
         public static Report Evaluate(IReadOnlyList<WorkerHeartbeat>? heartbeats, DateTimeOffset now, PlatformSampler.Sample? sample, DateTimeOffset localNow,
             DiscoveryOptions discovery, string self, bool selfWritten = true)
         {
-            // Only the workers this build has: a row of a worker a later release dropped or renamed is left to the hourly prune.
-            var rows = (heartbeats ?? []).Where(h => WorkerPulse.KnownWorkers.Contains(h.Worker)).ToList();
+            // Only the workers this build has (the platform's, and the leased workers its modules declared): a row of a worker a later release dropped or
+            // renamed is left to the hourly prune.
+            var rows = (heartbeats ?? []).Where(h => WorkerPulse.IsKnownOrDeclared(h.Worker)).ToList();
             var live = rows.Where(h => now - h.SeenAt <= Live).ToList();
             var workers = rows.GroupBy(h => h.Worker).OrderBy(g => g.Key).Select(g => Worker(g.Key, [.. g], [.. live.Where(h => h.Worker == g.Key)], now, selfWritten))
                 .Where(w => w is not null).Select(w => w!).ToList();

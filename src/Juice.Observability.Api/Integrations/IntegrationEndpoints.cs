@@ -174,7 +174,7 @@ namespace Juice.Observability.Api.Integrations
             {
                 TenantId = tenantId, PluginKey = descriptor.Key, Name = normalized.Name, Config = normalized.Config, ConfigVersion = descriptor.Config.Version,
                 SecretRefs = normalized.Refs, Scope = normalized.Scope, IntervalSeconds = normalized.Interval, State = IntegrationState.Configured,
-                CreatedBy = mutation.Actor, CreatedAt = now, UpdatedBy = mutation.Actor, UpdatedAt = now,
+                CreatedBy = mutation.Actor, CreatedAt = now, UpdatedBy = mutation.Actor, UpdatedAt = IntegrationMapping.Stamp(now),
             };
             db.Instances.Add(instance);
             mutation.Audit(ModuleAuditOutcome.Succeeded, instance.Id.ToString(), AuditData(instance));
@@ -190,7 +190,7 @@ namespace Juice.Observability.Api.Integrations
         }
 
         private static async Task<IResult> UpdateAsync(Guid tenantId, Guid id, IntegrationInstanceRequest request, HttpContext http, IntegrationsDbContext db,
-            IIntegrationPluginRegistry plugins, IOptions<IntegrationsOptions> options, TimeProvider clock, CancellationToken ct)
+            IIntegrationPluginRegistry plugins, IOptions<IntegrationsOptions> options, TimeProvider clock, Health.IntegrationHealthState runs, CancellationToken ct)
         {
             var (mutation, refused) = await BeginAsync(http, tenantId, "update", id.ToString(), ct);
             if (mutation is null)
@@ -250,12 +250,22 @@ namespace Juice.Observability.Api.Integrations
                 instance.ConsecutiveFailures = 0;
                 instance.LastFailure = null;
                 instance.LastFailureDetail = null;
+                Touch(instance, mutation.Actor, now);
             }
-            Touch(instance, mutation.Actor, now);
+            else
+            {
+                // A rename changes nothing a run depends on: the version stays, so a run in flight keeps its outcome.
+                instance.UpdatedBy = mutation.Actor;
+                instance.UpdatedAt = IntegrationMapping.Stamp(now);
+            }
             mutation.Audit(ModuleAuditOutcome.Succeeded, id.ToString(), AuditData(instance));
             if (await SaveAsync(mutation, StatusCodes.Status412PreconditionFailed, "Integration changed", ct) is { } problem)
             {
                 return problem;
+            }
+            if (definitionChanged)
+            {
+                runs.Cancel(id);
             }
             http.Response.Headers.ETag = IntegrationMapping.Etag(instance);
             return Results.Ok(IntegrationMapping.ToDto(instance, plugins, now, detail: true));
@@ -300,7 +310,7 @@ namespace Juice.Observability.Api.Integrations
                 return Problem(StatusCodes.Status428PreconditionRequired, "If-Match required", "Send the ETag you read in If-Match.");
             }
             // A list of tags, weak ones (W/"3") and * are all forms of If-Match: any tag that is the current version, or *, satisfies it.
-            var current = instance.Version.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            var current = IntegrationMapping.Etag(instance).Trim('"');
             var satisfied = match.Split(',').Select(t => t.Trim()).Any(t => t == "*" || (t.StartsWith("W/", StringComparison.Ordinal) ? t[2..] : t).Trim('"') == current && t.Contains('"'));
             return satisfied
                 ? null
@@ -311,13 +321,13 @@ namespace Juice.Observability.Api.Integrations
         {
             instance.Version++;
             instance.UpdatedBy = actor;
-            instance.UpdatedAt = now;
+            instance.UpdatedAt = IntegrationMapping.Stamp(now);
         }
 
         // ── Lifecycle ──────────────────────────────────────────────────────────
 
         private static async Task<IResult> ValidateAsync(Guid tenantId, Guid id, HttpContext http, IntegrationsDbContext db, IIntegrationPluginRegistry plugins,
-            IOptions<IntegrationsOptions> options, TimeProvider clock, CancellationToken ct)
+            IOptions<IntegrationsOptions> options, TimeProvider clock, Health.IntegrationHealthState runs, CancellationToken ct)
         {
             var (mutation, refused) = await BeginAsync(http, tenantId, "validate", id.ToString(), ct);
             if (mutation is null)
@@ -367,6 +377,7 @@ namespace Juice.Observability.Api.Integrations
             {
                 return problem;
             }
+            runs.Cancel(id);
             http.Response.Headers.ETag = IntegrationMapping.Etag(instance);
             return Results.Ok(new IntegrationValidateResponse(IntegrationMapping.ToDto(instance, plugins, now, detail: true), validation));
         }
@@ -437,7 +448,12 @@ namespace Juice.Observability.Api.Integrations
                 return null;
             }
             var reason = $"config version {instance.ConfigVersion}, plugin expects {descriptor.Config.Version}";
-            instance.State = IntegrationState.Failed;
+            // A Disabled instance stays Disabled: Failed would put it back on the worker's schedule (and raise an alert) for something an admin switched off.
+            // Its validation is forgotten either way, so it can't be enabled before it is saved and validated again.
+            if (instance.State != IntegrationState.Disabled)
+            {
+                instance.State = IntegrationState.Failed;
+            }
             instance.StateReason = reason;
             instance.ValidatedHash = null;
             instance.RunToken = null;
@@ -492,7 +508,7 @@ namespace Juice.Observability.Api.Integrations
         }
 
         private static async Task<IResult> DisableAsync(Guid tenantId, Guid id, HttpContext http, IntegrationsDbContext db, IIntegrationPluginRegistry plugins, TimeProvider clock,
-            CancellationToken ct)
+            Health.IntegrationHealthState runs, CancellationToken ct)
         {
             var (mutation, refused) = await BeginAsync(http, tenantId, "disable", id.ToString(), ct);
             if (mutation is null)
@@ -517,6 +533,7 @@ namespace Juice.Observability.Api.Integrations
                 {
                     return problem;
                 }
+                runs.Cancel(id);
             }
             http.Response.Headers.ETag = IntegrationMapping.Etag(instance);
             return Results.Ok(IntegrationMapping.ToDto(instance, plugins, now, detail: true));
