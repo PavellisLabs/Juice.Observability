@@ -54,6 +54,7 @@ export GITHUB_PACKAGE_USERNAME GITHUB_PACKAGE_TOKEN
 
 mkdir -p "$logs"
 : > "$summary"
+native() { cygpath -m "$1" 2>/dev/null || echo "$1"; }
 say() { echo "$@" | tee -a "$summary"; }
 stack() { (cd "$run" && docker compose "$@"); }
 
@@ -78,6 +79,7 @@ echo "== stack folder $run"
 (cd "$repo/deploy/local" && tar cf - docker-compose.yml agent.json rules.json slos.json notifications-provisioning.json capacity clickhouse collector grafana scripts/init.sh \
   tests/sample-service) | (cd "$run" && tar xf -)
 cp "$here/compose.e2e.yml" "$run/docker-compose.override.yml"
+cp -r "$repo/deploy/host-collector" "$run/host-collector"
 mkdir -p "$run/e2e-keycloak" "$run/secrets" "$run/packages" "$run/backups/clickhouse"
 
 echo "== init.sh (own secrets)"
@@ -108,7 +110,7 @@ set -a; source "$run/.env"; set +a
 # The realm of this stack's Keycloak: dev-infra's, with this stack's Console and Grafana addresses allowed as redirect URIs (this copy only).
 node -e '
 const fs = require("fs");
-const [, , src, dst, api, grafana] = process.argv;
+const [, src, dst, api, grafana] = process.argv;
 const realm = JSON.parse(fs.readFileSync(src, "utf8"));
 const add = (list, value) => { if (!list.includes(value)) list.push(value); };
 for (const c of realm.clients) {
@@ -121,7 +123,7 @@ for (const c of realm.clients) {
     const k = "post.logout.redirect.uris"; c.attributes[k] = `${c.attributes[k]}##http://localhost:${grafana}/login`;
   }
 }
-fs.writeFileSync(dst, JSON.stringify(realm, null, 2));' "$realm" "$run/e2e-keycloak/juice-realm.json" "$E2E_API_PORT" "$E2E_GRAFANA_PORT" || exit 1
+fs.writeFileSync(dst, JSON.stringify(realm, null, 2));' "$(native "$realm")" "$run_native/e2e-keycloak/juice-realm.json" "$E2E_API_PORT" "$E2E_GRAFANA_PORT" || exit 1
 
 # ── 2. Start it ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -159,7 +161,7 @@ echo "== enroll the agent"
 node e2e/agent.mjs >"$logs/agent-enroll.log" 2>&1 && say "agent enrolled" || say "agent enrollment FAILED (see $logs/agent-enroll.log)"
 
 echo "== wait for the demo alerts and the host and sample data"
-node "$here/wait-for-demo.mjs" >"$logs/wait-for-demo.log" 2>&1 && say "demo data ready: $(tail -1 "$logs/wait-for-demo.log")" || say "demo data NOT ready: $(tail -1 "$logs/wait-for-demo.log")"
+node "$(native "$here")/wait-for-demo.mjs" >"$logs/wait-for-demo.log" 2>&1 && say "demo data ready: $(tail -1 "$logs/wait-for-demo.log")" || say "demo data NOT ready: $(tail -1 "$logs/wait-for-demo.log")"
 
 # ── 4. Journeys and tests ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
