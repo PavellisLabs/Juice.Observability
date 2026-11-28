@@ -2,6 +2,7 @@
 * /health/ready |  | anonymous
 DELETE /api/v1/tenants/{tenantId:guid}/escalation-policies/{key} | platform.read | -
 DELETE /api/v1/tenants/{tenantId:guid}/incidents/{incidentId:guid}/alerts/{alertId:guid} | platform.read | -
+DELETE /api/v1/tenants/{tenantId:guid}/integrations/external-refs/{refId:guid}/mappings/declared/{subjectType} | platform.read | -
 DELETE /api/v1/tenants/{tenantId:guid}/integrations/instances/{id:guid} | platform.read | -
 DELETE /api/v1/tenants/{tenantId:guid}/resources/{resourceId:guid} | platform.read | -
 DELETE /api/v1/tenants/{tenantId:guid}/silences/{silenceId:guid} | platform.read | -
@@ -44,6 +45,8 @@ GET /api/v1/tenants/{tenantId:guid}/health | platform.read | -
 GET /api/v1/tenants/{tenantId:guid}/incidents | platform.read | -
 GET /api/v1/tenants/{tenantId:guid}/incidents/{incidentId:guid} | platform.read | -
 GET /api/v1/tenants/{tenantId:guid}/incidents/{incidentId:guid}/suggestions | platform.read | -
+GET /api/v1/tenants/{tenantId:guid}/integrations/external-refs | platform.read | -
+GET /api/v1/tenants/{tenantId:guid}/integrations/external-refs/{refId:guid} | platform.read | -
 GET /api/v1/tenants/{tenantId:guid}/integrations/instances | platform.read | -
 GET /api/v1/tenants/{tenantId:guid}/integrations/instances/{id:guid} | platform.read | -
 GET /api/v1/tenants/{tenantId:guid}/integrations/plugins | platform.read | -
@@ -129,6 +132,7 @@ POST /notifications/api/v1/tenants/{tenantId:guid}/integrations/{key}/callbacks 
 POST /notifications/api/v1/tenants/{tenantId:guid}/mutes | (authenticated) | -
 POST /notifications/api/v1/tenants/{tenantId:guid}/templates/preview | (authenticated) | -
 PUT /api/v1/tenants/{tenantId:guid}/escalation-policies/{key} | platform.read | -
+PUT /api/v1/tenants/{tenantId:guid}/integrations/external-refs/{refId:guid}/mappings/declared/{subjectType} | platform.read | -
 PUT /api/v1/tenants/{tenantId:guid}/integrations/instances/{id:guid} | platform.read | -
 PUT /api/v1/tenants/{tenantId:guid}/rules/{key} | platform.read | -
 PUT /notifications/api/v1/tenants/{tenantId:guid}/allowlist | (authenticated) | -
