@@ -72,7 +72,14 @@ export class InstalledModules {
     if (this._state() === 'failed' && navigation !== null && navigation === this.failedAt) return Promise.resolve();
     this.inflight = firstValueFrom(this.api.modules())
       .then((answer: ModulesResponse) => {
-        this._modules.set(Array.isArray(answer?.items) ? answer.items : FALLBACK_MODULES);
+        // A server older than M3 lists its modules without a manifest each: that is no answer to what the Console needs, so the core menu applies.
+        if (!Array.isArray(answer?.items) || answer.items.every(m => !m?.console)) {
+          this._modules.set(FALLBACK_MODULES);
+          this._state.set('failed');
+          this.failedAt = navigation;
+          return;
+        }
+        this._modules.set(answer.items);
         this._state.set('loaded');
         this.failedAt = null;
       })

@@ -4,7 +4,7 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import {
-  BUILTIN_MODULES, CORE_CONSOLE_MODULES, EvidenceSections, clampWindow, InstalledModules, ModuleSlots, OBSERVABILITY_MODULES, ServerModule, provideJuiceObservability, routeMatches,
+  BUILTIN_MODULES, CORE_CONSOLE_MODULES, EvidenceSections, FALLBACK_MODULES, clampWindow, InstalledModules, ModuleSlots, OBSERVABILITY_MODULES, ServerModule, provideJuiceObservability, routeMatches,
 } from '@juice-js/observability';
 import { PING_LIBRARY, PING_SERVER, StubPage, settle } from './testing';
 
@@ -80,8 +80,21 @@ describe('Evidence sections and slots (core 2.0 M3, E7 E9)', () => {
     expect(dom.textContent).toContain('Only the first items are shown.');
   });
 
+  it('sections of a module the server does not list stay out', async () => {
+    const dom = await evidence(setup(BUILTIN_MODULES), false, SECTIONS);
+    expect(dom.querySelector('[data-testid="evidence-core.changes"]')).not.toBeNull();
+    expect(dom.querySelector('[data-testid="evidence-ping.latency"]')).toBeNull();
+    expect(dom.querySelector('[data-testid="evidence-ping.broken"]')).toBeNull();
+  });
+
+  it('shows the core sections only when /modules failed', async () => {
+    const dom = await evidence(setup(FALLBACK_MODULES), false, SECTIONS);
+    expect(dom.querySelector('[data-testid="evidence-core.changes"]')).not.toBeNull();
+    expect(dom.querySelector('[data-testid="evidence-ping.latency"]')).toBeNull();
+  });
+
   it('alert_page_skips_core_sections', async () => {
-    const dom = await evidence(setup(BUILTIN_MODULES), true, SECTIONS);
+    const dom = await evidence(setup([...BUILTIN_MODULES, PING_SERVER]), true, SECTIONS);
     expect(dom.querySelector('[data-testid="evidence-core.changes"]')).toBeNull();
     expect(dom.querySelector('[data-testid="evidence-ping.latency"]')).not.toBeNull();
   });
