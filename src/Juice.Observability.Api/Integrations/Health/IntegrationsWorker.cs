@@ -38,6 +38,7 @@ namespace Juice.Observability.Api.Integrations.Health
             using var onStop = ct.Register(state.CancelRuns);
             var runs = state.RunToken;
             var completed = false;
+            var repeated = false;
             try
             {
                 var outcome = await IterateAsync(runs, ct);
@@ -48,6 +49,7 @@ namespace Juice.Observability.Api.Integrations.Health
                     {
                         repetition.Succeeded();
                     }
+                    repeated = true;
                     await Task.WhenAny(state.WhenRunsDoneAsync(), Task.Delay(Interval, ct));
                     if (state.HasRuns && !runs.IsCancellationRequested)
                     {
@@ -55,7 +57,8 @@ namespace Juice.Observability.Api.Integrations.Health
                     }
                 }
                 completed = true;
-                return outcome;
+                // A pass that stayed open has reported its repetitions: answering Idle keeps its whole length (the longest run's) out of the pass times.
+                return repeated ? LeasedPassOutcome.Idle : outcome;
             }
             finally
             {

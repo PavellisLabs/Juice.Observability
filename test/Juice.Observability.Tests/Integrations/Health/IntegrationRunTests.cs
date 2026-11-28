@@ -32,7 +32,7 @@ namespace Juice.Observability.Tests.Integrations.Health
             var id = await host.AddAsync();
             var notDue = await host.AddAsync(name: "later", nextRunAt: DateTimeOffset.UtcNow.AddHours(1));
 
-            Assert.Equal(LeasedPassOutcome.Succeeded, await host.PassAsync());
+            await host.PassAsync();
 
             var run = await host.GetAsync(id);
             Assert.Equal((IntegrationState.Enabled, 0, "Succeeded", null), (run.State, run.ConsecutiveFailures, run.LastOutcome, run.LastFailure));
@@ -288,6 +288,24 @@ namespace Juice.Observability.Tests.Integrations.Health
         }
 
         [Fact]
+        public async Task Long_run_does_not_put_its_length_into_the_average_pass_time()
+        {
+            await using var host = await IntegrationHealthHost.StartAsync(new Dictionary<string, string?> { ["Modules:integrations:PollInterval"] = "00:00:00.3" }, hosted: true);
+            var id = await host.AddAsync();
+            host.Control.CollectDelay = TimeSpan.FromSeconds(5);
+
+            await WaitUntilAsync(async () => (await host.GetAsync(id)).LastOutcome is not null);
+            // The pass that stayed open for the run has ended; let the worker report it.
+            await WaitUntilAsync(() => Task.FromResult(!host.State.HasRuns));
+            await Task.Delay(1000, Ct);
+
+            // One repetition takes next to no time. The run's 5 s is in no pass: the average (each pass weighing 0.2) would be about 1 s if it were.
+            var pulse = Data.WorkerPulse.Snapshot().Single(w => w.Worker == "integrations");
+            Assert.NotNull(pulse.PassSeconds);
+            Assert.True(pulse.PassSeconds < 0.3, $"average pass {pulse.PassSeconds} s");
+        }
+
+        [Fact]
         public async Task Error_in_a_pass_with_runs_in_flight_cancels_them()
         {
             await using var host = await IntegrationHealthHost.StartAsync(new Dictionary<string, string?> { ["Modules:integrations:PollInterval"] = "00:00:00.2" });
@@ -389,7 +407,7 @@ namespace Juice.Observability.Tests.Integrations.Health
                 await db.Database.ExecuteSqlRawAsync("ALTER TABLE integrations.integration_instances_away RENAME TO integration_instances", Ct);
             }
             Assert.Null((await host.GetAsync(id)).LastRunAt);
-            Assert.Equal(LeasedPassOutcome.Succeeded, await host.PassAsync());
+            await host.PassAsync();
             Assert.Equal("Succeeded", (await host.GetAsync(id)).LastOutcome);
         }
 
