@@ -290,7 +290,7 @@ namespace Juice.Observability.Api.Endpoints
         /// carry their evidence and confidence; at most <see cref="MaxEdges"/>.
         /// </summary>
         private static async Task<IResult> GetTopologyAsync(Guid tenantId, string? environment, PlatformDbContext db,
-            [Microsoft.AspNetCore.Mvc.FromServices] IEnumerable<ITopologyEdgeSource> sources, CancellationToken ct)
+            [Microsoft.AspNetCore.Mvc.FromServices] IEnumerable<ITopologyEdgeSource> sources, ILoggerFactory logs, CancellationToken ct)
         {
             // Without retired services, and so without the calls to and from them.
             var edges = db.Dependencies.AsNoTracking().Where(d => d.TenantId == tenantId
@@ -325,7 +325,16 @@ namespace Juice.Observability.Api.Endpoints
             var resources = await db.Resources.AsNoTracking().Where(r => r.TenantId == tenantId && resourceIds.Contains(r.Id))
                 .Select(r => new { r.Id, r.Type, r.DisplayName }).ToListAsync(ct);
             nodes.AddRange(resources.Select(r => new TopologyNodeDto(r.Id, TypeNames[r.Type], r.DisplayName, health.GetValueOrDefault(r.Id))));
-            var integration = await IntegrationEdgesAsync(tenantId, environmentId, nodes, db, sources, ct);
+            IntegrationTopologyDto? integration = null;
+            try
+            {
+                integration = await IntegrationEdgesAsync(tenantId, environmentId, nodes, db, sources, ct);
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                // Plugin edges are extra: the core's topology doesn't fail with them. Nodes are only added once everything was read.
+                logs.CreateLogger("Juice.Observability.Topology").LogWarning(e, "The integration edges of the topology couldn't be read; the response has none.");
+            }
 
             return Results.Ok(new TopologyDto(environment, nodes, rows.Select(d => new TopologyEdgeDto(d.Id, d.SourceServiceId,
                 d.TargetServiceId ?? d.TargetResourceId!.Value, Name(d.Relation), Name(d.Confidence), d.EvidenceSource, d.SpanCount,
@@ -345,13 +354,13 @@ namespace Juice.Observability.Api.Endpoints
             {
                 return null;
             }
-            var found = await source.EdgesAsync(tenantId, environmentId, MaxIntegrationEdges + 1, ct);
+            var result = await source.EdgesAsync(tenantId, environmentId, MaxIntegrationEdges, ct);
+            var found = result.Edges.Take(MaxIntegrationEdges).ToList();
             if (found.Count == 0)
             {
                 return null;
             }
-            var truncated = found.Count > MaxIntegrationEdges;
-            found = found.Take(MaxIntegrationEdges).ToList();
+            var truncated = result.Truncated;
             var have = nodes.Select(n => n.Id).ToHashSet();
             var wantedServices = found.Select(e => e.SourceServiceId).Concat(found.Where(e => e.TargetServiceId is not null).Select(e => e.TargetServiceId!.Value)).Except(have).ToList();
             var wantedResources = found.Where(e => e.TargetResourceId is not null).Select(e => e.TargetResourceId!.Value).Except(have).ToList();
@@ -374,7 +383,18 @@ namespace Juice.Observability.Api.Endpoints
             nodes.AddRange(services.Where(s => used.Contains(s.Id)).Select(s => new TopologyNodeDto(s.Id, ServiceType, s.Name, health.GetValueOrDefault(s.Id))));
             nodes.AddRange(resources.Where(r => used.Contains(r.Id)).Select(r => new TopologyNodeDto(r.Id, TypeNames[r.Type], r.DisplayName, health.GetValueOrDefault(r.Id))));
             return new IntegrationTopologyDto(kept.Select(e => new IntegrationEdgeDto(e.Id, e.SourceServiceId, e.TargetServiceId ?? e.TargetResourceId!.Value, e.Relation,
-                "declared", "integration:" + e.InstanceId.ToString("N"), e.InstanceId, e.Integration, e.Evidence, e.FirstSeen, e.LastSeen)).ToList(), truncated);
+                "declared", "integration:" + e.InstanceId.ToString("N"), e.InstanceId, PlainText(e.Integration), PlainText(e.Evidence), e.FirstSeen, e.LastSeen)).ToList(), truncated);
+        }
+
+        /// <summary>Plugin text on its way out: control, bidirectional and other format characters removed, at most 256 characters (never cut inside a surrogate pair).</summary>
+        private static string PlainText(string? text)
+        {
+            var clean = EvidenceSanitizer.Clean(text);
+            if (clean.Length <= 256)
+            {
+                return clean;
+            }
+            return clean[..(char.IsHighSurrogate(clean[255]) ? 255 : 256)];
         }
 
         private static string Name<T>(T value) where T : struct, Enum

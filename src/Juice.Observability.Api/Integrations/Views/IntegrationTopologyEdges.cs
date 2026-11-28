@@ -12,18 +12,22 @@ namespace Juice.Observability.Api.Integrations.Views
     {
         private const int MaxPages = 5;
 
-        public async Task<IReadOnlyList<TopologySourceEdge>> EdgesAsync(Guid tenantId, Guid? environmentId, int max, CancellationToken ct)
+        public async Task<TopologySourceEdges> EdgesAsync(Guid tenantId, Guid? environmentId, int max, CancellationToken ct)
         {
             var now = clock.GetUtcNow();
             var query = integrations.Relationships.AsNoTracking().Where(e => e.TenantId == tenantId && e.StaleAt > now
                 && (environmentId == null || e.EnvironmentId == null || e.EnvironmentId == environmentId))
                 .OrderByDescending(e => e.LastSeen).ThenBy(e => e.Id);
             var result = new List<TopologySourceEdge>();
-            for (var page = 0; page < MaxPages && result.Count < max; page++)
+            // A page is one more than the cap, so a full set of edges that fit is told from one that was cut.
+            var pageSize = max + 1;
+            var scanCut = false;
+            for (var page = 0; page < MaxPages && result.Count <= max; page++)
             {
-                var rows = await query.Skip(page * max).Take(max).ToListAsync(ct);
+                var rows = await query.Skip(page * pageSize).Take(pageSize).ToListAsync(ct);
                 if (rows.Count == 0)
                 {
+                    scanCut = false;
                     break;
                 }
                 var serviceIds = rows.Select(r => r.SourceServiceId).Concat(rows.Where(r => r.TargetServiceId is not null).Select(r => r.TargetServiceId!.Value)).Distinct().ToList();
@@ -40,12 +44,14 @@ namespace Juice.Observability.Api.Integrations.Views
                     result.Add(new TopologySourceEdge(r.Id, r.SourceServiceId, char.ToLowerInvariant(relation[0]) + relation[1..], r.TargetServiceId,
                         r.TargetResourceId, r.InstanceId, names[r.InstanceId], r.Evidence, r.FirstSeen, r.LastSeen));
                 }
-                if (rows.Count < max)
+                scanCut = rows.Count == pageSize;
+                if (rows.Count < pageSize)
                 {
                     break;
                 }
             }
-            return result.Take(max).ToList();
+            // Cut when more than the cap was found, or when the scan stopped at its page limit with rows left (it can no longer say whether more edges would have shown).
+            return new TopologySourceEdges(result.Take(max).ToList(), result.Count > max || scanCut);
         }
     }
 }

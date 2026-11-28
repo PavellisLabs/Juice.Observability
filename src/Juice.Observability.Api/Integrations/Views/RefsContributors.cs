@@ -19,6 +19,8 @@ namespace Juice.Observability.Api.Integrations.Views
             var now = clock.GetUtcNow();
             var rows = await subjects(integrations.Mappings.AsNoTracking().Where(m => m.TenantId == tenantId && m.SupersededAt == null))
                 .Join(integrations.ExternalRefs.AsNoTracking().Where(r => r.TenantId == tenantId), m => m.ExternalRefId, r => r.Id, (m, r) => new { m, r })
+                // The reference's instance is this tenant's too: a row in this tenant that names another tenant's instance shows nothing (and links nowhere).
+                .Where(x => integrations.Instances.Any(i => i.Id == x.r.InstanceId && i.TenantId == tenantId))
                 .OrderByDescending(x => x.r.LastSeen).ThenBy(x => x.m.Id)
                 .Take(EvidenceSanitizer.MaxItems)
                 .Select(x => new { x.r.Id, x.r.InstanceId, x.r.Kind, x.r.DisplayName, x.r.StaleAt, x.m.Basis, x.m.Confidence, x.m.Evidence })
