@@ -144,6 +144,9 @@ namespace Juice.Observability.Data
         /// </summary>
         public static void Declare(string worker) => Declared.TryAdd(worker, 0);
 
+        /// <summary>Undoes <see cref="Declare"/>: for a test that declared a worker in a process-wide set.</summary>
+        public static void Undeclare(string worker) => Declared.TryRemove(worker, out _);
+
         /// <summary>The worker is one of <see cref="KnownWorkers"/> or a module's, declared in this process: what the platform's status reports.</summary>
         public static bool IsKnownOrDeclared(string worker) => KnownWorkers.Contains(worker) || Declared.ContainsKey(worker);
 

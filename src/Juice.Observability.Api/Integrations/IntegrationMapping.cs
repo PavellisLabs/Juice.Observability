@@ -4,10 +4,8 @@ namespace Juice.Observability.Api.Integrations
 {
     internal static class IntegrationMapping
     {
-        /// <summary>The version and when it was last changed (to the millisecond, which the database keeps exactly): a rename moves the tag without moving the version a run depends on.</summary>
-        public static string Etag(IntegrationInstance i) => $"\"{i.Version}.{i.UpdatedAt.ToUnixTimeMilliseconds()}\"";
-
-        public static DateTimeOffset Stamp(DateTimeOffset t) => DateTimeOffset.FromUnixTimeMilliseconds(t.ToUnixTimeMilliseconds());
+        /// <summary>The row version, which every admin write bumps (a rename moves the tag without moving the version a run depends on).</summary>
+        public static string Etag(IntegrationInstance i) => $"\"{i.RowVersion}\"";
 
         public static IntegrationPluginDto ToDto(IntegrationDescriptor d) => new(d.Key, d.DisplayName, d.Version, [.. d.Capabilities.Select(c => c.ToString()).Order(StringComparer.Ordinal)],
             ToDto(d.Config), ToDto(d.Scope), [.. d.Secrets.Select(s => new SecretDto(s.Name, s.Label, s.Required))], [.. d.RequiredPermissions],

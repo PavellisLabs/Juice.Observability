@@ -174,7 +174,7 @@ namespace Juice.Observability.Api.Integrations
             {
                 TenantId = tenantId, PluginKey = descriptor.Key, Name = normalized.Name, Config = normalized.Config, ConfigVersion = descriptor.Config.Version,
                 SecretRefs = normalized.Refs, Scope = normalized.Scope, IntervalSeconds = normalized.Interval, State = IntegrationState.Configured,
-                CreatedBy = mutation.Actor, CreatedAt = now, UpdatedBy = mutation.Actor, UpdatedAt = IntegrationMapping.Stamp(now),
+                CreatedBy = mutation.Actor, CreatedAt = now, UpdatedBy = mutation.Actor, UpdatedAt = now,
             };
             db.Instances.Add(instance);
             mutation.Audit(ModuleAuditOutcome.Succeeded, instance.Id.ToString(), AuditData(instance));
@@ -254,9 +254,11 @@ namespace Juice.Observability.Api.Integrations
             }
             else
             {
-                // A rename changes nothing a run depends on: the version stays, so a run in flight keeps its outcome.
+                // A rename changes nothing a run depends on: the version stays, so a run in flight keeps its outcome. The row version moves, so a second
+                // writer holding the old tag loses.
+                instance.RowVersion++;
                 instance.UpdatedBy = mutation.Actor;
-                instance.UpdatedAt = IntegrationMapping.Stamp(now);
+                instance.UpdatedAt = now;
             }
             mutation.Audit(ModuleAuditOutcome.Succeeded, id.ToString(), AuditData(instance));
             if (await SaveAsync(mutation, StatusCodes.Status412PreconditionFailed, "Integration changed", ct) is { } problem)
@@ -310,7 +312,7 @@ namespace Juice.Observability.Api.Integrations
                 return Problem(StatusCodes.Status428PreconditionRequired, "If-Match required", "Send the ETag you read in If-Match.");
             }
             // A list of tags, weak ones (W/"3") and * are all forms of If-Match: any tag that is the current version, or *, satisfies it.
-            var current = IntegrationMapping.Etag(instance).Trim('"');
+            var current = instance.RowVersion.ToString(System.Globalization.CultureInfo.InvariantCulture);
             var satisfied = match.Split(',').Select(t => t.Trim()).Any(t => t == "*" || (t.StartsWith("W/", StringComparison.Ordinal) ? t[2..] : t).Trim('"') == current && t.Contains('"'));
             return satisfied
                 ? null
@@ -320,8 +322,9 @@ namespace Juice.Observability.Api.Integrations
         private static void Touch(IntegrationInstance instance, string actor, DateTimeOffset now)
         {
             instance.Version++;
+            instance.RowVersion++;
             instance.UpdatedBy = actor;
-            instance.UpdatedAt = IntegrationMapping.Stamp(now);
+            instance.UpdatedAt = now;
         }
 
         // ── Lifecycle ──────────────────────────────────────────────────────────

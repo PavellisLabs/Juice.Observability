@@ -33,7 +33,7 @@ namespace Juice.Observability.Api.Integrations
                 e.Property(i => i.LastOutcome).HasMaxLength(20);
                 e.Property(i => i.LastFailure).HasMaxLength(20);
                 e.Property(i => i.LastFailureDetail).HasMaxLength(500);
-                e.Property(i => i.Version).IsConcurrencyToken();
+                e.Property(i => i.RowVersion).IsConcurrencyToken();
                 e.Property(i => i.CreatedBy).HasMaxLength(256);
                 e.Property(i => i.UpdatedBy).HasMaxLength(256);
                 e.HasIndex(i => new { i.TenantId, i.NameKey }).IsUnique();

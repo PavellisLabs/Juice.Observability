@@ -138,6 +138,11 @@ namespace Juice.Observability.Api.Integrations.Migrations
                         .HasColumnType("character varying(64)")
                         .HasColumnName("plugin_key");
 
+                    b.Property<int>("RowVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("row_version");
+
                     b.Property<Guid?>("RunToken")
                         .HasColumnType("uuid")
                         .HasColumnName("run_token");
@@ -183,7 +188,6 @@ namespace Juice.Observability.Api.Integrations.Migrations
                         .HasColumnName("validated_hash");
 
                     b.Property<int>("Version")
-                        .IsConcurrencyToken()
                         .HasColumnType("integer")
                         .HasColumnName("version");
 

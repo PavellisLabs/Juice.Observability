@@ -35,8 +35,11 @@ namespace Juice.Observability.Api.Integrations
         public string? LastFailure { get; set; }
         public string? LastFailureDetail { get; set; }
 
-        /// <summary>Concurrency token, bumped by admin changes only (the worker's outcome writes do not).</summary>
+        /// <summary>What a run depends on: bumped by an admin change to it, not by a rename or by the worker's outcome writes. A run's outcome is dropped at another version.</summary>
         public int Version { get; set; } = 1;
+
+        /// <summary>The concurrency token and the ETag: bumped by every admin write, a rename included, so two writers holding the same tag can't both win.</summary>
+        public int RowVersion { get; set; } = 1;
         public string CreatedBy { get; set; } = "";
         public DateTimeOffset CreatedAt { get; set; }
         public string UpdatedBy { get; set; } = "";
