@@ -102,6 +102,17 @@ describe('Module routes and the installed modules (core 2.0 M3, E7)', () => {
     expect(await go('/ping')).toBe('ping');
   });
 
+  it('a pre_M3_answer_with_no_manifests_counts_as_a_failure', async () => {
+    const { go } = setup(true);
+    const modules = TestBed.inject(InstalledModules);
+    // an older server lists its modules, none with a Console manifest
+    const old = { items: [{ name: 'core', displayName: 'Core', kind: 'internal', console: null }, { name: 'slos', displayName: 'SLOs', kind: 'internal', console: null }] };
+    expect(await go('/ping', old)).toBe('**');
+    expect(modules.state()).toBe('failed');
+    expect([...modules.names()]).toEqual(['core']);
+    expect(modules.modules()).toBe(FALLBACK_MODULES);
+  });
+
   it('concurrent_guards_share_one_request', async () => {
     setup(true);
     const http = TestBed.inject(HttpTestingController);

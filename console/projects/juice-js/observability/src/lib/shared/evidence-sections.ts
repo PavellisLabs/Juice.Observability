@@ -118,7 +118,8 @@ export class EvidenceSections {
   });
 
   protected readonly shown = computed<EvidenceSectionDto[]>(() => (this.response.value()?.items ?? [])
-    .filter(s => s && typeof s.key === 'string' && !(this.skipCore() && s.module === 'core')));
+    // Only the sections of installed modules: one of a module the server doesn't list (or all but the core's, when /modules failed) is hidden.
+    .filter(s => s && typeof s.key === 'string' && this.installed.names().has(s.module) && !(this.skipCore() && s.module === 'core')));
 
   protected link(item: EvidenceItem) { return evidenceLink(item, this.patterns()); }
   protected severity(item: EvidenceItem): string | null { return item.severity && SEVERITIES.has(item.severity) ? item.severity : null; }
