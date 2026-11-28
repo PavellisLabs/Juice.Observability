@@ -23,6 +23,148 @@ namespace Juice.Observability.Api.Integrations.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("Juice.Observability.Api.Integrations.EntityMapping", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Basis")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("basis");
+
+                    b.Property<float>("Confidence")
+                        .HasColumnType("real")
+                        .HasColumnName("confidence");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("Evidence")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("evidence");
+
+                    b.Property<Guid>("ExternalRefId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("external_ref_id");
+
+                    b.Property<DateTimeOffset>("FirstSeen")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("first_seen");
+
+                    b.Property<DateTimeOffset>("LastSeen")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_seen");
+
+                    b.Property<Guid>("SubjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("subject_id");
+
+                    b.Property<string>("SubjectType")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("subject_type");
+
+                    b.Property<DateTimeOffset?>("SupersededAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("superseded_at");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_entity_mappings");
+
+                    b.HasIndex(new[] { "ExternalRefId", "SubjectType", "SubjectId", "Basis" }, "ix_entity_mappings_ref_subject_basis_active")
+                        .IsUnique()
+                        .HasFilter("superseded_at IS NULL");
+
+                    b.HasIndex(new[] { "ExternalRefId", "SubjectType" }, "ix_entity_mappings_ref_subject_type_declared")
+                        .IsUnique()
+                        .HasFilter("basis = 'Declared' AND superseded_at IS NULL");
+
+                    b.HasIndex(new[] { "TenantId", "SubjectType", "SubjectId" }, "ix_entity_mappings_subject_active")
+                        .HasFilter("superseded_at IS NULL");
+
+                    b.ToTable("entity_mappings", "integrations");
+                });
+
+            modelBuilder.Entity("Juice.Observability.Api.Integrations.ExternalRef", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Attributes")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("attributes");
+
+                    b.Property<string>("DisplayName")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("display_name");
+
+                    b.Property<string>("ExternalId")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("external_id");
+
+                    b.Property<DateTimeOffset>("FirstSeen")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("first_seen");
+
+                    b.Property<Guid>("InstanceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("instance_id");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("kind");
+
+                    b.Property<DateTimeOffset>("LastSeen")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_seen");
+
+                    b.Property<int>("RowVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("row_version");
+
+                    b.Property<DateTimeOffset>("StaleAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("stale_at");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_external_refs");
+
+                    b.HasIndex(new[] { "InstanceId", "Kind", "ExternalId" }, "ix_external_refs_instance_kind_external_id")
+                        .IsUnique();
+
+                    b.HasIndex(new[] { "TenantId", "StaleAt" }, "ix_external_refs_tenant_id_stale_at");
+
+                    b.ToTable("external_refs", "integrations");
+                });
+
             modelBuilder.Entity("Juice.Observability.Api.Integrations.IntegrationCheckpointRow", b =>
                 {
                     b.Property<Guid>("InstanceId")
@@ -204,6 +346,97 @@ namespace Juice.Observability.Api.Integrations.Migrations
                     b.ToTable("integration_instances", "integrations");
                 });
 
+            modelBuilder.Entity("Juice.Observability.Api.Integrations.RelationshipEvidence", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("EnvironmentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("environment_id");
+
+                    b.Property<string>("Evidence")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("evidence");
+
+                    b.Property<DateTimeOffset>("FirstSeen")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("first_seen");
+
+                    b.Property<Guid>("InstanceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("instance_id");
+
+                    b.Property<DateTimeOffset>("LastSeen")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_seen");
+
+                    b.Property<string>("Relation")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("relation");
+
+                    b.Property<Guid>("SourceServiceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("source_service_id");
+
+                    b.Property<DateTimeOffset>("StaleAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("stale_at");
+
+                    b.Property<Guid?>("TargetResourceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("target_resource_id");
+
+                    b.Property<Guid?>("TargetServiceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("target_service_id");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_relationship_evidence");
+
+                    b.HasIndex(new[] { "InstanceId", "SourceServiceId", "Relation", "TargetServiceId", "TargetResourceId", "EnvironmentId" }, "ix_relationship_evidence_edge")
+                        .IsUnique();
+
+                    NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex(new[] { "InstanceId", "SourceServiceId", "Relation", "TargetServiceId", "TargetResourceId", "EnvironmentId" }, "ix_relationship_evidence_edge"), false);
+
+                    b.HasIndex(new[] { "TenantId", "StaleAt" }, "ix_relationship_evidence_tenant_id_stale_at");
+
+                    b.ToTable("relationship_evidence", "integrations", t =>
+                        {
+                            t.HasCheckConstraint("ck_relationship_evidence_one_target", "(target_service_id IS NULL) <> (target_resource_id IS NULL)");
+                        });
+                });
+
+            modelBuilder.Entity("Juice.Observability.Api.Integrations.EntityMapping", b =>
+                {
+                    b.HasOne("Juice.Observability.Api.Integrations.ExternalRef", null)
+                        .WithMany("Mappings")
+                        .HasForeignKey("ExternalRefId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_entity_mappings_external_refs_external_ref_id");
+                });
+
+            modelBuilder.Entity("Juice.Observability.Api.Integrations.ExternalRef", b =>
+                {
+                    b.HasOne("Juice.Observability.Api.Integrations.IntegrationInstance", null)
+                        .WithMany()
+                        .HasForeignKey("InstanceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_external_refs_integration_instances_instance_id");
+                });
+
             modelBuilder.Entity("Juice.Observability.Api.Integrations.IntegrationCheckpointRow", b =>
                 {
                     b.HasOne("Juice.Observability.Api.Integrations.IntegrationInstance", null)
@@ -212,6 +445,21 @@ namespace Juice.Observability.Api.Integrations.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_integration_checkpoints_integration_instances_instance_id");
+                });
+
+            modelBuilder.Entity("Juice.Observability.Api.Integrations.RelationshipEvidence", b =>
+                {
+                    b.HasOne("Juice.Observability.Api.Integrations.IntegrationInstance", null)
+                        .WithMany()
+                        .HasForeignKey("InstanceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_relationship_evidence_integration_instances_instance_id");
+                });
+
+            modelBuilder.Entity("Juice.Observability.Api.Integrations.ExternalRef", b =>
+                {
+                    b.Navigation("Mappings");
                 });
 
             modelBuilder.Entity("Juice.Observability.Api.Integrations.IntegrationInstance", b =>

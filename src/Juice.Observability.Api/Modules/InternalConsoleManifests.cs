@@ -57,7 +57,7 @@ namespace Juice.Observability.Api.Modules
 
         /// <summary>Integration instances (integration core I1): the list and an instance's page, under Configure.</summary>
         public static ConsoleManifest Integrations { get; } = new(Package,
-            [Route("integrations"), Route("integrations/:id")],
+            [Route("integrations"), Route("integrations/:id"), Route("integrations/:id/refs/:ref")],
             [Entry("integrations", "Integrations", "integrations", "extension", 330, ConsoleMenuGroups.Configure)]);
 
         /// <summary>

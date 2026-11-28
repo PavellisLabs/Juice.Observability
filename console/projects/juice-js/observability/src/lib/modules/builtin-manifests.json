@@ -292,6 +292,10 @@
           {
             "path": "integrations/:id",
             "policy": null
+          },
+          {
+            "path": "integrations/:id/refs/:ref",
+            "policy": null
           }
         ],
         "menu": [

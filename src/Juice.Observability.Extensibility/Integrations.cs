@@ -18,9 +18,105 @@ public interface IIntegrationCollector
     Task<CollectionOutcome> CollectAsync(IntegrationRunContext context, ICollectionSinks sinks, CancellationToken ct);
 }
 
-/// <summary>Where a collector puts what it found. Members arrive in I2 (entities, mappings) and I3 (changes); implemented by the core only.</summary>
+/// <summary>
+/// Where a collector puts what it found: external references, mappings of them to core entities, and relationship evidence between core entities. Implemented by
+/// the core only. A write is checked and buffered; the buffer is saved with the run's outcome, only for a run that Succeeded or was Partial, and the sinks are
+/// closed once <see cref="IIntegrationCollector.CollectAsync"/> returns. Members arrive in I3 too (changes).
+/// </summary>
 public interface ICollectionSinks
 {
+    IExternalRefSink ExternalRefs { get; }
+
+    IMappingSink Mappings { get; }
+
+    IRelationshipEvidenceSink Relationships { get; }
+}
+
+/// <summary>
+/// What a sink did with a write. <see cref="Accepted"/> means buffered: whether it was saved (and whether a core entity it names exists) is known only at the
+/// commit, which is counted in the metrics and never reported back.
+/// </summary>
+public enum SinkWrite { Accepted, Invalid, NotDeclared, OverLimit, Closed }
+
+public interface IExternalRefSink
+{
+    /// <summary>Needs the Discovery or Metadata capability. Kind <c>&lt;module&gt;.&lt;name&gt;</c> of the plugin's module.</summary>
+    SinkWrite Upsert(ExternalRefInput reference);
+}
+
+public sealed record ExternalRefInput(string Kind, string ExternalId, string DisplayName, IReadOnlyDictionary<string, string>? Attributes = null);
+
+/// <summary>How a mapping was made. <see cref="Declared"/> comes only from an admin: a plugin's mapping with it is refused.</summary>
+public enum MappingBasis { Identifier, Declared, Rule, Inferred }
+
+public interface IMappingSink
+{
+    /// <summary>
+    /// Maps a reference (reported earlier or in this run) to a core entity. Needs the Discovery or Correlation capability. <paramref name="confidence"/> is for
+    /// <see cref="MappingBasis.Inferred"/> only (above 0, below 1); any other basis is 1.0.
+    /// </summary>
+    SinkWrite Map(string kind, string externalId, CoreEntityRef subject, MappingBasis basis, string evidence, double confidence = 1.0);
+}
+
+public enum IntegrationRelation { Calls, PublishesTo, ConsumesFrom, UsesDatabase }
+
+public interface IRelationshipEvidenceSink
+{
+    /// <summary>Needs the Relationship capability. The source must be a Service and the target a Service or a Resource; anything else is Invalid.</summary>
+    SinkWrite Report(CoreEntityRef source, IntegrationRelation relation, CoreEntityRef target, string evidence, string? environment = null);
+}
+
+public enum CoreEntityKind { Service, ServiceInstance, Resource, Environment, Application }
+
+public enum CoreResourceType { Host, Container, KubernetesPod, MessagingDestination, Database }
+
+/// <summary>
+/// A core entity named by its natural key, never by id. It is resolved at the commit, only in the instance's tenant; a key that matches nothing is dropped, and
+/// nothing is created for it.
+/// </summary>
+public sealed record CoreEntityRef
+{
+    private CoreEntityRef(CoreEntityKind kind, string? serviceNamespace, string? name, CoreResourceType? resourceType, string? key, string? environment, string? instanceKey)
+    {
+        Kind = kind;
+        ServiceNamespace = serviceNamespace;
+        Name = name;
+        ResourceType = resourceType;
+        Key = key;
+        EnvironmentKey = environment;
+        InstanceKey = instanceKey;
+    }
+
+    public static CoreEntityRef Service(string serviceNamespace, string name) => new(CoreEntityKind.Service, serviceNamespace ?? "", name ?? "", null, null, null, null);
+
+    public static CoreEntityRef Resource(CoreResourceType type, string key) => new(CoreEntityKind.Resource, null, null, type, key ?? "", null, null);
+
+    public static CoreEntityRef ServiceInstance(string serviceNamespace, string name, string environment, string instanceKey)
+        => new(CoreEntityKind.ServiceInstance, serviceNamespace ?? "", name ?? "", null, null, environment ?? "", instanceKey ?? "");
+
+    public static CoreEntityRef Environment(string key) => new(CoreEntityKind.Environment, null, null, null, key ?? "", null, null);
+
+    public static CoreEntityRef Application(string key) => new(CoreEntityKind.Application, null, null, null, key ?? "", null, null);
+
+    public CoreEntityKind Kind { get; }
+
+    /// <summary>Service and ServiceInstance.</summary>
+    public string? ServiceNamespace { get; }
+
+    /// <summary>Service and ServiceInstance.</summary>
+    public string? Name { get; }
+
+    /// <summary>Resource.</summary>
+    public CoreResourceType? ResourceType { get; }
+
+    /// <summary>Resource, Environment and Application.</summary>
+    public string? Key { get; }
+
+    /// <summary>ServiceInstance.</summary>
+    public string? EnvironmentKey { get; }
+
+    /// <summary>ServiceInstance.</summary>
+    public string? InstanceKey { get; }
 }
 
 /// <summary>What a plugin is, declared once at registration and validated at composition.</summary>

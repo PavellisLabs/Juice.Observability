@@ -100,6 +100,8 @@ namespace Juice.Observability.Api.Modules
             }
             module.AddModuleData<IntegrationsDbContext>();
             IntegrationHealthComposition.Add(module);
+            IntegrationRefsComposition.Add(module);
+            Juice.Observability.Api.Integrations.Views.IntegrationViewsComposition.Add(module);
         }
 
         public void MapEndpoints(IModuleEndpointsBuilder endpoints)
