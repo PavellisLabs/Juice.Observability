@@ -160,7 +160,8 @@ namespace Juice.Observability.Tests.ModuleNotifications
             var builder = Core();
             var before = Keys(builder.Services);
             Refused<DeclaresThenFailsModule>(builder);
-            // Its types were appended as it went; the next AddNotificationTypes call takes them back.
+            // Its types were appended as it went; the refusal takes them back at once, not only the next AddNotificationTypes call.
+            Assert.Equal(before, Keys(builder.Services));
             builder.AddObservabilityModule<NotifySampleModule>();
             Assert.Equal([.. before, NotifySampleModule.Ping], Keys(builder.Services));
         }

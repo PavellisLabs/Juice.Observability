@@ -104,7 +104,7 @@ namespace Juice.Observability.Notifications
             }
             var options = Options(b);
             var records = b.Services.Where(d => d.ServiceType == typeof(ModuleNotificationTypes)).Select(d => d.ImplementationInstance).OfType<ModuleNotificationTypes>().ToList();
-            TakeBackRefused(options, records);
+            TakeBack(options, records);
 
             var core = ObservabilityTypes.Core().Select(t => t.Key).OfType<string>().ToHashSet(StringComparer.Ordinal);
             var taken = options.Types.Select(t => t.Key).OfType<string>().ToHashSet(StringComparer.Ordinal);
@@ -246,8 +246,16 @@ namespace Juice.Observability.Notifications
             => b.Services.LastOrDefault(d => d.ServiceType == typeof(NotificationsEmbeddedOptions))?.ImplementationInstance as NotificationsEmbeddedOptions
                 ?? throw new ModuleCompositionException($"Module '{b.Module.Name}' notification types are refused: the notification pipeline isn't registered (AddJuiceObservability registers it).");
 
-        /// <summary>A module refused after it declared types leaves its records out of the services (they are put back as they were): the types it appended go with them.</summary>
-        private static void TakeBackRefused(NotificationsEmbeddedOptions options, IReadOnlyList<ModuleNotificationTypes> records)
+        /// <summary>The composer's rollback path: services are back as they were before the refused module, and its appended types go with its records.</summary>
+        internal static void TakeBackRefused(IServiceCollection services)
+        {
+            if (services.LastOrDefault(d => d.ServiceType == typeof(NotificationsEmbeddedOptions))?.ImplementationInstance is NotificationsEmbeddedOptions options)
+            {
+                TakeBack(options, services.Where(d => d.ServiceType == typeof(ModuleNotificationTypes)).Select(d => d.ImplementationInstance).OfType<ModuleNotificationTypes>().ToList());
+            }
+        }
+
+        private static void TakeBack(NotificationsEmbeddedOptions options, IReadOnlyList<ModuleNotificationTypes> records)
         {
             if (!Appended.TryGetValue(options, out var appended))
             {
