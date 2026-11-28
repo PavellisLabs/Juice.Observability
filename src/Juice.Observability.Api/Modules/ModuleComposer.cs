@@ -143,13 +143,43 @@ namespace Juice.Observability.Api.Modules
             return this;
         }
 
+        private List<(string Segment, string Owner)> TakenSegments()
+            => registry.Entries.SelectMany(e => (e.Manifest?.Routes.Select(r => r.Path).Concat(e.Manifest.Menu.Select(m => m.Route)) ?? [])
+                .Select(path => (Segment: InternalConsoleManifests.FirstSegment(path), Owner: e.Info.Name))).Distinct().ToList();
+
+        /// <summary>
+        /// The other direction of <see cref="RouteCollision"/>, for a module composed after the one whose route starts with its name: the order modules
+        /// are added in doesn't decide. Checked for every external module, with a manifest or without.
+        /// </summary>
+        private string? NameCollision()
+            => TakenSegments().FirstOrDefault(t => t.Segment == Module.Name && t.Owner != Module.Name) is { Owner: not null } own
+                ? $"the module name '{Module.Name}' is the first segment of a route of module '{own.Owner}'"
+                : null;
+
+        /// <summary>An external module's menu key can't be a core menu id or key (alerts, approvals, the observability-* groups, notifications-admin-*) or another module's.</summary>
+        private string? MenuKeyClash(ConsoleManifest manifest)
+        {
+            foreach (var key in manifest.Menu.Select(m => m.Key))
+            {
+                if (InternalConsoleManifests.IsReservedMenuKey(key))
+                {
+                    return $"the menu key '{key}' is one of the core's";
+                }
+                if (registry.Entries.FirstOrDefault(e => e.Manifest?.Menu.Any(m => m.Key == key) == true) is { } other)
+                {
+                    return $"the menu key '{key}' is used by module '{other.Info.Name}'";
+                }
+            }
+            return null;
+        }
+
         /// <summary>
         /// The first segment of an external module's route or menu route can't be one the Console's core uses, another module's name, or the first
         /// segment of a route another module declared: the Console would route a page to the wrong module. The Console refuses the same.
         /// </summary>
         private string? RouteCollision(ConsoleManifest manifest)
         {
-            var taken = registry.Entries.SelectMany(e => e.Manifest?.Routes.Select(r => (Segment: InternalConsoleManifests.FirstSegment(r.Path), Owner: e.Info.Name)) ?? []).ToList();
+            var taken = TakenSegments();
             foreach (var path in manifest.Routes.Select(r => r.Path).Concat(manifest.Menu.Select(m => m.Route)))
             {
                 var segment = InternalConsoleManifests.FirstSegment(path);
@@ -185,6 +215,10 @@ namespace Juice.Observability.Api.Modules
             if (!isInternal && _manifest is not null && RouteCollision(_manifest) is { } collision)
             {
                 throw new ModuleCompositionException($"Module '{Module.Name}' Console manifest is refused: {collision}");
+            }
+            if (!isInternal && (NameCollision() ?? (_manifest is null ? null : MenuKeyClash(_manifest))) is { } clash)
+            {
+                throw new ModuleCompositionException($"Module '{Module.Name}' Console manifest is refused: {clash}");
             }
             return new ModuleEntry(module, isInternal, _manifest, _policies, _migrations);
         }

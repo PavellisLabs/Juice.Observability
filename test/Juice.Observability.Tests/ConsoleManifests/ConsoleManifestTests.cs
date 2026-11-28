@@ -178,6 +178,45 @@ namespace Juice.Observability.Tests.ConsoleManifests
             return builder;
         }
 
+        [Fact]
+        public void A_module_named_like_an_earlier_modules_route_segment_is_refused_whatever_the_order()
+        {
+            var builder = Core();
+            builder.AddObservabilityModule<EarlyRouteModule>();
+            // composed later, the module's name is the first segment of a route the earlier module declared
+            Assert.Contains("manifest-early", Assert.Throws<ModuleCompositionException>(() => builder.AddObservabilityModule<LateNamedModule>()).Message);
+            // and the other way round, a manifest-less module's name
+            var other = Core();
+            other.AddObservabilityModule<BareModule>();
+            Assert.Contains("name of another module", Assert.Throws<ModuleCompositionException>(() => other.AddObservabilityModule<TakesBareNameModule>()).Message);
+        }
+
+        [Theory]
+        [InlineData("alerts")]
+        [InlineData("approvals")]
+        [InlineData("overview")]
+        [InlineData("rules")]
+        [InlineData("observability-explore")]
+        [InlineData("observability-anything")]
+        [InlineData("notifications-admin-inbox")]
+        public void A_menu_key_of_the_core_is_refused(string key)
+        {
+            ClashingKey.Value = key;
+            Assert.Contains("menu key", Refused<ClashingKeyModule>().Message);
+        }
+
+        [Fact]
+        public void A_menu_key_of_another_module_is_refused()
+        {
+            var builder = Core();
+            builder.AddObservabilityModule<FirstModule>();
+            ClashingKey.Value = "k0";
+            var e = Assert.Throws<ModuleCompositionException>(() => builder.AddObservabilityModule<ClashingKeyModule>());
+            Assert.Contains("manifest-first", e.Message);
+            ClashingKey.Value = "clash-free";
+            builder.AddObservabilityModule<ClashingKeyModule>();
+        }
+
         private static ModuleCompositionException Refused<T>() where T : IObservabilityModule, new()
             => Assert.Throws<ModuleCompositionException>(() => Core().AddObservabilityModule<T>());
 
@@ -201,6 +240,25 @@ namespace Juice.Observability.Tests.ConsoleManifests
         private sealed class SlosSegmentModule() : ManifestModule("manifest-slos-seg", Of("manifest-slos-seg", "slos"));
         private sealed class AuthSegmentModule() : ManifestModule("manifest-auth-seg", Of("manifest-auth-seg", "auth/callback"));
         private sealed class TakesFirstsSegmentModule() : ManifestModule("manifest-third", Of("manifest-third", "firsts/other"));
-        private sealed class TakesModuleNameModule() : ManifestModule("manifest-name-seg", Of("manifest-name-seg", "manifest-first"));
+        private sealed class EarlyRouteModule() : ManifestModule("manifest-early", Of("manifest-early", "manifest-late/x"));
+        private sealed class LateNamedModule() : ManifestModule("manifest-late", Of("manifest-late", "manifest-late"));
+        private sealed class BareModule : IObservabilityModule
+        {
+            public ModuleInfo Info { get; } = new("manifest-bare", "Bare", "1.0.0", "[2.0.0,3.0.0)");
+
+            public void ConfigureServices(IModuleServicesBuilder module) { }
+        }
+
+        private sealed class TakesBareNameModule() : ManifestModule("manifest-takes-bare", Of("manifest-takes-bare", "manifest-bare"));
+
+        private static class ClashingKey
+        {
+            public static string Value = "";
+        }
+
+        private sealed class ClashingKeyModule() : ManifestModule("manifest-clash",
+            new("@juice-js/observability-manifest-clash", [new ConsoleRoute("clashes", null)], [new ConsoleMenuEntry(ClashingKey.Value, "Clash", "clashes", null, null, 1)]));
+
+        private sealed class TakesModuleNameModule(): ManifestModule("manifest-name-seg", Of("manifest-name-seg", "manifest-first"));
     }
 }
