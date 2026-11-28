@@ -141,8 +141,8 @@ namespace Juice.Observability.Tests.ConsoleManifests
             var response = await client.GetAsync("/api/v1/modules", TestContext.Current.CancellationToken);
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
             var items = (await response.Content.ReadFromJsonAsync<ModulesDto>(TestContext.Current.CancellationToken))!.Items;
-            Assert.Equal(["core", "slos", "agents"], items.Select(i => i.Name));
-            Assert.Equal(Internal.Select(m => m.Package), items.Select(i => i.Console!.Package));
+            Assert.Equal(["core", "slos", "agents", "integrations"], items.Select(i => i.Name));
+            Assert.Equal(Internal.Select(m => m.Package).Append(InternalConsoleManifests.Package), items.Select(i => i.Console!.Package));
         }
 
         [Fact]

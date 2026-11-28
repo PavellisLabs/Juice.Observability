@@ -277,6 +277,16 @@
           }
         ]
       }
+    },
+    {
+      "name": "integrations",
+      "displayName": "Integrations",
+      "kind": "module",
+      "console": {
+        "package": "@juice-js/observability",
+        "routes": [],
+        "menu": []
+      }
     }
   ]
 }
