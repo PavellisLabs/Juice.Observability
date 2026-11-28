@@ -38,7 +38,16 @@ export interface TopologyEdge {
   id: string; source: string; target: string; relation: string; confidence: string; evidenceSource: string;
   spanCount: number; firstSeen: string; lastSeen: string;
 }
-export interface Topology { environment: string | null; nodes: TopologyNode[]; edges: TopologyEdge[]; truncated: boolean; }
+/** An edge an integration plugin reported (integration core I2): always `declared`, never a trace edge; drawn apart from `edges`. */
+export interface IntegrationEdge {
+  id: string; source: string; target: string; relation: string; confidence: 'declared'; evidenceSource: string;
+  instanceId: string; integration: string; evidence: string; firstSeen: string; lastSeen: string;
+}
+export interface Topology {
+  environment: string | null; nodes: TopologyNode[]; edges: TopologyEdge[]; truncated: boolean;
+  /** Absent when no integration reported an edge, so the JSON of a deployment without integrations is unchanged. */
+  integration?: { edges: IntegrationEdge[]; truncated: boolean } | null;
+}
 
 export interface Alert {
   id: string; rule: string; subjectKey: string; subjectType: string; subjectId: string | null; environment: string | null;
