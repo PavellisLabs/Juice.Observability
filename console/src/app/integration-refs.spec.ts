@@ -5,7 +5,7 @@ import { BehaviorSubject, EMPTY, Observable, of, throwError } from 'rxjs';
 import { ApiService, OBSERVABILITY_CAN_ADMIN, OBSERVABILITY_OPTIONS } from '@juice-js/observability';
 import { ExternalRefDto, ExternalRefMappingDto, IntegrationsApi } from '../../projects/juice-js/observability/src/lib/core/integrations-api';
 import { Topology } from '../../projects/juice-js/observability/src/lib/core/models';
-import { ExternalRefPage, InstanceReferences, mappingBasisText } from '../../projects/juice-js/observability/src/lib/pages/external-ref.page';
+import { ExternalRefPage, InstanceReferences, mappingBasisText, subjectRoute } from '../../projects/juice-js/observability/src/lib/pages/external-ref.page';
 import { ResourcePage } from '../../projects/juice-js/observability/src/lib/pages/resource.page';
 import { INTEGRATION_EDGE_STYLE, TopologyPage, integrationEdgeElements } from '../../projects/juice-js/observability/src/lib/pages/topology.page';
 
@@ -58,7 +58,7 @@ async function openRef(ref: ExternalRefDto, integrations: Api = {}, core: Api = 
   const calls = setup({ externalRef: () => of(ref), ...integrations }, core, admin);
   const fixture = TestBed.createComponent(ExternalRefPage);
   fixture.componentRef.setInput('id', ref.instanceId);
-  fixture.componentRef.setInput('refId', ref.id);
+  fixture.componentRef.setInput('ref', ref.id);
   await flush(fixture);
   return { fixture, calls };
 }
@@ -233,5 +233,14 @@ describe('integration references (I2)', () => {
     fixture.componentRef.setInput('id', 'res1');
     await flush(fixture);
     expect(calls['serviceEvidence']?.[0]?.[0]).toBe('res1');
+  });
+});
+
+describe('mapping subjects (I2)', () => {
+  it('links_service_and_resource_subjects_only', () => {
+    const m = (subjectType: string) => ({ subjectType, subjectId: 'x' });
+    expect(subjectRoute(m('service'))).toEqual(['services', 'x']);
+    expect(subjectRoute(m('resource'))).toEqual(['resources', 'x']);
+    for (const t of ['serviceInstance', 'environment', 'application']) expect(subjectRoute(m(t))).toBeNull();
   });
 });

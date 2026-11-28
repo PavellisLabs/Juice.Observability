@@ -112,14 +112,14 @@ export class InstanceReferences {
     <jc-context-bar>
       <a [routerLink]="['integrations'] | jcLink" class="jc-crumb">Integrations</a>
       <span class="jc-crumb-sep">›</span>
-      <a [routerLink]="['integrations', id()] | jcLink" class="jc-crumb">{{ ref()?.instanceName ?? 'Integration' }}</a>
+      <a [routerLink]="['integrations', id()] | jcLink" class="jc-crumb">{{ item()?.instanceName ?? 'Integration' }}</a>
       <span class="jc-crumb-sep">›</span>
-      <h1 data-testid="ref-name">{{ ref()?.displayName ?? 'Reference' }}</h1>
+      <h1 data-testid="ref-name">{{ item()?.displayName ?? 'Reference' }}</h1>
     </jc-context-bar>
     @if (data.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
     @if (data.error()) { <p class="jc-error" data-testid="ref-load-error">{{ error() }}</p> }
 
-    @if (ref(); as r) {
+    @if (item(); as r) {
       <section class="jc-card" data-testid="ref-detail">
         <p>
           <span class="jc-mono" data-testid="ref-kind">{{ r.kind }}</span>
@@ -205,7 +205,7 @@ export class ExternalRefPage {
   private readonly canAdmin = inject(OBSERVABILITY_CAN_ADMIN);
   /** The instance in the route; the reference's own `instanceId` is what the data says. */
   readonly id = input.required<string>();
-  readonly refId = input.required<string>();
+  readonly ref = input.required<string>();
   protected readonly admin = () => this.canAdmin();
   protected readonly types = SUBJECT_TYPES;
   protected readonly busy = signal(false);
@@ -216,9 +216,9 @@ export class ExternalRefPage {
   protected readonly note = signal('');
   protected readonly chosen = signal<{ id: string; displayName: string; key: string } | null>(null);
 
-  protected readonly data = apiResource({ params: () => this.refId(), stream: ({ params }) => this.api.externalRef(params) });
+  protected readonly data = apiResource({ params: () => this.ref(), stream: ({ params }) => this.api.externalRef(params) });
   protected readonly error = computed(() => problemText(this.data.error()));
-  protected readonly ref = computed(() => this.data.value() ?? null);
+  protected readonly item = computed(() => this.data.value() ?? null);
 
   /** Services and resources to pick from, read only once an admin opens the picker. */
   protected readonly subjects = apiResource({
