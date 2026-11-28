@@ -52,32 +52,161 @@ namespace Juice.Observability.Api.Integrations
     /// </summary>
     internal sealed class RunSinks : ICollectionSinks
     {
-        // The first commit holds the seam only: the checks and the buffer follow in the next one, so for now every write is closed.
-        private sealed class Shut : IExternalRefSink, IMappingSink, IRelationshipEvidenceSink
+        public const string RefsSink = "refs", MappingsSink = "mappings", RelationshipsSink = "relationships";
+
+        private readonly string _module;
+        private readonly bool _canRef, _canMap, _canRelate;
+        private readonly IntegrationsOptions _options;
+        private readonly Action<string, string>? _onWrite;
+        private readonly object _gate = new();
+        private readonly Dictionary<(string, string), BufferedRef> _refs = [];
+        private readonly Dictionary<(string, string, CoreEntityRef, MappingBasis), BufferedMapping> _mappings = [];
+        private readonly Dictionary<(CoreEntityRef, IntegrationRelation, CoreEntityRef, string?), BufferedRelationship> _relationships = [];
+        private int _invalid, _notDeclared, _overLimit;
+        private bool _sealed;
+
+        /// <param name="pluginKey">The plugin's key: its module is the one its kinds must start with.</param>
+        /// <param name="capabilities">What the plugin declared: they decide which sinks it may write to.</param>
+        /// <param name="options">The per-run caps.</param>
+        /// <param name="onWrite">Told the sink and the result of every write (the metric): <c>accepted</c>, <c>invalid</c>, <c>not_declared</c>, <c>over_limit</c>, <c>closed</c>.</param>
+        public RunSinks(string pluginKey, IReadOnlySet<IntegrationCapability> capabilities, IntegrationsOptions options, Action<string, string>? onWrite = null)
         {
-            public SinkWrite Upsert(ExternalRefInput reference) => SinkWrite.Closed;
-
-            public SinkWrite Map(string kind, string externalId, CoreEntityRef subject, MappingBasis basis, string evidence, double confidence = 1.0) => SinkWrite.Closed;
-
-            public SinkWrite Report(CoreEntityRef source, IntegrationRelation relation, CoreEntityRef target, string evidence, string? environment = null) => SinkWrite.Closed;
+            var dot = pluginKey.IndexOf('.', StringComparison.Ordinal);
+            _module = dot < 0 ? pluginKey : pluginKey[..dot];
+            _canRef = capabilities.Contains(IntegrationCapability.Discovery) || capabilities.Contains(IntegrationCapability.Metadata);
+            _canMap = capabilities.Contains(IntegrationCapability.Discovery) || capabilities.Contains(IntegrationCapability.Correlation);
+            _canRelate = capabilities.Contains(IntegrationCapability.Relationship);
+            _options = options;
+            _onWrite = onWrite;
+            ExternalRefs = new RefSink(this);
+            Mappings = new MappingSink(this);
+            Relationships = new RelationshipSink(this);
         }
 
-        private readonly Shut _shut = new();
+        public IExternalRefSink ExternalRefs { get; }
 
-        public IExternalRefSink ExternalRefs => _shut;
+        public IMappingSink Mappings { get; }
 
-        public IMappingSink Mappings => _shut;
-
-        public IRelationshipEvidenceSink Relationships => _shut;
+        public IRelationshipEvidenceSink Relationships { get; }
 
         /// <summary>From now on every write is <see cref="SinkWrite.Closed"/>.</summary>
         public void Seal()
         {
+            lock (_gate)
+            {
+                _sealed = true;
+            }
         }
 
-        public RefusedWrites Refused => default;
+        public RefusedWrites Refused
+        {
+            get
+            {
+                lock (_gate)
+                {
+                    return new(_invalid, _notDeclared, _overLimit);
+                }
+            }
+        }
 
         /// <summary>The buffer as it is now (a copy). Call after <see cref="Seal"/>.</summary>
-        public SinkBatch Batch() => SinkBatch.Empty;
+        public SinkBatch Batch()
+        {
+            lock (_gate)
+            {
+                return new SinkBatch([.. _refs.Values], [.. _mappings.Values], [.. _relationships.Values]);
+            }
+        }
+
+        private SinkWrite Write(string sink, bool capable, Func<bool> valid, Func<bool> room, Action add)
+        {
+            SinkWrite result;
+            lock (_gate)
+            {
+                if (_sealed)
+                {
+                    result = SinkWrite.Closed;
+                }
+                else if (!capable)
+                {
+                    _notDeclared++;
+                    result = SinkWrite.NotDeclared;
+                }
+                else if (!valid())
+                {
+                    _invalid++;
+                    result = SinkWrite.Invalid;
+                }
+                else if (!room())
+                {
+                    _overLimit++;
+                    result = SinkWrite.OverLimit;
+                }
+                else
+                {
+                    add();
+                    result = SinkWrite.Accepted;
+                }
+            }
+            _onWrite?.Invoke(sink, result switch
+            {
+                SinkWrite.Accepted => "accepted",
+                SinkWrite.Invalid => "invalid",
+                SinkWrite.NotDeclared => "not_declared",
+                SinkWrite.OverLimit => "over_limit",
+                _ => "closed",
+            });
+            return result;
+        }
+
+        private sealed class RefSink(RunSinks owner) : IExternalRefSink
+        {
+            public SinkWrite Upsert(ExternalRefInput reference)
+            {
+                var key = reference is null ? default : (reference.Kind, reference.ExternalId);
+                return owner.Write(RefsSink, owner._canRef,
+                    () => reference is not null && SinkChecks.Kind(reference.Kind, owner._module) && SinkChecks.Text(reference.ExternalId) && SinkChecks.Text(reference.DisplayName)
+                        && SinkChecks.Attributes(reference.Attributes),
+                    () => owner._refs.ContainsKey(key) || owner._refs.Count < owner._options.MaxRefsPerRun,
+                    () => owner._refs[key] = new BufferedRef(reference!.Kind, reference.ExternalId, reference.DisplayName,
+                        new Dictionary<string, string>(reference.Attributes ?? new Dictionary<string, string>(), StringComparer.Ordinal)));
+            }
+        }
+
+        private sealed class MappingSink(RunSinks owner) : IMappingSink
+        {
+            public SinkWrite Map(string kind, string externalId, CoreEntityRef subject, MappingBasis basis, string evidence, double confidence = 1.0)
+            {
+                float stored = 1f;
+                var key = (kind, externalId, subject, basis);
+                return owner.Write(MappingsSink, owner._canMap,
+                    () =>
+                    {
+                        if (!Enum.IsDefined(basis) || basis == MappingBasis.Declared || !SinkChecks.Kind(kind, owner._module) || !SinkChecks.Text(externalId)
+                            || !SinkChecks.Entity(subject) || !SinkChecks.Text(evidence) || SinkChecks.Confidence(basis, confidence) is not { } c)
+                        {
+                            return false;
+                        }
+                        stored = c;
+                        return true;
+                    },
+                    () => owner._mappings.ContainsKey(key) || owner._mappings.Count < owner._options.MaxMappingsPerRun,
+                    () => owner._mappings[key] = new BufferedMapping(kind, externalId, subject, basis, evidence, stored));
+            }
+        }
+
+        private sealed class RelationshipSink(RunSinks owner) : IRelationshipEvidenceSink
+        {
+            public SinkWrite Report(CoreEntityRef source, IntegrationRelation relation, CoreEntityRef target, string evidence, string? environment = null)
+            {
+                var key = (source, relation, target, environment);
+                return owner.Write(RelationshipsSink, owner._canRelate,
+                    () => Enum.IsDefined(relation) && SinkChecks.Entity(source) && SinkChecks.Entity(target) && source.Kind == CoreEntityKind.Service
+                        && target.Kind is CoreEntityKind.Service or CoreEntityKind.Resource && !source.Equals(target) && SinkChecks.Text(evidence)
+                        && (environment is null || SinkChecks.Text(environment)),
+                    () => owner._relationships.ContainsKey(key) || owner._relationships.Count < owner._options.MaxRelationshipsPerRun,
+                    () => owner._relationships[key] = new BufferedRelationship(source, relation, target, evidence, environment));
+            }
+        }
     }
 }

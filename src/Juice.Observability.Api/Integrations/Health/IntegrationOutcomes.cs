@@ -9,6 +9,13 @@ namespace Juice.Observability.Api.Integrations.Health
         public static readonly TimeSpan MaxRetryAfter = TimeSpan.FromHours(24);
 
         /// <summary>
+        /// A Succeeded collection whose sinks refused writes is Partial, with the core's own detail (never the plugin's text): what the plugin meant to say wasn't
+        /// all kept. Any other outcome is returned as it is.
+        /// </summary>
+        public static CollectionOutcome WithRefusals(CollectionOutcome outcome, RefusedWrites refused)
+            => outcome.Result == CollectionResult.Succeeded && refused.Detail is { } detail ? outcome with { Result = CollectionResult.Partial, Detail = detail } : outcome;
+
+        /// <summary>
         /// Succeeded: Enabled. Partial: Degraded. Failed (timeout and throws too): one more failure in a row, Degraded, or Failed at <paramref name="failedAfter"/>.
         /// Authentication, permission and configuration failures are Failed at once: retrying with the same credentials or settings won't help.
         /// The reason is the core's own text, never the plugin's.
