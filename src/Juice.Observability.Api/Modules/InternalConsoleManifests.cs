@@ -64,6 +64,16 @@ namespace Juice.Observability.Api.Modules
             new[] { Core, Slos, Agents }.SelectMany(m => m.Routes).Select(r => FirstSegment(r.Path)).Where(s => s.Length > 0).Concat(["auth", "notifications"]),
             StringComparer.Ordinal);
 
+        /// <summary>
+        /// Menu keys an external module can't use: the platform's own menu ids (the keys of the three manifests) and, by prefix, the Console's group ids
+        /// (<c>observability-explore</c>, ...) and the notification pages' entries (<c>notifications-admin-*</c>), which the Console builds outside the manifests.
+        /// </summary>
+        public static bool IsReservedMenuKey(string key)
+            => ReservedMenuKeys.Contains(key) || key.StartsWith("observability-", StringComparison.Ordinal) || key.StartsWith("notifications-admin-", StringComparison.Ordinal);
+
+        private static readonly IReadOnlySet<string> ReservedMenuKeys = new HashSet<string>(
+            new[] { Core, Slos, Agents }.SelectMany(m => m.Menu).Select(e => e.Key), StringComparer.Ordinal);
+
         /// <summary>The text before the first <c>/</c>: <c>alerts</c> for <c>alerts/:id</c>, empty for the Overview.</summary>
         public static string FirstSegment(string path)
         {
