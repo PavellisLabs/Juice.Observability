@@ -36,13 +36,25 @@ namespace Juice.Observability.Api.Endpoints
     public sealed record TopologyEdgeDto(Guid Id, Guid Source, Guid Target, string Relation, string Confidence, string EvidenceSource,
         long SpanCount, DateTimeOffset FirstSeen, DateTimeOffset LastSeen);
 
-    public sealed record TopologyDto(string? Environment, IReadOnlyList<TopologyNodeDto> Nodes, IReadOnlyList<TopologyEdgeDto> Edges, bool Truncated);
+    /// <summary>
+    /// An edge an integration reported (never a trace edge, so never in <see cref="TopologyDto.Edges"/>). <see cref="Confidence"/> is always <c>declared</c>;
+    /// <see cref="EvidenceSource"/> is <c>integration:&lt;instanceId:N&gt;</c>. <see cref="Integration"/> and <see cref="Evidence"/> are plugin text, capped when stored.
+    /// </summary>
+    public sealed record IntegrationEdgeDto(Guid Id, Guid Source, Guid Target, string Relation, string Confidence, string EvidenceSource, Guid InstanceId,
+        string Integration, string Evidence, DateTimeOffset FirstSeen, DateTimeOffset LastSeen);
+
+    public sealed record IntegrationTopologyDto(IReadOnlyList<IntegrationEdgeDto> Edges, bool Truncated);
+
+    /// <summary><see cref="Integration"/> is left out of the JSON when null (no plugin edges), so the response is the same as before the member existed.</summary>
+    public sealed record TopologyDto(string? Environment, IReadOnlyList<TopologyNodeDto> Nodes, IReadOnlyList<TopologyEdgeDto> Edges, bool Truncated,
+        [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IntegrationTopologyDto? Integration = null);
 
     /// <summary>Phase 1 endpoints (requirements §6.1): tenants, applications, resources, topology. Read-only.</summary>
     public static class InventoryEndpoints
     {
         public const int MaxInstances = 200;
         public const int MaxEdges = 5000;
+        public const int MaxIntegrationEdges = 2000;
 
         // API names of resource types; services are listed as resources of type "service".
         public const string ServiceType = "service";
@@ -277,7 +289,8 @@ namespace Juice.Observability.Api.Endpoints
         /// Services and the resources they use, with the dependencies between them in one environment (or all). Edges
         /// carry their evidence and confidence; at most <see cref="MaxEdges"/>.
         /// </summary>
-        private static async Task<IResult> GetTopologyAsync(Guid tenantId, string? environment, PlatformDbContext db, CancellationToken ct)
+        private static async Task<IResult> GetTopologyAsync(Guid tenantId, string? environment, PlatformDbContext db,
+            [Microsoft.AspNetCore.Mvc.FromServices] IEnumerable<ITopologyEdgeSource> sources, CancellationToken ct)
         {
             // Without retired services, and so without the calls to and from them.
             var edges = db.Dependencies.AsNoTracking().Where(d => d.TenantId == tenantId
@@ -312,10 +325,56 @@ namespace Juice.Observability.Api.Endpoints
             var resources = await db.Resources.AsNoTracking().Where(r => r.TenantId == tenantId && resourceIds.Contains(r.Id))
                 .Select(r => new { r.Id, r.Type, r.DisplayName }).ToListAsync(ct);
             nodes.AddRange(resources.Select(r => new TopologyNodeDto(r.Id, TypeNames[r.Type], r.DisplayName, health.GetValueOrDefault(r.Id))));
+            var integration = await IntegrationEdgesAsync(tenantId, environmentId, nodes, db, sources, ct);
 
             return Results.Ok(new TopologyDto(environment, nodes, rows.Select(d => new TopologyEdgeDto(d.Id, d.SourceServiceId,
                 d.TargetServiceId ?? d.TargetResourceId!.Value, Name(d.Relation), Name(d.Confidence), d.EvidenceSource, d.SpanCount,
-                d.FirstSeen, d.LastSeen)).ToList(), truncated));
+                d.FirstSeen, d.LastSeen)).ToList(), truncated, integration));
+        }
+
+        /// <summary>
+        /// The edges integrations reported, apart from the trace edges: null when there are none (the JSON is then unchanged). The source already filtered by tenant,
+        /// freshness and environment; here an endpoint that is retired, missing or in another tenant drops the edge, and an endpoint not already a node is added to
+        /// <paramref name="nodes"/> (a node never changes). Plugin edges are always <c>declared</c>, never Observed.
+        /// </summary>
+        private static async Task<IntegrationTopologyDto?> IntegrationEdgesAsync(Guid tenantId, Guid? environmentId, List<TopologyNodeDto> nodes, PlatformDbContext db,
+            IEnumerable<ITopologyEdgeSource> sources, CancellationToken ct)
+        {
+            var source = sources.FirstOrDefault();
+            if (source is null)
+            {
+                return null;
+            }
+            var found = await source.EdgesAsync(tenantId, environmentId, MaxIntegrationEdges + 1, ct);
+            if (found.Count == 0)
+            {
+                return null;
+            }
+            var truncated = found.Count > MaxIntegrationEdges;
+            found = found.Take(MaxIntegrationEdges).ToList();
+            var have = nodes.Select(n => n.Id).ToHashSet();
+            var wantedServices = found.Select(e => e.SourceServiceId).Concat(found.Where(e => e.TargetServiceId is not null).Select(e => e.TargetServiceId!.Value)).Except(have).ToList();
+            var wantedResources = found.Where(e => e.TargetResourceId is not null).Select(e => e.TargetResourceId!.Value).Except(have).ToList();
+            var services = await db.Services.AsNoTracking().Where(s => s.TenantId == tenantId && s.RetiredAt == null && wantedServices.Contains(s.Id))
+                .Select(s => new { s.Id, s.Name }).ToListAsync(ct);
+            var resources = await db.Resources.AsNoTracking().Where(r => r.TenantId == tenantId && wantedResources.Contains(r.Id))
+                .Select(r => new { r.Id, r.Type, r.DisplayName }).ToListAsync(ct);
+            // A node already drawn from a trace edge may be a retired service (trace edges to it are dropped there, so it isn't one); an existing id is kept as is.
+            var present = have.Concat(services.Select(s => s.Id)).Concat(resources.Select(r => r.Id)).ToHashSet();
+            var kept = found.Where(e => present.Contains(e.SourceServiceId) && present.Contains(e.TargetServiceId ?? e.TargetResourceId!.Value)).ToList();
+            if (kept.Count == 0)
+            {
+                return null;
+            }
+            var fresh = services.Select(s => s.Id).Concat(resources.Select(r => r.Id)).ToList();
+            var used = kept.SelectMany(e => new[] { e.SourceServiceId, e.TargetServiceId ?? e.TargetResourceId!.Value }).ToHashSet();
+            var health = environmentId is null ? [] : await db.HealthSnapshots.AsNoTracking()
+                .Where(h => h.TenantId == tenantId && fresh.Contains(h.SubjectId) && (h.EnvironmentId == environmentId || h.EnvironmentId == null))
+                .ToDictionaryAsync(h => h.SubjectId, h => h.State.ToString(), ct);
+            nodes.AddRange(services.Where(s => used.Contains(s.Id)).Select(s => new TopologyNodeDto(s.Id, ServiceType, s.Name, health.GetValueOrDefault(s.Id))));
+            nodes.AddRange(resources.Where(r => used.Contains(r.Id)).Select(r => new TopologyNodeDto(r.Id, TypeNames[r.Type], r.DisplayName, health.GetValueOrDefault(r.Id))));
+            return new IntegrationTopologyDto(kept.Select(e => new IntegrationEdgeDto(e.Id, e.SourceServiceId, e.TargetServiceId ?? e.TargetResourceId!.Value, e.Relation,
+                "declared", "integration:" + e.InstanceId.ToString("N"), e.InstanceId, e.Integration, e.Evidence, e.FirstSeen, e.LastSeen)).ToList(), truncated);
         }
 
         private static string Name<T>(T value) where T : struct, Enum

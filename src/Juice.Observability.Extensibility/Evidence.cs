@@ -1,7 +1,7 @@
 namespace Juice.Observability.Extensibility;
 
-/// <summary>What a contributor is asked about. It grows additively (the integrations milestone adds <c>Resource</c>).</summary>
-public enum EvidenceTarget { Alert, Service }
+/// <summary>What a contributor is asked about. It grows additively. <c>Resource</c> is any resource that isn't a service (a host, a database, a destination).</summary>
+public enum EvidenceTarget { Alert, Service, Resource }
 
 /// <summary>
 /// A read-only, tenant-scoped contributor of evidence to an alert or service page (core 2.0 M3, E9). Scoped. It runs on a database connection of its own with a
@@ -25,7 +25,7 @@ public interface IEvidenceContributor
 }
 
 /// <summary>
-/// <see cref="ServiceId"/> is the subject when it is a service, or the alert's service. <see cref="EnvironmentId"/> is the alert's environment or the requested
+/// <see cref="ServiceId"/> is the subject when it is a service, or the alert's service; for a <see cref="EvidenceTarget.Resource"/> it is null and <see cref="SubjectId"/> is the resource. <see cref="EnvironmentId"/> is the alert's environment or the requested
 /// one. For an alert, the window runs from two hours before it fired to its resolution (or now); for a service, it is the requested one (default the last hour).
 /// </summary>
 public sealed record EvidenceContext(Guid TenantId, EvidenceTarget Target, Guid SubjectId, Guid? ServiceId, Guid? EnvironmentId, DateTimeOffset From, DateTimeOffset To);
