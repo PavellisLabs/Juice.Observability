@@ -1,0 +1,133 @@
+// M56: decide from the bell. With the embedded inbox on (deploy/local: Notifications:Inbox:Enabled=true, config.json "inbox": true), an action
+// request that needs an admin becomes an inbox item for the admins, and an alert item offers Acknowledge to an operator:
+//   - erin (operator) requests a Medium action: alice and adam (admins) each hold an approval item with Approve and Reject and no
+//     Acknowledge; erin holds none;
+//   - alice approves from the bell: the request reads approved on the Approvals page, and adam's item turns resolved without a reload;
+//   - a second request: alice rejects from the bell while adam's panel can't refresh (his item reads are held back), and adam's stale
+//     Approve is refused, with the server's detail under that item and nowhere else;
+//   - a firing alert: erin's item offers Acknowledge, and clicking it acknowledges the alert.
+// Needs the stack to run the merged release/2.0 (platform-api rebuilt) with an enrolled agent; each run uses its own rule and requests.
+//
+//   node e2e/inbox-bell.mjs        (CONSOLE_DIST=<ng build output>/browser to try a console build first; see e2e/lib.mjs)
+import { launch, signIn, steps, expect, finish, base } from './lib.mjs';
+import { fireAlert, must, platformPath, until } from './notifications-admin/lib.mjs';
+
+const run = Date.now().toString(36);
+const hostname = process.env.JUICE_HOST_NAME ?? 'local-docker-host';
+const problems = [];
+const browser = await launch();
+const bell = page => page.locator('juice-notification-bell button');
+const itemOf = (page, text) => page.locator('.inbox-item', { hasText: text });
+const openBell = async page => {
+  if (!await page.locator('.inbox').isVisible().catch(() => false)) await bell(page).click();
+  await page.locator('.inbox').waitFor({ timeout: 10000 });
+};
+
+/** erin asks to clean up old files on the agent's host (a real run, not a dry run: Medium risk, an admin must approve). */
+async function request(erin, reason) {
+  await erin.goto(`${base}/agents`);
+  await erin.click(`[data-testid=agent-${hostname}]`);
+  await erin.click('mat-select[name=action]');
+  await erin.click('mat-option:has-text("Clean up old files")');
+  await erin.waitForSelector('[data-testid=request-reason]', { timeout: 10000 });
+  await erin.fill('[data-testid=request-reason]', reason);
+  await erin.click('[data-testid=command-issue]');
+  await erin.waitForSelector('[data-testid=command-issued] >> text=runs once approved', { timeout: 20000 });
+}
+
+try {
+  const step = steps('inbox-bell', problems);
+  // Everyone signs in first: only people who have signed in are recorded with their roles, and so reached.
+  const erin = await signIn(browser, 'erin', problems);
+  const alice = await signIn(browser, 'alice', problems);
+  const adam = await signIn(browser, 'adam', problems);
+  for (const page of [erin, alice, adam]) await bell(page).waitFor({ timeout: 15000 });
+
+  // A: approve.
+  const reasonA = `m56 bell approve ${run}`;
+  await step(erin, 'erin')('request-a-medium-action', () => request(erin, reasonA));
+
+  for (const [name, page] of [['alice', alice], ['adam', adam]]) {
+    await step(page, name)('approval-item-with-approve-and-reject', async () => {
+      await openBell(page);
+      const item = itemOf(page, reasonA);
+      await item.first().waitFor({ timeout: 60000 });
+      const labels = await item.first().locator('.inbox-item-action').allTextContents();
+      expect(labels.map(l => l.trim()).sort().join() === 'Approve,Reject', `${name}'s item offers Approve and Reject (got ${labels})`);
+      expect(await item.first().locator('.inbox-item-acknowledge').count() === 0, `${name}'s approval item has no Acknowledge`);
+    });
+  }
+  await step(erin, 'erin')('no-item-for-the-requester', async () => {
+    await openBell(erin);
+    expect(await itemOf(erin, reasonA).count() === 0, 'erin holds no approval item for her own request');
+  });
+
+  await step(alice, 'alice')('approves-from-the-bell', async () => {
+    await itemOf(alice, reasonA).first().locator('.inbox-item-action', { hasText: 'Approve' }).click();
+    await itemOf(alice, reasonA).first().locator('.inbox-item-chosen, .inbox-item-outcome').first().waitFor({ timeout: 20000 });
+  });
+  await step(adam, 'adam')('item-turns-resolved-live', async () => {
+    const outcome = itemOf(adam, reasonA).first().locator('.inbox-item-outcome');
+    await outcome.waitFor({ timeout: 30000 });
+    expect((await outcome.textContent()).includes('Approved by alice'), `adam's item reads "Approved by alice" (got ${(await outcome.textContent()).trim()})`);
+    expect(await itemOf(adam, reasonA).first().locator('.inbox-item-action').count() === 0, 'adam can no longer decide it');
+  });
+  await step(alice, 'alice')('approvals-page-reads-approved', async () => {
+    await alice.goto(`${base}/approvals`);
+    const row = alice.locator('[data-testid=approvals-decided] tr', { hasText: reasonA });
+    await row.first().waitFor({ timeout: 20000 });
+    expect((await row.first().textContent()).includes('Issued by alice'), 'the Approvals page shows it issued by alice');
+  });
+
+  // B: alice rejects from the bell while adam's panel can't refresh: his stale Approve is refused under his item only.
+  const reasonB = `m56 bell race ${run}`;
+  await step(erin, 'erin')('request-another', () => request(erin, reasonB));
+  await step(adam, 'adam')('stale-panel', async () => {
+    await openBell(adam);
+    await itemOf(adam, reasonB).first().waitFor({ timeout: 60000 });
+    // Item reads are held back for 20 s: the hub tells adam, but his panel can't learn what changed.
+    await adam.route(/\/me\/inbox\/[0-9a-f-]{36}$/, async route => { await new Promise(r => setTimeout(r, 20000)); await route.continue().catch(() => {}); });
+  });
+  await step(alice, 'alice')('rejects-from-the-bell', async () => {
+    await openBell(alice);
+    await itemOf(alice, reasonB).first().waitFor({ timeout: 60000 });
+    await itemOf(alice, reasonB).first().locator('.inbox-item-action', { hasText: 'Reject' }).click();
+    await itemOf(alice, reasonB).first().locator('.inbox-item-chosen, .inbox-item-outcome').first().waitFor({ timeout: 20000 });
+  });
+  await step(adam, 'adam')('refusal-under-that-item-only', async () => {
+    const item = itemOf(adam, reasonB).first();
+    await item.locator('.inbox-item-action', { hasText: 'Approve' }).click();
+    const error = item.locator('.inbox-item-error');
+    await error.waitFor({ timeout: 15000 });
+    expect((await error.textContent()).trim().length > 0, 'the refusal has a sentence');
+    expect(await adam.locator('.inbox-item-error').count() === 1, 'the refusal shows under one item only');
+    expect(await adam.locator('.inbox-error').count() === 0, 'the list-level error is not shown');
+    console.log(`refusal under adam's item: ${(await error.textContent()).trim()}`);
+    await adam.unroute(/\/me\/inbox\/[0-9a-f-]{36}$/);
+  });
+
+  // C: an operator acknowledges an alert from the bell.
+  let alertId;
+  await step(erin, 'erin')('fire-an-alert', async () => { alertId = await fireAlert(run); });
+  await step(erin, 'erin')('acknowledge-from-the-bell', async () => {
+    await erin.goto(`${base}/agents`);
+    await openBell(erin);
+    const item = itemOf(erin, `E2E ${run}`).first();
+    await item.waitFor({ timeout: 90000 });
+    expect(await item.locator('.inbox-item-action').count() === 0, 'an alert item has no type actions');
+    await item.locator('.inbox-item-acknowledge').click();
+    await until(async () => (await must('alice', 'GET', await platformPath(`alerts/${alertId}`))).acknowledgedBy, by => by, 30);
+    const alert = await must('alice', 'GET', await platformPath(`alerts/${alertId}`));
+    expect(alert.acknowledgedBy === 'erin' || !!alert.acknowledgedBy, `the alert is acknowledged (by ${alert.acknowledgedBy})`);
+    await item.locator('.inbox-item-acknowledge').waitFor({ state: 'detached', timeout: 15000 });
+  });
+
+  // Cleanup: the rule this run made stops (rules can't be deleted, only disabled).
+  await must('alice', 'PUT', `${await platformPath('rules')}/e2e-${run}`, { name: `E2E ${run}`, template: 'ErrorRate', severity: 'Critical',
+    service: `e2e-m48/svc-${run}`, threshold: 0.05, forDuration: '00:00:00', enabled: false }, { allow: [404] });
+} catch (e) {
+  problems.push(e.message.split('\n')[0]);
+} finally {
+  await browser.close();
+}
+finish(problems);
