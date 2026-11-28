@@ -131,13 +131,31 @@ namespace Juice.Observability.Tests.EvidenceContributors
                 Item(new EvidenceLink("evidence-sample/:id")),          // a pattern, not a route
                 Item(new EvidenceLink("evidence-sample/abc", new Dictionary<string, string> { ["a b"] = "x" })),        // bad query key
                 Item(new EvidenceLink("evidence-sample/abc", new Dictionary<string, string> { ["q"] = "x\ny" }))),      // control in a value
-                catalog.RouteMatches).Section!;
+                r => catalog.RouteMatches("evidence-sample", r)).Section!;
 
             Assert.Equal(10, section.Items.Count);
             Assert.Equal(matching.Route, section.Items[0].Link!.Route);
             Assert.Equal("changes", section.Items[0].Link!.Query!["tab"]);
             Assert.All(section.Items.Skip(1), i => Assert.Null(i.Link));
             Assert.All(section.Items, i => Assert.Equal(("x", "y"), (i.Label, i.Value)));
+        }
+
+        [Fact]
+        public void Link_may_point_only_to_the_contributors_own_module_routes()
+        {
+            using var app = CoreHost.Build(b => b.AddObservabilityModule<EvidenceSampleModule>());
+            var catalog = app.Services.GetRequiredService<EvidenceCatalog>();
+            Assert.True(catalog.RouteMatches("evidence-sample", "evidence-sample/abc-1"));
+            Assert.False(catalog.RouteMatches("evidence-sample", "approvals"));
+            Assert.False(catalog.RouteMatches("evidence-sample", "rules"));
+            Assert.False(catalog.RouteMatches("evidence-sample", "slos/x"));
+            Assert.True(catalog.RouteMatches("core", "rules"));
+            Assert.False(catalog.RouteMatches("core", "approvals"));
+            Assert.False(catalog.RouteMatches("core", "evidence-sample/abc-1"));
+            Assert.False(catalog.RouteMatches("nobody", "rules"));
+            var section = EvidenceSanitizer.Check(Section(new EvidenceItem("x", "y", Link: new EvidenceLink("approvals"))), r => catalog.RouteMatches("evidence-sample", r)).Section!;
+            Assert.Null(section.Items[0].Link);
+            Assert.Equal("x", section.Items[0].Label);
         }
 
         [Fact]

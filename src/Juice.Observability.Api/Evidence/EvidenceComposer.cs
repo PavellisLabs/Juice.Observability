@@ -112,15 +112,15 @@ namespace Juice.Observability.Api.Evidence
             _verified = infos;
         }
 
-        /// <summary>The route patterns of every composed manifest, split into segments (<c>:name</c> matches one segment).</summary>
-        private IReadOnlyList<string[]> Patterns()
-            => registry.Entries.Where(e => e.Manifest is not null).SelectMany(e => e.Manifest!.Routes).Select(r => r.Path.Split('/')).ToList();
+        /// <summary>The route patterns of one module's own manifest, split into segments (<c>:name</c> matches one segment).</summary>
+        private IReadOnlyList<string[]> Patterns(string module)
+            => registry.Entries.Where(e => e.Manifest is not null && e.Info.Name == module).SelectMany(e => e.Manifest!.Routes).Select(r => r.Path.Split('/')).ToList();
 
-        /// <summary>Whether a concrete relative route matches a route pattern of a composed manifest.</summary>
-        public bool RouteMatches(string route)
+        /// <summary>Whether a concrete relative route matches a route pattern of the manifest of the contributor's own module (the core's, for the core's contributors).</summary>
+        public bool RouteMatches(string module, string route)
         {
             var segments = route.Split('/');
-            return Patterns().Any(pattern => pattern.Length == segments.Length
+            return Patterns(module).Any(pattern => pattern.Length == segments.Length
                 && pattern.Zip(segments).All(p => p.First.StartsWith(':') || p.First == p.Second));
         }
     }
