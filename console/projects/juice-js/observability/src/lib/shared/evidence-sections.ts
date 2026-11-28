@@ -88,7 +88,7 @@ export class EvidenceSections {
   private readonly installed = inject(InstalledModules);
   private readonly libraries = inject(OBSERVABILITY_MODULES, { optional: true }) ?? [];
 
-  readonly target = input.required<'alert' | 'service'>();
+  readonly target = input.required<'alert' | 'service' | 'resource'>();
   readonly subjectId = input.required<string>();
   /** The alert page draws the core's sections itself. */
   readonly skipCore = input(false);

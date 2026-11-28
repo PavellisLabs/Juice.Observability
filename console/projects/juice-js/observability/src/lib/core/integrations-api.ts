@@ -38,6 +38,19 @@ export interface IntegrationInstanceDto {
   createdBy: string; createdAt: string; updatedBy: string; updatedAt: string; etag: string;
 }
 
+export type MappingBasisDto = 'identifier' | 'declared' | 'rule' | 'inferred';
+export interface ExternalRefMappingDto {
+  id: string; subjectType: string; subjectId: string; subjectName: string | null; basis: MappingBasisDto; confidence: number;
+  evidence: string; createdBy: string; firstSeen: string; lastSeen: string; supersededAt: string | null;
+}
+/** What a plugin reported about something outside the core (integration core I2). All text in it is the plugin's: untrusted, only ever interpolated. */
+export interface ExternalRefDto {
+  id: string; instanceId: string; instanceName: string; kind: string; externalId: string; displayName: string; attributes: Record<string, string>;
+  firstSeen: string; lastSeen: string; staleAt: string; stale: boolean; mappings: ExternalRefMappingDto[]; etag: string;
+}
+/** The subject types a Declared mapping can point at (the route's `{subjectType}`). */
+export type DeclarableSubject = 'service' | 'resource';
+
 export interface IntegrationInstanceRequest {
   pluginKey?: string; name: string; config: Record<string, unknown>; scope?: Record<string, unknown>; secretRefs?: Record<string, string>; intervalSeconds?: number;
 }
@@ -62,6 +75,22 @@ export class IntegrationsApi {
   }
   instance(id: string): Observable<IntegrationInstanceDto> {
     return this.tenant.pipe(switchMap(t => this.http.get<IntegrationInstanceDto>(this.url(t.id, `/instances/${id}`))));
+  }
+  externalRefs(query: { instance?: string; kind?: string; q?: string; stale?: boolean; limit?: number; cursor?: string | null } = {}): Observable<Page<ExternalRefDto>> {
+    let params = new HttpParams();
+    for (const [k, v] of Object.entries(query)) if (v !== undefined && v !== null && v !== '') params = params.set(k, String(v));
+    return this.tenant.pipe(switchMap(t => this.http.get<Page<ExternalRefDto>>(this.url(t.id, '/external-refs'), { params })));
+  }
+  externalRef(id: string): Observable<ExternalRefDto> {
+    return this.tenant.pipe(switchMap(t => this.http.get<ExternalRefDto>(this.url(t.id, `/external-refs/${id}`))));
+  }
+  /** With the ref's etag (If-Match, required): 428 without it, 412 when the ref changed since it was read. Admin only. */
+  declareMapping(refId: string, subjectType: DeclarableSubject, subjectId: string, note: string | null, etag: string): Observable<ExternalRefDto> {
+    return this.tenant.pipe(switchMap(t => this.http.put<ExternalRefDto>(this.url(t.id, `/external-refs/${refId}/mappings/declared/${subjectType}`),
+      note ? { subjectId, note } : { subjectId }, { headers: this.ifMatch(etag) })));
+  }
+  removeMapping(refId: string, subjectType: DeclarableSubject): Observable<void> {
+    return this.tenant.pipe(switchMap(t => this.http.delete<void>(this.url(t.id, `/external-refs/${refId}/mappings/declared/${subjectType}`))));
   }
   create(body: IntegrationInstanceRequest): Observable<IntegrationInstanceDto> {
     return this.tenant.pipe(switchMap(t => this.http.post<IntegrationInstanceDto>(this.url(t.id, '/instances'), body, { headers: { 'Idempotency-Key': idempotencyKey() } })));

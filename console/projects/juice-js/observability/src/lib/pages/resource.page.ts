@@ -5,6 +5,7 @@ import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { RouterLink } from '@angular/router';
 import { ApiService } from '../core/api.service';
 import { ContextService } from '../core/context.service';
+import { EvidenceSections } from '../shared/evidence-sections';
 import { AgoPipe, ReasonPipe } from '../shared/format';
 import { ConfidenceBadge, ContextBar, HealthBadge, KeyValueTable } from '../shared/ui';
 import { LogTable, MetricExplorer, TraceTable, problemText } from '../shared/telemetry';
@@ -16,7 +17,7 @@ import { LogTable, MetricExplorer, TraceTable, problemText } from '../shared/tel
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [LinkPipe, RouterLink, MatProgressBarModule, ContextBar, HealthBadge, ConfidenceBadge, KeyValueTable, TraceTable, LogTable,
-    MetricExplorer, AgoPipe],
+    MetricExplorer, AgoPipe, EvidenceSections],
   template: `
     <jc-context-bar>
       <a [routerLink]="['resources'] | jcLink" [queryParams]="ctx.keep({ type: resource.value()?.type })" class="jc-crumb">Resources</a>
@@ -53,6 +54,7 @@ import { LogTable, MetricExplorer, TraceTable, problemText } from '../shared/tel
           }
         </section>
       </div>
+      <jc-evidence-sections target="resource" [subjectId]="id()" />
       @if (isInfrastructure()) {
         <h2>Metrics</h2>
         <jc-metric-explorer [scope]="{ resourceId: id() }" />

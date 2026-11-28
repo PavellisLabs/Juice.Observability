@@ -42,6 +42,7 @@ export const PAGES: readonly { module: PageModule; route: Routes[number] }[] = [
   { module: 'core', route: page('load-runs', 'Load runs', () => import('../pages/load-runs.page').then(m => m.LoadRunsPage)) },
   { module: 'integrations', route: page('integrations', 'Integrations', () => import('../pages/integrations.page').then(m => m.IntegrationsPage)) },
   { module: 'integrations', route: page('integrations/:id', 'Integration', () => import('../pages/integration.page').then(m => m.IntegrationPage)) },
+  { module: 'integrations', route: page('integrations/:id/refs/:refId', 'Reference', () => import('../pages/external-ref.page').then(m => m.ExternalRefPage)) },
 ];
 
 export const pagesOf = (module: PageModule): Routes => PAGES.filter(p => p.module === module).map(p => p.route);

@@ -21,6 +21,18 @@ const HEALTH_TOKENS: Record<string, string> = {
   Healthy: 'ok', Degraded: 'warn', Unhealthy: 'bad', Critical: 'crit', Offline: 'off', Unknown: 'none',
 };
 
+/**
+ * The cytoscape elements of the edges integration plugins reported (integration core I2), apart from the trace edges: an edge whose endpoint
+ * isn't a node is left out, and the label is the integration's name, which is plugin text and only ever a label, never markup.
+ */
+export function integrationEdgeElements(topology: Topology | undefined, nodeIds: ReadonlySet<string>) {
+  return (topology?.integration?.edges ?? []).filter(e => nodeIds.has(e.source) && nodeIds.has(e.target)).map(e => ({ data: {
+    id: e.id, source: e.source, target: e.target, confidence: 'declared', kind: 'integration', label: `${e.integration} · ${e.relation}` } }));
+}
+
+/** Integration edges are dotted and in their own colour, so a plugin's claim never reads as a call seen in traces. */
+export const INTEGRATION_EDGE_STYLE = { 'line-style': 'dotted', width: 2 } as const;
+
 /** The error rates of the health policy's defaults (phase 0 decision D4). */
 const EDGE_WARN_ERROR_RATE = 0.01;
 const EDGE_BAD_ERROR_RATE = 0.05;
@@ -46,16 +58,34 @@ const EDGE_BAD_ERROR_RATE = 0.05;
           <span><i class="jc-line"></i> observed</span><span><i class="jc-line jc-dashed"></i> inferred</span>
           <span><i class="jc-line jc-line-warn"></i> errors ≥ 1%</span><span><i class="jc-line jc-line-bad"></i> errors ≥ 5%</span>
           <span><i class="jc-line jc-line-idle"></i> no calls in window</span>
+          @if (integrationEdges().length) {
+            <span data-testid="legend-integration"><i class="jc-line" style="border-top-style: dotted; border-top-color: var(--jc-series-2)"></i> declared by integration</span>
+          }
           <span>■ service ◆ database ⬣ destination</span>
           <button mat-button (click)="fit()">Fit</button>
         </div>
         @if (topology.value()?.truncated) { <p class="jc-muted">Showing the most recent edges only.</p> }
+        @if (topology.value()?.integration?.truncated) { <p class="jc-muted" data-testid="integration-truncated">Only some of the integration edges are shown.</p> }
         @if (edgeStats.value()?.truncated) { <p class="jc-muted">Only the most recent edges are coloured.</p> }
         @if (topology.hasValue() && topology.value()!.nodes.length === 0) { <p class="jc-muted">No dependencies seen{{ ctx.environment() ? ' in ' + ctx.environment() : '' }}.</p> }
       </div>
 
       <aside class="jc-card jc-side">
-        @if (selectedEdge(); as e) {
+        @if (selectedIntegrationEdge(); as e) {
+          <div data-testid="integration-edge">
+            <h2>{{ name(e.source) }} → {{ name(e.target) }}</h2>
+            <p>{{ e.relation }} <jc-confidence [confidence]="e.confidence" /></p>
+            <p class="jc-muted jc-small">Declared by an integration, not seen in traces. The text below comes from the plugin and is not verified.</p>
+            <dl class="jc-facts">
+              <dt>Integration</dt><dd data-testid="integration-edge-name">{{ e.integration }}</dd>
+              <dt>Evidence</dt><dd data-testid="integration-edge-evidence">{{ e.evidence }}</dd>
+              <dt>Last seen</dt><dd>{{ e.lastSeen | ago }}</dd>
+            </dl>
+            <a mat-stroked-button data-testid="integration-edge-instance" [routerLink]="['integrations', e.instanceId] | jcLink">Open the integration</a>
+            <p><a [routerLink]="link(e.source)" [queryParams]="ctx.keep()">Open {{ name(e.source) }}</a> ·
+               <a [routerLink]="link(e.target)" [queryParams]="ctx.keep()">Open {{ name(e.target) }}</a></p>
+          </div>
+        } @else if (selectedEdge(); as e) {
           <h2>{{ name(e.source) }} → {{ name(e.target) }}</h2>
           <p>{{ e.relation }} <jc-confidence [confidence]="e.confidence" /></p>
           @if (e.confidence.toLowerCase() !== 'observed') {
@@ -106,14 +136,16 @@ export class TopologyPage implements OnDestroy {
   protected readonly error = computed(() => problemText(this.topology.error()));
   private readonly nodes = computed(() => new Map((this.topology.value()?.nodes ?? []).map(n => [n.id, n])));
   protected readonly selectedEdge = computed(() => this.topology.value()?.edges.find(e => e.id === this.edge()) ?? null);
-  protected readonly selectedNode = computed(() => (this.node() ? this.nodes().get(this.node()!) : null) ?? null);
+  protected readonly integrationEdges = computed(() => this.topology.value()?.integration?.edges ?? []);
+  protected readonly selectedIntegrationEdge = computed(() => this.integrationEdges().find(e => e.id === this.edge()) ?? null);
+  protected readonly selectedNode =computed(() => (this.node() ? this.nodes().get(this.node()!) : null) ?? null);
   protected readonly edgeStats = apiResource({
     params: () => ({ env: this.ctx.environment(), range: this.ctx.range(), abs: this.ctx.absolute() }),
     stream: ({ params }) => this.api.dependencyStats({ environment: params.env, ...this.ctx.window() }),
   });
   protected readonly evidence = apiResource({
-    // No edge selected: undefined params leave the resource idle.
-    params: () => this.edge() ? { edge: this.edge()!, env: this.ctx.environment(), range: this.ctx.range(), abs: this.ctx.absolute() } : undefined,
+    // No edge selected, or one an integration declared (it has no traces): undefined params leave the resource idle.
+    params: () => this.edge() && !this.selectedIntegrationEdge() ? { edge: this.edge()!, env: this.ctx.environment(), range: this.ctx.range(), abs: this.ctx.absolute() } : undefined,
     stream: ({ params }) => this.api.dependency(params.edge, { environment: params.env, ...this.ctx.window() }),
   });
 
@@ -159,6 +191,7 @@ export class TopologyPage implements OnDestroy {
       ...topology.edges.filter(e => this.nodes().has(e.source) && this.nodes().has(e.target)).map(e => ({ data: {
         id: e.id, source: e.source, target: e.target, confidence: e.confidence.toLowerCase(),
         label: e.confidence.toLowerCase() === 'inferred' ? `${e.relation} (inferred)` : e.relation } })),
+      ...integrationEdgeElements(topology, new Set(topology.nodes.map(n => n.id))),
     ]);
     this.cy.layout({ name: 'breadthfirst', directed: true, padding: 30, spacingFactor: 1.2 }).run();
     const id = this.edge() ?? this.node();
@@ -194,6 +227,8 @@ export class TopologyPage implements OnDestroy {
         'target-arrow-color': muted, label: 'data(label)', 'font-size': 9, color: muted, 'text-rotation': 'autorotate',
         'text-background-color': surface, 'text-background-opacity': 0.8, 'text-background-padding': '1px' } },
       { selector: 'edge[confidence = "inferred"]', style: { 'line-style': 'dashed', 'line-color': line, 'target-arrow-color': line } },
+      { selector: 'edge[kind = "integration"]', style: {
+        ...INTEGRATION_EDGE_STYLE, 'line-color': this.color('series-2'), 'target-arrow-color': this.color('series-2'), color: this.color('series-2') } },
       { selector: 'edge[traffic = "warn"]', style: { 'line-color': this.color('warn'), 'target-arrow-color': this.color('warn'), width: 3 } },
       { selector: 'edge[traffic = "bad"]', style: { 'line-color': this.color('bad'), 'target-arrow-color': this.color('bad'), width: 3 } },
       { selector: 'edge[traffic = "idle"]', style: { opacity: 0.35 } },

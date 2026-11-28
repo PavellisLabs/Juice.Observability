@@ -13,6 +13,7 @@ import { IntegrationForm } from '../shared/integration-form';
 import { apiResource } from '../shared/resource';
 import { problemText } from '../shared/telemetry';
 import { ContextBar } from '../shared/ui';
+import { InstanceReferences } from './external-ref.page';
 import { integrationHealthText, integrationStateClass } from './integrations.page';
 
 const VALIDATABLE = ['Configured', 'Validated', 'Disabled', 'Failed'];
@@ -26,7 +27,7 @@ const DELETABLE = ['Configured', 'Validated', 'Disabled'];
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [LinkPipe, RouterLink, DatePipe, MatButtonModule, MatProgressBarModule, ContextBar, AgoPipe, IntegrationForm],
+  imports: [LinkPipe, RouterLink, DatePipe, MatButtonModule, MatProgressBarModule, ContextBar, AgoPipe, IntegrationForm, InstanceReferences],
   template: `
     <jc-context-bar>
       <h1>{{ item()?.name ?? 'Integration' }}</h1>
@@ -112,6 +113,8 @@ const DELETABLE = ['Configured', 'Validated', 'Disabled'];
           </ul>
         </section>
       }
+
+      <jc-instance-references [instanceId]="i.id" />
 
       @if (admin() && i.config) {
         <section class="jc-card" data-testid="integration-config">

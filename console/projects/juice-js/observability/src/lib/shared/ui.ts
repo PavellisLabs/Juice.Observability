@@ -32,13 +32,17 @@ export class HealthBadge {
 @Component({
   selector: 'jc-confidence',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  template: `<span class="jc-badge" [class.jc-observed]="observed()" [class.jc-inferred]="!observed()"
-    [attr.title]="observed() ? 'Seen in traces: a call from one service to the other' : 'Inferred from span attributes, not a confirmed call'">
-    {{ observed() ? 'observed' : 'inferred' }}</span>`,
+  template: `<span class="jc-badge" [class.jc-observed]="observed()" [class.jc-inferred]="inferred()" [class.jc-declared]="declared()"
+    [style.border]="declared() ? '1px dotted currentColor' : null"
+    [attr.title]="observed() ? 'Seen in traces: a call from one service to the other'
+      : declared() ? 'Declared by an integration: reported by a plugin, not seen in traces' : 'Inferred from span attributes, not a confirmed call'">
+    {{ observed() ? 'observed' : declared() ? 'declared' : 'inferred' }}</span>`,
 })
 export class ConfidenceBadge {
   readonly confidence = input.required<string>();
   protected readonly observed = computed(() => this.confidence().toLowerCase() === 'observed');
+  protected readonly declared = computed(() => this.confidence().toLowerCase() === 'declared');
+  protected readonly inferred = computed(() => !this.observed() && !this.declared());
 }
 
 /** Attributes as a key/value table, sorted, values wrapped. */
