@@ -12,6 +12,7 @@ namespace Juice.Observability.Api.Integrations.Health
         private readonly Meter _meter = new(WorkerPulse.MeterName);
         private readonly Counter<long> _runs;
         private readonly Counter<long> _failures;
+        private readonly Counter<long> _sinkWrites;
         private readonly TimeProvider _clock;
         private volatile Dictionary<Guid, (string Plugin, DateTimeOffset LastSuccess)> _freshness = [];
         private int _conflictLogged;
@@ -21,6 +22,7 @@ namespace Juice.Observability.Api.Integrations.Health
             _clock = clock;
             _runs = _meter.CreateCounter<long>("juice.integration.runs", "{run}", "Integration runs by plugin, instance and outcome");
             _failures = _meter.CreateCounter<long>("juice.integration.failures", "{failure}", "Failed integration runs by plugin, instance and reason");
+            _sinkWrites = _meter.CreateCounter<long>("juice.integration.sink.writes", "{write}", "Writes of a plugin's collection sinks by plugin, instance, sink and result");
             _meter.CreateObservableGauge("juice.integration.freshness", Observe, "s", "Seconds since an instance last collected");
         }
 
@@ -177,6 +179,18 @@ namespace Juice.Observability.Api.Integrations.Health
             if (failure != IntegrationFailure.None && outcome == "failed")
             {
                 _failures.Add(1, new("plugin", plugin), new("instance", id), new("reason", failure.ToString().ToLowerInvariant()));
+            }
+        }
+
+        /// <summary>
+        /// A sink write or a commit's result: <c>accepted</c>, <c>invalid</c>, <c>not_declared</c>, <c>over_limit</c>, <c>closed</c> (the call), <c>unresolved</c> and
+        /// <c>committed</c> (the commit). The instance label is the id (N format), never the name.
+        /// </summary>
+        public void SinkWrite(string plugin, Guid instance, string sink, string result, long count = 1)
+        {
+            if (count > 0)
+            {
+                _sinkWrites.Add(count, new("plugin", plugin), new("instance", instance.ToString("N")), new("sink", sink), new("result", result));
             }
         }
 

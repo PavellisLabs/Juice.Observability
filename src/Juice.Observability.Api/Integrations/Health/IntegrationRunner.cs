@@ -1,3 +1,4 @@
+using Juice.Observability.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
@@ -7,7 +8,8 @@ namespace Juice.Observability.Api.Integrations.Health
     /// One run of one instance (decision 7): the claim, the plugin's collection in a scope of its own, and the outcome written only if the claim still holds.
     /// The tenant of the run context is the instance's. Everything the plugin says is scrubbed of the secrets it resolved, and capped, before it is stored.
     /// </summary>
-    internal sealed class IntegrationRunner(IServiceScopeFactory scopes, IOptions<IntegrationsOptions> options, TimeProvider clock, IntegrationHealthState state, ILogger<IntegrationRunner> logger)
+    internal sealed class IntegrationRunner(IServiceScopeFactory scopes, IOptions<IntegrationsOptions> options, TimeProvider clock, IntegrationHealthState state,
+        IIntegrationPluginRegistry registry, ILogger<IntegrationRunner> logger)
     {
         private static readonly IntegrationState[] Active = [IntegrationState.Enabled, IntegrationState.Degraded, IntegrationState.Failed];
 
@@ -34,18 +36,41 @@ namespace Juice.Observability.Api.Integrations.Health
         /// <summary>Runs the claimed instance and writes its outcome. Returns false when nothing was written (the lease was lost, or the claim no longer held).</summary>
         public async Task<bool> RunAsync(IntegrationInstance instance, Guid token, CancellationToken leaseLost)
         {
-            var (outcome, pending, resolved) = await ExecuteAsync(instance, leaseLost);
+            var sinks = new RunSinks(instance.PluginKey, registry.TryGet(instance.PluginKey, out var descriptor) ? descriptor.Capabilities : new HashSet<IntegrationCapability>(), Options,
+                (sink, result) => state.SinkWrite(instance.PluginKey, instance.Id, sink, result));
+            var (outcome, pending, resolved) = await ExecuteAsync(instance, sinks, leaseLost);
             if (leaseLost.IsCancellationRequested)
             {
                 return false;
             }
+            // A write the sinks refused makes a Succeeded run Partial, with the core's own detail.
+            outcome = IntegrationOutcomes.WithRefusals(outcome, sinks.Refused);
             var decision = IntegrationOutcomes.Decide(outcome, instance.ConsecutiveFailures, Options.FailedAfter);
+            if (sinks.Refused.Detail is { } refused && decision.Result == CollectionResult.Partial)
+            {
+                decision = decision with { Reason = $"Collection was partial: {refused}" };
+            }
             var detail = IntegrationScrubber.Clean(outcome.Detail, resolved);
             var now = clock.GetUtcNow();
             var delay = IntegrationBackoff.Delay(decision, TimeSpan.FromSeconds(instance.IntervalSeconds), Options.MaxBackoff, Random.Shared.NextDouble() * 2 - 1);
-            var written = await WriteAsync(instance, token, decision, detail, pending, now, now + delay, leaseLost);
+            // Only a Succeeded or Partial run saves what its sinks hold: the keys are resolved (read only, in the instance's tenant) before the transaction opens.
+            var batch = decision.Success ? sinks.Batch() : SinkBatch.Empty;
+            var entities = ResolvedEntities.None;
+            if (!batch.IsEmpty)
+            {
+                await using var read = scopes.CreateAsyncScope();
+                entities = await RefResolver.ResolveAsync(read.ServiceProvider.GetRequiredService<PlatformDbContext>(), instance.TenantId, batch, leaseLost);
+            }
+            var (written, counts) = await WriteAsync(instance, token, decision, detail, pending, batch, entities, now, now + delay, leaseLost);
             if (written)
             {
+                state.SinkWrite(instance.PluginKey, instance.Id, RunSinks.RefsSink, "committed", counts.Refs);
+                state.SinkWrite(instance.PluginKey, instance.Id, RunSinks.RefsSink, "over_limit", counts.OverLimitRefs);
+                state.SinkWrite(instance.PluginKey, instance.Id, RunSinks.MappingsSink, "committed", counts.Mappings);
+                state.SinkWrite(instance.PluginKey, instance.Id, RunSinks.MappingsSink, "unresolved", counts.UnresolvedMappings);
+                state.SinkWrite(instance.PluginKey, instance.Id, RunSinks.MappingsSink, "over_limit", counts.OverLimitMappings);
+                state.SinkWrite(instance.PluginKey, instance.Id, RunSinks.RelationshipsSink, "committed", counts.Relationships);
+                state.SinkWrite(instance.PluginKey, instance.Id, RunSinks.RelationshipsSink, "unresolved", counts.UnresolvedRelationships);
                 state.Run(instance.PluginKey, instance.Id, decision.Result.ToString().ToLowerInvariant(), decision.Failure);
                 if (decision.Success)
                 {
@@ -56,7 +81,7 @@ namespace Juice.Observability.Api.Integrations.Health
         }
 
         private async Task<(CollectionOutcome Outcome, IReadOnlyDictionary<string, IntegrationCheckpoint> Pending, IReadOnlyCollection<string> Resolved)> ExecuteAsync(
-            IntegrationInstance instance, CancellationToken leaseLost)
+            IntegrationInstance instance, RunSinks sinks, CancellationToken leaseLost)
         {
             await using var scope = scopes.CreateAsyncScope();
             var services = scope.ServiceProvider;
@@ -87,7 +112,7 @@ namespace Juice.Observability.Api.Integrations.Health
                 CollectionOutcome outcome;
                 if (plugin is IIntegrationCollector collector)
                 {
-                    var call = collector.CollectAsync(context, new RunSinks(), timeout.Token);
+                    var call = collector.CollectAsync(context, sinks, timeout.Token);
                     state.Attach(id, call);
                     outcome = await call.WaitAsync(timeout.Token);
                 }
@@ -123,10 +148,15 @@ namespace Juice.Observability.Api.Integrations.Health
                 logger.LogWarning("Integration {Plugin} instance {Instance} threw {Type}", instance.PluginKey, instance.Id.ToString("N"), e.GetType().Name);
                 return (new(CollectionResult.Failed, IntegrationFailure.Internal, $"{e.GetType().Name}: {e.Message}"), checkpoints.Pending, Resolved());
             }
+            finally
+            {
+                // Whatever ended the collection (a return, a timeout, a throw, a lost lease), a plugin that still holds the sinks gets Closed from here on.
+                sinks.Seal();
+            }
         }
 
-        private async Task<bool> WriteAsync(IntegrationInstance instance, Guid token, RunDecision decision, string? detail,
-            IReadOnlyDictionary<string, IntegrationCheckpoint> pending, DateTimeOffset now, DateTimeOffset next, CancellationToken ct)
+        private async Task<(bool Written, RefCommitCounts Counts)> WriteAsync(IntegrationInstance instance, Guid token, RunDecision decision, string? detail,
+            IReadOnlyDictionary<string, IntegrationCheckpoint> pending, SinkBatch batch, ResolvedEntities entities, DateTimeOffset now, DateTimeOffset next, CancellationToken ct)
         {
             await using var scope = scopes.CreateAsyncScope();
             var db = scope.ServiceProvider.GetRequiredService<IntegrationsDbContext>();
@@ -158,7 +188,7 @@ namespace Juice.Observability.Api.Integrations.Health
             if (rows != 1)
             {
                 await transaction.RollbackAsync(CancellationToken.None);
-                return false;
+                return (false, RefCommitCounts.None);
             }
             // The streams the plugin set commit with an accepted outcome that collected something, or not at all.
             if (succeeded && pending.Count > 0)
@@ -180,8 +210,10 @@ namespace Juice.Observability.Api.Integrations.Health
                 }
                 await db.SaveChangesAsync(ct);
             }
+            // The references, mappings and relationship evidence the sinks hold commit with the outcome, under the same claim: a failure here rolls the outcome back too.
+            var counts = succeeded ? await RefCommit.WriteAsync(db, instance, batch, entities, Options, now, ct) : RefCommitCounts.None;
             await transaction.CommitAsync(ct);
-            return true;
+            return (true, counts);
         }
     }
 }
