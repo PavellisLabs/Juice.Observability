@@ -29,7 +29,7 @@ public void ConfigureServices(IModuleServicesBuilder module)
   `ModuleCompositionException`, and the host does not start.
 - `IIntegrationPlugin.ValidateAsync` checks the instance can work (connectivity, authentication, permissions, capabilities) and returns a
   `ValidationReport`. `IIntegrationCollector.CollectAsync` runs on the schedule and returns a `CollectionOutcome`.
-- The plugin is a scoped service. It receives an `IntegrationContext` with the instance's id, **the instance's tenant**, its configuration and
+- The plugin is a scoped service. It receives an `IntegrationRunContext` with the instance's id, **the instance's tenant**, its configuration and
   scope, `Secrets`, `Checkpoints`, a clock and a logger.
 
 ## Configuration and secrets
@@ -55,7 +55,7 @@ Console as text and never put into an alert's evidence.
 | Action | From | Result |
 | --- | --- | --- |
 | Create | | Configured |
-| Change configuration, scope, references or interval | any | Configured, runs stop, the validation is forgotten |
+| Change configuration, scope, references or interval | any | Configured, the validation is forgotten, a run in flight is cancelled (at once on the replica that took the request, within one poll interval on the others); a rename alone changes none of this |
 | Validate | Configured, Validated, Disabled, Failed | Validated if it passes, otherwise Configured with the report |
 | Enable | Validated; Disabled when its validation is still current and the plugin is installed | Enabled, runs now |
 | Disable | any | Disabled (repeating it changes nothing) |
@@ -66,7 +66,7 @@ failure: Degraded, then Failed after `Modules:integrations:FailedAfter` (3) in a
 Failed at once, as does a plugin that is no longer installed. Retries back off from the interval up to `MaxBackoff` (1 hour), never sooner than a
 `RetryAfter` the plugin gave, so a failed instance recovers by itself once the cause is fixed.
 
-An admin's disable or change always wins over a run in progress: the run's result and checkpoints are dropped.
+An admin's disable or change always wins over a run in progress: its plugin's cancellation token is cancelled (at once on the replica that took the request, within one poll interval (`PollInterval`, 15 s) on the others), and the run's result and checkpoints are dropped. A plugin that ignores its token keeps its instance taken until it returns, so it is never called twice at once.
 
 ## The API
 
