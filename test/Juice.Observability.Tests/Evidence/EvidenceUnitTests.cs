@@ -56,7 +56,9 @@ namespace Juice.Observability.Tests.EvidenceContributors
             var catalog = app.Services.GetRequiredService<EvidenceCatalog>();
             Assert.Equal(["core.changes", "evidence-sample.one", "evidence-sample.two", "evidence-sample.three", "evidence-sample.admin"],
                 catalog.For(EvidenceTarget.Alert).Select(i => i.Key));
-            Assert.Equal(["evidence-sample.service"], catalog.For(EvidenceTarget.Service).Select(i => i.Key));
+            // The integrations module (composed with the core's own modules) adds its two sections ahead of the test module's.
+            Assert.Equal(["integrations.service-refs", "evidence-sample.service"], catalog.For(EvidenceTarget.Service).Select(i => i.Key));
+            Assert.Equal(["integrations.resource-refs"], catalog.For(EvidenceTarget.Resource).Select(i => i.Key));
         }
 
         [Fact]
