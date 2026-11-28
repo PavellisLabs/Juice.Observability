@@ -4,10 +4,11 @@
 //   node e2e/agent.mjs              enroll if needed, then run the checks
 //   REVOKE=1 node e2e/agent.mjs     ...and revoke the agent at the end
 // Needs the stack with the platform profile up (deploy/local).
+import { localDir, localPath, localUrl, keycloakUrl } from './stack.mjs';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 
-const local = new URL('../../deploy/local/', import.meta.url);
+const local = localUrl;
 const env = Object.fromEntries(readFileSync(new URL('.env', local), 'utf8').split('\n').filter(l => l.includes('=') && !l.startsWith('#'))
   .map(l => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1).trim()]));
 const base = process.env.BASE ?? 'http://localhost:5180';
@@ -16,7 +17,7 @@ const step = (name) => console.log(new Date().toISOString().slice(11, 19), 'step
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 async function token(user) {
-  const res = await fetch('http://localhost:8080/realms/juice/protocol/openid-connect/token', {
+  const res = await fetch(`${keycloakUrl}/realms/juice/protocol/openid-connect/token`, {
     method: 'POST', body: new URLSearchParams({ grant_type: 'password', client_id: 'juice-platform-cli', username: user, password: env.KEYCLOAK_DEMO_PASSWORD }),
   });
   return (await res.json()).access_token;

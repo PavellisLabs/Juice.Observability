@@ -3,11 +3,12 @@
 // what counts as a request, and its versions.
 //   node e2e/slos.mjs
 // Needs the stack with the platform profile up, deploy/local/slos.json loaded, and demo traffic in the last 30 days (e2e/demo-traffic.mjs).
+import { localDir, localPath, localUrl, keycloakUrl } from './stack.mjs';
 import { chromium } from 'playwright-core';
 import { readFileSync, mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-const env = Object.fromEntries(readFileSync(fileURLToPath(new URL('../../deploy/local/.env', import.meta.url)), 'utf8').split('\n')
+const env = Object.fromEntries(readFileSync((localDir + '.env'), 'utf8').split('\n')
   .filter(l => l.includes('=') && !l.startsWith('#')).map(l => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1).trim()]));
 const base = process.env.BASE ?? 'http://localhost:5180';
 const out = fileURLToPath(new URL('./shots/', import.meta.url));

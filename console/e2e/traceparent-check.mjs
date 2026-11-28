@@ -1,9 +1,10 @@
 // Opens a trace by the W3C traceparent an older Juice.Audit record holds, and by the global search box.
+import { localDir, localPath, localUrl, keycloakUrl } from './stack.mjs';
 import { chromium } from 'playwright-core';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-const env = Object.fromEntries(readFileSync(fileURLToPath(new URL('../../deploy/local/.env', import.meta.url)), 'utf8').split('\n')
+const env = Object.fromEntries(readFileSync((localDir + '.env'), 'utf8').split('\n')
   .filter(l => l.includes('=') && !l.startsWith('#')).map(l => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1).trim()]));
 const base = process.env.BASE ?? 'http://localhost:5180';
 const browser = await chromium.launch({ executablePath: process.env.BROWSER ?? 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', headless: true });

@@ -20,7 +20,7 @@ namespace Juice.Observability.Tests
                 metric = new { name = metric, kind, aggregation, filters = Array.Empty<object>() },
             };
 
-        private static string DownConnection => LocalStack.ClickHouseReader.Replace("Port=8123", "Port=9");
+        private static string DownConnection => LocalStack.ClickHouseDown;
 
         private static async Task SendGaugeAsync(string metric)
         {

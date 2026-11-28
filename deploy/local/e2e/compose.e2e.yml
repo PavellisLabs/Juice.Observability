@@ -1,0 +1,107 @@
+# TEST ONLY: what run-all.sh lays over deploy/local/docker-compose.yml (it is copied next to the compose file as docker-compose.override.yml
+# in the isolated stack's own folder, so every `docker compose` there, including the ones the journeys run, sees it).
+#   - every published port is a free one chosen by run-all.sh (E2E_* in the stack's .env), on loopback;
+#   - its own Keycloak (the realm of dev-infra, redirect URIs for these ports added to this copy only) on a network of its own project, instead of
+#     the shared dev-infra Keycloak and its external juice-dev network;
+#   - the API from Dockerfile.e2e: the release host plus the test module `sample` (plugin sample.jobs), never the release image;
+#   - Console, Grafana and the sign-in addresses follow the ports.
+# Compose 2.24+ (`!override`).
+services:
+  clickhouse:
+    ports: !override
+      - "127.0.0.1:${E2E_CLICKHOUSE_PORT}:8123"
+
+  otel-collector:
+    ports: !override
+      - "127.0.0.1:${E2E_OTLP_GRPC_PORT}:4317"
+      - "127.0.0.1:${E2E_OTLP_HTTP_PORT}:4318"
+      - "127.0.0.1:${E2E_PLATFORM_OTLP_PORT}:4319"
+      - "127.0.0.1:${E2E_COLLECTOR_METRICS_PORT}:8888"
+      - "127.0.0.1:${E2E_COLLECTOR_HEALTH_PORT}:13133"
+
+  otel-collector-test:
+    ports: !override
+      - "127.0.0.1:${E2E_TEST_COLLECTOR_PORT}:4318"
+      - "127.0.0.1:${E2E_TEST_COLLECTOR_METRICS_PORT}:8888"
+
+  postgres:
+    ports: !override
+      - "127.0.0.1:${E2E_POSTGRES_PORT}:5432"
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.7.5
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD}
+      # Tokens are issued for http://localhost:<port>/realms/juice; the API reaches Keycloak as http://keycloak:8080 (back channel, dynamic).
+      KC_HOSTNAME: http://${PUBLIC_HOST:-localhost}:${E2E_KEYCLOAK_PORT}
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      KC_HEALTH_ENABLED: "true"
+      PUBLIC_HOST: ${PUBLIC_HOST:-localhost}
+      JUICE_PLATFORM_TENANT_ID: ${JUICE_PLATFORM_TENANT_ID}
+      GRAFANA_OIDC_CLIENT_SECRET: ${GRAFANA_OIDC_CLIENT_SECRET}
+      KEYCLOAK_DEMO_PASSWORD: ${KEYCLOAK_DEMO_PASSWORD}
+      NOTIFICATIONS_ADMIN_CLIENT_SECRET: ${E2E_UNUSED_SECRET}
+      SAMPLE_PRODUCER_CLIENT_SECRET: ${E2E_UNUSED_SECRET}
+      TENANT_ADMIN_CLIENT_SECRET: ${E2E_UNUSED_SECRET}
+      NOTIFICATIONS_DIRECTORY_CLIENT_SECRET: ${E2E_UNUSED_SECRET}
+      PEOPLE_TEST_PASSWORD: ${E2E_UNUSED_SECRET}
+    volumes:
+      - ./e2e-keycloak/juice-realm.json:/opt/keycloak/data/import/juice-realm.json:ro
+    ports:
+      - "127.0.0.1:${E2E_KEYCLOAK_PORT}:8080"
+    networks:
+      default: {}
+      juice-dev:
+        aliases: [keycloak]
+    healthcheck:
+      # The image has no curl or wget; ask the management port for readiness over bash's /dev/tcp.
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q UP <&3"]
+      interval: 5s
+      timeout: 3s
+      retries: 60
+
+  grafana:
+    environment:
+      GF_SERVER_ROOT_URL: http://${PUBLIC_HOST:-localhost}:${E2E_GRAFANA_PORT}
+      GF_AUTH_GENERIC_OAUTH_AUTH_URL: http://${PUBLIC_HOST:-localhost}:${E2E_KEYCLOAK_PORT}/realms/juice/protocol/openid-connect/auth
+      GF_AUTH_SIGNOUT_REDIRECT_URL: http://${PUBLIC_HOST:-localhost}:${E2E_KEYCLOAK_PORT}/realms/juice/protocol/openid-connect/logout?client_id=grafana&post_logout_redirect_uri=http%3A%2F%2F${PUBLIC_HOST:-localhost}%3A${E2E_GRAFANA_PORT}%2Flogin
+    ports: !override
+      - "127.0.0.1:${E2E_GRAFANA_PORT}:3000"
+    depends_on:
+      keycloak:
+        condition: service_healthy
+
+  platform-api:
+    build:
+      # The repository root (the stack's folder is a copy outside it) and the e2e Dockerfile; the secrets stay the base file's.
+      context: ${E2E_REPO}
+      dockerfile: deploy/local/e2e/Dockerfile.e2e
+    environment:
+      Notifications__ConsoleUrl: http://${PUBLIC_HOST:-localhost}:${E2E_API_PORT}
+      Integrations__Grafana__BaseUrl: http://${PUBLIC_HOST:-localhost}:${E2E_GRAFANA_PORT}
+      # The test module's plugin sample.jobs (console/e2e/integrations.mjs): its secret, and runs close enough together to reach Failed in minutes.
+      JUICE_INTEGRATION_SAMPLE_TOKEN: e2e-sample-token
+      Modules__integrations__FailedAfter: "2"
+      Modules__integrations__PollInterval: "00:00:05"
+    ports: !override
+      - "127.0.0.1:${E2E_API_PORT}:8080"
+      - "127.0.0.1:${E2E_AGENT_PORT}:8443"
+    depends_on:
+      keycloak:
+        condition: service_healthy
+
+  agent:
+    build:
+      context: ${E2E_REPO}
+
+networks:
+  # This project's own network for its own Keycloak (the base file's is the shared dev-infra one, external).
+  juice-dev: !override
+    name: ${COMPOSE_PROJECT_NAME}-kc
+
+configs:
+  console-config:
+    content: |
+      {"apiBase": "", "inbox": true, "auth": {"issuer": "http://${PUBLIC_HOST:-localhost}:${E2E_KEYCLOAK_PORT}/realms/juice", "clientId": "juice-console", "scope": "openid profile email", "requireHttps": false}}

@@ -1,9 +1,10 @@
 // Checks paging and the trace page's scrolling against the running stack (needs telemetry in "local" over the last 24 h).
+import { localDir, localPath, localUrl, keycloakUrl } from './stack.mjs';
 import { chromium } from 'playwright-core';
 import { readFileSync, mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-const env = Object.fromEntries(readFileSync(fileURLToPath(new URL('../../deploy/local/.env', import.meta.url)), 'utf8').split('\n')
+const env = Object.fromEntries(readFileSync((localDir + '.env'), 'utf8').split('\n')
   .filter(l => l.includes('=') && !l.startsWith('#')).map(l => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1).trim()]));
 const base = process.env.BASE ?? 'http://localhost:5180';
 const out = fileURLToPath(new URL('./shots/paging/', import.meta.url));

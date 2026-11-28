@@ -16,7 +16,7 @@ namespace Juice.Observability.Tests
     {
         private readonly string _run = Guid.NewGuid().ToString("N")[..8];
         private static CancellationToken Ct => TestContext.Current.CancellationToken;
-        private static string DownConnection => LocalStack.ClickHouseReader.Replace("Port=8123", "Port=9");
+        private static string DownConnection => LocalStack.ClickHouseDown;
         private static DateTimeOffset Ago(double minutes) => DateTimeOffset.UtcNow.AddMinutes(-minutes);
         private static string PreviewUrl(Guid tenant) => $"/api/v1/tenants/{tenant}/rules/preview";
 

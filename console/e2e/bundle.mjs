@@ -3,18 +3,19 @@
 // was redacted and that syslog was left out; the operator downloads the zip, whose log excerpt has the password redacted. A viewer can't.
 //   node e2e/bundle.mjs
 // Needs the stack with the platform and agent profiles up, and an agent build with diagnostics.bundle (e2e/agent-custom.mjs installs one).
+import { localDir, localPath, localUrl, keycloakUrl } from './stack.mjs';
 import { chromium } from 'playwright-core';
 import { readFileSync, mkdirSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { inflateRawSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 
-const env = Object.fromEntries(readFileSync(fileURLToPath(new URL('../../deploy/local/.env', import.meta.url)), 'utf8').split('\n')
+const env = Object.fromEntries(readFileSync((localDir + '.env'), 'utf8').split('\n')
   .filter(l => l.includes('=') && !l.startsWith('#')).map(l => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1).trim()]));
 const base = process.env.BASE ?? 'http://localhost:5180';
 const hostname = process.env.JUICE_HOST_NAME ?? 'local-docker-host';
 const out = fileURLToPath(new URL('./shots/', import.meta.url));
-const local = fileURLToPath(new URL('../../deploy/local/', import.meta.url));
+const local = localDir;
 mkdirSync(out, { recursive: true });
 const problems = [];
 let n = 0;

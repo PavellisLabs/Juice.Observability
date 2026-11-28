@@ -24,16 +24,57 @@ namespace Juice.Observability.Tests
         /// <summary>The integration tests' tenant Id, which the test Collector stamps (it was local-test before the tenant pattern).</summary>
         public const string TenantKey = "0193f0aa-0000-7000-8000-0000000000f1";
 
+        // ─── Where the stack is: today's values by default; JUICE_STACK_* point the tests at another stack (deploy/local/e2e/run-all.sh) ───
+
+        /// <summary>The host the published ports are reached on (<c>JUICE_STACK_HOST</c>, default 127.0.0.1).</summary>
+        public static string StackHost => Setting("JUICE_STACK_HOST", "127.0.0.1");
+
+        /// <summary>PostgreSQL (<c>JUICE_STACK_POSTGRES_PORT</c>, default 5433).</summary>
+        public static int PostgresPort => Port("JUICE_STACK_POSTGRES_PORT", 5433);
+
+        /// <summary>ClickHouse HTTP (<c>JUICE_STACK_CLICKHOUSE_PORT</c>, default 8123).</summary>
+        public static int ClickHousePort => Port("JUICE_STACK_CLICKHOUSE_PORT", 8123);
+
+        /// <summary>The test Collector's OTLP HTTP port (<c>JUICE_STACK_TEST_COLLECTOR_PORT</c>, default 14318).</summary>
+        public static int TestCollectorPort => Port("JUICE_STACK_TEST_COLLECTOR_PORT", 14318);
+
+        /// <summary>The deployment's own Collector, OTLP HTTP (<c>JUICE_STACK_COLLECTOR_PORT</c>, default 4318).</summary>
+        public static int CollectorPort => Port("JUICE_STACK_COLLECTOR_PORT", 4318);
+
+        /// <summary>The platform API and Console (<c>JUICE_STACK_API_PORT</c>, default 5180).</summary>
+        public static int ApiPort => Port("JUICE_STACK_API_PORT", 5180);
+
+        /// <summary>Keycloak's public address (<c>JUICE_STACK_KEYCLOAK</c>, default http://localhost:8080), without a trailing slash.</summary>
+        public static string KeycloakUrl => Setting("JUICE_STACK_KEYCLOAK", "http://localhost:8080").TrimEnd('/');
+
+        private static int KeycloakPort => new Uri(KeycloakUrl).Port;
+
+        /// <summary>The stack's ClickHouse reader, on a port nothing listens on: a ClickHouse that is down.</summary>
+        public static string ClickHouseDown => ClickHouseReader.Replace($"Port={ClickHousePort}", "Port=9");
+
+        private static string Setting(string name, string fallback)
+            => Environment.GetEnvironmentVariable(name) is { Length: > 0 } value ? value : fallback;
+
+        private static int Port(string name, int fallback) => int.Parse(Setting(name, fallback.ToString()));
+
+
         private static readonly Lazy<string?> Directory = new(() =>
             ResolveDeployDirectory(AppContext.BaseDirectory, Environment.GetEnvironmentVariable, MainCheckout));
 
         /// <summary>
-        /// Where <c>deploy/local</c> (its <c>.env</c> and <c>secrets/</c>) is found, in this order: the checkout's own
+        /// Where <c>deploy/local</c> (its <c>.env</c> and <c>secrets/</c>) is found, in this order: the folder named by <c>JUICE_STACK_DEPLOY</c>
+        /// (an isolated stack, deploy/local/e2e/run-all.sh, which always wins so a run never reads the shared stack's secrets); the checkout's own
         /// <c>deploy/local</c> when it has a <c>.env</c>; the folder named by <c>JUICE_LOCAL_DEPLOY</c>; the main worktree's
         /// <c>deploy/local</c>. Null when none has a <c>.env</c>, so CI skips the stack-backed tests.
         /// </summary>
         public static string? ResolveDeployDirectory(string startDirectory, Func<string, string?> environment, Func<string, string?> mainCheckout)
         {
+            var isolated = environment("JUICE_STACK_DEPLOY");
+            if (!string.IsNullOrWhiteSpace(isolated))
+            {
+                // Set means set: a folder without .env is no stack (never a fall back to the shared one).
+                return File.Exists(Path.Combine(isolated, ".env")) ? isolated : null;
+            }
             for (var dir = new DirectoryInfo(startDirectory); dir is not null; dir = dir.Parent)
             {
                 var own = Path.Combine(dir.FullName, "deploy", "local");
@@ -90,7 +131,7 @@ namespace Juice.Observability.Tests
                 .Select(l => l.Split('=', 2)).ToDictionary(p => p[0].Trim(), p => p[1].Trim()));
 
         private static readonly Lazy<bool> Up = new(() => Directory.Value is not null
-            && new[] { 5433, 8123, 14318, 8080 }.All(Listening));
+            && new[] { PostgresPort, ClickHousePort, TestCollectorPort, KeycloakPort }.All(Listening));
 
         public static void RequireAvailable()
             => Assert.SkipUnless(Up.Value, "deploy/local stack is not running (scripts/init.sh; docker compose --profile test up -d --wait)");
@@ -103,25 +144,25 @@ namespace Juice.Observability.Tests
         /// connection rather than taking the server's last ones.
         /// </summary>
         public static string PostgresConnection(string database)
-            => $"Host=127.0.0.1;Port=5433;Database={database};Username=juice;Password={Secret("POSTGRES_PASSWORD")};Maximum Pool Size={MaxPoolSize}";
+            => $"Host={StackHost};Port={PostgresPort};Database={database};Username=juice;Password={Secret("POSTGRES_PASSWORD")};Maximum Pool Size={MaxPoolSize}";
 
         public const int MaxPoolSize = 50;
 
         public static string ClickHouseReader
-            => $"Host=127.0.0.1;Port=8123;Username=platform_reader;Password={Secret("CLICKHOUSE_PLATFORM_PASSWORD")};Database=otel";
+            => $"Host={StackHost};Port={ClickHousePort};Username=platform_reader;Password={Secret("CLICKHOUSE_PLATFORM_PASSWORD")};Database=otel";
 
         /// <summary>The platform sampler's ClickHouse user (Phase 11): a few system tables only.</summary>
         public static string ClickHouseMonitor
-            => $"Host=127.0.0.1;Port=8123;Username=platform_monitor;Password={Secret("CLICKHOUSE_MONITOR_PASSWORD")}";
+            => $"Host={StackHost};Port={ClickHousePort};Username=platform_monitor;Password={Secret("CLICKHOUSE_MONITOR_PASSWORD")}";
 
-        public const string Authority = "http://localhost:8080/realms/juice";
+        public static string Authority => $"{KeycloakUrl}/realms/juice";
 
         private static bool Listening(int port)
         {
             try
             {
                 using var client = new TcpClient();
-                return client.ConnectAsync("127.0.0.1", port).Wait(TimeSpan.FromSeconds(1)) && client.Connected;
+                return client.ConnectAsync(StackHost, port).Wait(TimeSpan.FromSeconds(1)) && client.Connected;
             }
             catch (Exception)
             {
@@ -150,7 +191,7 @@ namespace Juice.Observability.Tests
                     },
                 },
             };
-            var client = new HttpClient(handler) { BaseAddress = new Uri("https://localhost:14318") };
+            var client = new HttpClient(handler) { BaseAddress = new Uri($"https://localhost:{TestCollectorPort}") };
             var token = File.ReadAllText(Path.Combine(Directory.Value!, "secrets", "otlp-tokens")).Split(' ', '\n')[0].Trim();
             client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
             return client;
@@ -168,7 +209,7 @@ namespace Juice.Observability.Tests
 
         private static readonly Lazy<HttpClient> ClickHouse = new(() =>
         {
-            var client = new HttpClient { BaseAddress = new Uri("http://127.0.0.1:8123") };
+            var client = new HttpClient { BaseAddress = new Uri($"http://{StackHost}:{ClickHousePort}") };
             client.DefaultRequestHeaders.Add("X-ClickHouse-User", "admin");
             client.DefaultRequestHeaders.Add("X-ClickHouse-Key", Secret("CLICKHOUSE_ADMIN_PASSWORD"));
             return client;

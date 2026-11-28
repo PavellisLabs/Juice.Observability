@@ -13,7 +13,7 @@ namespace Juice.Observability.Tests
     {
         private readonly string _run = Guid.NewGuid().ToString("N")[..8];
         private static CancellationToken Ct => TestContext.Current.CancellationToken;
-        private static string DownConnection => LocalStack.ClickHouseReader.Replace("Port=8123", "Port=9");
+        private static string DownConnection => LocalStack.ClickHouseDown;
 
         private static string Never(string metric) => $"metric {metric} has not been reported in the last 24 h";
 

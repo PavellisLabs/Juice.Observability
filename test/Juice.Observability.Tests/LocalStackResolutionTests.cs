@@ -4,7 +4,7 @@ namespace Juice.Observability.Tests
     {
         private readonly string _root = Path.Combine(Path.GetTempPath(), "juice-ls-" + Guid.NewGuid().ToString("N"));
 
-        public void Dispose() => System.IO.Directory.Delete(_root, true);
+        public void Dispose() { if (System.IO.Directory.Exists(_root)) System.IO.Directory.Delete(_root, true); }
 
         private string Deploy(string checkout)
         {
@@ -31,7 +31,7 @@ namespace Juice.Observability.Tests
             var configured = Deploy("cfg"); Env(configured);
             var main = Deploy("main"); Env(main);
 
-            Assert.Equal(own, LocalStack.ResolveDeployDirectory(bin, _ => configured, _ => Path.Combine(_root, "main")));
+            Assert.Equal(own, LocalStack.ResolveDeployDirectory(bin, k => k == "JUICE_LOCAL_DEPLOY" ? configured : null, _ => Path.Combine(_root, "main")));
         }
 
         [Fact]
@@ -54,7 +54,39 @@ namespace Juice.Observability.Tests
 
             Assert.Equal(main, LocalStack.ResolveDeployDirectory(bin, _ => null, _ => Path.Combine(_root, "main")));
             // A variable pointing at a folder without .env is ignored.
-            Assert.Equal(main, LocalStack.ResolveDeployDirectory(bin, _ => Path.Combine(_root, "nothing"), _ => Path.Combine(_root, "main")));
+            Assert.Equal(main, LocalStack.ResolveDeployDirectory(bin, k => k == "JUICE_LOCAL_DEPLOY" ? Path.Combine(_root, "nothing") : null, _ => Path.Combine(_root, "main")));
+        }
+
+        [Fact]
+        public void An_isolated_stack_wins_over_the_checkouts_own_deploy()
+        {
+            var bin = Checkout("wt");
+            var own = Deploy("wt"); Env(own);
+            var isolated = Deploy("iso"); Env(isolated);
+
+            Assert.Equal(isolated, LocalStack.ResolveDeployDirectory(bin, k => k == "JUICE_STACK_DEPLOY" ? isolated : null, _ => Path.Combine(_root, "wt")));
+        }
+
+        [Fact]
+        public void An_isolated_stack_without_env_is_no_stack_never_the_shared_one()
+        {
+            var bin = Checkout("wt");
+            var own = Deploy("wt"); Env(own);
+            var empty = Deploy("iso");
+
+            Assert.Null(LocalStack.ResolveDeployDirectory(bin, k => k == "JUICE_STACK_DEPLOY" ? empty : null, _ => Path.Combine(_root, "wt")));
+        }
+
+
+        [Fact]
+        public void Ports_default_to_the_shared_stacks()
+        {
+            // Reads the process environment, which a run on an isolated stack sets on purpose: nothing to check there.
+            Assert.SkipUnless(Environment.GetEnvironmentVariables().Keys.Cast<string>().All(k => !k.StartsWith("JUICE_STACK_")),
+                "JUICE_STACK_* is set: this run is on another stack");
+
+            Assert.Equal((5433, 8123, 14318, 4318, 5180, "127.0.0.1", "http://localhost:8080/realms/juice"),
+                (LocalStack.PostgresPort, LocalStack.ClickHousePort, LocalStack.TestCollectorPort, LocalStack.CollectorPort, LocalStack.ApiPort, LocalStack.StackHost, LocalStack.Authority));
         }
 
         [Fact]

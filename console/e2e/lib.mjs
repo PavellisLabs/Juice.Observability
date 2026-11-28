@@ -1,12 +1,13 @@
 // Shared by the browser journeys: the local stack's .env, the Console's address, sign-in through Keycloak, and numbered steps with a
 // screenshot each. New journeys use it; the older ones still carry their own copies.
+import { localDir, localPath, localUrl, keycloakUrl } from './stack.mjs';
 import { chromium } from 'playwright-core';
 import { readFileSync, mkdirSync, existsSync, statSync, readdirSync } from 'node:fs';
 import { join, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 /** deploy/local, with a trailing slash. */
-export const local = fileURLToPath(new URL('../../deploy/local/', import.meta.url));
+export const local = localDir;
 
 /** deploy/local/.env as an object (KEY=value lines; comments and CRLF ignored). */
 export const env = Object.fromEntries(readFileSync(`${local}.env`, 'utf8').split(/\r?\n/)
