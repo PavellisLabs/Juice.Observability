@@ -11,7 +11,7 @@ namespace Juice.Observability.Api.Integrations.Health
     /// reconciles the integration alerts. With no instance and no open alert it is one query and one cheap join, and returns Idle.
     /// </summary>
     internal sealed class IntegrationsWorker(IServiceProvider services, IntegrationsDbContext db, IIntegrationPluginRegistry registry, IntegrationRunner runner, IntegrationHealthState state,
-        IOptions<IntegrationsOptions> options, TimeProvider clock, ILogger<IntegrationsWorker> logger) : ILeasedWorker
+        IntegrationRefSweeper sweeper, IOptions<IntegrationsOptions> options, TimeProvider clock, ILogger<IntegrationsWorker> logger) : ILeasedWorker
     {
         private static readonly IntegrationState[] Active = [IntegrationState.Enabled, IntegrationState.Degraded, IntegrationState.Failed];
 
@@ -154,7 +154,9 @@ namespace Juice.Observability.Api.Integrations.Health
             {
                 state.Replace([]);
             }
-            return active.Count == 0 && !reconciled ? LeasedPassOutcome.Idle : LeasedPassOutcome.Succeeded;
+            // The purge of stale references and the like: at most once per interval, and one query when nothing is stored (so an install with no plugin stays Idle).
+            var swept = await sweeper.SweepIfDueAsync(ct);
+            return active.Count == 0 && !reconciled && !swept ? LeasedPassOutcome.Idle : LeasedPassOutcome.Succeeded;
         }
 
         /// <summary>

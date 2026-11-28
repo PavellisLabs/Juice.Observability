@@ -162,6 +162,9 @@ namespace Juice.Observability.Api.Integrations.Health
         /// <summary>The runs at once across passes (<c>MaxConcurrentRuns</c>), shared by every pass of this replica.</summary>
         public SemaphoreSlim Slots(int max) => _slots ?? Interlocked.CompareExchange(ref _slots, new SemaphoreSlim(Math.Max(1, max)), null) ?? _slots!;
 
+        /// <summary>Where the references' purge got to on this replica (when it last ran, and its two cursors).</summary>
+        public SweepState Sweep { get; } = new();
+
         /// <summary>The runs started so far have ended. For tests and a clean stop; a pass never waits for its runs.</summary>
         public Task WhenRunsDoneAsync() => Task.WhenAll(_started.Keys.ToArray());
 

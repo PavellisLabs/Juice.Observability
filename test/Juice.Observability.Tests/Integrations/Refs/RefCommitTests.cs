@@ -192,13 +192,22 @@ namespace Juice.Observability.Tests.Integrations.Refs
         public async Task Database_down_at_commit_no_partial_rows_outcome_not_written()
         {
             await using var host = await IntegrationHealthHost.StartAsync();
+            // The purge looks at the tables once an hour: it has had its look, so only the commit meets the missing table.
+            await host.OnePassAsync();
             var (instance, _, _, _, _) = await SeedAsync(host);
             await using (var db = host.Platform())
             {
                 await db.Database.ExecuteSqlRawAsync("ALTER TABLE integrations.relationship_evidence RENAME TO relationship_evidence_away", Ct);
             }
 
-            await host.RunAsync(instance, Report);
+            // The commit fails; the pass that follows it (which looks at the missing table too) fails as a pass, which is not what is under test.
+            host.Control.OnCollect = (_, sinks, _) =>
+            {
+                Report(sinks);
+                return Task.CompletedTask;
+            };
+            await host.OnePassAsync();
+            await host.State.WhenRunsDoneAsync();
 
             var run = await host.GetAsync(instance);
             Assert.Null(run.LastOutcome);
