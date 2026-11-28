@@ -262,6 +262,57 @@ namespace Juice.Observability.Tests.Integrations.Health
         }
 
         [Fact]
+        public async Task Long_run_keeps_the_worker_pulse_fresh_not_stuck()
+        {
+            await using var host = await IntegrationHealthHost.StartAsync(new Dictionary<string, string?> { ["Modules:integrations:PollInterval"] = "00:00:00.3" }, hosted: true);
+            var id = await host.AddAsync();
+            host.Control.CollectDelay = TimeSpan.FromSeconds(60);
+            await WaitUntilAsync(async () => (await host.GetAsync(id)).RunToken is not null);
+
+            // The platform calls a pass stuck once it has run past max(3 x interval, 60 s) and shows its heartbeat's running_since: the pass of a long run
+            // stays open, so what it reports (the pass in progress, and the last one's end) must keep moving instead.
+            var watched = 0;
+            for (var i = 0; i < 10; i++)
+            {
+                await Task.Delay(300, Ct);
+                var pulse = Data.WorkerPulse.Snapshot().Single(w => w.Worker == "integrations");
+                Assert.True(pulse.RunningFor is null || pulse.RunningFor < TimeSpan.FromSeconds(2), $"pass running for {pulse.RunningFor}");
+                if (pulse.SinceLastEnd is { } since)
+                {
+                    Assert.True(since < TimeSpan.FromSeconds(2), $"last pass ended {since} ago");
+                    watched++;
+                }
+            }
+            Assert.True(host.State.HasRuns);
+            Assert.True(watched > 5);
+        }
+
+        [Fact]
+        public async Task Error_in_a_pass_with_runs_in_flight_cancels_them()
+        {
+            await using var host = await IntegrationHealthHost.StartAsync(new Dictionary<string, string?> { ["Modules:integrations:PollInterval"] = "00:00:00.2" });
+            var id = await host.AddAsync();
+            host.Control.CollectDelay = TimeSpan.FromSeconds(60);
+
+            var pass = host.OnePassAsync();
+            await WaitUntilAsync(async () => (await host.GetAsync(id)).RunToken is not null);
+            await using (var db = host.Platform())
+            {
+                await db.Database.ExecuteSqlRawAsync("ALTER TABLE integrations.integration_instances RENAME TO integration_instances_away", Ct);
+            }
+            // The next repetition can't read the instances: the pass fails, and the run it started doesn't go on without it.
+            await Assert.ThrowsAnyAsync<Exception>(() => pass);
+            await host.State.WhenRunsDoneAsync().WaitAsync(TimeSpan.FromSeconds(10), Ct);
+            await using (var db = host.Platform())
+            {
+                await db.Database.ExecuteSqlRawAsync("ALTER TABLE integrations.integration_instances_away RENAME TO integration_instances", Ct);
+            }
+
+            Assert.False(host.State.HasRuns);
+            Assert.Null((await host.GetAsync(id)).LastOutcome);
+        }
+
+        [Fact]
         public async Task Stopping_the_host_cancels_runs_in_flight_without_errors_from_disposed_services()
         {
             var logs = new LogCapture();
