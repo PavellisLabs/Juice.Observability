@@ -5,7 +5,7 @@ import { BehaviorSubject, EMPTY, Observable, of, throwError } from 'rxjs';
 import { ApiService, OBSERVABILITY_CAN_ADMIN, OBSERVABILITY_OPTIONS } from '@juice-js/observability';
 import { ExternalRefDto, ExternalRefMappingDto, IntegrationsApi } from '../../projects/juice-js/observability/src/lib/core/integrations-api';
 import { Topology } from '../../projects/juice-js/observability/src/lib/core/models';
-import { ExternalRefPage, InstanceReferences, mappingBasisText, subjectRoute } from '../../projects/juice-js/observability/src/lib/pages/external-ref.page';
+import { ExternalRefPage, InstanceReferences, capValues, mappingBasisText, subjectRoute } from '../../projects/juice-js/observability/src/lib/pages/external-ref.page';
 import { ResourcePage } from '../../projects/juice-js/observability/src/lib/pages/resource.page';
 import { INTEGRATION_EDGE_STYLE, TopologyPage, integrationEdgeElements } from '../../projects/juice-js/observability/src/lib/pages/topology.page';
 
@@ -122,7 +122,7 @@ describe('integration references (I2)', () => {
     // A superseded mapping is greyed and says so; a live one isn't.
     expect(rows[0].getAttribute('data-superseded')).toBeNull();
     expect(rows[1].getAttribute('data-superseded')).toBe('true');
-    expect(rows[1].classList).toContain('jc-muted');
+    expect(rows[1].classList).toContain('jc-superseded');
     expect(rows[1].querySelector('[data-testid="mapping-superseded"]')).not.toBeNull();
   });
 
@@ -242,5 +242,36 @@ describe('mapping subjects (I2)', () => {
     expect(subjectRoute(m('service'))).toEqual(['services', 'x']);
     expect(subjectRoute(m('resource'))).toEqual(['resources', 'x']);
     for (const t of ['serviceInstance', 'environment', 'application']) expect(subjectRoute(m(t))).toBeNull();
+  });
+});
+
+describe('review fixes (I2)', () => {
+  it('role_lost_after_picker_opens_sends_no_put_or_delete', async () => {
+    const withDeclared = REF({ mappings: [MAPPING({ id: 'd1', basis: 'declared', subjectId: 's9', subjectName: 'billing' })] });
+    const { fixture, calls } = await openRef(withDeclared, { declareMapping: () => of(withDeclared), removeMapping: () => of(undefined) },
+
+      { resources: () => of({ items: [{ id: 's8', type: 'service', key: 'x', displayName: 'x', retiredAt: null }], nextCursor: null }) });
+    q(fixture, 'declared-change')!.click();
+    await flush(fixture);
+    q(fixture, 'subject-choose')!.click();
+    await flush(fixture);
+    role.admin = false;
+    q(fixture, 'declare-save')!.click();
+    q(fixture, 'declared-remove')!.click();
+    await flush(fixture);
+    expect(calls['declareMapping']).toBeUndefined();
+    expect(calls['removeMapping']).toBeUndefined();
+  });
+
+  it('long_attribute_values_are_capped_at_200', () => {
+    const capped = capValues({ a: 'x'.repeat(500), b: 'short' });
+    expect(capped['a']).toBe('x'.repeat(200) + '…');
+    expect(capped['b']).toBe('short');
+  });
+
+  it('legend_hidden_when_every_integration_edge_loses_an_endpoint', async () => {
+    const topology = TOPOLOGY({ integration: { edges: [{ ...INTEGRATION_EDGE, target: 'gone' }], truncated: false } });
+    const { fixture } = await openTopology(topology);
+    expect(q(fixture, 'legend-integration')).toBeNull();
   });
 });
