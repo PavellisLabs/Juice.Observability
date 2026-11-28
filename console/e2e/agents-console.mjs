@@ -7,11 +7,12 @@
 //   BASE=http://<PUBLIC_HOST>:5180 node e2e/agents-console.mjs    over plain HTTP at the machine's address, where browsers withhold
 //                                                                  secure-context APIs such as crypto.randomUUID and the clipboard
 // Screenshots land in e2e/shots/. Exits 1 on any failed step, browser error or unexpected failed API call.
+import { localDir, localPath, localUrl, keycloakUrl } from './stack.mjs';
 import { chromium } from 'playwright-core';
 import { readFileSync, mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-const env = Object.fromEntries(readFileSync(fileURLToPath(new URL('../../deploy/local/.env', import.meta.url)), 'utf8').split('\n')
+const env = Object.fromEntries(readFileSync((localDir + '.env'), 'utf8').split('\n')
   .filter(l => l.includes('=') && !l.startsWith('#')).map(l => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1).trim()]));
 const base = process.env.BASE ?? 'http://localhost:5180';
 const hostname = process.env.JUICE_HOST_NAME ?? 'local-docker-host';

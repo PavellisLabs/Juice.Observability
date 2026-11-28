@@ -1,0 +1,34 @@
+# syntax=docker/dockerfile:1.10
+# TEST ONLY: the platform API for the isolated live e2e stack (deploy/local/e2e/run-all.sh). The same host as the release image (../../../Dockerfile)
+# plus the test module `sample`, whose plugin `sample.jobs` the integrations journey needs (test/Juice.Observability.E2EHost, test/Juice.Observability.TestPlugins).
+# Never published and never the default target of the release Dockerfile: ReleaseImageTests keeps the test projects out of it.
+# Build from the repository root (the compose override does):
+#   docker build -f deploy/local/e2e/Dockerfile.e2e --secret id=github_package_username,env=GITHUB_PACKAGE_USERNAME --secret id=github_package_token,env=GITHUB_PACKAGE_TOKEN .
+FROM node:24.22.0-alpine AS console
+WORKDIR /console
+COPY console/package.json console/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY console/ ./
+RUN npx ng build juice-console --configuration production
+
+FROM mcr.microsoft.com/dotnet/sdk:10.0.402 AS build
+WORKDIR /src
+COPY Directory.Build.props Directory.Packages.props nuget.config ./
+COPY src/ src/
+COPY test/Juice.Observability.TestPlugins/ test/Juice.Observability.TestPlugins/
+COPY test/Juice.Observability.E2EHost/ test/Juice.Observability.E2EHost/
+RUN --mount=type=secret,id=github_package_username,env=GITHUB_PACKAGE_USERNAME \
+    --mount=type=secret,id=github_package_token,env=GITHUB_PACKAGE_TOKEN \
+    dotnet publish test/Juice.Observability.E2EHost -c Release -o /app --no-self-contained
+
+FROM mcr.microsoft.com/dotnet/aspnet:10.0.9-alpine3.24
+ENV DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=true \
+    ASPNETCORE_URLS=http://+:8080
+RUN apk add --no-cache krb5-libs
+WORKDIR /app
+COPY --from=build /app .
+COPY --from=console /console/dist/juice-console/browser wwwroot/
+USER $APP_UID
+EXPOSE 8080
+HEALTHCHECK --interval=10s --timeout=3s --retries=12 CMD wget -q -O - http://127.0.0.1:8080/health/ready || exit 1
+ENTRYPOINT ["dotnet", "Juice.Observability.E2EHost.dll"]

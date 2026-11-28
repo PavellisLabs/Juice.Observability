@@ -4,6 +4,7 @@
 //   node e2e/agent-custom.mjs
 // Needs: the stack with the platform and agent profiles up and the local agent enrolled (node e2e/agent.mjs), deploy/local/scripts/init.sh's
 // release key, and a platform image with action reports (docker compose --profile platform up -d --build platform-api).
+import { localDir, localPath, localUrl, keycloakUrl } from './stack.mjs';
 import { readFileSync, existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
@@ -11,7 +12,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const repo = fileURLToPath(new URL('../../', import.meta.url));
-const local = join(repo, 'deploy', 'local');
+const local = localPath;
 const env = Object.fromEntries(readFileSync(join(local, '.env'), 'utf8').split('\n').filter(l => l.includes('=') && !l.startsWith('#'))
   .map(l => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1).trim()]));
 const base = process.env.BASE ?? 'http://localhost:5180';
@@ -28,7 +29,7 @@ function run(command, args, cwd = repo) {
 if (!existsSync(releaseKey)) throw new Error('no release key: run deploy/local/scripts/init.sh again');
 
 async function token(user) {
-  const res = await fetch('http://localhost:8080/realms/juice/protocol/openid-connect/token', {
+  const res = await fetch(`${keycloakUrl}/realms/juice/protocol/openid-connect/token`, {
     method: 'POST', body: new URLSearchParams({ grant_type: 'password', client_id: 'juice-platform-cli', username: user, password: env.KEYCLOAK_DEMO_PASSWORD }),
   });
   return (await res.json()).access_token;

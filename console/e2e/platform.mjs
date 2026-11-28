@@ -13,7 +13,7 @@ function leaseKey(worker) {
   for (const c of 'juice.observability.worker:' + worker) hash = ((hash ^ BigInt(c.charCodeAt(0))) * 1099511628211n) & 0xFFFFFFFFFFFFFFFFn;
   return BigInt.asIntN(64, hash).toString();
 }
-const postgres = process.env.POSTGRES_CONTAINER ?? 'juice-observability-postgres-1';
+const postgres = process.env.POSTGRES_CONTAINER ?? `${process.env.COMPOSE_PROJECT_NAME ?? 'juice-observability'}-postgres-1`;
 
 const problems = [];
 const browser = await launch();

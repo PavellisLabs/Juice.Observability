@@ -4,11 +4,12 @@
 //   node e2e/agent-reenroll.mjs
 // Needs the stack with the platform and agent profiles up and the local agent enrolled and online, running a build from 9 November or later
 // (node e2e/agent-custom.mjs installs one). The old agent stays revoked: that's the point.
+import { localDir, localPath, localUrl, keycloakUrl } from './stack.mjs';
 import { chromium } from 'playwright-core';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-const local = new URL('../../deploy/local/', import.meta.url);
+const local = localUrl;
 const env = Object.fromEntries(readFileSync(new URL('.env', local), 'utf8').split('\n').filter(l => l.includes('=') && !l.startsWith('#'))
   .map(l => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1).trim()]));
 const base = process.env.BASE ?? 'http://localhost:5180';

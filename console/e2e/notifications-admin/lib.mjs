@@ -131,7 +131,7 @@ export async function webhookTeardown(keys) {
 
 // ─── Alerts from telemetry ────────────────────────────────────────────────
 
-const otlp = process.env.OTLP ?? 'https://localhost:4318';
+const otlp = process.env.OTLP ?? `https://localhost:${process.env.JUICE_STACK_COLLECTOR_PORT ?? 4318}`;
 // The stack's secrets (scripts/init.sh writes them in the checkout that runs it): STACK_SECRETS for another checkout's.
 const secrets = process.env.STACK_SECRETS ?? `${local}secrets/`;
 let otlpAuth;

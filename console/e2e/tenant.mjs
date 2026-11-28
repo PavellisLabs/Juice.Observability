@@ -12,6 +12,7 @@
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
+import { collectorPort, testCollectorPort } from './stack.mjs';
 import { base, env, expect, finish, launch, local, signIn, steps, tokenFor } from './lib.mjs';
 
 const run = randomBytes(4).toString('hex');
@@ -53,8 +54,8 @@ function telemetry(port, service) {
     sum: { aggregationTemporality: 2, isMonotonic: true, dataPoints: [{ asInt: '1', startTimeUnixNano: String(now), timeUnixNano: String(now) }] } }] }] }] });
 }
 // PROBE_PORT=4318 sends the probe to the deployment's own tenant instead: a self-test of this check, which must then fail.
-const probePort = Number(process.env.PROBE_PORT ?? 14318);
-const sendBoth = () => { telemetry(probePort, probe); telemetry(4318, control); };
+const probePort = Number(process.env.PROBE_PORT ?? testCollectorPort);
+const sendBoth = () => { telemetry(probePort, probe); telemetry(collectorPort, control); };
 
 // ─── API ────────────────────────────────────────────────────────────────────
 
@@ -91,7 +92,7 @@ const victor = apiAs('victor');
 const tenants = await victor('/tenants');
 const tenant = tenants.json?.items?.[0]?.id;
 if (!tenant) { problems.push(`victor has no tenant: ${tenants.status} ${tenants.text.slice(0, 200)}`); finish(problems); }
-console.log(`run ${run}: probe ${probe} → ${probePort === 4318 ? 'THIS tenant (self-test)' : 'the test tenant'}, control ${control} → ${env.JUICE_PLATFORM_TENANT_ID}`);
+console.log(`run ${run}: probe ${probe} → ${probePort === collectorPort ? 'THIS tenant (self-test)' : 'the test tenant'}, control ${control} → ${env.JUICE_PLATFORM_TENANT_ID}`);
 
 // Discovery reads every 30 s; send until the control is a service (150 s at most). The probe is sent alongside, so it has had the same
 // chances to be (wrongly) discovered. Without the control nothing below can tell anything, so the check stops there.

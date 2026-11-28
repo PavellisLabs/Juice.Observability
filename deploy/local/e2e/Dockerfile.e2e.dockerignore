@@ -1,0 +1,15 @@
+# The context of Dockerfile.e2e: only what it copies (BuildKit reads this file in place of the root .dockerignore).
+**
+!Directory.Build.props
+!Directory.Packages.props
+!nuget.config
+!src/**
+!test/Juice.Observability.TestPlugins/**
+!test/Juice.Observability.E2EHost/**
+!console/**
+**/bin
+**/obj
+console/node_modules
+console/dist
+console/.angular
+console/e2e/shots

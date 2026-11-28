@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <!-- TEST ONLY. The reference host (src/Juice.Observability.Host) plus the test module "sample" (plugin sample.jobs), for the isolated
+       live e2e stack (deploy/local/e2e, Dockerfile.e2e). It is not in the release image and nothing under src/ references it. -->
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Juice.Observability.Api\Juice.Observability.Api.csproj" />
+    <ProjectReference Include="..\Juice.Observability.TestPlugins\Juice.Observability.TestPlugins.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="..\..\src\Juice.Observability.Host\appsettings.json" Link="appsettings.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

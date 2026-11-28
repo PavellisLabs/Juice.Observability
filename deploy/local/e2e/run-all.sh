@@ -1,0 +1,204 @@
+#!/usr/bin/env bash
+# The whole live end-to-end suite on a stack of its own, next to the shared one (which it never touches):
+#   deploy/local/e2e/run-all.sh                 run everything, write a summary, tear the stack down
+#   KEEP_STACK=1 deploy/local/e2e/run-all.sh    leave the stack up afterwards (the summary prints how to reach and remove it)
+#   ONLY="rule-editor modules" ...              only these journeys (the names of console/e2e/*.mjs); SKIP_DOTNET=1 skips the .NET tests
+#   E2E_DOTNET_FULL=1 ...                       the whole test project against this stack, not only HostCollector_* and SampleService_*
+#   E2E_PROJECT=juice-obs-e2e-2 ...             the compose project name (default juice-obs-e2e; never juice-observability)
+#
+# What it does:
+#   1. copies deploy/local (without .env and secrets) into build/e2e/<project>/ and runs scripts/init.sh there: the stack's secrets, its CA and its
+#      tenant are its own; the shared stack's .env and secrets/ are never read or written;
+#   2. picks free ports and starts the stack under its own compose project: its own Keycloak (the dev-infra realm, with redirect URIs for these ports
+#      added to this copy only), the API built from Dockerfile.e2e (release host + the test module `sample`, plugin sample.jobs), the host Collector,
+#      the sample service, the test Collector and Grafana;
+#   3. sends demo traffic to this stack's Collector only, enrolls the agent (console/e2e/agent.mjs), and waits for the demo alerts;
+#   4. runs every console/e2e/*.mjs journey and the gated .NET tests (HostCollector_*, SampleService_*) against it, each with its log;
+#   5. writes build/e2e/<project>/summary.txt and tears everything down (down -v --rmi local).
+# Needs: docker compose 2.24+, node, dotnet, openssl, Edge or Chromium (BROWSER), GITHUB_PACKAGE_USERNAME and GITHUB_PACKAGE_TOKEN (the image build),
+# and dev-infra's realm file (JUICE_DEV_INFRA, or a dev-infra folder in a parent of this checkout).
+set -uo pipefail
+export MSYS_NO_PATHCONV=1
+
+here="$(cd "$(dirname "$0")" && pwd)"
+repo="$(cd "$here/../../.." && pwd)"
+repo_native="$(cd "$repo" && (pwd -W 2>/dev/null || pwd))"
+project="${E2E_PROJECT:-juice-obs-e2e}"
+[[ "$project" =~ ^[a-z0-9][a-z0-9_-]*$ ]] || { echo "bad E2E_PROJECT: $project" >&2; exit 2; }
+[[ "$project" != juice-observability && "$project" != juice-dev ]] || { echo "E2E_PROJECT $project is the shared stack's: refusing" >&2; exit 2; }
+run="$repo/build/e2e/$project"
+run_native="$(mkdir -p "$run" && cd "$run" && (pwd -W 2>/dev/null || pwd))"
+logs="$run/logs"
+summary="$run/summary.txt"
+
+if [[ -e "$run/.env" ]]; then
+  echo "$run already holds a stack ($project): remove it first (cd $run && docker compose down -v --rmi local; rm -rf $run) or choose another E2E_PROJECT" >&2
+  exit 2
+fi
+
+# dev-infra's realm: the same users, clients and roles as the shared Keycloak.
+find_realm() {
+  local dir=${JUICE_DEV_INFRA:-}
+  if [[ -n "$dir" ]]; then echo "$dir/keycloak/juice-realm.json"; return; fi
+  dir="$repo"
+  while [[ "$dir" != "/" && "$dir" != "." ]]; do
+    [[ -f "$dir/dev-infra/keycloak/juice-realm.json" ]] && { echo "$dir/dev-infra/keycloak/juice-realm.json"; return; }
+    dir="$(dirname "$dir")"
+  done
+}
+realm="$(find_realm)"
+[[ -f "$realm" ]] || { echo "dev-infra's keycloak/juice-realm.json not found: set JUICE_DEV_INFRA" >&2; exit 2; }
+: "${GITHUB_PACKAGE_USERNAME:?the image build needs GITHUB_PACKAGE_USERNAME and GITHUB_PACKAGE_TOKEN}"
+: "${GITHUB_PACKAGE_TOKEN:?the image build needs GITHUB_PACKAGE_USERNAME and GITHUB_PACKAGE_TOKEN}"
+export GITHUB_PACKAGE_USERNAME GITHUB_PACKAGE_TOKEN
+
+mkdir -p "$logs"
+: > "$summary"
+say() { echo "$@" | tee -a "$summary"; }
+stack() { (cd "$run" && docker compose "$@"); }
+
+teardown() {
+  local code=$?
+  [[ -n "${traffic_pid:-}" ]] && kill "$traffic_pid" 2>/dev/null
+  if [[ "${KEEP_STACK:-}" == 1 ]]; then
+    echo "stack left up: project $project, console http://localhost:${E2E_API_PORT:-?}, keycloak http://localhost:${E2E_KEYCLOAK_PORT:-?}" | tee -a "$summary"
+    echo "remove it: (cd $run && docker compose --profile platform --profile agent --profile host --profile sample --profile test --profile grafana down -v --rmi local)" | tee -a "$summary"
+  elif [[ -f "$run/.env" ]]; then
+    echo "tearing down $project (down -v)" | tee -a "$summary"
+    stack --profile platform --profile agent --profile host --profile sample --profile test --profile grafana down -v --remove-orphans --rmi local >"$logs/down.log" 2>&1 \
+      || echo "teardown failed, see $logs/down.log" | tee -a "$summary"
+  fi
+  exit $code
+}
+trap teardown EXIT
+
+# ── 1. The stack's own folder, secrets and ports ───────────────────────────────────────────────────────────────────────────────────────────────────
+
+echo "== stack folder $run"
+(cd "$repo/deploy/local" && tar cf - docker-compose.yml agent.json rules.json slos.json notifications-provisioning.json capacity clickhouse collector grafana scripts/init.sh \
+  tests/sample-service) | (cd "$run" && tar xf -)
+cp "$here/compose.e2e.yml" "$run/docker-compose.override.yml"
+mkdir -p "$run/e2e-keycloak" "$run/secrets" "$run/packages" "$run/backups/clickhouse"
+
+echo "== init.sh (own secrets)"
+(cd "$run" && bash scripts/init.sh) >"$logs/init.log" 2>&1 || { cat "$logs/init.log"; exit 1; }
+sed -i "s/^COMPOSE_PROJECT_NAME=.*/COMPOSE_PROJECT_NAME=$project/" "$run/.env"
+grep -q "^COMPOSE_PROJECT_NAME=$project\$" "$run/.env" || { echo "init.sh did not write COMPOSE_PROJECT_NAME" >&2; exit 1; }
+# The agent's enrollment token file is mounted into the agent: it must be a file before the agent's first start (console/e2e/agent.mjs fills it).
+: > "$run/secrets/agent-enrollment-token"
+
+echo "== free ports"
+read -r -a ports < <(node -e '
+const net = require("net");
+const want = 13, got = [], servers = [];
+(function next() {
+  if (got.length === want) { console.log(got.join(" ")); servers.forEach(s => s.close()); return; }
+  const s = net.createServer().listen(0, "127.0.0.1", () => { got.push(s.address().port); servers.push(s); next(); });
+})();')
+names=(CLICKHOUSE OTLP_GRPC OTLP_HTTP PLATFORM_OTLP COLLECTOR_METRICS COLLECTOR_HEALTH TEST_COLLECTOR TEST_COLLECTOR_METRICS POSTGRES API AGENT GRAFANA KEYCLOAK)
+{
+  echo ""
+  echo "# The isolated e2e stack (deploy/local/e2e/run-all.sh): free ports, the repository the images are built from."
+  for i in "${!names[@]}"; do echo "E2E_${names[$i]}_PORT=${ports[$i]}"; done
+  echo "E2E_REPO=$repo_native"
+  echo "E2E_UNUSED_SECRET=$(openssl rand -hex 16)"
+} >> "$run/.env"
+set -a; source "$run/.env"; set +a
+
+# The realm of this stack's Keycloak: dev-infra's, with this stack's Console and Grafana addresses allowed as redirect URIs (this copy only).
+node -e '
+const fs = require("fs");
+const [, , src, dst, api, grafana] = process.argv;
+const realm = JSON.parse(fs.readFileSync(src, "utf8"));
+const add = (list, value) => { if (!list.includes(value)) list.push(value); };
+for (const c of realm.clients) {
+  if (c.clientId === "juice-console") {
+    add(c.redirectUris, `http://localhost:${api}/*`); add(c.webOrigins, `http://localhost:${api}`);
+    const k = "post.logout.redirect.uris"; c.attributes[k] = `${c.attributes[k]}##http://localhost:${api}/*`;
+  }
+  if (c.clientId === "grafana") {
+    add(c.redirectUris, `http://localhost:${grafana}/login/generic_oauth`); add(c.webOrigins, `http://localhost:${grafana}`);
+    const k = "post.logout.redirect.uris"; c.attributes[k] = `${c.attributes[k]}##http://localhost:${grafana}/login`;
+  }
+}
+fs.writeFileSync(dst, JSON.stringify(realm, null, 2));' "$realm" "$run/e2e-keycloak/juice-realm.json" "$E2E_API_PORT" "$E2E_GRAFANA_PORT" || exit 1
+
+# ── 2. Start it ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+echo "== docker compose up (project $project; the first build takes minutes)"
+stack --profile platform --profile host --profile sample --profile test --profile grafana up -d --build --wait --wait-timeout 900 >"$logs/up.log" 2>&1
+if [[ $? -ne 0 ]]; then
+  tail -40 "$logs/up.log"
+  stack --profile platform --profile host --profile sample --profile test --profile grafana ps -a >>"$logs/up.log" 2>&1
+  say "FAILED: the stack did not come up (see $logs/up.log)"
+  exit 1
+fi
+say "stack $project up: console http://localhost:$E2E_API_PORT, keycloak http://localhost:$E2E_KEYCLOAK_PORT, postgres $E2E_POSTGRES_PORT, clickhouse $E2E_CLICKHOUSE_PORT"
+
+# Everything below talks to this stack only.
+export JUICE_STACK_DEPLOY="$run_native"
+export JUICE_STACK_HOST=127.0.0.1
+export JUICE_STACK_POSTGRES_PORT=$E2E_POSTGRES_PORT JUICE_STACK_CLICKHOUSE_PORT=$E2E_CLICKHOUSE_PORT
+export JUICE_STACK_TEST_COLLECTOR_PORT=$E2E_TEST_COLLECTOR_PORT JUICE_STACK_COLLECTOR_PORT=$E2E_OTLP_HTTP_PORT
+export JUICE_STACK_API_PORT=$E2E_API_PORT JUICE_STACK_GRAFANA_PORT=$E2E_GRAFANA_PORT
+export JUICE_STACK_KEYCLOAK="http://localhost:$E2E_KEYCLOAK_PORT" KEYCLOAK="http://localhost:$E2E_KEYCLOAK_PORT"
+export BASE="http://localhost:$E2E_API_PORT"
+export POSTGRES_CONTAINER="$project-postgres-1" COMPOSE_PROJECT_NAME="$project"
+export SKIP_BUILD=1
+
+# ── 3. Demo data, the agent ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+cd "$repo/console"
+[[ -d node_modules/playwright-core ]] || npm ci --no-audit --no-fund >"$logs/npm-ci.log" 2>&1 || { tail -20 "$logs/npm-ci.log"; exit 1; }
+
+echo "== demo traffic to this stack's Collector (port $E2E_OTLP_HTTP_PORT)"
+node e2e/demo-traffic.mjs 7200 >"$logs/demo-traffic.log" 2>&1 &
+traffic_pid=$!
+
+echo "== enroll the agent"
+node e2e/agent.mjs >"$logs/agent-enroll.log" 2>&1 && say "agent enrolled" || say "agent enrollment FAILED (see $logs/agent-enroll.log)"
+
+echo "== wait for the demo alerts and the host and sample data"
+node "$here/wait-for-demo.mjs" >"$logs/wait-for-demo.log" 2>&1 && say "demo data ready: $(tail -1 "$logs/wait-for-demo.log")" || say "demo data NOT ready: $(tail -1 "$logs/wait-for-demo.log")"
+
+# ── 4. Journeys and tests ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# Order: the agent first; what revokes, updates or re-enrolls it last.
+journeys=(agent agents-console approvals-badge approvals bundle remediation correlation forms-layout inventory modules paging-check platform rule-editor slos
+  tenant traceparent-check integrations journey ip-signin agent-custom agent-update agent-reenroll)
+# Any journey added to console/e2e later still runs: appended after the ordered ones.
+for f in e2e/*.mjs; do
+  n="$(basename "$f" .mjs)"
+  case "$n" in lib|stack|demo-traffic) continue ;; esac
+  [[ " ${journeys[*]} " == *" $n "* ]] || journeys+=("$n")
+done
+[[ -n "${ONLY:-}" ]] && read -r -a journeys <<< "$ONLY"
+
+fails=0
+say ""
+say "== journeys (exit code; 0 = pass)"
+for j in "${journeys[@]}"; do
+  [[ -f "e2e/$j.mjs" ]] || { say "$j exit=missing"; fails=$((fails+1)); continue; }
+  started=$SECONDS
+  timeout 1500 node "e2e/$j.mjs" >"$logs/$j.log" 2>&1
+  code=$?
+  say "$j exit=$code ($((SECONDS-started)) s)"
+  [[ $code -eq 0 ]] || fails=$((fails+1))
+done
+
+if [[ "${SKIP_DOTNET:-}" != 1 ]]; then
+  say ""
+  say "== gated .NET tests"
+  cd "$repo"
+  dotnet build -c Release -warnaserror >"$logs/dotnet-build.log" 2>&1 || { tail -20 "$logs/dotnet-build.log"; say "dotnet build FAILED"; fails=$((fails+1)); }
+  exe="$repo/build/bin/Juice.Observability.Tests/Release/net10.0/Juice.Observability.Tests.exe"
+  if [[ "${E2E_DOTNET_FULL:-}" == 1 ]]; then filter=(); else filter=(-method "*.HostCollector_*" -method "*.SampleService_*"); fi
+  "$exe" "${filter[@]}" >"$logs/dotnet-test.log" 2>&1
+  code=$?
+  say "dotnet tests exit=$code: $(grep -E 'Total:' "$logs/dotnet-test.log" | tail -1 | sed 's/^ *//')"
+  [[ $code -eq 0 ]] || fails=$((fails+1))
+fi
+
+say ""
+say "failures: $fails (logs in $logs)"
+exit $((fails > 0 ? 1 : 0))

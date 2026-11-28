@@ -4,11 +4,12 @@
 //   node e2e/correlation.mjs
 // Needs the stack with the platform profile up and at least two suggested pairs among the firing alerts. Decisions are kept, so each run uses
 // up two pairs: it says so and stops when too few are left.
+import { localDir, localPath, localUrl, keycloakUrl } from './stack.mjs';
 import { chromium } from 'playwright-core';
 import { readFileSync, mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-const env = Object.fromEntries(readFileSync(fileURLToPath(new URL('../../deploy/local/.env', import.meta.url)), 'utf8').split('\n')
+const env = Object.fromEntries(readFileSync((localDir + '.env'), 'utf8').split('\n')
   .filter(l => l.includes('=') && !l.startsWith('#')).map(l => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1).trim()]));
 const base = process.env.BASE ?? 'http://localhost:5180';
 const out = fileURLToPath(new URL('./shots/', import.meta.url));
@@ -17,7 +18,7 @@ const problems = [];
 let n = 0;
 
 async function token(user) {
-  const res = await fetch('http://localhost:8080/realms/juice/protocol/openid-connect/token', {
+  const res = await fetch(`${keycloakUrl}/realms/juice/protocol/openid-connect/token`, {
     method: 'POST', body: new URLSearchParams({ grant_type: 'password', client_id: 'juice-platform-cli', username: user, password: env.KEYCLOAK_DEMO_PASSWORD }),
   });
   return (await res.json()).access_token;

@@ -2,10 +2,11 @@
 // charge. It goes to the main Collector, so it lands in the tenant the running API works on, as production telemetry.
 //   node e2e/demo-traffic.mjs [seconds]     default 180; leave it running while the journey runs
 import { request } from 'node:https';
+import { localUrl, collectorPort } from './stack.mjs';
 import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
-const local = path => new URL(`../../deploy/local/${path}`, import.meta.url);
+const local = path => new URL(path, localUrl);
 const ca = readFileSync(local('secrets/tls/ca.crt'));
 const token = readFileSync(local('secrets/otlp-tokens'), 'utf8').split(/\s/)[0];
 const seconds = Number(process.argv[2] ?? 180);
@@ -24,7 +25,7 @@ const resource = (service, instance) => ({
 
 function post(signal, body) {
   return new Promise((resolve, reject) => {
-    const req = request(`https://localhost:4318/v1/${signal}`, {
+    const req = request(`https://localhost:${collectorPort}/v1/${signal}`, {
       method: 'POST', ca, headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
     }, res => {
       res.resume();

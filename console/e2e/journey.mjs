@@ -3,11 +3,12 @@
 // started at least 3 minutes before: the Capacity tab needs CPU readings from two whole minutes.
 //   BASE=http://localhost:5180 BROWSER="C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe" node e2e/journey.mjs
 // Screenshots land in e2e/shots/. Exits 1 on any failed step, browser error or failed API call.
+import { localDir, localPath, localUrl, keycloakUrl } from './stack.mjs';
 import { chromium } from 'playwright-core';
 import { readFileSync, mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-const env = Object.fromEntries(readFileSync(fileURLToPath(new URL('../../deploy/local/.env', import.meta.url)), 'utf8').split('\n')
+const env = Object.fromEntries(readFileSync((localDir + '.env'), 'utf8').split('\n')
   .filter(l => l.includes('=') && !l.startsWith('#')).map(l => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1).trim()]));
 const base = process.env.BASE ?? 'http://localhost:4200';
 const out = fileURLToPath(new URL('./shots/', import.meta.url));
@@ -93,7 +94,7 @@ await step('alerts', async () => { await page.goto(`${base}/alerts?env=productio
 await step('rules', async () => { await page.goto(`${base}/rules`); await page.waitForSelector('text=Service error rate'); });
 await step('alert-related', async () => {
   // A change reported just now is on the alert's subject: its page lists it, with reasons, labelled as correlation.
-  const token = (await (await fetch('http://localhost:8080/realms/juice/protocol/openid-connect/token', { method: 'POST',
+  const token = (await (await fetch(`${keycloakUrl}/realms/juice/protocol/openid-connect/token`, { method: 'POST',
     body: new URLSearchParams({ grant_type: 'password', client_id: 'juice-platform-cli', username: 'erin', password: env.KEYCLOAK_DEMO_PASSWORD }) })).json()).access_token;
   const api = { authorization: `Bearer ${token}`, 'content-type': 'application/json' };
   const tenant = (await (await fetch(`${base}/api/v1/tenants`, { headers: api })).json()).items[0].id;
@@ -115,7 +116,7 @@ await step('alert-related', async () => {
 });
 await step('load-runs', async () => {
   // A test marks its window through the API; here, a short one over the demo traffic.
-  const token = (await (await fetch(`${env.KEYCLOAK_URL ?? 'http://localhost:8080'}/realms/juice/protocol/openid-connect/token`, { method: 'POST',
+  const token = (await (await fetch(`${env.KEYCLOAK_URL ?? keycloakUrl}/realms/juice/protocol/openid-connect/token`, { method: 'POST',
     body: new URLSearchParams({ grant_type: 'password', client_id: 'juice-platform-cli', username: 'erin', password: env.KEYCLOAK_DEMO_PASSWORD }) })).json()).access_token;
   const api = { authorization: `Bearer ${token}`, 'content-type': 'application/json' };
   const tenant = (await (await fetch(`${base}/api/v1/tenants`, { headers: api })).json()).items[0].id;

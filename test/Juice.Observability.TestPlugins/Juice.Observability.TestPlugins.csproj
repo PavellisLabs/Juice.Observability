@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- TEST ONLY. The test module "sample" and its plugin sample.jobs: used by the unit and integration tests and by the e2e host
+       (test/Juice.Observability.E2EHost). Never referenced by src/ or the release image (ReleaseImageTests checks it). -->
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Juice.Observability.Extensibility\Juice.Observability.Extensibility.csproj" />
+  </ItemGroup>
+
+</Project>
