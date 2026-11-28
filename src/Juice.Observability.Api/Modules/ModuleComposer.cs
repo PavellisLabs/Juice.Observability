@@ -82,6 +82,8 @@ namespace Juice.Observability.Api.Modules
                 {
                     services.Add(descriptor);
                 }
+                // The types the module appended to the pipeline's options went in as it ran: they leave with its records.
+                Juice.Observability.Notifications.NotificationModuleExtensions.TakeBackRefused(services);
                 throw e is ModuleCompositionException ? e : new ModuleCompositionException($"Module '{name}' failed to compose: {e.Message}");
             }
             registry.RunnerRegistered = true;
