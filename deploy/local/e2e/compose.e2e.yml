@@ -24,6 +24,14 @@ services:
       - "127.0.0.1:${E2E_TEST_COLLECTOR_PORT}:4318"
       - "127.0.0.1:${E2E_TEST_COLLECTOR_METRICS_PORT}:8888"
 
+  # The stack's folder is a copy, so the base file's ../host-collector is not beside it: run-all.sh copies it to ./host-collector.
+  host-collector:
+    volumes: !override
+      - ./host-collector/config.yaml:/etc/otelcol-contrib/config.yaml:ro
+      - ./secrets/host-collector-otlp-token:/etc/otelcol/secrets/otlp-token:ro
+      - ./secrets/tls/ca.crt:/etc/otelcol/tls/ca.crt:ro
+      - /:/hostfs:ro
+
   postgres:
     ports: !override
       - "127.0.0.1:${E2E_POSTGRES_PORT}:5432"

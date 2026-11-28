@@ -14,15 +14,44 @@ const page = await signIn(browser, 'victor', problems);
 const step = steps('modules', problems)(page);
 
 const manifests = JSON.parse(readFileSync(fileURLToPath(new URL('../projects/juice-js/observability/src/lib/modules/builtin-manifests.json', import.meta.url)), 'utf8'));
-const NOT_FOUND = /page (was )?not found|404/i;
+const NOT_FOUND = /page (was )?not found|not found\s+your requested resource|\b404\b/i;   // the Console's not-found page: "Not found / Your requested resource could not be found"
 
-/** The paths of the side menu's links, groups opened. */
-async function menuLinks() {
-  const nav = page.locator('nav a[href], jc-nav-menu a[href], mat-sidenav a[href]');
-  await nav.first().waitFor({ timeout: 15000 });
-  for (const group of await page.locator('[aria-expanded="false"]').all()) await group.click({ timeout: 2000 }).catch(() => undefined);
-  const hrefs = await nav.evaluateAll(links => links.map(a => a.getAttribute('href')).filter(h => h && h.startsWith('/')));
-  return [...new Set(hrefs)];
+const GROUPS = ['Alert notifications', 'Explore', 'Automation', 'Configure'];   // entries that open a group of their own
+const entries = () => page.locator('mat-sidenav mat-list-item');
+const escape = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** An entry by its label. The items are mat-list-items without an href (the router link is on the item), so they're found by their text, after the icon's ligature. */
+const entry = label => entries().filter({ hasText: new RegExp(`(^|\\s)${escape(label)}\\s*$`) }).first();
+const visibleLabels = () => entries().evaluateAll(els => els.filter(e => e.getClientRects().length > 0).map(e => {
+  const copy = e.cloneNode(true);
+  copy.querySelectorAll('mat-icon').forEach(i => i.remove());
+  return copy.textContent.replace(/\s+/g, ' ').trim();
+}).filter(Boolean));
+
+/** The labels of the side menu's entries (groups included), each group opened in turn. */
+async function menuEntries() {
+  await entries().first().waitFor({ timeout: 15000 });
+  await page.waitForTimeout(500);
+  const labels = new Set(await visibleLabels());
+  for (const group of GROUPS) {
+    if (!labels.has(group)) continue;
+    await entry(group).click({ timeout: 3000 }).catch(() => undefined);
+    await page.waitForTimeout(300);
+    for (const l of await visibleLabels()) labels.add(l);
+  }
+  return [...labels];
+}
+
+/** Opens the entry named `label` from the Overview, opening the group that holds it, and says where it went. */
+async function openEntry(label) {
+  await page.goto(`${base}/`);
+  await entries().first().waitFor({ timeout: 15000 });
+  await page.waitForTimeout(400);
+  for (const group of [null, ...GROUPS]) {
+    if (group && (await entry(group).count())) { await entry(group).click({ timeout: 3000 }).catch(() => undefined); await page.waitForTimeout(300); }
+    const item = entry(label);
+    if (await item.count() && await item.isVisible()) { await item.click({ timeout: 5000 }); await page.waitForTimeout(500); return new URL(page.url()).pathname; }
+  }
+  throw new Error(`no menu entry "${label}" to open`);
 }
 
 const gone = ['/slos', '/agents', '/approvals'];
@@ -30,14 +59,19 @@ const linksTo = async paths => (await page.locator('a[href]').evaluateAll(links 
 
 await step('menu-links', async () => {
   await page.goto(`${base}/`);
-  const links = await menuLinks();
-  expect(links.length >= 10, `the menu has ${links.length} links`);
-  console.log(`  ${links.length} menu links`);
-  for (const link of links) {
-    await page.goto(`${base}${link}`);
-    await page.waitForTimeout(400);
+  const labels = await menuEntries();
+  expect(labels.length >= 10, `the menu has ${labels.length} entries: ${labels.join(', ')}`);
+  console.log(`  ${labels.length} menu entries: ${labels.join(', ')}`);
+  const opened = new Map();
+  for (const label of labels.filter(l => !GROUPS.includes(l))) {
+    const path = await openEntry(label);
     const text = await page.locator('body').innerText();
-    expect(!NOT_FOUND.test(text.slice(0, 600)) && (await page.locator('h1').count()) > 0, `${link} shows no page of its own`);
+    expect(!NOT_FOUND.test(text.slice(0, 600)) && (await page.locator('h1').count()) > 0, `"${label}" (${path}) shows no page of its own`);
+    // Each entry goes to a page of its own, never the same one as another (Overview is the root).
+    expect(label === 'Overview' ? path === '/' : path !== '/', `"${label}" went to ${path}`);
+    // (victor, a viewer, is sent to the notification pages' no-access page by each of them.)
+    expect(path.endsWith('/no-access') || !opened.has(path), `"${label}" and "${opened.get(path)}" both go to ${path}`);
+    opened.set(path, label);
   }
 });
 
@@ -45,9 +79,10 @@ await step('core-only', async () => {
   const core = { coreVersion: '2.0.0', items: manifests.items.filter(m => m.name === 'core').map(m => ({ ...m, version: '2.0.0', supportedCore: '[2.0.0]' })) };
   await page.route('**/api/v1/modules', route => route.fulfill({ json: core }));
   await page.goto(`${base}/`);
-  await menuLinks();
+  const labels = await menuEntries();
+  const absent = ['SLOs', 'Agents', 'Approvals', 'Automation'];
+  expect(!labels.some(l => absent.includes(l)), `the menu still has ${labels.filter(l => absent.includes(l)).join(', ')}`);
   expect((await linksTo(gone)).length === 0, `the Overview still links to ${(await linksTo(gone)).join(', ')}`);
-  expect((await page.locator('a[href]', { hasText: /^\s*Automation\s*$/ }).count()) === 0, 'the Automation group should be hidden');
 
   await page.goto(`${base}/services`);
   const service = page.locator('a[href^="/services/"]').first();

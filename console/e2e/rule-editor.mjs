@@ -10,6 +10,7 @@
 // Needs the stack with the platform profile up, a build of the Console that has the editor, and system.memory.usage reported by the host Collector
 // (the `host` profile) in the last 24 hours. Exits 0 with "skipped" when the stack (or deploy/local/.env) isn't there.
 import { randomBytes } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 const skip = reason => { console.log(`skipped: ${reason}`); process.exit(0); };
 let lib;
 try { lib = await import('./lib.mjs'); } catch (e) { skip(`the local stack's deploy/local/.env can't be read (${e.code ?? e.message})`); }
@@ -67,6 +68,38 @@ const noOverflow = async (page, what) => {
   });
   expect(o.page <= 1 && o.form <= 1 && o.wide === 0, `${what}: horizontal overflow ${JSON.stringify(o)}`);
 };
+/**
+ * The preview reads the last 24 hours at 15-minute steps, so a stack younger than that has few or no steps with a sample, and the rule "would not have
+ * fired" however low the threshold. Seeding history makes the breach a fact of the run: the host's memory (by its Collector name, so the host the
+ * platform already discovered) reported every 2 minutes for the last 6 hours, as the host Collector reports it, in gigabytes. This goes to the
+ * stack's own Collector (this stack's ports and token, from stack.mjs), with past timestamps; it adds nothing a real host wouldn't have sent.
+ */
+async function seedMemoryHistory(host) {
+  const { request } = await import('node:https');
+  const { collectorPort, localDir } = await import('./stack.mjs');
+  const ca = readFileSync(`${localDir}secrets/tls/ca.crt`);
+  const token = readFileSync(`${localDir}secrets/otlp-tokens`, 'utf8').split(/\s/)[0];
+  const now = Date.now();
+  const points = [];
+  for (let at = now - 6 * 3600e3; at <= now; at += 120e3) {
+    for (const [state, bytes] of [['used', 6.4e9], ['free', 1.6e9]]) {
+      points.push({ asInt: `${bytes}`, timeUnixNano: `${BigInt(Math.round(at)) * 1000000n}`, startTimeUnixNano: `${BigInt(now - 7 * 3600e3) * 1000000n}`,
+        attributes: [{ key: 'state', value: { stringValue: state } }] });
+    }
+  }
+  const body = JSON.stringify({ resourceMetrics: [{
+    resource: { attributes: [{ key: 'host.name', value: { stringValue: host } }] },
+    scopeMetrics: [{ metrics: [{ name: METRIC, unit: 'By', sum: { aggregationTemporality: 2, isMonotonic: false, dataPoints: points } }] }],
+  }] });
+  await new Promise((resolve, reject) => {
+    const req = request(`https://localhost:${collectorPort}/v1/metrics`, { method: 'POST', ca, headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' } },
+      res => { res.resume(); res.on('end', () => (res.statusCode === 200 ? resolve() : reject(new Error(`seeding ${METRIC}: HTTP ${res.statusCode}`)))); });
+    req.on('error', reject);
+    req.end(body);
+  });
+}
+await seedMemoryHistory(process.env.JUICE_HOST_NAME ?? 'local-docker-host').catch(e => problems.push(`seed: ${e.message}`));
+await new Promise(r => setTimeout(r, 3000));   // the exporter flushes every second
 /** The memory metric must be in the tenant's catalog, or the rest says nothing. */
 const catalog = (await api('alice', 'GET', `/tenants/${tenant}/telemetry/metrics`)).body;
 if (!(catalog?.items ?? catalog ?? []).some?.(m => m.name === METRIC)) {
@@ -114,6 +147,18 @@ const alice = await signIn(browser, 'alice', problems, onError('alice'));
     expect(/would have fired \d+ times? on \d+ subjects?, sampled every/i.test(text), `the summary doesn't say what the rule would have done: ${text}`);
     expect(await alice.getByTestId('rule-preview-stale').count() === 0, 'a fresh preview is stale');
     await noOverflow(alice, 'preview at 1500 px');
+  });
+  // The control for the breach above: the same seeded history against a threshold nothing reaches must say it would not have fired.
+  await s('preview-control-no-breach', async () => {
+    await fill(alice, 'threshold', 1e15);
+    await alice.getByTestId('rule-preview').click();
+    await alice.getByTestId('rule-preview-result').waitFor({ timeout: 40000 });
+    await alice.getByTestId('rule-preview-stale').waitFor({ state: 'detached', timeout: 5000 }).catch(() => undefined);
+    const text = (await alice.getByTestId('rule-preview-result').textContent()).replace(/\s+/g, ' ').trim();
+    expect(/would not have fired/i.test(text), `a threshold of 1e15 should not breach: ${text}`);
+    await fill(alice, 'threshold', 1000);
+    await alice.getByTestId('rule-preview').click();
+    await alice.getByTestId('rule-preview-subject-0').waitFor({ timeout: 40000 });
   });
   await s('edit-marks-stale', async () => {
     await fill(alice, 'threshold', 2000);
