@@ -102,20 +102,24 @@ namespace Juice.Observability.Tests.Integrations.Views
         public async Task Topology_json_identical_with_no_plugin_and_with_idle_instance()
         {
             await using var host = await IntegrationHealthHost.StartAsync(sample: false);
-            var seed = await SeedAsync(host);
             await using (var db = host.Platform())
             {
-                db.Dependencies.Add(new Dependency { TenantId = seed.Tenant, EnvironmentId = seed.Production, SourceServiceId = seed.Orders, Relation = DependencyRelation.UsesDatabase,
-                    TargetResourceId = seed.Database, Confidence = DependencyConfidence.Observed, SpanCount = 3, FirstSeen = DateTimeOffset.UtcNow, LastSeen = DateTimeOffset.UtcNow });
-                await db.SaveChangesAsync(Ct);
+                await TopologyGoldenSeed.SeedAsync(db, host.Host.TenantId);
             }
-            var plain = await RawAsync(host, "topology?environment=production");
+            // topology.golden.txt was produced by release/2.0 (before the integration member) from this same seed: the new code must give the same bytes,
+            // with no integration instance and with an idle one that reported nothing.
+            var golden = (await File.ReadAllTextAsync(TopologyGoldenSeed.GoldenPath(), Ct)).Replace("\r\n", "\n").Split("\n---\n");
+            Assert.Equal(2, golden.Length);
 
-            // The instance exists (from the seed) and has reported nothing; the response is the same text, and no member says "integration".
-            Assert.Equal(plain, await RawAsync(host, "topology?environment=production"));
-            using var document = JsonDocument.Parse(plain);
-            Assert.Equal(["environment", "nodes", "edges", "truncated"], document.RootElement.EnumerateObject().Select(p => p.Name));
-            Assert.Equal(["environment", "nodes", "edges", "truncated"], JsonDocument.Parse(await RawAsync(host, "topology")).RootElement.EnumerateObject().Select(p => p.Name));
+            async Task Compare()
+            {
+                Assert.Equal(golden[0], await RawAsync(host, "topology?environment=production"));
+                Assert.Equal(golden[1], await RawAsync(host, "topology"));
+            }
+
+            await Compare();
+            await host.AddAsync();
+            await Compare();
         }
 
         [Fact]
@@ -425,6 +429,151 @@ namespace Juice.Observability.Tests.Integrations.Views
             var item = Section(await GetAsync(host, $"resources/{seed.Orders}/evidence-sections"), "integrations.service-refs").GetProperty("items")[0];
 
             Assert.Equal($"integrations/{seed.Instance}/refs/{job.Id}", item.GetProperty("link").GetProperty("route").GetString());
+        }
+
+        private sealed record Foreign(Guid Tenant, Guid Service, Guid Resource, Guid ServiceInstance, Guid Instance);
+
+        /// <summary>Another tenant with a service, a resource, a service instance and an integration instance.</summary>
+        private static async Task<Foreign> ForeignAsync(IntegrationHealthHost host)
+        {
+            var now = DateTimeOffset.UtcNow;
+            var other = new PlatformTenant { Key = $"other-{Guid.NewGuid():N}", DisplayName = "Other" };
+            var environment = new DeploymentEnvironment { TenantId = other.Id, Key = "production", Type = EnvironmentType.Production, FirstSeen = now, LastSeen = now };
+            var service = new Service { TenantId = other.Id, Namespace = "far", Name = "away", FirstSeen = now, LastSeen = now };
+            var resource = new Resource { TenantId = other.Id, Type = ResourceType.Database, Key = "far-db", DisplayName = "far-db", FirstSeen = now, LastSeen = now };
+            var serviceInstance = new ServiceInstance { TenantId = other.Id, ServiceId = service.Id, EnvironmentId = environment.Id, InstanceKey = "far-1", FirstSeen = now, LastSeen = now };
+            await using (var db = host.Platform())
+            {
+                db.AddRange(other, environment, service, resource, serviceInstance);
+                await db.SaveChangesAsync(Ct);
+            }
+            await using var scope = host.Services.CreateAsyncScope();
+            var integrations = scope.ServiceProvider.GetRequiredService<IntegrationsDbContext>();
+            var instance = new IntegrationInstance
+            {
+                TenantId = other.Id, PluginKey = "sample.jobs", Name = "far", Config = "{}", IntervalSeconds = 300, State = IntegrationState.Enabled, CreatedBy = "t", UpdatedBy = "t",
+                CreatedAt = now, UpdatedAt = now,
+            };
+            integrations.Instances.Add(instance);
+            await integrations.SaveChangesAsync(Ct);
+            return new Foreign(other.Id, service.Id, resource.Id, serviceInstance.Id, instance.Id);
+        }
+
+        [Fact]
+        public async Task Same_tenant_edges_naming_another_tenants_entities_or_instance_never_shown()
+        {
+            await using var host = await IntegrationHealthHost.StartAsync(sample: false);
+            var seed = await SeedAsync(host);
+            var far = await ForeignAsync(host);
+            await EdgeAsync(host, seed, seed.Orders, far.Service, null, evidence: "foreign target service");
+            await EdgeAsync(host, seed, far.Service, seed.Billing, null, evidence: "foreign source");
+            await EdgeAsync(host, seed, seed.Orders, null, far.Resource, evidence: "foreign target resource");
+            await EdgeAsync(host, seed, seed.Orders, seed.Billing, null, instance: far.Instance, evidence: "foreign instance");
+            await EdgeAsync(host, seed, seed.Orders, null, seed.Database, evidence: "good");
+
+            var topology = await GetAsync(host, "topology");
+
+            Assert.Equal(["good"], topology.GetProperty("integration").GetProperty("edges").EnumerateArray().Select(e => e.GetProperty("evidence").GetString()));
+            var ids = topology.GetProperty("nodes").EnumerateArray().Select(n => n.GetProperty("id").GetGuid()).ToList();
+            Assert.DoesNotContain(far.Service, ids);
+            Assert.DoesNotContain(far.Resource, ids);
+            Assert.DoesNotContain("far", topology.GetRawText());
+        }
+
+        [Fact]
+        public async Task Same_tenant_mappings_and_refs_naming_another_tenants_entities_or_instance_never_shown()
+        {
+            await using var host = await IntegrationHealthHost.StartAsync(sample: false);
+            var seed = await SeedAsync(host);
+            var far = await ForeignAsync(host);
+            // A reference of this tenant whose instance is another tenant's, mapped to our service.
+            await MapAsync(host, await RefAsync(host, seed, name: "wrong-instance", instance: far.Instance), MappingSubject.Service, seed.Orders);
+            // A mapping to another tenant's service instance, and to its service, on a reference of ours.
+            var mine = await RefAsync(host, seed, name: "mine");
+            await MapAsync(host, mine, MappingSubject.ServiceInstance, far.ServiceInstance);
+            await MapAsync(host, mine, MappingSubject.Service, far.Service);
+            await MapAsync(host, mine, MappingSubject.Resource, far.Resource);
+
+            var orders = await GetAsync(host, $"resources/{seed.Orders}/evidence-sections");
+            var host1 = await GetAsync(host, $"resources/{seed.Host}/evidence-sections");
+
+            Assert.DoesNotContain(orders.GetProperty("items").EnumerateArray(), i => i.GetProperty("key").GetString() == "integrations.service-refs");
+            Assert.Equal(0, host1.GetProperty("items").GetArrayLength());
+            // Another tenant's own subject is a 404 for us, and no contributor runs.
+            using var client = host.Host.As("viewer");
+            Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/api/v1/tenants/{seed.Tenant}/resources/{far.Service}/evidence-sections", Ct)).StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/api/v1/tenants/{seed.Tenant}/resources/{far.Resource}/evidence-sections", Ct)).StatusCode);
+        }
+
+        [Fact]
+        public async Task Edge_scan_stopping_at_its_page_limit_sets_truncated()
+        {
+            await using var host = await IntegrationHealthHost.StartAsync(sample: false);
+            var seed = await SeedAsync(host);
+            // Newest first: 15 edges to a retired service (five pages of three, none can be drawn), then one that can.
+            await using (var scope = host.Services.CreateAsyncScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<IntegrationsDbContext>();
+                var now = DateTimeOffset.UtcNow;
+                for (var i = 0; i < 16; i++)
+                {
+                    db.Relationships.Add(new RelationshipEvidence
+                    {
+                        TenantId = seed.Tenant, InstanceId = seed.Instance, SourceServiceId = seed.Orders, Relation = (IntegrationRelation)(i % 4), TargetServiceId = seed.Retired,
+                        EnvironmentId = i < 4 ? null : Guid.CreateVersion7(), Evidence = "e", FirstSeen = now, LastSeen = now.AddSeconds(-i), StaleAt = now.AddDays(7),
+                    });
+                }
+                db.Relationships.Add(new RelationshipEvidence
+                {
+                    TenantId = seed.Tenant, InstanceId = seed.Instance, SourceServiceId = seed.Orders, Relation = IntegrationRelation.Calls, TargetServiceId = seed.Billing,
+                    Evidence = "good", FirstSeen = now, LastSeen = now.AddMinutes(-5), StaleAt = now.AddDays(7),
+                });
+                await db.SaveChangesAsync(Ct);
+            }
+            await using var request = host.Services.CreateAsyncScope();
+            var source = request.ServiceProvider.GetRequiredService<Juice.Observability.Api.Endpoints.ITopologyEdgeSource>();
+
+            var cut = await source.EdgesAsync(seed.Tenant, null, 2, Ct);
+            var whole = await source.EdgesAsync(seed.Tenant, null, 100, Ct);
+
+            Assert.True(cut.Truncated);
+            Assert.Empty(cut.Edges);
+            Assert.False(whole.Truncated);
+            Assert.Equal(["good"], whole.Edges.Select(e => e.Evidence));
+        }
+
+        [Fact]
+        public async Task Evidence_text_in_topology_is_plain_and_capped()
+        {
+            await using var host = await IntegrationHealthHost.StartAsync(sample: false);
+            var seed = await SeedAsync(host);
+            await EdgeAsync(host, seed, seed.Orders, seed.Billing, null, evidence: "a\u0007b‮c\nd<b>x</b>" + new string('y', 200));
+
+            var evidence = (await GetAsync(host, "topology")).GetProperty("integration").GetProperty("edges")[0].GetProperty("evidence").GetString()!;
+
+            Assert.StartsWith("a b" + "c d<b>x</b>yyy", evidence);
+            Assert.True(evidence.Length <= 256);
+            Assert.DoesNotContain(evidence, ch => char.IsControl(ch) || ch == '‮');
+        }
+
+        [Fact]
+        public async Task Unreadable_integration_tables_leave_out_the_member_and_log_once()
+        {
+            var logs = new LogCapture();
+            await using var host = await IntegrationHealthHost.StartAsync(sample: false, logs: logs);
+            var seed = await SeedAsync(host);
+            await EdgeAsync(host, seed, seed.Orders, seed.Billing, null);
+            await using (var db = host.Platform())
+            {
+                await db.Database.ExecuteSqlRawAsync("DROP TABLE integrations.relationship_evidence", Ct);
+            }
+
+            var raw = await RawAsync(host, "topology");
+
+            using var document = JsonDocument.Parse(raw);
+            Assert.Equal(["environment", "nodes", "edges", "truncated"], document.RootElement.EnumerateObject().Select(p => p.Name));
+            var warnings = logs.At(Microsoft.Extensions.Logging.LogLevel.Warning).Where(e => e.Category == "Juice.Observability.Topology").ToList();
+            Assert.Single(warnings);
         }
 
         [Fact]

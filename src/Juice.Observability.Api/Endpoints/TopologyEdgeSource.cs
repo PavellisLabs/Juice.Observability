@@ -6,9 +6,11 @@ namespace Juice.Observability.Api.Endpoints
     /// </summary>
     internal interface ITopologyEdgeSource
     {
-        /// <summary>Not stale, in the tenant, for the environment or with none, at most <paramref name="max"/> (plus one, so the caller can tell it cut them).</summary>
-        Task<IReadOnlyList<TopologySourceEdge>> EdgesAsync(Guid tenantId, Guid? environmentId, int max, CancellationToken ct);
+        /// <summary>Not stale, in the tenant, for the environment or with none, at most <paramref name="max"/>; <see cref="TopologySourceEdges.Truncated"/> when there were more, or the source stopped looking before it could tell.</summary>
+        Task<TopologySourceEdges> EdgesAsync(Guid tenantId, Guid? environmentId, int max, CancellationToken ct);
     }
+
+    internal sealed record TopologySourceEdges(IReadOnlyList<TopologySourceEdge> Edges, bool Truncated);
 
     internal sealed record TopologySourceEdge(Guid Id, Guid SourceServiceId, string Relation, Guid? TargetServiceId, Guid? TargetResourceId, Guid InstanceId, string Integration,
         string Evidence, DateTimeOffset FirstSeen, DateTimeOffset LastSeen);
