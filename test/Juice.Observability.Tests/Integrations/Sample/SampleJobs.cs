@@ -37,6 +37,9 @@ namespace Juice.Observability.Tests.Integrations.Sample
         /// <summary>Called inside the plugin before it answers: a hook to change the instance while a validation runs.</summary>
         public Func<Task>? OnValidate { get; set; }
 
+        /// <summary>Called inside a collection, after its checkpoint, with the run's sinks: what a test makes the plugin report.</summary>
+        public Func<IntegrationRunContext, ICollectionSinks, CancellationToken, Task>? OnCollect { get; set; }
+
         public int Validations { get; set; }
 
         public int Collections { get; set; }
@@ -54,7 +57,10 @@ namespace Juice.Observability.Tests.Integrations.Sample
         public const string Key = "sample.jobs";
 
         public static IntegrationDescriptor Descriptor(int configVersion = 1) => new(
-            Key, "Sample jobs", "1.0.0", new HashSet<IntegrationCapability> { IntegrationCapability.Discovery, IntegrationCapability.Health },
+            Key, "Sample jobs", "1.0.0", new HashSet<IntegrationCapability>
+            {
+                IntegrationCapability.Discovery, IntegrationCapability.Health, IntegrationCapability.Metadata, IntegrationCapability.Correlation, IntegrationCapability.Relationship,
+            },
             new IntegrationConfigSchema(configVersion,
             [
                 new("baseUrl", IntegrationFieldKind.String, "Base URL", Required: true, MaxLength: 200, Pattern: "^https?://"),
@@ -126,6 +132,10 @@ namespace Juice.Observability.Tests.Integrations.Sample
                 throw new InvalidOperationException($"the jobs service refused {token}");
             }
             context.Checkpoints.Set("jobs", context.Clock.GetUtcNow(), "cursor-1");
+            if (control.OnCollect is { } hook)
+            {
+                await hook(context, sinks, ct);
+            }
             return new CollectionOutcome(control.Result, control.Failure, $"jobs answered for {token}", 3, control.RetryAfter);
         }
     }

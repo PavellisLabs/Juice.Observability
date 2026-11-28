@@ -3,9 +3,6 @@ using Microsoft.Extensions.Options;
 
 namespace Juice.Observability.Api.Integrations.Health
 {
-    /// <summary>The core's sinks: no members until the collection sinks arrive (I2, I3).</summary>
-    internal sealed class CollectionSinks : ICollectionSinks;
-
     /// <summary>
     /// One run of one instance (decision 7): the claim, the plugin's collection in a scope of its own, and the outcome written only if the claim still holds.
     /// The tenant of the run context is the instance's. Everything the plugin says is scrubbed of the secrets it resolved, and capped, before it is stored.
@@ -90,7 +87,7 @@ namespace Juice.Observability.Api.Integrations.Health
                 CollectionOutcome outcome;
                 if (plugin is IIntegrationCollector collector)
                 {
-                    var call = collector.CollectAsync(context, new CollectionSinks(), timeout.Token);
+                    var call = collector.CollectAsync(context, new RunSinks(), timeout.Token);
                     state.Attach(id, call);
                     outcome = await call.WaitAsync(timeout.Token);
                 }

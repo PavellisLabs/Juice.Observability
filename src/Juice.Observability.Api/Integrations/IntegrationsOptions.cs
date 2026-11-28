@@ -26,5 +26,27 @@ namespace Juice.Observability.Api.Integrations
 
         /// <summary>Instances per tenant.</summary>
         public int MaxInstances { get; set; } = 100;
+
+        /// <summary>External references, mappings and relationship evidence a run can write (writes past it are <c>OverLimit</c>).</summary>
+        public int MaxRefsPerRun { get; set; } = 5000;
+
+        public int MaxMappingsPerRun { get; set; } = 5000;
+
+        public int MaxRelationshipsPerRun { get; set; } = 2000;
+
+        /// <summary>References of one instance. A new one past it is dropped (counted <c>over_limit</c>); the ones it has still update.</summary>
+        public int MaxRefsPerInstance { get; set; } = 50000;
+
+        /// <summary>A reference or relationship not seen for this long is stale (never under three intervals of its instance).</summary>
+        public TimeSpan RefStaleAfter { get; set; } = TimeSpan.FromDays(7);
+
+        /// <summary>A stale reference or relationship, and a superseded mapping, is purged after this.</summary>
+        public TimeSpan RefRetention { get; set; } = TimeSpan.FromDays(30);
+
+        /// <summary>The purge runs at most this often.</summary>
+        public TimeSpan RefSweepInterval { get; set; } = TimeSpan.FromHours(1);
+
+        /// <summary>Integration edges the topology returns (the response says when it cut them).</summary>
+        public int MaxIntegrationEdges { get; set; } = 2000;
     }
 }
