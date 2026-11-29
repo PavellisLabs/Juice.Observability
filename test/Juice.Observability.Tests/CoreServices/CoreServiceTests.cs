@@ -713,6 +713,7 @@ namespace Juice.Observability.Tests.CoreServices
                 var result = await Rules(scope, Burn).EnsureAsync(specs, Ct);
                 // The two set aside are put back; the enabled one and the one under another key are conflicts.
                 Assert.Equal((0, 2, 2), (result.Created, result.Updated, result.Conflicts.Count));
+                Assert.Equal(new[] { SloBurnRules.SlowBurn3d, "slo-other" }.Order(), result.ConflictKeys.Order());
                 await Writes(scope).SaveAsync(Ct);
             }
             await using var after = database.Context();
