@@ -351,10 +351,20 @@ namespace Juice.Observability.Discovery
                 outcome = "unavailable";
                 throw new TelemetryUnavailableException("ClickHouse can't be reached", e);
             }
-            catch (Exception e) when (api && !cancellationToken.IsCancellationRequested
-                && (e is TimeoutException || e is TaskCanceledException { InnerException: TimeoutException }))
+            catch (TelemetryUnavailableException) when (api)
             {
-                // The client's own timeout ran out, not the caller stopping: the store is too slow to answer, busy.
+                outcome = "unavailable";
+                throw;
+            }
+            catch (Exception e) when (api && !cancellationToken.IsCancellationRequested && IsClientTimeout(e))
+            {
+                // The client's own timeout ran out, not the caller stopping. After the connection opened (the transport was being read) the store is too slow to
+                // answer: busy. Before it (the connect never completed: a black-holed ClickHouse) it is an outage.
+                if (!ConnectionOpened(e))
+                {
+                    outcome = "unavailable";
+                    throw new TelemetryUnavailableException("ClickHouse didn't answer the connection in time", e);
+                }
                 outcome = "busy";
                 throw new TelemetryBusyException("The telemetry query timed out", e);
             }
@@ -382,7 +392,15 @@ namespace Juice.Observability.Discovery
             IReadOnlyDictionary<string, object>? parameters, string caller, bool api, Action<ClickHouseCommand> created, CancellationToken cancellationToken)
         {
             await using var connection = new ClickHouseConnection(options.Value.ConnectionString);
-            await connection.OpenAsync(cancellationToken);
+            try
+            {
+                await connection.OpenAsync(cancellationToken);
+            }
+            catch (Exception e) when (api && !cancellationToken.IsCancellationRequested && IsClientTimeout(e))
+            {
+                // Not connected in time: a black-holed ClickHouse is an outage, not load. Only a timeout after the connection opened is busy.
+                throw new TelemetryUnavailableException("ClickHouse didn't answer the connection in time", e);
+            }
             await using var command = connection.CreateCommand();
             created(command);
             command.CommandText = sql;
@@ -410,6 +428,21 @@ namespace Juice.Observability.Discovery
             }
             return rows;
         }
+
+        /// <summary>Whether a client timeout came after the connection opened: the cancelled work was reading the transport (an IOException or SocketException in the chain).</summary>
+        internal static bool ConnectionOpened(Exception e)
+        {
+            for (var inner = e; inner is not null; inner = inner.InnerException)
+            {
+                if (inner is System.IO.IOException or System.Net.Sockets.SocketException)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private static bool IsClientTimeout(Exception e) => e is TimeoutException || e is TaskCanceledException { InnerException: TimeoutException };
 
         public static DateTimeOffset Utc(object value) => value switch
         {
