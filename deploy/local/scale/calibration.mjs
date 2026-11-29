@@ -61,8 +61,8 @@ const file = {
   // The host the steps ran on: the view matches it by ClickHouse's cores (as ClickHouse counts them) and the memory it sees (the Docker
   // VM's, with Docker Desktop).
   host: { cores: clickhouseCores, memoryBytes: meta.docker_mem_bytes, hostCores: meta.host_cores, dockerCpus: meta.docker_cpus },
-  // What drives the workers' cost besides the load: the scale stack's rules and SLOs (config.mjs), its shop's services (generate.mjs).
-  mix: { rules: meta.rules, slos: meta.slos, services: 10, searchesPerSecond: meta.search_rate },
+  // What drives the workers' cost besides the load: the scale stack's rules (config.mjs), its shop's services (generate.mjs).
+  mix: { rules: meta.rules, services: 10, searchesPerSecond: meta.search_rate },
   // §9's reference load, per second, at 1×.
   reference: { spans: 1000, points: 10000, logs: 1000 },
   knee: { heldTo, crossedAt, crossed: calibration.find(s => s.multiplier === crossedAt)?.crossed ?? [] },

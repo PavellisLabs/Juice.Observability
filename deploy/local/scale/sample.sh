@@ -9,9 +9,6 @@
 #                                    visible is (requirements §9 health freshness); a stalled health worker makes it grow
 #                    health_age_p95  p95 over live subjects of evaluated_at - last_evidence_at (evidence age when written)
 #                    alert_stale     now - the oldest last evaluation of an open alert (rules are due every 60 s)
-#                    slo_lag, slo_excess   now - the oldest SLO's counted_through (an SLO not yet counted from its creation); and how far
-#                                    past the moment its next minute became countable (its end + 10 s, SloCounter.Range, while telemetry
-#                                    is fresh): normal is 0-30 s, a pass every 30 s; empty when there are no SLOs
 #                    outbox_pending, outbox_oldest   outbox rows still to be delivered (not yet tried, in progress, or failed with a retry
 #                                    due) and the oldest one's age; one given up for good is counted by run.sh, not here
 #                    outbox_failed   of those, the ones that failed and wait for a retry
@@ -25,7 +22,7 @@ source scale/lib.sh
 SECONDS_TOTAL=$1 OUT=$2
 mkdir -p "$OUT"
 echo "time,container,cpu_pct,mem_bytes" > "$OUT/resources.csv"
-echo "time,discovery,discovery_excess,health_stale,health_evidence_p95,health_age_p95,alert_stale,slo_lag,slo_excess,outbox_pending,outbox_oldest,planning_pending,planning_oldest,outbox_failed" > "$OUT/lag.csv"
+echo "time,discovery,discovery_excess,health_stale,health_evidence_p95,health_age_p95,alert_stale,outbox_pending,outbox_oldest,planning_pending,planning_oldest,outbox_failed" > "$OUT/lag.csv"
 echo "time,metric,value" > "$OUT/collector.csv"
 echo "time,table,bytes,rows" > "$OUT/storage.csv"
 
@@ -47,9 +44,6 @@ LAG_SQL="SELECT to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\
   round((SELECT percentile_cont(0.95) WITHIN GROUP (ORDER BY extract(epoch FROM evaluated_at - last_evidence_at)) FROM health_snapshots
          WHERE last_evidence_at IS NOT NULL AND $LIVE)::numeric, 1),
   round(extract(epoch FROM now() - (SELECT min(last_evaluated_at) FROM alerts WHERE state <> 'Resolved'))::numeric, 1),
-  round(extract(epoch FROM now() - (SELECT min(coalesce(counted_through, created_at)) FROM slos WHERE NOT retired))::numeric, 1),
-  (SELECT CASE WHEN x IS NULL THEN NULL ELSE round(greatest(0, x)::numeric, 1) END FROM (SELECT extract(epoch FROM now()
-     - ((SELECT min(coalesce(counted_through, created_at)) FROM slos WHERE NOT retired) + interval '70 seconds')) AS x) s),
   (SELECT count(*) FROM outbox_deliveries WHERE $OUTBOX_DUE),
   round(extract(epoch FROM now() - (SELECT min(creation_time) FROM outbox_deliveries WHERE $OUTBOX_DUE))::numeric, 1),
   (SELECT count(*) FROM alert_transitions WHERE notifications_planned_at IS NULL AND (to_state = 'Firing' OR from_state = 'Firing') AND at > now() - interval '1 hour'),

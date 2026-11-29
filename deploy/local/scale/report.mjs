@@ -105,7 +105,6 @@ const lags = [
   // Shown, not judged here: the plan's queue lag doesn't list health, which has its own freshness target.
   ['Health: oldest evaluation of a live subject', 'health_stale', 30, null, 30, false, 'Health:Interval 30 s; shown only, health freshness is its target'],
   ['Rules: oldest last evaluation of an open alert', 'alert_stale', 60, 60, 30, true, 'due every 60 s'],
-  ['SLOs: past when the next minute became countable', 'slo_excess', 0, 60, 60, false, `its end + 10 s; a pass every 30 s; raw: counted-through ${f(max(col('slo_lag')))} s behind now at most`],
   ['Outbox: oldest undelivered', 'outbox_oldest', 0, 60, 30, true, ''],
   ['Notifications: oldest transition not yet planned', 'planning_oldest', 0, 60, 30, true, ''],
 ].map(([what, k, delay, line, floor, emptyIsZero, note]) => {
@@ -198,8 +197,8 @@ const parts = Object.entries(exits).filter(([, v]) => v !== 0)
   .map(([k, v]) => k.endsWith('-restarts') ? `${k.slice(0, -'-restarts'.length)} crashed and restarted ${v}×` : `${k} exited ${v}`);
 
 const ceilingTitle = { ingest: ' (workers reading ClickHouse off, no query mix, no breach runs)',
-  search: ` at ${meta.search_rate} searches/s (workers health, rules, SLOs off, no breach runs)`,
-  workers: ` at ${meta.rules} rules and ${meta.slos} SLOs (every worker on, no query mix)` }[ceiling] ?? '';
+  search: ` at ${meta.search_rate} searches/s (workers health and rules off, no breach runs)`,
+  workers: ` at ${meta.rules} rules (every worker on, no query mix)` }[ceiling] ?? '';
 const md = `# Scale step ×${m}${ceiling ? `, ${ceiling} ceiling${ceilingTitle}` : ''}: ${new Date(t0).toISOString().slice(0, 16).replace('T', ' ')} UTC
 
 Nominal ${f(1000 * m, 0)} spans/s, ${f(10000 * m, 0)} metric points/s, ${f(1000 * m, 0)} logs/s from 10 services × 10 instances on 20 hosts, measured for ${f(window / 60, 1)} minutes

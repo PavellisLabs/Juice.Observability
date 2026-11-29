@@ -64,7 +64,7 @@ GROUP BY replica, MetricName, Attributes ORDER BY MetricName, replica
   (`juice.observability.worker.lease = 1`), or no replica holding it at all.
 - **A pass is stuck:** `juice.observability.worker.pass.age` growing. A ClickHouse query is the usual place: look at
   `juice.observability.clickhouse.query.duration` for that `caller`, and `juice.observability.clickhouse.running_queries`.
-- **A worker can't keep up:** `juice.observability.worker.pass.duration` near its interval (30 s for discovery, health and SLOs); for rules,
+- **A worker can't keep up:** `juice.observability.worker.pass.duration` near its interval (30 s for discovery and health); for rules,
   `juice.observability.rules.busy` at `rules.slots` with `rules.waiting` growing.
 - **ClickHouse is the limit:** `juice.observability.clickhouse.cpu` near the cores it has, and query durations rising for every caller
   at once. One caller slow alone points at its own queries.
@@ -205,36 +205,8 @@ Use `Open an incident` on an alert, or the Incidents page. Operators and admins 
 
 ## SLOs
 
-- **Where they come from:** the file named by `Slos:File`. Edit it, restart the API, and a changed SLO becomes a new version. The SLO's
-  page lists its versions, and the audit records them as `slo.*`.
-- **States:** `Met`, `AtRisk` (over 75% of the budget used), `Exhausted`, `InsufficientData` (too few requests in 30 days) and `Unknown`
-  (more than 10% of the minutes weren't counted). The last two show no budget.
-- **An SLO reads Unknown:**
-  - **Just added:** its 30 days are being counted, `Slos:MaxMinutesPerPass` minutes a pass; it settles within the hour at the default.
-    If the log says `out of time: next pass counts N minutes`, the stretch was too big for `Slos:QueryTimeout`: passes narrow until they
-    fit, so it catches up more slowly. Raise the timeout if it never does.
-  - **Telemetry stopped:** minutes after the service's newest telemetry (its spans or metrics) aren't counted. See [Telemetry missing](#telemetry-missing). Once it flows
-    again, the minutes still in ClickHouse are counted. Minutes the tenant sent nothing in at all stay a gap: they don't read as quiet.
-    The SLO reads `Unknown` until the gap is less than 10% of the window, so a long outage shows on the 30 days for a while.
-  - **Counting failed:** the API's log says `SLO …: counting failed` with the reason; `juice.observability.slos.counted` counts passes
-    by outcome.
-- **Counting falls behind:** `juice.observability.slos.duration` is how long a pass over every SLO takes, and
-  `juice.observability.slos.burn_lag` how late burn alerts are judged after their windows move on (each minute). Burn lag past a minute
-  means passes take longer than the minute they have: fewer SLOs, a shorter `Slos:QueryTimeout`, or a faster ClickHouse.
-- **What was left out:** an SLO's page lists, by day, the health checks, given-up requests and client errors it didn't count.
-- **A burn alert fires** (`slo-fast-burn`, `slo-slow-burn`, `slo-slow-burn-3d`): both its windows spend the budget at least that many
-  times faster than 30 days allow. Its evidence names the SLO and both windows' totals, bad requests and rates; the SLO's page shows
-  which days and which requests. A fast burn is an outage now. A slow burn is a leak that will spend the budget early if nothing changes.
-- **A burn alert stays firing though things look fine:** it resolves once its short window is under its rate, so up to 5 minutes after
-  a fast burn ends, 30 minutes for the 6-hour burn and 6 hours for the 3-day one. If its alert says `held: a window has no rate`, a
-  window is `Unknown` or has too few requests, and missing data never resolves an alert: see why the SLO reads `Unknown` above.
-- **A burn alert fires again soon after resolving:** the long window still remembers the burn, so a new spike in the short window is
-  enough to fire it again. That's a burn that hasn't really stopped.
-- **After an SLO moves to another service** (a new version naming another `Service`), its windows count only the new service's
-  minutes, so they read `Unknown` and raise nothing until the new service has filled them: an hour for the fast burn, three days for the
-  slowest.
-- **Silencing them:** by rule key for one kind across every SLO, or by service for every alert on that service, rules' and SLOs'
-  alike. The burn rules themselves can't be changed or disabled; change the SLO, or retire it, which resolves its alerts.
+SLOs are the `slos` module's, not the core's: their definitions, counting, pages and burn alerts are in that module's own documentation. A site without it keeps the SLO tables and the three burn rules (`slo-fast-burn`, `slo-slow-burn`, `slo-slow-burn-3d`) as they are: `GET /api/v1/modules` lists `slos` under `unclaimed` while the tables hold rows, the rules read *template not installed* and are never evaluated, and their open alerts stay as they were until the module is back (or you resolve them by hand).
+
 
 ## Juice Agents
 

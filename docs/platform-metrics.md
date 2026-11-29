@@ -8,7 +8,7 @@ The platform exports its metrics over OTLP every 15 s to the Collector's **platf
 - **The route:** receiver `otlp/platform` on port 4319, with a token of its own (`secrets/platform-otlp-token`). An application's token is
   refused there.
 - **The tenant:** the pipeline stamps the reserved tenant `juice-platform` instead of the deployment's.
-- **Why:** they never enter the tenant's own data. Discovery, health, rules, SLOs, the Console's tenant pages and Grafana's
+- **Why:** they never enter the tenant's own data. Discovery, health, rules, the Console's tenant pages and Grafana's
   `grafana_tenant` policy all filter on the deployment's tenant (owner, Q1).
 - **The reserved key:** a deployment can't take `juice-platform` as its own. `scripts/init.sh`, `clickhouse/init-users.sh` and the API at
   startup all refuse it. A test checks the API; `tests/verify.sh` checks `init-users.sh`.
@@ -80,7 +80,7 @@ Requirements line 254 asks for these. "Platform" is meter `Juice.Observability`;
 | ClickHouse query latency | `juice.observability.clickhouse.query.duration` {caller, outcome}, with `juice.observability.clickhouse.query.read_rows` and `juice.observability.clickhouse.query.read_bytes`; ClickHouse's own view, `juice.observability.clickhouse.server.query.p95` {user, kind} | Platform; sampler |
 | ClickHouse insert latency | `juice.observability.clickhouse.server.query.p95{user=otel_writer, kind=Insert}`; and the count, `juice.observability.clickhouse.server.queries` | Sampler |
 | PostgreSQL health | `juice.observability.postgres.up`, `juice.observability.postgres.sample.duration`, `juice.observability.postgres.size`; Npgsql's `db.client.*` | Sampler; Npgsql |
-| Evaluation lag | `juice.observability.rules.lag`; `juice.observability.slos.burn_lag`; `juice.observability.discovery.watermark_lag`; `juice.observability.health.evidence_age`; each worker's `juice.observability.worker.since_last_pass` and `juice.observability.worker.pass.age` | Platform; sampler |
+| Evaluation lag | `juice.observability.rules.lag`; `juice.observability.discovery.watermark_lag`; `juice.observability.health.evidence_age`; each worker's `juice.observability.worker.since_last_pass` and `juice.observability.worker.pass.age` | Platform; sampler |
 | Alert transitions | `juice.observability.alerts.transitions` {template, state} | Platform |
 | API latency | `http.server.request.duration` {http.route, http.request.method, http.response.status_code} | ASP.NET Core |
 | Availability (§9, measured) | `juice.observability.process.uptime`; `/health/ready` | Platform |
@@ -92,11 +92,11 @@ exporter.
 
 ### Workers
 
-Each pass of discovery, health, SLO counting, notifications, action requests and the sampler is reported. Its outcome is
+Each pass of discovery, health, notifications, action requests and the sampler is reported. Its outcome is
 one of:
 - `success`;
-- `partial`: done, but part failed, such as some SLOs of many, or one store of the sampler's two;
-- `failure`: including a pass in which every SLO, or every store, failed;
+- `partial`: done, but part failed, such as some integrations of many, or one store of the sampler's two;
+- `failure`: including a pass in which every store failed;
 - `canceled`: the host stopping.
 
 The rule scheduler has no single pass: it shows as busy slots instead.
@@ -134,9 +134,6 @@ The rule scheduler has no single pass: it shows as busy slots instead.
 | `juice.observability.rules.skipped` | counter | reason | `overrun` rising: a rule is slower than its schedule |
 | `juice.observability.rules.queued` | counter | template | Rises in a healthy deployment; the lag matters |
 | `juice.observability.alerts.transitions` | counter | template, state | – |
-| `juice.observability.slos.counted` | counter | outcome (`counted`, `idle`, `failed`) | `failed` rising |
-| `juice.observability.slos.duration` | histogram, s | – | Near `Slos:Interval` (30 s) |
-| `juice.observability.slos.burn_lag` | histogram, s | – | Past a minute: passes take longer than the minute they have |
 | `juice.observability.notifications.held` | counter | outcome | `dropped` rising |
 | `juice.observability.notifications.escalations` | counter | outcome | `unreachable` rising |
 | `juice.observability.notifications.released` | counter | outcome | `dropped` rising: what the notification pipeline held under a silence and dropped after it |
@@ -154,7 +151,7 @@ The rule scheduler has no single pass: it shows as busy slots instead.
 | `juice.observability.clickhouse.query.read_bytes` | counter, By | caller | Same |
 
 **The `caller` attribute:**
-- **Values:** a worker (`discovery`, `health`, `rules`, `slos`), or an API endpoint by its route template below the tenant, such as
+- **Values:** a worker (`discovery`, `health`, `rules`), or an API endpoint by its route template below the tenant, such as
   `api:/telemetry/traces`. It never carries a request's values. `other` means code that didn't name itself.
 - **In ClickHouse:** the same caller is in `system.query_log` as `log_comment = 'juice:<caller>'`, the authoritative cross-check. The
   driver's read statistics come from a response header that can be partial for a streamed result. The sampler's own queries are there as
@@ -211,7 +208,7 @@ Every 15 s, every replica samples the platform database and ClickHouse. Pages an
 Milestone 2 (plan R6, R7) builds the status from PostgreSQL, so it never waits on ClickHouse.
 
 **Heartbeats.** Every 5 s each replica writes, in one statement, a row for every worker the platform has to `worker_heartbeats`. The
-workers are action-requests, discovery, health, notifications, rules, sampler, slos. A row says:
+workers are action-requests, discovery, health, notifications, rules, sampler. A row says:
 - whether the worker is enabled in that replica (`*:Enabled`), and its interval;
 - whether it runs under a lease, holds it, and since when;
 - when the pass in progress started;
@@ -292,7 +289,7 @@ replica's last sample, never a query of its own, and the Console reads it again 
 **The capacity view (R9): measured, labelled, not extrapolated.**
 - **The calibration:** `scale/steps.sh` writes it after the steps (`scale/components.mjs`, then `scale/calibration.mjs`), with `HELD_OUT`
   naming the steps kept out to check it. The stack reads `capacity/calibration.json` (`Capacity:CalibrationFile`). It names its host
-  (ClickHouse's cores and memory) and its mix (rules, SLOs, services, searches a second), and holds each step's resources as the
+  (ClickHouse's cores and memory) and its mix (rules, services, searches a second), and holds each step's resources as the
   platform measures them live: ClickHouse's CPU, the Collector's inserts in flight, the export queue (in the steps, the queues' sum,
   which the metrics queue is nearly all of), and each worker's pass time against its interval. Each is set against the steps' mean (the queue:
   its p95), while the live figure is one 15-second sample: a burst can colour one sample at any load.
@@ -303,9 +300,9 @@ replica's last sample, never a query of its own, and the Console reads it again 
 - **The load** is a multiple of §9's reference per signal (1,000 spans, 10,000 points and 1,000 logs a second), from the Collector's
   received rate. **Headroom** is the step that held over today's load.
 - **Each resource** shows now, and what it measured where every line held and where one crossed; amber and red at those.
-- **Labels:** "Calibrated on 24 cores and 31.1 GiB, with 50 rules, 50 SLOs, 10 services and 2 searches a second". With no file, or a
+- **Labels:** "Calibrated on 24 cores and 31.1 GiB, with 50 rules, 10 services and 2 searches a second". With no file, or a
   file for another machine (cores, or memory more than 10 % off), it shows utilisation only, against fixed shares, and says why. The
-  mix is shown beside the calibration's, since rules, SLOs and services also drive cost.
+  mix is shown beside the calibration's, since rules and services also drive cost.
 - **Disk** is its own figure (days until full), not part of the headroom. No prices (Phase 10 P6).
 
 ## Volume

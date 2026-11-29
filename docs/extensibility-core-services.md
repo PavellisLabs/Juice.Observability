@@ -1,6 +1,6 @@
 # Core services for a module that takes a feature over (core 2.0 M4)
 
-A feature that leaves the core for a module (SLOs are the first, `slos`) reads and writes the core's records only through seams in the
+A feature that leaves the core for a module (SLOs were the first, `slos`) reads and writes the core's records only through seams in the
 `Juice.Observability.Extensibility` package. The decisions are W-28 in the security whitebook. Everything here is for the platform tenant, always the
 core's: no seam takes a tenant, and none can see another tenant's rows.
 
@@ -50,8 +50,7 @@ succeeded, and for a change event kind Configuration, source `platform` and the 
   the check has answered or when it couldn't read the database). `/modules` itself makes no database access.
 - The rules of a template nothing runs are listed with `templateInstalled: false`, are never evaluated, and their open alerts are held as they are.
 
-## The temporary switch
+## The name `slos`
 
-`Modules:slos:Internal` (default `true`) keeps the core's own `slos` module. Set to `false`, the core composes no SLO routes, workers, Console
-manifest or alert-source claim, and the name `slos` (module name, leased worker `slos`, Console routes `slos` and `slos/:key`, menu key `slos`) is free
-for an external module. The switch goes when the SLO code leaves the core.
+The SLO code has left the core, so the core composes no SLO routes, workers, Console manifest or alert-source claim. The name `slos` (module name, leased worker
+`slos`, Console routes `slos` and `slos/:key`, menu key `slos`) is free for the external module that took the feature over.

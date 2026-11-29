@@ -102,8 +102,8 @@ bash scripts/restore.sh "backups/$(basename "$db_backup")" juice_observability >
 bash scripts/restore-telemetry.sh "backups/clickhouse/$(basename "$telemetry_backup")" otel >> "$log" 2>&1 || { say "scripts/restore-telemetry.sh failed"; exit 1; }
 restored=$(date +%s)
 say "restored in $(( restored - started )) s"
-# Counted now, before the platform starts: what came back from the backups. Once it runs, it changes them as it should (the SLO counter
-# recounts its last minutes, Slos:Lateness, with what they have now).
+# Counted now, before the platform starts: what came back from the backups. Once it runs, it changes them as it should (a worker
+# recounts its last minutes, with what they have now).
 snapshot > "$out/after.tsv"
 dc up -d --build --wait --remove-orphans >> "$log" 2>&1 || { say "the platform didn't start: see $log"; exit 1; }
 check "scripts/apply-clickhouse-access.sh ran" 'bash scripts/apply-clickhouse-access.sh >> "$log" 2>&1'

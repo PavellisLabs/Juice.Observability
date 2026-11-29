@@ -1,6 +1,6 @@
 // run-all.sh, beside console/e2e/demo-traffic.mjs: a third demo-shop service, `orders`, slow (1.3 s) but healthy, calling payments. Its service-latency-p95 alert,
 // with the service-error-rate alerts of checkout and payments, gives console/e2e/correlation.mjs three co-firing alerts: pairs (dependency, fired together) to
-// dismiss and accept from. (The SLO burn alerts that used to supply them do not come up on a stack whose services discovery met before their traffic.)
+// dismiss and accept from.
 // Healthy calls, so no error trace changes what the other journeys pick.
 // To THIS stack's Collector only (console/e2e/stack.mjs).
 //   node deploy/local/e2e/demo-orders.mjs [seconds]     default 7200

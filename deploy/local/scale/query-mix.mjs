@@ -1,9 +1,9 @@
 // The scale tests' query mix (docs/phase-10-plan.md P4), the same at every step, as erin (reads only). Not victor: tests/breach-to-alert.sh
 // signs in as victor alongside, and Keycloak's quick-login check locks a user out for a minute after two password sign-ins less than a
 // second apart (seen in the second smoke run).
-//   - API reads at 20/s, open loop: inventory, health, alerts, rules and SLOs (requirements §9: p95 ≤ 500 ms);
+//   - API reads at 20/s, open loop: inventory, health, alerts, rules and silences (requirements §9: p95 ≤ 500 ms);
 //   - a trace search and a log search every second, over the last hour (plan: "Measures and targets"; no §9 target);
-//   - one Console journey a minute in a signed-in browser: Overview, Services, a service, Alerts, SLOs, Traces of a service.
+//   - one Console journey a minute in a signed-in browser: Overview, Services, a service, Alerts, Incidents, Traces of a service.
 //   node scale/query-mix.mjs --duration 1800 --out dir    (or --until <epoch seconds>: stop then, whenever it started)
 //   --search-rate <n>: searches per second, alternately traces and logs (default 2; the search ceiling raises it, Phase 11 R19)
 // Writes queries.csv (time, class, path, status, ms), journey.csv (time, page, ms, ok) and queries.json (per class: count, errors, p50,
@@ -34,21 +34,20 @@ const get = async path => (await fetch(`${api}${path}`, { headers: await auth() 
 
 const tenant = (await get('/tenants')).items[0].id;
 const t = p => `/tenants/${tenant}${p}`;
-// The shop's services (generate.mjs) and the SLOs, once they exist: discovery may still be catching up when the run starts.
-let services = [], slos = [];
-for (let i = 0; i < 30 && (services.length < (namespace === 'shop' ? 10 : 1) || slos.length < (namespace === 'shop' ? 50 : 1)); i++) {
+// The shop's services (generate.mjs), once they exist: discovery may still be catching up when the run starts.
+let services = [];
+for (let i = 0; i < 30 && services.length < (namespace === 'shop' ? 10 : 1); i++) {
   services = ((await get(t('/resources?type=service&limit=200'))).items ?? []).filter(s => (s.key ?? '').startsWith(`${namespace}/`));
-  slos = ((await get(t('/slos?limit=200'))).items ?? []).map(s => s.key);
-  if (services.length < (namespace === 'shop' ? 10 : 1) || slos.length < (namespace === 'shop' ? 50 : 1)) await sleep(10000);
+  if (services.length < (namespace === 'shop' ? 10 : 1)) await sleep(10000);
 }
-console.log(`query mix until ${new Date(args.until ? Number(args.until) * 1000 : Date.now() + duration * 1000).toISOString()}: ${services.length} ${namespace} services, ${slos.length} SLOs`);
+console.log(`query mix until ${new Date(args.until ? Number(args.until) * 1000 : Date.now() + duration * 1000).toISOString()}: ${services.length} ${namespace} services`);
 if (services.length === 0) { console.error('no shop services: is the generator running?'); process.exit(1); }
 
 const reads = i => {
-  const svc = services[i % services.length].id, slo = slos[i % Math.max(1, slos.length)];
+  const svc = services[i % services.length].id;
   return [
     t('/applications'), t('/resources?limit=50'), t('/health?limit=50'), t('/alerts?limit=50'), t('/alerts?state=firing&limit=50'),
-    t('/topology'), t('/rules'), t('/slos?limit=50'), slo ? t(`/slos/${encodeURIComponent(slo)}`) : t('/slos'), t('/health?subjectType=service&state=unhealthy'),
+    t('/topology'), t('/rules'), t('/silences?limit=50'), t('/incidents?limit=50'), t('/health?subjectType=service&state=unhealthy'),
     t(`/resources/${svc}`), t(`/health?subjectId=${svc}`),
   ][i % 12];
 };
@@ -87,7 +86,7 @@ async function journeys(until) {
   const page = await signIn(browser, USER, problems, () => { pageProblems++; });
   problems.length = 0;
   const svc = services[0];
-  const pages = [['overview', '/'], ['services', '/services'], ['service', `/services/${svc.id}`], ['alerts', '/alerts'], ['slos', '/slos'], ['traces', `/traces?service=${svc.id}`]];
+  const pages = [['overview', '/'], ['services', '/services'], ['service', `/services/${svc.id}`], ['alerts', '/alerts'], ['incidents', '/incidents'], ['traces', `/traces?service=${svc.id}`]];
   while (Date.now() < until - 60000) {
     const minute = Date.now();
     for (const [name, url] of pages) {

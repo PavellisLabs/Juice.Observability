@@ -7,7 +7,7 @@
 # problem. Then it takes the scale stack down and, with --restore, starts the working stack again, also when interrupted or failed.
 #   scale/steps.sh [--restore] [--through] [multipliers...]      default: 1 3 5 10 15 20 30 40
 #   CEILING=ingest|search|workers scale/steps.sh ...   a component ceiling (docs/phase-11-plan.md R19, see run.sh); for search the
-#                                              steps are searches per second, for workers copies of the rules and SLOs. A 1× miss
+#                                              steps are searches per second, for workers copies of the rules. A 1× miss
 #                                              doesn't stop a ceiling.
 #   HELD_OUT=4,6 scale/steps.sh ...   steps kept out of the capacity view's calibration, to check its knee (docs/phase-11-plan.md R10)
 # After the steps (not for a ceiling), it writes the capacity view's calibration (scale/components.mjs, then scale/calibration.mjs) to
