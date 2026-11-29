@@ -1,5 +1,6 @@
 import { Type } from '@angular/core';
 import { Routes } from '@angular/router';
+import { Observable } from 'rxjs';
 
 /**
  * A module's part of the Console (core 2.0 M3, E7): compiled into the Console's build, never fetched at runtime (W-11). The server's module
@@ -19,8 +20,21 @@ export interface ObservabilityConsoleModule {
   readonly serviceSections?: readonly ConsoleSlot[];
   /** Sections on the alert page. Inputs: `alertId`, `environment`, `range`. */
   readonly alertSections?: readonly ConsoleSlot[];
-  /** Go-to shortcuts (`g x`) for menu entries, by the entry's key. */
-  readonly menuExtras?: Readonly<Record<string, { shortcut?: string }>>;
+  /** Sections on the incident page (core 2.0 M5). Inputs: `incidentId`, `environment`, `range`. */
+  readonly incidentSections?: readonly ConsoleSlot[];
+  /**
+   * Go-to shortcuts (`g x`) and count badges for menu entries, by the entry's key. `badge` is asked only while the module is installed on the server, and
+   * the menu shows its latest count on the entry (nothing at 0); it runs in the Console's injection context, so it may `inject` what it reads. `badgeHint`
+   * says what the count means (the entry's tooltip).
+   */
+  readonly menuExtras?: Readonly<Record<string, ConsoleMenuExtra>>;
+}
+
+/** What a library adds to one menu entry of its module. */
+export interface ConsoleMenuExtra {
+  readonly shortcut?: string;
+  readonly badge?: () => Observable<number>;
+  readonly badgeHint?: (count: number) => string;
 }
 
 /** One slot's content, lazily loaded. Shown in `order`, then `key`, when its module is installed. */
@@ -31,8 +45,13 @@ export interface ConsoleSlot {
 }
 
 /** The slot kinds a page hosts. */
-export type SlotKind = 'overview' | 'service' | 'alert';
+export type SlotKind = 'overview' | 'service' | 'alert' | 'incident';
 
 export function slotsOf(module: ObservabilityConsoleModule, kind: SlotKind): readonly ConsoleSlot[] {
-  return (kind === 'overview' ? module.overviewPanels : kind === 'service' ? module.serviceSections : module.alertSections) ?? [];
+  switch (kind) {
+    case 'overview': return module.overviewPanels ?? [];
+    case 'service': return module.serviceSections ?? [];
+    case 'alert': return module.alertSections ?? [];
+    case 'incident': return module.incidentSections ?? [];
+  }
 }

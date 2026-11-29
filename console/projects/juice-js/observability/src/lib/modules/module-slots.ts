@@ -44,7 +44,12 @@ export class ModuleSlots {
   private readonly inputs = computed<Record<string, unknown>>(() => {
     const common = { environment: this.ctx.environment(), range: this.ctx.range() };
     const id = this.subjectId();
-    return this.kind() === 'service' ? { serviceId: id, ...common } : this.kind() === 'alert' ? { alertId: id, ...common } : common;
+    switch (this.kind()) {
+      case 'service': return { serviceId: id, ...common };
+      case 'alert': return { alertId: id, ...common };
+      case 'incident': return { incidentId: id, ...common };
+      default: return common;
+    }
   });
 
   private readonly requested = new Set<string>();

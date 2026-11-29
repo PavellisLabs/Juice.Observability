@@ -15,6 +15,7 @@ import { apiResource } from '../shared/resource';
 import { problemText } from '../shared/telemetry';
 import { ContextBar } from '../shared/ui';
 import { SuggestionsCard } from '../shared/suggestions';
+import { ModuleSlots } from '../modules/module-slots';
 
 const MOVES: Record<string, string[]> = {
   Open: ['Investigating', 'Mitigated', 'Resolved'],
@@ -26,7 +27,7 @@ const MOVES: Record<string, string[]> = {
 /** One incident: its state and the moves from it, its alerts, and who did what. Resolving it changes no alert, and says so if some are still open. */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [LinkPipe, RouterLink, DatePipe, FormsModule, MatButtonModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, ContextBar, SuggestionsCard],
+  imports: [LinkPipe, RouterLink, DatePipe, FormsModule, MatButtonModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, ContextBar, SuggestionsCard, ModuleSlots],
   template: `
     <jc-context-bar>
       <a [routerLink]="['incidents'] | jcLink" [queryParams]="ctx.keep()" class="jc-crumb">Incidents</a><span class="jc-crumb-sep">›</span>
@@ -73,6 +74,7 @@ const MOVES: Record<string, string[]> = {
           @if (suggestions.error()) { <p class="jc-error">{{ suggestionsError() }}</p> }
         </section>
       }
+      <jc-module-slots kind="incident" [subjectId]="id()" />
       <section class="jc-card" data-testid="incident-events">
         <h2>What happened</h2>
         <table class="jc-table"><tbody>
