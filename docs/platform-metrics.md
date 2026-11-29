@@ -285,28 +285,18 @@ replica's last sample, never a query of its own, and the Console reads it again 
 | Each backlog (outbox, discovery) | the status | – | `behind` |
 | Each signal: received, refused, dropped a second | the Collector's metrics page (`Telemetry:CollectorMetricsUrl`), the tenant's receivers only; dropped by any exporter | – | anything refused or dropped since the last sample |
 | Each export queue against its bound | the same page | 50 % | 90 % |
-| ClickHouse CPU | the sampler's CPU, against `max_threads` (its cores) | 50 % of them (calibrated: the mean where every line held) | 80 % (calibrated: where one crossed) |
+| ClickHouse CPU | the sampler's CPU, against `max_threads` (its cores) | 50 % of them | 80 % |
 | The Collector's insert p95, and inserts in flight | `query_log`, `otel_writer`: the inserts' durations over the sample's window is how many ran at once | 200 ms | 350 ms (the final rerun: 109 ms at 5×, 243 ms at 6×, 347 ms at 10×; 17 November: 182 ms at 6×, which held, 362 ms at 7×, which crossed) |
 | The platform's reads, p95 by caller | `query_log`, `platform_reader`, by `log_comment` | an API search past 500 ms (§9's API line) | past 5 s; the workers' have no line |
 | Disk: used, free, a day, at retention, days until full | `system.disks`; each table's last whole UTC day's partition (or today's, scaled, once an hour has passed: an estimate) and its TTL. Days until full only while the tables still have more to grow, to reach their retention, than is free | under 30 days, or the retention needs more than the disk | under 7 days |
 
-**The capacity view (R9): measured, labelled, not extrapolated.**
-- **The calibration:** `scale/steps.sh` writes it after the steps (`scale/components.mjs`, then `scale/calibration.mjs`), with `HELD_OUT`
-  naming the steps kept out to check it. The stack reads `capacity/calibration.json` (`Capacity:CalibrationFile`). It names its host
-  (ClickHouse's cores and memory) and its mix (rules, services, searches a second), and holds each step's resources as the
-  platform measures them live: ClickHouse's CPU, the Collector's inserts in flight, the export queue (in the steps, the queues' sum,
-  which the metrics queue is nearly all of), and each worker's pass time against its interval. Each is set against the steps' mean (the queue:
-  its p95), while the live figure is one 15-second sample: a burst can colour one sample at any load.
-- **The knee is a bracket,** from the calibration steps alone: the last step every line held, and the first that crossed one. The
-  shipped calibration (the rerun with the driver's pool at 32, 17 November, 4× held out, [scale tests](scale-tests.md#rerun-with-the-drivers-pool-at-32-1-to-10-17-november)):
-  held to 6×, crossed at 7× (16 November's, before the pool: held to 5×, crossed at 10×). The view claims no more than that: the knee
-  comes from bursts, not from a curve the steps could be interpolated along (owner, 16 November).
-- **The load** is a multiple of §9's reference per signal (1,000 spans, 10,000 points and 1,000 logs a second), from the Collector's
-  received rate. **Headroom** is the step that held over today's load.
-- **Each resource** shows now, and what it measured where every line held and where one crossed; amber and red at those.
-- **Labels:** "Calibrated on 24 cores and 31.1 GiB, with 50 rules, 10 services and 2 searches a second". With no file, or a
-  file for another machine (cores, or memory more than 10 % off), it shows utilisation only, against fixed shares, and says why. The
-  mix is shown beside the calibration's, since rules and services also drive cost.
+**The capacity view (R9) is the capacity module's since core 2.0 M5 (W-29).** The core's overview carries no `capacity` member: the view (the load as a multiple of
+§9's reference, the headroom, each resource beside what the scale steps measured, the calibration file `Capacity:CalibrationFile` and the calibration shipped with it)
+belongs to the module that took capacity over, which serves it from its own route and shows it as a panel on the Overview. It reads the same last sample and the
+workers' status through the core's read-only platform snapshot, so its figures are these. Without the module, the panel above is all there is, and ClickHouse's CPU
+is judged at fixed shares of its cores (50 % and 80 %), never at the calibrated lines. `scale/steps.sh` still runs the steps and analyses their components; the
+calibration is made from them by the module's own script.
+
 - **Disk** is its own figure (days until full), not part of the headroom. No prices (Phase 10 P6).
 
 ## Volume

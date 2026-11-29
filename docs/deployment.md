@@ -182,7 +182,7 @@ What the platform would have sent is kept and sent once a restart brings the pip
 | Console sign-in | `wwwroot/config.json` in the API image | `{"apiBase": "", "auth": {"issuer": "<IdP>", "clientId": "juice-console", "scope": "openid profile email"}}`; mount your own file over it. `auth.requireHttps` (default `"remoteOnly"`: plain HTTP only for localhost) is `false` only for a local stack |
 | Grafana links | `Integrations:Grafana:BaseUrl` | optional; unset means no links |
 | The platform's status | `/health/platform` (anonymous, `ok`/`degraded`, 503 when degraded) and `/api/v1/platform/status` (operators); `Telemetry:CollectorHealthUrl` to include the Collector | for alerting probes, not liveness or readiness (every replica answers the same); see [the platform's status](platform-metrics.md#the-platforms-status) |
-| The Overview's platform panel and capacity view | `/api/v1/platform/overview` (operators); `Telemetry:CollectorMetricsUrl` (the Collector's own metrics page, `http://otel-collector:8888/metrics`) for the ingestion figures; `Capacity:CalibrationFile` (`capacity/calibration.json`) | the capacity view shows utilisation only without a calibration for the machine ClickHouse runs on; one is written by `scale/steps.sh` on that machine (see [the panel and the capacity view](platform-metrics.md#the-overviews-platform-panel-and-the-capacity-view)) |
+| The Overview's platform panel | `/api/v1/platform/overview` (operators); `Telemetry:CollectorMetricsUrl` (the Collector's own metrics page, `http://otel-collector:8888/metrics`) for the ingestion figures | the capacity view and its `Capacity:CalibrationFile` belong to the capacity module (core 2.0 M5); without it the panel judges ClickHouse's CPU at fixed shares (see [the panel](platform-metrics.md#the-overviews-platform-panel-and-the-capacity-view)) |
 | The platform's own metrics | `Telemetry:Otlp:Endpoint` (the Collector's platform receiver, `https://otel-collector:4319`), `Telemetry:Otlp:TokenFile` (`secrets/platform-otlp-token`), `Telemetry:Otlp:CaFile`; `ClickHouse:MonitorConnectionString` (user `platform_monitor`) | on by default (`Telemetry:Enabled`); stored under the reserved tenant `juice-platform`, never the deployment's; see [platform metrics](platform-metrics.md) |
 | The API's ClickHouse queries | `ClickHouse:Api`: `MaxConcurrent` (8 per replica), `QueueTimeout` (5 s), `MaxExecutionSeconds` (20), `MaxThreads` (2) | searches and the Console's other telemetry pages; past `MaxConcurrent` a query waits up to `QueueTimeout`, then the API answers 503 "Busy, try again" with `Retry-After`; so does a query ClickHouse cuts or refuses under load, and (since 2.0) a query whose client timeout runs out after the connection opened: it was a 500 before. A timeout while connecting is "Telemetry store unavailable" (503, `Retry-After: 15`). `MaxConcurrent` × `MaxThreads` (16) is the most of ClickHouse's cores searches take from one replica, so ingest and the workers keep the rest; with more replicas, divide. The workers' queries aren't bounded here |
 | Discovery of metrics-only resources | `Discovery:MetricsInterval` (5 min; 0 reads the metric tables every pass) | discovery reads spans and logs every `Discovery:Interval` (30 s), and the metric tables, most of the rows, on their own checkpoint every `MetricsInterval`. A resource seen only through metrics appears, and its last-seen time moves, up to this much later; keep it well under `Discovery:InstanceInactiveAfter` (15 min). At 30 s each metric point was read about 20 times, about half a ClickHouse core at 1× ingest |
@@ -527,7 +527,7 @@ with the Collector's ClickHouse pool at 32 connections, on a ClickHouse already 
   burst, 0.7 % of points; 8×: 1.1 %; 10×: 2.6 %, in six minutes of bursts). Spans, logs, the workers, freshness and the API stay in line.
   Before the pool was raised, 6× crossed with one burst too (16 November, 0.012 % of points) and 10× lost 5.8 % steadily.
 - **Plan at no more than 5× the reference on this host** (owner, 17 November): one step under the last that held, because the limit
-  is the bursts' headroom, and a 30-minute step meets only a few of them. Measure your own (below). The Overview's capacity view shows
+  is the bursts' headroom, and a 30-minute step meets only a few of them. Measure your own (below). The capacity module's Overview panel (not in a core-only site) shows
   what held (6× here) and today's load as a share of it: a measurement, not this planning figure. Its lines are the steps'
   means, set against one 15-second sample, so an ordinary burst can turn ClickHouse's CPU or inserts amber or red for a sample at any
   load (at 1× samples reached 5.1 cores, past 6×'s mean of 4.1): read a colour that stays, not one sample.
@@ -593,7 +593,7 @@ with the Collector's ClickHouse pool at 32 connections, on a ClickHouse already 
 
 ### Measuring your own
 
-The capacity view is calibrated on the reference host. On another machine it shows utilisation only, and says so. To calibrate
+The capacity view is the capacity module's (core 2.0 M5), calibrated on the reference host: on another machine it shows utilisation only, and says so. To calibrate
 it on yours, run the scale steps there (`deploy/local/scale/steps.sh`, on a stack that isn't serving, with `HELD_OUT` steps to check
-it), and copy the calibration they write into `capacity/calibration.json`: the view then sets each figure beside what that machine
-measured where every line held, and where one crossed.
+it, and `CALIBRATION_MJS` naming the module's calibration script), and give the file it writes to the module as `Capacity:CalibrationFile`: the view then sets each
+figure beside what that machine measured where every line held, and where one crossed. The core reads no calibration.

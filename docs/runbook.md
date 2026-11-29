@@ -208,6 +208,10 @@ Use `Open an incident` on an alert, or the Incidents page. Operators and admins 
 SLOs are the `slos` module's, not the core's: their definitions, counting, pages and burn alerts are in that module's own documentation. A site without it keeps the SLO tables and the three burn rules (`slo-fast-burn`, `slo-slow-burn`, `slo-slow-burn-3d`) as they are: `GET /api/v1/modules` lists `slos` under `unclaimed` while the tables hold rows, the rules read *template not installed* and are never evaluated, and their open alerts stay as they were until the module is back (or you resolve them by hand).
 
 
+## Correlation suggestions, capacity and load runs
+
+These are the `correlation` and `capacity` modules', not the core's (core 2.0 M5): suggested alert pairs and their accept and dismiss, the capacity calculator and panel, and load runs are in those modules' own documentation. A site without them has no suggestions card on the alert and incident pages, no Capacity tab or Overview panel, and no Load runs page or menu entry; the alert page still lists what changed around the alert (the related changes). It keeps the `correlation_decisions` and `load_runs` tables as they are, and `GET /api/v1/modules` lists `correlation` and `capacity` under `unclaimed` while they hold rows. Nothing reads them, nothing is deleted, and a module that takes either over adopts its table with its rows. The core's retention still deletes finished incidents: a decision that named one keeps its row, with the incident cleared.
+
 ## Juice Agents
 
 Everything below can be done on the Console's **Agents** page, with the same roles. The list shows each agent's state, version and

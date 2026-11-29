@@ -63,7 +63,9 @@ private modules are green; the switches are temporary.
 
 ## The switches
 
-`Modules:{correlation|capacity|escalation|agents}:Internal` (default `true`). Off, the core composes none of that feature: its routes, hosted services, Console
+`Modules:{escalation|agents}:Internal` (default `true`). Correlation and capacity have no switch since core 2.0 M5 D1: their code, routes, Console pages, calibration
+file and reserved names are gone from the core, `correlation` and `capacity` are module names anyone may take, and their rows are reported in `unclaimed` until a module
+adopts them. For the others, off, the core composes none of that feature: its routes, hosted services, Console
 pages and menu entries, notification types, chat providers and templates, and listener are gone, its tenant-root route segments and its reserved module name are
 free, and the module that took it over registers them. Rows stay: with a feature off and no module for it, `/api/v1/modules` lists it in `unclaimed`. While a
 feature is on the core carries it and nothing is unclaimed. `Agents:Enabled=true` with no `agents` module (the core's own off) refuses the host's start and says
@@ -103,7 +105,7 @@ so.
 - `ITelemetryScopes` (keyed; its queries carry `log_comment = juice:<module>`): `ServiceAsync` (null for a service that isn't the platform tenant's) and
   `EnvironmentAsync` give a `TelemetryScope`. The core builds the tenant, window and service predicate (`Where(timeColumn)`); the module writes its own SELECT
   and puts that predicate and `LIMIT {limit:UInt32}` in it. `QueryAsync` refuses SQL without a predicate the scope made, without the limit, with a comment or
-  with an OR outside parentheses. `TelemetrySql` holds the fragments `/telemetry/capacity` reads with.
+  with an OR outside parentheses. `TelemetrySql` holds the fragments the capacity read uses (the core's own `/telemetry/capacity` is gone, so each is pinned by a test to its text: a change is a change of a module's figures).
   `QueryAsync` is a worker's read (tagged `juice:<module>`, no API limits). A read that answers a request of the module's own API goes through
   `QueryInteractiveAsync`: same SQL checks, but it is an API caller (`api:/modules/<module>`), so it takes one of the core's API query slots
   (`ClickHouse:Api:MaxConcurrent`, waiting at most `QueueTimeout`) and runs with the API's `max_execution_time` and `max_threads`, as the core's telemetry

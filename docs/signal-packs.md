@@ -17,7 +17,7 @@ if any of these names is queried anywhere outside the pack.
 | `juice.delivery.attempts`, `juice.delivery.failures` | cumulative sum | Juice.Messaging (10.14.0), for outbox delivery and the local routes | the DeliveryFailureRate rule template |
 | `delivery_attempt_total`, `delivery_failure_total` | cumulative sum | Juice before 10.14.0, and later with `AddJuiceDeliveryMetrics()` | DeliveryFailureRate, only for a service that sends no `juice.delivery.*` |
 | `juice.dispatch.result = failure` on a Consumer span | span attribute | Juice.Messaging | SLOs: the request is bad, whatever its status (`slo.failed-dispatch`). **Public contract:** the key, the value `failure` and the feature name are pinned by a test, since the SLOs module counts on them |
-| `create {destination}` Producer spans and `deliver {destination}` spans with `juice.delivery.outcome`, scope `Juice` | spans | Juice.Messaging.Outbox | the capacity view's outbox backlog and delivery delay, and load runs' backlog (`capacity.outbox`) |
+| `create {destination}` Producer spans and `deliver {destination}` spans with `juice.delivery.outcome`, scope `Juice` | spans | Juice.Messaging.Outbox | the capacity module's outbox backlog and delivery delay, and its load runs' backlog (`capacity.outbox`: the feature name stays) |
 
 The version changes when a name above changes, or one is added or removed. A Juice release that renames a signal
 needs a platform release that reads the new name.
