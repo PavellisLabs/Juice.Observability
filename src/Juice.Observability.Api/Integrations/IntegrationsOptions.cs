@@ -34,6 +34,9 @@ namespace Juice.Observability.Api.Integrations
 
         public int MaxRelationshipsPerRun { get; set; } = 2000;
 
+        /// <summary>Changes a run can report (I3); more are <c>OverLimit</c>.</summary>
+        public int MaxChangesPerRun { get; set; } = 500;
+
         /// <summary>References of one instance. A new one past it is dropped (counted <c>over_limit</c>); the ones it has still update.</summary>
         public int MaxRefsPerInstance { get; set; } = 50000;
 

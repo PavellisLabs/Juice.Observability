@@ -14,6 +14,19 @@
     <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
   </ItemGroup>
 
+  <!-- The plugin analyzer (JOI0001) ships in this package: it is built first, never referenced as an assembly, and packed under analyzers/dotnet/cs so a
+       project that consumes the package gets it with no setup. -->
+  <ItemGroup>
+    <ProjectReference Include="..\Juice.Observability.Extensibility.Analyzers\Juice.Observability.Extensibility.Analyzers.csproj"
+                      ReferenceOutputAssembly="false" PrivateAssets="all" OutputItemType="PluginAnalyzer" />
+  </ItemGroup>
+
+  <Target Name="PackPluginAnalyzer" BeforeTargets="_GetPackageFiles" DependsOnTargets="ResolveProjectReferences">
+    <ItemGroup>
+      <None Include="@(PluginAnalyzer)" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
+    </ItemGroup>
+  </Target>
+
   <ItemGroup>
     <InternalsVisibleTo Include="Juice.Observability.Api" />
     <InternalsVisibleTo Include="Juice.Observability.Tests" />

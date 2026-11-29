@@ -89,6 +89,14 @@ namespace Juice.Observability.Api.Integrations
 
         public IRelationshipEvidenceSink Relationships { get; }
 
+        // Contracts commit only: replaced by the real change sink in the next commit.
+        public IChangeSink Changes { get; } = new UnavailableChangeSink();
+
+        private sealed class UnavailableChangeSink : IChangeSink
+        {
+            public SinkWrite Record(IntegrationChange change) => SinkWrite.NotDeclared;
+        }
+
         /// <summary>From now on every write is <see cref="SinkWrite.Closed"/>.</summary>
         public void Seal()
         {

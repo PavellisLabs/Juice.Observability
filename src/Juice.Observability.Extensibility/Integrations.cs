@@ -21,7 +21,7 @@ public interface IIntegrationCollector
 /// <summary>
 /// Where a collector puts what it found: external references, mappings of them to core entities, and relationship evidence between core entities. Implemented by
 /// the core only. A write is checked and buffered; the buffer is saved with the run's outcome, only for a run that Succeeded or was Partial, and the sinks are
-/// closed once <see cref="IIntegrationCollector.CollectAsync"/> returns. Members arrive in I3 too (changes).
+/// closed once <see cref="IIntegrationCollector.CollectAsync"/> returns. Changes arrived in I3.
 /// </summary>
 public interface ICollectionSinks
 {
@@ -30,6 +30,28 @@ public interface ICollectionSinks
     IMappingSink Mappings { get; }
 
     IRelationshipEvidenceSink Relationships { get; }
+
+    /// <summary>Needs the Events capability (otherwise every write is <see cref="SinkWrite.NotDeclared"/>).</summary>
+    IChangeSink Changes { get; }
+}
+
+public enum IntegrationChangeKind { Deployment, Version, Configuration, Other }
+
+/// <summary>
+/// A change a plugin reports (a deployment, a version, a configuration change). It is checked and sanitized like <c>POST /changes</c>: <see cref="ExternalKey"/> is
+/// required (1 to 128 of <c>[A-Za-z0-9._:/-]</c>), <see cref="OccurredAt"/> is within the last 7 days and at most 5 minutes ahead, a <see cref="IntegrationChangeKind.Version"/>
+/// change needs <see cref="ToVersion"/>, and <see cref="Subject"/> is a Service or Resource <see cref="CoreEntityRef"/>, or null. Only the attributes the core allows are kept.
+/// </summary>
+public sealed record IntegrationChange(IntegrationChangeKind Kind, string ExternalKey, string Summary, DateTimeOffset OccurredAt, CoreEntityRef? Subject = null,
+    string? Environment = null, string? FromVersion = null, string? ToVersion = null, IReadOnlyDictionary<string, string>? Attributes = null);
+
+public interface IChangeSink
+{
+    /// <summary>
+    /// Needs the Events capability. Buffered like the other sinks and saved with the run's outcome, under the source <c>integration:&lt;instance id&gt;</c>. A repeated
+    /// key in the same run keeps the first; a key an earlier run saved is kept as it was. At most <c>Modules:integrations:MaxChangesPerRun</c> per run.
+    /// </summary>
+    SinkWrite Record(IntegrationChange change);
 }
 
 /// <summary>
@@ -146,11 +168,11 @@ public enum IntegrationFailure { None, Connectivity, Authentication, Permission,
 
 public sealed record CollectionOutcome(CollectionResult Result, IntegrationFailure Failure = IntegrationFailure.None, string? Detail = null, long Items = 0, TimeSpan? RetryAfter = null);
 
-/// <summary>What one validation or run gets. Only the host builds it; members may be added (the outbound client in I3).</summary>
+/// <summary>What one validation or run gets. Only the host builds it; members may be added.</summary>
 public sealed class IntegrationRunContext
 {
     internal IntegrationRunContext(Guid instanceId, Guid tenantId, string pluginKey, JsonElement config, int configVersion, JsonElement scope, IIntegrationSecrets secrets,
-        IIntegrationCheckpoints checkpoints, TimeProvider clock, ILogger logger)
+        IIntegrationCheckpoints checkpoints, TimeProvider clock, ILogger logger, IIntegrationHttpClient http, IIntegrationTelemetry telemetry)
     {
         InstanceId = instanceId;
         TenantId = tenantId;
@@ -162,6 +184,8 @@ public sealed class IntegrationRunContext
         Checkpoints = checkpoints;
         Clock = clock;
         Logger = logger;
+        Http = http;
+        Telemetry = telemetry;
     }
 
     public Guid InstanceId { get; }
@@ -185,6 +209,12 @@ public sealed class IntegrationRunContext
 
     /// <summary>Resolved secret values are removed from what is logged through it.</summary>
     public ILogger Logger { get; }
+
+    /// <summary>The only way out of the host: calls go to the destinations an admin listed for the instance, and nowhere else. Closed when the run or validation returns.</summary>
+    public IIntegrationHttpClient Http { get; }
+
+    /// <summary>Spans of this run, exported with the instance's identity. <see cref="IIntegrationTelemetry.Enabled"/> is false when it isn't set up.</summary>
+    public IIntegrationTelemetry Telemetry { get; }
 }
 
 public interface IIntegrationSecrets

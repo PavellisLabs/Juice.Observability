@@ -102,6 +102,10 @@ namespace Juice.Observability.Api.Modules
             IntegrationHealthComposition.Add(module);
             IntegrationRefsComposition.Add(module);
             Juice.Observability.Api.Integrations.Views.IntegrationViewsComposition.Add(module);
+            // I3: the outbound and ingest compositions come first, so their factories win; the defaults fill what they leave unset.
+            Juice.Observability.Api.Integrations.Outbound.IntegrationOutboundComposition.Add(module);
+            Juice.Observability.Api.Integrations.Ingest.IntegrationIngestComposition.Add(module);
+            IntegrationRunServices.AddDefaults(module);
         }
 
         public void MapEndpoints(IModuleEndpointsBuilder endpoints)
