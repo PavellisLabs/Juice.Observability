@@ -68,6 +68,8 @@ export interface Rule {
   definition: Record<string, unknown>; loadedAt: string; managedBy: string; etag: string;
   /** Why the rule can never observe the service it names: it reads a signal pack the service has never sent. */
   quiet?: string | null;
+  /** False when nothing on this site runs the rule's template (no registry entry, no module's alert source): never evaluated, open alerts held. Absent from an older API. */
+  templateInstalled?: boolean;
 }
 
 /** A Juice Agent. `online` means it called in within the last 2 minutes; a revoked agent is never online. */

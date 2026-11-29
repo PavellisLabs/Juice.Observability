@@ -13,10 +13,12 @@ namespace Juice.Observability.Api.Endpoints
 {
     /// <summary>
     /// <c>Etag</c> goes in <c>If-Match</c> when changing the rule. <c>Quiet</c>, in a listing: why the rule can never observe the service it names
-    /// (<see cref="SignalCoverage"/>), or null.
+    /// (<see cref="SignalCoverage"/>), or null. <c>TemplateInstalled</c> is false for a rule whose template nothing runs here: it is neither on the template
+    /// registry nor claimed by a module's alert source (the SLO burn rules on a site with no slos module, core 2.0 M4). Such a rule is never evaluated, and its
+    /// open alerts are held as they are.
     /// </summary>
     public sealed record RuleDto(string Key, string Name, string Template, string Severity, bool Enabled, RuleDefinition Definition, DateTimeOffset LoadedAt, string ManagedBy, string Etag,
-        string? Quiet = null);
+        string? Quiet = null, bool TemplateInstalled = true);
 
     public sealed record AlertDto(Guid Id, string Rule, string SubjectKey, string SubjectType, Guid? SubjectId, string? Environment,
         string Severity, string State, DateTimeOffset BreachStartedAt, DateTimeOffset? FiredAt, DateTimeOffset? ResolvedAt,
@@ -53,7 +55,13 @@ namespace Juice.Observability.Api.Endpoints
             var query = db.Rules.AsNoTracking().Where(r => r.TenantId == tenantId);
             if (after is not null) query = query.Where(r => r.Id > after.After);
             var rows = await query.OrderBy(r => r.Id).Take(take + 1).ToListAsync(ct);
-            var page = rows.Take(take).Select(RuleAdminEndpoints.ToDto).ToList();
+            // Installed: on the template registry, or claimed by a module's alert source. Nothing else runs a template here.
+            var registry = http.RequestServices.GetService<Extensibility.IRuleTemplateRegistry>();
+            var claimed = http.RequestServices.GetServices<Extensibility.ModuleAlertSourceDeclaration>().Select(d => d.Template).ToHashSet(StringComparer.Ordinal);
+            var page = rows.Take(take).Select(r => RuleAdminEndpoints.ToDto(r) with
+            {
+                TemplateInstalled = registry is null || claimed.Contains(r.Template.ToString()) || registry.TryGet(r.Template.ToString(), out _),
+            }).ToList();
             var quiet = await SignalCoverage.QuietReasonsAsync(db, tenantId, page.Where(r => r.Enabled).Select(r => r.Definition).ToList(), ct);
             page = [.. page.Select(r => quiet.TryGetValue(r.Key, out var reason) ? r with { Quiet = reason } : r)];
 

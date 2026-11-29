@@ -56,7 +56,7 @@ namespace Juice.Observability.Api.Modules
         }
 
         private static ModulesDto Describe(ModuleRegistry registry) => new(CoreVersion.Current.ToString(), registry.Entries.Select(e =>
-            new ModuleDto(e.Info.Name, e.Info.DisplayName, e.Info.Version, e.Info.Name == "core" ? "core" : "module", e.Info.SupportedCore, e.Manifest)).ToList());
+            new ModuleDto(e.Info.Name, e.Info.DisplayName, e.Info.Version, e.Info.Name == "core" ? "core" : "module", e.Info.SupportedCore, e.Manifest)).ToList(), registry.Unclaimed);
 
         private sealed class ExternalEndpoints(ModuleInfo module, RouteGroupBuilder tenant) : IModuleEndpointsBuilder
         {

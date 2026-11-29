@@ -67,7 +67,7 @@ namespace Juice.Observability.Api.Endpoints
             return Problem(StatusCodes.Status409Conflict, "Managed by deployment configuration", $"This is defined in {file}. Change it there, or remove it there to manage it here.");
         }
 
-        /// <summary>The refusal to touch what the platform keeps itself (the SLO burn rules), audited as a refused change to configuration is.</summary>
+        /// <summary>The refusal to touch what the platform keeps itself (the rules it raises for a module's alerts), audited as a refused change to configuration is.</summary>
         public async Task<IResult> ManagedByPlatformAsync(string? target, string detail, CancellationToken ct)
         {
             Audit(AuditOutcome.Failed, target, new() { ["reason"] = "managed_by_platform" });

@@ -64,7 +64,7 @@ public static class LeasedWorkerModuleExtensions
         ArgumentNullException.ThrowIfNull(b);
         CoreBuilders.Require(b);
         var module = b.Module.Name;
-        if (LeasedWorkerNames.Validate(module, name) is { } invalid)
+        if (LeasedWorkerNames.Validate(module, name, b.Configuration.GetValue("Modules:slos:Internal", true)) is { } invalid)
         {
             throw new ModuleCompositionException($"Module '{module}' leased worker '{name}' is refused: {invalid}");
         }
@@ -103,13 +103,19 @@ internal static partial class LeasedWorkerNames
     [GeneratedRegex(@"^[a-z][a-z0-9-]*[a-z0-9]\z", RegexOptions.CultureInvariant)]
     private static partial Regex NameRule();
 
-    internal static string? Validate(string module, string? name)
+    /// <param name="module">The registering module.</param>
+    /// <param name="name">The worker's name.</param>
+    /// <param name="internalSlos">
+    /// <c>Modules:slos:Internal</c> (default true): while the core still composes its own slos module, its counter's name <c>slos</c> is the core's. Off,
+    /// the name is free for the module <c>slos</c> that took the feature over (core 2.0 M4).
+    /// </param>
+    internal static string? Validate(string module, string? name, bool internalSlos = true)
     {
         if (name is null || name.Length > MaxLength || !NameRule().IsMatch(name))
         {
             return $"the name must match ^[a-z][a-z0-9-]*[a-z0-9]$ and be at most {MaxLength} characters";
         }
-        if (Core.Contains(name))
+        if (Core.Contains(name) && !(name == "slos" && module == "slos" && !internalSlos))
         {
             return $"'{name}' is a worker of the core";
         }

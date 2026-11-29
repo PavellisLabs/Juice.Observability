@@ -7,12 +7,12 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
-namespace Juice.Observability.Slos
+namespace Juice.Observability.Rules
 {
     /// <summary>
     /// The core's <see cref="IAlertSource"/> for one template: it opens, updates and resolves alerts of the platform-managed rules of that template, as the
     /// rule evaluator does for its own, so they notify, escalate, are silenced and reach incidents the same way (W-23). The tenant is the deployment's, never
-    /// the caller's. Lives with the SLO burn alerts, its first user, so that burn evaluation needs nothing registered to run (the tests' bare containers).
+    /// the caller's. Lives with the rules (it was with the SLO burn alerts until core 2.0 M4), so the module that claims a template needs nothing of its own.
     /// <para>
     /// <see cref="ApplyAsync"/> joins a transaction already open on the context, which is how a command's handler calls it: it changes entities, and the
     /// command's TransactionBehavior saves, dispatches and commits. Outside one it sends <see cref="ApplyAlertSignals"/>, so the alerts, their transitions

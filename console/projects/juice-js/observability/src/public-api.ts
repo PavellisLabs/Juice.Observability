@@ -8,6 +8,11 @@ export * from './lib/core/api.service';
 export * from './lib/core/context.service';
 export * from './lib/core/approval-count';
 export * from './lib/observability.routes';
+// What a module's Console library builds its pages from (core 2.0 M4): the API resource wrapper, the problem text, the context bar and the link pipe
+// (LinkPipe and ContextService are exported above with the core options and context service).
+export { apiResource, type ApiResource } from './lib/shared/resource';
+export { problemText } from './lib/shared/telemetry';
+export { ContextBar } from './lib/shared/ui';
 // Console modules (core 2.0 M3): the libraries of a build, the routes and menu they make, the slots they fill.
 export * from './lib/modules/console-module';
 export { CORE_CONSOLE_MODULE, SLOS_CONSOLE_MODULE, AGENTS_CONSOLE_MODULE, INTEGRATIONS_CONSOLE_MODULE, CORE_CONSOLE_MODULES } from './lib/modules/core-modules';

@@ -57,6 +57,24 @@ jobs:
           echo "nuget=$nuget" >> "$GITHUB_OUTPUT"; echo "npm=$npm" >> "$GITHUB_OUTPUT"
           echo "Alpha NuGet: $nuget; alpha npm: $npm"
 
+  # This repository is public: it names no private package or namespace (W-28, .github/private-names.txt), in code, tests, the Console, deploy
+  # files or workflows. The step first plants a name in a folder of its own and fails unless the scan finds it (Leak_check_fails_on_planted_private_name).
+  leak-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: No private names, and the check finds one that is planted
+        run: |
+          set -euo pipefail
+          names="$(mktemp)"
+          grep -vE '^\s*(#|$)' .github/private-names.txt > "$names"
+          scan() { grep -rIn -F -f "$names" --exclude-dir=node_modules --exclude-dir=bin --exclude-dir=obj --exclude-dir=dist --exclude-dir=.angular --exclude=private-names.txt -- "$@"; }
+          planted="$(mktemp -d)"
+          head -n 1 "$names" > "$planted/planted.cs"
+          if ! scan "$planted" > /dev/null; then echo "::error::the leak check does not find a planted private name"; exit 1; fi
+          if scan src test console deploy .github; then echo "::error::a private package or namespace name is in this repository (see .github/private-names.txt)"; exit 1; fi
+          echo "No private names in src, test, console, deploy or .github."
+
   # Juice.Observability.* and the tests (integration tests skip themselves: no local stack on the runner)
   dotnet:
     uses: creatorflow-io/shared-workflows/.github/workflows/shared-build.yml@net8

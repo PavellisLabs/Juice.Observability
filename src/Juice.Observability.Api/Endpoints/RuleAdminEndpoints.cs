@@ -166,7 +166,7 @@ namespace Juice.Observability.Api.Endpoints
             if (rule.ManagedBy == ManagedBy.Configuration) return await mutation.ManagedByConfigurationAsync(key, File, ct);
             if (rule.ManagedBy == ManagedBy.Platform)
             {
-                return await mutation.ManagedByPlatformAsync(key, $"'{key}' raises SLO burn alerts and changes with the SLOs. Route or silence its alerts instead.", ct);
+                return await mutation.ManagedByPlatformAsync(key, PlatformManagedDetail(http, key, rule.Template), ct);
             }
             if (http.Request.Headers.IfMatch.ToString() is { Length: > 0 } match && match.Trim('"') != rule.DefinitionHash)
             {
@@ -183,6 +183,12 @@ namespace Juice.Observability.Api.Endpoints
             using var context = PlatformMessageContext.Begin("api", CorrelationId.Get(http));
             return Results.Ok((await mediator.Send(new ChangeRule(tenantId, rule.Id, definition, mutation.Actor, CorrelationId.Get(http)), ct)) with { Quiet = unseen });
         }
+
+        /// <summary>Why a platform-managed rule isn't changed here: raised for the module that claimed its template, or its template has no module (core 2.0 M4).</summary>
+        private static string PlatformManagedDetail(HttpContext http, string key, RuleTemplate template)
+            => http.RequestServices.GetServices<Extensibility.ModuleAlertSourceDeclaration>().FirstOrDefault(d => d.Template == template.ToString()) is { } source
+                ? $"'{key}' is raised by the platform for module '{source.Module}' and changes with it. Route or silence its alerts instead."
+                : $"'{key}' is raised by the platform for a module that is not installed (template {template}). Route or silence its alerts instead.";
 
         /// <summary>An enabled rule that could never observe its service is refused (<see cref="SignalCoverage"/>); a disabled one isn't watching anything.</summary>
         private static async Task<IResult?> QuietAsync(PlatformDbContext db, Guid tenantId, RuleDefinition definition, CancellationToken ct)

@@ -44,6 +44,12 @@ export class ApiService {
     shareReplay(1),
   );
 
+  /**
+   * A read under the caller's tenant: `GET /api/v1/tenants/{tenant}{path}`. The one door a Console module library (a separate package) has to its own
+   * endpoints, `/slos` for the slos module: the tenant is the caller's, never passed in. `null`, `undefined` and empty values are left out of the query.
+   */
+  tenantGet<T>(path: string, params?: Query): Observable<T> { return this.get<T>(path, params ?? {}); }
+
   private get<T>(path: string, query: Query = {}): Observable<T> {
     let params = new HttpParams();
     for (const [key, value] of Object.entries(query)) {
