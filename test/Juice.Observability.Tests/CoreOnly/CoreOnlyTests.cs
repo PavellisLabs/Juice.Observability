@@ -74,7 +74,7 @@ namespace Juice.Observability.Tests.CoreOnly
             // Raw SQL that names a moved table (a DROP TABLE slos, say) counts as touching it.
             if (operation is SqlOperation sql)
             {
-                foreach (var table in SloTables.Where(t => System.Text.RegularExpressions.Regex.IsMatch(sql.Sql, $@"(?<![A-Za-z0-9_]){t}(?![A-Za-z0-9_])")))
+                foreach (var table in SloTables.Where(t => System.Text.RegularExpressions.Regex.IsMatch(sql.Sql, $@"(?<![A-Za-z0-9_]){t}(?![A-Za-z0-9_])", System.Text.RegularExpressions.RegexOptions.IgnoreCase)))
                 {
                     yield return table;
                 }
