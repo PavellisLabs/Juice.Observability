@@ -44,11 +44,23 @@ namespace Juice.Observability.Tests.M5Seams
             var (first, second) = (NewAlert("service:a@production"), NewAlert("service:b@production"));
             db.AddRange(rule, first, second);
             db.EscalationPolicies.Add(new EscalationPolicy { TenantId = tenant, Key = "pager", Name = "pager", UpdatedAt = now });
-            db.AgentEnrollmentTokens.Add(new AgentEnrollmentToken { TenantId = tenant, TokenHash = "00", CreatedBy = "erin", CreatedAt = now, ExpiresAt = now.AddHours(1) });
             await db.SaveChangesAsync(Ct);
             // The correlation and capacity tables have no entity in the core's model since D1: their rows are written by SQL, as an alpha database holds them.
             await MovedRows.AddDecisionAsync(db, tenant, first.Id, second.Id, null, Ct);
             await MovedRows.AddLoadRunAsync(db, tenant, "soak", Ct);
+            // The core's model has no agent entity left (D2): the row is the table's own, as a 1.x or alpha build wrote it.
+            await db.Database.ExecuteSqlAsync($"""
+                INSERT INTO agent_enrollment_tokens (id, tenant_id, token_hash, created_by, created_at, expires_at)
+                VALUES ({Guid.CreateVersion7()}, {tenant}, '00', 'erin', {now}, {now.AddHours(1)})
+                """, Ct);
+        }
+
+        private static async Task<long> AgentTokensAsync(ScratchDatabase database)
+        {
+            await using var connection = new Npgsql.NpgsqlConnection(database.ConnectionString);
+            await connection.OpenAsync(Ct);
+            await using var command = new Npgsql.NpgsqlCommand("SELECT count(*) FROM agent_enrollment_tokens", connection);
+            return Convert.ToInt64(await command.ExecuteScalarAsync(Ct));
         }
 
         [Fact]
@@ -67,22 +79,23 @@ namespace Juice.Observability.Tests.M5Seams
                 Assert.Equal(AllFour.Order(StringComparer.Ordinal), (await CompositionTests.UnclaimedAsync(host))!.Order(StringComparer.Ordinal));
             }
             var warnings = capture.At(LogLevel.Warning).Where(e => e.Category.EndsWith("MovedFeatureProbe", StringComparison.Ordinal)).Select(e => e.Message).ToList();
-            Assert.All(AllFour, f =>Assert.Single(warnings, w => w.Contains($"holds {f} data", StringComparison.Ordinal)));
+            Assert.All(AllFour, f => Assert.Single(warnings, w => w.Contains($"holds {f} data", StringComparison.Ordinal)));
             await using (var db = database.Context())
             {
-                Assert.Equal((1, 1, 1, 1), (await CountAsync(db, "correlation_decisions"), await CountAsync(db, "load_runs"), await db.EscalationPolicies.CountAsync(Ct), await db.AgentEnrollmentTokens.CountAsync(Ct)));
+                Assert.Equal((1, 1, 1), (await CountAsync(db, "correlation_decisions"), await CountAsync(db, "load_runs"), await db.EscalationPolicies.CountAsync(Ct)));
             }
+            Assert.Equal(1, await AgentTokensAsync(database));
 
-            // The core still carrying escalation and agents reads their rows: only correlation and capacity (no code in the core) are unclaimed and logged.
+            // The core still carrying escalation reads its rows: only correlation and capacity (D1) and agents (D2), which have no code in the core, are unclaimed and logged.
             var carried = new LogCapture();
             await using (var host = await ModuleTestHost.StartAsync(b => b.Services.AddSingleton<ILoggerProvider>(carried), database))
             {
                 await host.App.Services.GetRequiredService<ModuleRegistry>().Probed!;
-                Assert.Equal(["capacity", "correlation"], (await CompositionTests.UnclaimedAsync(host))!.Order(StringComparer.Ordinal));
+                Assert.Equal(["agents", "capacity", "correlation"], (await CompositionTests.UnclaimedAsync(host))!.Order(StringComparer.Ordinal));
             }
             var carriedWarnings = carried.At(LogLevel.Warning).Where(e => e.Category.EndsWith("MovedFeatureProbe", StringComparison.Ordinal)).Select(e => e.Message).ToList();
-            Assert.Equal(2, carriedWarnings.Count);
-            Assert.DoesNotContain(carriedWarnings, w => w.Contains("holds escalation data", StringComparison.Ordinal) || w.Contains("holds agents data", StringComparison.Ordinal));
+            Assert.Equal(3, carriedWarnings.Count);
+            Assert.DoesNotContain(carriedWarnings, w => w.Contains("holds escalation data", StringComparison.Ordinal));
 
             // A module for each: the same.
             var claimed = new LogCapture();

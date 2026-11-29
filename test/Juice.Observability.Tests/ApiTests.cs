@@ -291,18 +291,6 @@ namespace Juice.Observability.Tests
             Assert.Contains("must be the tenant's Id", Assert.ThrowsAny<Exception>(() => byName.CreateClient()).ToString());
         }
 
-        [Fact]
-        public void Commands_are_signed_with_the_old_tenant_only_for_agents_that_still_hold_it_or_never_say()
-        {
-            var moving = new Juice.Observability.Discovery.PlatformOptions { TenantKey = LocalStack.TenantKey, PreviousTenantKey = "old-site" };
-            Assert.Equal("old-site", Juice.Observability.Api.Endpoints.AgentEndpoints.TenantFor(moving, null));
-            Assert.Equal("old-site", Juice.Observability.Api.Endpoints.AgentEndpoints.TenantFor(moving, "old-site"));
-            Assert.Equal(LocalStack.TenantKey, Juice.Observability.Api.Endpoints.AgentEndpoints.TenantFor(moving, LocalStack.TenantKey));
-            var settled = new Juice.Observability.Discovery.PlatformOptions { TenantKey = LocalStack.TenantKey };
-            Assert.Equal(LocalStack.TenantKey, Juice.Observability.Api.Endpoints.AgentEndpoints.TenantFor(settled, null));
-            Assert.Equal(LocalStack.TenantKey, Juice.Observability.Api.Endpoints.AgentEndpoints.TenantFor(settled, "old-site"));
-        }
-
         // ─── helpers ──────────────────────────────────────────────────────────
 
         internal static CancellationToken Ct => TestContext.Current.CancellationToken;

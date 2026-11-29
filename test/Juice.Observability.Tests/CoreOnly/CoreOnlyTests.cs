@@ -176,7 +176,7 @@ namespace Juice.Observability.Tests.CoreOnly
         }
 
         [Fact]
-        public async Task Modules_lists_core_agents_integrations_and_unclaimed_slos()
+        public async Task Modules_lists_core_integrations_and_unclaimed_slos()
         {
             LocalStack.RequireAvailable();
             await using var database = await LocalStack.CreateDatabaseAsync();
@@ -185,7 +185,7 @@ namespace Juice.Observability.Tests.CoreOnly
             await host.App.Services.GetRequiredService<Api.Modules.ModuleRegistry>().Probed!;
             using var client = host.As("viewer");
             var page = await System.Net.Http.Json.HttpClientJsonExtensions.GetFromJsonAsync<Juice.Observability.Api.ModulesDto>(client, "/api/v1/modules", Ct);
-            Assert.Equal(["core", "agents", "integrations"], page!.Items.Select(i => i.Name));
+            Assert.Equal(["core", "integrations"], page!.Items.Select(i => i.Name));
             Assert.Equal(["slos"], page.Unclaimed);
         }
     }

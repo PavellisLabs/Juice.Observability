@@ -184,35 +184,18 @@ namespace Juice.Observability.Tests
             await File.WriteAllTextAsync(file, $$"""
                 { "tenants": { "{{LocalStack.TenantKey}}": { "integrations": { "mail": { "channel": "email", "kind": "smtp", "settings": { "server": "none" } } } } } }
                 """, Ct);
-            var tenant = await ProducerAdapterTests.TenantAsync(database);
-            var request = new ActionRequest
-            {
-                TenantId = tenant, AgentId = Guid.NewGuid(), Action = "restart-service", Parameters = "{}", Risk = "medium", Policy = "admin", Reason = "stuck",
-                RequestedBy = "erin", RequestedAt = DateTimeOffset.UtcNow, ExpiresAt = DateTimeOffset.UtcNow.AddHours(1), State = ActionRequestState.Pending,
-            };
             Guid alert;
             try
             {
                 await using var down = new ApiTests.ApiFactory(database, settings: new Dictionary<string, string>(New()) { ["Notifications:Provisioning:Path"] = file });
                 _ = down.Server;
-                // While down: an alert fires (its firing is kept), an action request is made and then rejected (both notices kept).
+                // While down: an alert fires (its firing is kept, as a hold).
                 Guid firing;
                 (alert, firing) = await ProducerAdapterTests.FireAsync(database);
                 await ProducerAdapterTests.PlanAsync(down, database, firing);
-                foreach (var (state, type) in new[] { (ActionRequestState.Pending, ActionRequestEvents.Created), (ActionRequestState.Rejected, ActionRequestEvents.Rejected) })
-                {
-                    request.State = state;
-                    await using var scope = down.Services.CreateAsyncScope();
-                    var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
-                    await using var transaction = await db.Database.BeginTransactionAsync(Ct);
-                    await Agents.ActionRequestNotices.AddAsync(scope.ServiceProvider, request, "web-1",
-                        type, DateTimeOffset.UtcNow, Ct);
-                    await db.SaveChangesAsync(Ct);
-                    await transaction.CommitAsync(Ct);
-                }
-                Assert.Equal(0, await ScalarAsync(database, "SELECT count(*) FROM notifications.requests WHERE idempotency_key LIKE 'action:%' OR idempotency_key LIKE 'transition:%'"));
-                // Both notices, and (M56) the rejection's tolerant resolve of its approval item, kept before the rejected notice.
-                Assert.Equal(3, await ScalarAsync(database, "SELECT count(*) FROM notification_parked_calls WHERE replayed_at IS NULL"));
+                Assert.Equal(0, await ScalarAsync(database, "SELECT count(*) FROM notifications.requests WHERE idempotency_key LIKE 'transition:%'"));
+                // The firing is kept as a hold, not as a parked call.
+                Assert.Equal(0, await ScalarAsync(database, "SELECT count(*) FROM notification_parked_calls WHERE replayed_at IS NULL"));
                 Assert.Equal(1, await ScalarAsync(database, $"SELECT count(*) FROM notification_holds WHERE alert_id = '{alert}' AND decided_at IS NULL"));
             }
             finally
@@ -230,11 +213,8 @@ namespace Juice.Observability.Tests
             await Task.WhenAll(releases.Select(r => r.ReleaseOnceAsync(Ct)));
 
             var requests = await ProducerAdapterTests.RequestsAsync(database);
-            // Once each: the firing, the created notice (correlated while open) and the rejected one (its end, uncorrelated), in the order they happened.
+            // Once: the firing, sent by whichever replica released it first.
             Assert.Single(requests, r => r.Key.StartsWith("transition:", StringComparison.Ordinal));
-            var notices = requests.Where(r => r.Key.StartsWith($"action:{request.Id}:", StringComparison.Ordinal)).Select(r => (r.Key, r.Correlation)).ToList();
-            Assert.Equal([($"action:{request.Id}:created", $"action:{request.Id}"), ($"action:{request.Id}:rejected", (string?)null)], notices);
-            Assert.Equal("Resolved", await ProducerAdapterTests.CorrelationStateAsync(database, $"action:{request.Id}"));
             Assert.Equal("Open", await ProducerAdapterTests.CorrelationStateAsync(database, $"alert:{alert}"));
             Assert.Equal(0, await ScalarAsync(database, "SELECT count(*) FROM notification_parked_calls WHERE replayed_at IS NULL OR attempts > 0"));
             Assert.Equal(1, await ScalarAsync(database, $"SELECT count(*) FROM notification_holds WHERE alert_id = '{alert}' AND outcome = 'sent' AND attempts = 0"));

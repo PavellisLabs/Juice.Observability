@@ -1,7 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Juice.Notifications.Inbox;
 using Juice.MediatR;
-using Juice.Observability.Agents;
 using Juice.Observability.Api.Endpoints;
 using Juice.Observability.Data;
 using Juice.Observability.Discovery;
@@ -11,10 +10,9 @@ using Microsoft.Extensions.Options;
 namespace Juice.Observability.Api
 {
     /// <summary>
-    /// What the bell's Approve, Reject and Acknowledge do (M56): the same methods the Approvals and Alert pages call
-    /// (<see cref="ActionRequestEndpoints.ApproveCoreAsync"/>, <see cref="ActionRequestEndpoints.RejectCoreAsync"/> and
-    /// <see cref="AlertEndpoints.AcknowledgeCoreAsync"/>), so the role, the tenant, the second person, the expiry, the row lock, the evidence and the
-    /// audit are the page's own, with <c>via=inbox</c> added to each audit record.
+    /// What the bell's Acknowledge does (M56): the same method the Alert page calls (<see cref="AlertEndpoints.AcknowledgeCoreAsync"/>), so the role, the
+    /// tenant and the audit are the page's own, with <c>via=inbox</c> added to the audit record. The approval's Approve and Reject are the agents module's
+    /// (core 2.0 M5, W-29): it claims the type and decides it through <see cref="IModuleInboxDecisions"/>, after the core's token and tenant check.
     /// <para>
     /// Authority is the <b>current token's</b> (<c>IsInRole</c>, and the tenant claim judged by <see cref="TenantScope"/> against an Active tenant row):
     /// never the roles recorded when the item was made, and never the item's existence. A demoted admin's old item is refused (403) like any other
@@ -22,15 +20,11 @@ namespace Juice.Observability.Api
     /// </para>
     /// </summary>
     internal sealed class ObservabilityInboxInteractions(PlatformDbContext db, IServiceProvider services, IOptions<PlatformOptions> platform,
-        IOptions<ActionApprovalOptions> approval, TimeProvider clock, IMediator mediator) : IInboxInteractionHandler
+        IMediator mediator) : IInboxInteractionHandler
     {
-        /// <summary>What the bell records when it rejects: the page requires a comment, and the item has no field for one.</summary>
-        internal const string RejectComment = "Rejected from the inbox.";
-
         /// <summary>The marker of the audit records the bell writes.</summary>
         internal const string Via = "inbox";
 
-        private const string ApprovalPrefix = "approval:";
         private const string AlertPrefix = "alert:";
 
         private readonly (Dictionary<string, IModuleInboxDecisions> Map, Dictionary<string, string> ModuleOf) _decided = ModuleDecisions(services);
@@ -40,10 +34,9 @@ namespace Juice.Observability.Api
         // The module each decided type belongs to: the core vouches for a request to that module only.
         private Dictionary<string, string> _moduleOf => _decided.ModuleOf;
 
-        // The alert acknowledgement is always the core's. The approval is the agents module's: the core's while it carries agents itself, otherwise a module's own
-        // claim, and with none the inbox answers interaction_unhandled, as for any type no handler decides (core 2.0 M5, W-29).
-        public IReadOnlyCollection<string> Types => [ObservabilityTypes.AlertFiring, .. services.GetRequiredService<Modules.ModuleRegistry>().On(CoreMovedFeatures.Agents)
-            ? [ObservabilityTypes.ActionApproval] : Array.Empty<string>(), .. _modules.Keys];
+        // The alert acknowledgement is always the core's. The approval is the agents module's own claim; with none the inbox answers interaction_unhandled,
+        // as for any type no handler decides (core 2.0 M5, W-29).
+        public IReadOnlyCollection<string> Types => [ObservabilityTypes.AlertFiring, .. _modules.Keys];
 
         /// <summary>
         /// The types each module decides: what its <see cref="IModuleInboxDecisions.Types"/> names that the module itself declared or claimed and the core doesn't
@@ -91,24 +84,13 @@ namespace Juice.Observability.Api
                 services.GetRequiredService<Modules.CoreServices.VerifiedRequests>().Vouch(http, _moduleOf[interaction.TypeKey], Via);
                 return await module.DecideAsync(tenant, interaction, http, ct);
             }
-            // The approval is decided only where the core carries agents itself (or by a module that claimed it, above): otherwise nothing here decides it.
-            if (!TryParse(interaction.TypeKey, interaction.CorrelationKey, out var id)
-                || (interaction.TypeKey == ObservabilityTypes.ActionApproval && !services.GetRequiredService<Modules.ModuleRegistry>().On(CoreMovedFeatures.Agents)))
+            // The approval is decided only by the module that claimed it (above): with none, nothing here decides it.
+            if (!TryParse(interaction.TypeKey, interaction.CorrelationKey, out var id))
             {
                 return Unhandled();
             }
             IResult result;
-            if (interaction.TypeKey == ObservabilityTypes.ActionApproval && interaction.Kind == InteractionKinds.Action
-                && interaction.ActionId == ObservabilityTypes.ApproveAction)
-            {
-                result = await ActionRequestEndpoints.ApproveCoreAsync(tenant, id, null, Via, http, db, services, platform, approval, clock, ct);
-            }
-            else if (interaction.TypeKey == ObservabilityTypes.ActionApproval && interaction.Kind == InteractionKinds.Action
-                && interaction.ActionId == ObservabilityTypes.RejectAction)
-            {
-                result = await ActionRequestEndpoints.RejectCoreAsync(tenant, id, RejectComment, Via, http, db, services, clock, ct);
-            }
-            else if (interaction.TypeKey == ObservabilityTypes.AlertFiring && interaction.Kind == InteractionKinds.Acknowledged)
+            if (interaction.TypeKey == ObservabilityTypes.AlertFiring && interaction.Kind == InteractionKinds.Acknowledged)
             {
                 result = await AlertEndpoints.AcknowledgeCoreAsync(tenant, id, null, Via, "", http, db, mediator, ct);
             }
@@ -131,7 +113,7 @@ namespace Juice.Observability.Api
         internal static bool TryParse(string typeKey, string? correlationKey, out Guid id)
         {
             id = Guid.Empty;
-            var prefix = typeKey == ObservabilityTypes.ActionApproval ? ApprovalPrefix : typeKey == ObservabilityTypes.AlertFiring ? AlertPrefix : null;
+            var prefix = typeKey == ObservabilityTypes.AlertFiring ? AlertPrefix : null;
             if (prefix is null || correlationKey is null || !correlationKey.StartsWith(prefix, StringComparison.Ordinal))
             {
                 return false;

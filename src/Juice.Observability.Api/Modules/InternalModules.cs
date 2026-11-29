@@ -1,4 +1,3 @@
-using Juice.Observability.Agents;
 using Juice.Observability.Api.Integrations;
 using Juice.Observability.Api.Integrations.Health;
 using Juice.Observability.Api.Endpoints;
@@ -8,8 +7,8 @@ using Juice.Observability.Notifications;
 namespace Juice.Observability.Api.Modules
 {
     /// <summary>
-    /// A module compiled into the platform. Unlike an external module it may map at the tenant root, and at the application root (the agent
-    /// listener's API), through an internal-only builder. It registers exactly what it registered before the contract existed, in the same slot.
+    /// A module compiled into the platform. Unlike an external module it may map at the tenant root, and at the application root,
+    /// through an internal-only builder. It registers exactly what it registered before the contract existed, in the same slot.
     /// </summary>
     internal interface IInternalModule : IObservabilityModule
     {
@@ -34,29 +33,6 @@ namespace Juice.Observability.Api.Modules
         public void ConfigureServices(IModuleServicesBuilder module)
         {
         }
-    }
-
-    /// <summary>Agents: <c>AddPlatformAgents</c>, the agent, action-request and bundle endpoints, and the agent listener's API.</summary>
-    internal sealed class AgentsModule : IInternalModule
-    {
-        public ModuleInfo Info { get; } = InternalModuleInfo.Of("agents", "Agents");
-
-        public void ConfigureServices(IModuleServicesBuilder module)
-        {
-            module.Services.AddPlatformAgents(module.Configuration);
-            // The approval and the action request events: the core's until M3, declared by their module now (the same declarations, so no new type version).
-            module.AddNotificationTypes(ObservabilityTypes.ActionRequests().ToArray());
-        }
-
-        public void MapEndpoints(IModuleEndpointsBuilder endpoints)
-        {
-            endpoints.Tenant.MapAgentEndpoints();
-            endpoints.Tenant.MapActionRequestEndpoints();
-            endpoints.Tenant.MapBundleEndpoints();
-        }
-
-        // Answers only on the agent listener, and only when agents are enabled (Agents:Enabled).
-        void IInternalModule.MapRoot(IEndpointRouteBuilder app) => app.MapAgentApi();
     }
 
     /// <summary>

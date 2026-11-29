@@ -109,12 +109,7 @@ namespace Juice.Observability.Tests
             await File.WriteAllTextAsync(file, $$"""
                 { "tenants": { "{{LocalStack.TenantKey}}": { "integrations": { "mail": { "channel": "email", "kind": "smtp", "settings": { "server": "none" } } } } } }
                 """, Ct);
-            var request = new ActionRequest
-            {
-                TenantId = await ProducerAdapterTests.TenantAsync(database), AgentId = Guid.NewGuid(), Action = "restart-service", Parameters = "{}", Risk = "medium",
-                Policy = "admin", Reason = "stuck", RequestedBy = "erin", RequestedAt = DateTimeOffset.UtcNow, ExpiresAt = DateTimeOffset.UtcNow.AddHours(1),
-                State = ActionRequestState.Rejected,
-            };
+            var tenantId = await ProducerAdapterTests.TenantAsync(database);
             try
             {
                 await using var down = new ApiTests.ApiFactory(database, settings: new Dictionary<string, string>(healthy) { ["Notifications:Provisioning:Path"] = file });
@@ -124,24 +119,13 @@ namespace Juice.Observability.Tests
                 {
                     using var context = PlatformMessageContext.Begin("test");
                     var outcome = await scope.ServiceProvider.GetRequiredService<Juice.MediatR.IMediator>().Send(
-                        new Api.Endpoints.AcknowledgeAlert(request.TenantId, alert, null, "erin", null, "", "ack", "h"), Ct);
+                        new Api.Endpoints.AcknowledgeAlert(tenantId, alert, null, "erin", null, "", "ack", "h"), Ct);
                     Assert.Equal(200, outcome.Status);
                 }
-                await using (var scope = down.Services.CreateAsyncScope())
-                {
-                    var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
-                    await using var transaction = await db.Database.BeginTransactionAsync(Ct);
-                    await Agents.ActionRequestNotices.AddAsync(scope.ServiceProvider, request, "web-1",
-                        ActionRequestEvents.Rejected, DateTimeOffset.UtcNow, Ct);
-                    await db.SaveChangesAsync(Ct);
-                    await transaction.CommitAsync(Ct);
-                }
-                // The pipeline heard nothing; all are kept, in order. The one addition of M56: the tolerant resolve of the request's approval item
-                // (a no-op on replay when there never was one), kept before the notice that ends the request.
+                // The pipeline heard nothing; the acknowledgement is kept.
                 Assert.Equal("Open", await ProducerAdapterTests.CorrelationStateAsync(database, $"alert:{alert}"));
                 await using var check = database.Context();
-                Assert.Equal([NotificationParkedCalls.Acknowledge, NotificationParkedCalls.Resolve, NotificationParkedCalls.Send],
-                    await check.NotificationParkedCalls.OrderBy(c => c.Id).Select(c => c.Kind).ToListAsync(Ct));
+                Assert.Equal([NotificationParkedCalls.Acknowledge], await check.NotificationParkedCalls.OrderBy(c => c.Id).Select(c => c.Kind).ToListAsync(Ct));
             }
             finally
             {
@@ -159,7 +143,6 @@ namespace Juice.Observability.Tests
                 // The host's own pass (new) may have replayed them already; either way, once.
                 await pass.ReleaseOnceAsync(Ct);
                 Assert.Equal("Acknowledged", await ProducerAdapterTests.CorrelationStateAsync(database, $"alert:{alert}"));
-                Assert.Contains(await ProducerAdapterTests.RequestsAsync(database), r => r.Key == $"action:{request.Id}:rejected" && r.Correlation is null);
                 await using var db = database.Context();
                 Assert.All(await db.NotificationParkedCalls.ToListAsync(Ct), c => Assert.NotNull(c.ReplayedAt));
                 // Replayed once: a later pass has nothing to do.

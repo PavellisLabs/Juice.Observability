@@ -55,17 +55,17 @@ namespace Juice.Observability.Tests.ModuleNotifications
         {
             LocalStack.RequireAvailable();
             await using var database = await LocalStack.CreateDatabaseAsync();
-            // Provisioned as base declared them: every type of All() straight into the options, as AddPlatformNotifications did before the modules.
+            // Provisioned as base declared them: every type of Core() straight into the options, as AddPlatformNotifications did before the modules.
             await using (await ModuleTestHost.StartAsync(b =>
             {
                 var embedded = (NotificationsEmbeddedOptions)b.Services.Single(s => s.ServiceType == typeof(NotificationsEmbeddedOptions)).ImplementationInstance!;
                 embedded.Types.Clear();
-                embedded.Types.AddRange(ObservabilityTypes.All());
+                embedded.Types.AddRange(ObservabilityTypes.Core());
             }, database, hostedServices: true))
             {
             }
             var before = await RowsAsync(database);
-            Assert.Equal(ObservabilityTypes.All().Count(), before.Count);
+            Assert.Equal(ObservabilityTypes.Core().Count(), before.Count);
 
             // Restarted with M3's composition (the agents module declares the action requests): the same rows, no new version.
             await using (await ModuleTestHost.StartAsync(null, database, hostedServices: true))
@@ -89,7 +89,7 @@ namespace Juice.Observability.Tests.ModuleNotifications
             await using var second = await ModuleTestHost.StartAsync(b => b.AddObservabilityModule<NotifySampleModule>(), database, hostedServices: true);
 
             Assert.Equal(1, await CountAsync(database, $"SELECT count(*) FROM notifications.notification_types WHERE key = '{NotifySampleModule.Ping}'"));
-            Assert.Equal(ObservabilityTypes.All().Count() + IncidentTypes.All().Count() + 1, await CountAsync(database, "SELECT count(*) FROM notifications.notification_types"));
+            Assert.Equal(ObservabilityTypes.Core().Count() + IncidentTypes.All().Count() + 1, await CountAsync(database, "SELECT count(*) FROM notifications.notification_types"));
         }
 
         [Fact]

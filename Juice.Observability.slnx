@@ -1,9 +1,5 @@
 <Solution>
   <Folder Name="/src/">
-    <Project Path="src/Juice.Observability.Agent.Contracts/Juice.Observability.Agent.Contracts.csproj" />
-    <Project Path="src/Juice.Observability.Agent/Juice.Observability.Agent.csproj" />
-    <Project Path="src/Juice.Observability.Agent.Launcher/Juice.Observability.Agent.Launcher.csproj" />
-    <Project Path="src/Juice.Observability.Agents/Juice.Observability.Agents.csproj" />
     <Project Path="src/Juice.Observability.Api/Juice.Observability.Api.csproj" />
     <Project Path="src/Juice.Observability.Data/Juice.Observability.Data.csproj" />
     <Project Path="src/Juice.Observability.Discovery/Juice.Observability.Discovery.csproj" />
@@ -14,9 +10,6 @@
     <Project Path="src/Juice.Observability.Notifications/Juice.Observability.Notifications.csproj" />
     <Project Path="src/Juice.Observability.Rules/Juice.Observability.Rules.csproj" />
     <Project Path="src/Juice.Observability.Signals/Juice.Observability.Signals.csproj" />
-  </Folder>
-  <Folder Name="/samples/">
-    <Project Path="samples/Juice.Observability.Agent.Sample/Juice.Observability.Agent.Sample.csproj" />
   </Folder>
   <Folder Name="/test/">
     <Project Path="test/Juice.Observability.E2EHost/Juice.Observability.E2EHost.csproj" />

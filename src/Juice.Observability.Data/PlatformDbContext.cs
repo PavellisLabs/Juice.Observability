@@ -49,12 +49,6 @@ namespace Juice.Observability.Data
         public DbSet<Incident> Incidents => Set<Incident>();
         public DbSet<IncidentAlert> IncidentAlerts => Set<IncidentAlert>();
         public DbSet<IncidentEvent> IncidentEvents => Set<IncidentEvent>();
-        public DbSet<EnrolledAgent> Agents => Set<EnrolledAgent>();
-        public DbSet<AgentEnrollmentToken> AgentEnrollmentTokens => Set<AgentEnrollmentToken>();
-        public DbSet<AgentCommand> AgentCommands => Set<AgentCommand>();
-        public DbSet<ActionRequest> ActionRequests => Set<ActionRequest>();
-        public DbSet<AgentBundle> AgentBundles => Set<AgentBundle>();
-        public DbSet<AgentEnrollmentFailure> AgentEnrollmentFailures => Set<AgentEnrollmentFailure>();
 
         /// <summary>Applies the snake_case naming used by every table. Call it when configuring the context.</summary>
         public static void Configure(DbContextOptionsBuilder options, string connectionString)
@@ -211,7 +205,6 @@ namespace Juice.Observability.Data
             ConfigureChanges(model);
             ConfigureNotifications(model);
             ConfigureIncidents(model);
-            ConfigureAgents(model);
 
             model.Entity<HealthSnapshot>(e =>
             {
@@ -354,109 +347,6 @@ namespace Juice.Observability.Data
                 e.HasOne<Incident>().WithMany().HasForeignKey(x => x.IncidentId).OnDelete(DeleteBehavior.Cascade);
             });
         }
-
-        private static void ConfigureAgents(ModelBuilder model)
-        {
-            model.Entity<EnrolledAgent>(e =>
-            {
-                e.ToTable("agents");
-                Tenant(e);
-                e.Property(x => x.Hostname).HasMaxLength(253);
-                e.Property(x => x.OperatingSystem).HasMaxLength(200);
-                e.Property(x => x.Version).HasMaxLength(64);
-                e.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
-                e.Property(x => x.CertificateSerial).HasMaxLength(64);
-                e.Property(x => x.PreviousCertificateSerial).HasMaxLength(64);
-                e.Property(x => x.EnrolledBy).HasMaxLength(256);
-                e.Property(x => x.RevokedBy).HasMaxLength(256);
-                e.Property(x => x.RevokeReason).HasMaxLength(500);
-                e.Property(x => x.Actions).HasColumnType("jsonb");
-                e.Property(x => x.ReportedTenant).HasMaxLength(64);
-                e.HasIndex(x => x.CertificateSerial).IsUnique();
-                e.HasIndex(x => new { x.TenantId, x.Status });
-                e.HasOne<Resource>().WithMany().HasForeignKey(x => x.ResourceId).OnDelete(DeleteBehavior.SetNull);
-            });
-
-            model.Entity<AgentEnrollmentFailure>(e =>
-            {
-                e.ToTable("agent_enrollment_failures");
-                e.HasKey(x => x.Address);
-                // An IPv6 address with a zone fits; anything longer isn't an address.
-                e.Property(x => x.Address).HasMaxLength(64);
-                e.HasIndex(x => x.WindowStart);
-            });
-
-            model.Entity<AgentEnrollmentToken>(e =>
-            {
-                e.ToTable("agent_enrollment_tokens");
-                Tenant(e);
-                e.Property(x => x.TokenHash).HasMaxLength(64);
-                e.Property(x => x.Purpose).HasMaxLength(200);
-                e.Property(x => x.CreatedBy).HasMaxLength(256);
-                e.HasIndex(x => x.TokenHash).IsUnique();
-                // Only one agent can use a token: the update that marks it used is conditional on it not being used yet.
-                e.Property(x => x.UsedAt).IsConcurrencyToken();
-            });
-
-            model.Entity<AgentCommand>(e =>
-            {
-                e.ToTable("agent_commands");
-                Tenant(e);
-                e.Property(x => x.Action).HasMaxLength(64);
-                e.Property(x => x.Parameters).HasColumnType("jsonb");
-                e.Property(x => x.IssuedBy).HasMaxLength(256);
-                e.Property(x => x.Nonce).HasMaxLength(128);
-                e.Property(x => x.IdempotencyKey).HasMaxLength(128);
-                e.Property(x => x.KeyId).HasMaxLength(64);
-                e.Property(x => x.State).HasConversion<string>().HasMaxLength(20);
-                e.Property(x => x.Reason).HasMaxLength(200);
-                e.Property(x => x.Result).HasColumnType("jsonb");
-                e.HasIndex(x => x.Nonce).IsUnique();
-                e.HasIndex(x => new { x.AgentId, x.IdempotencyKey }).IsUnique();
-                e.HasIndex(x => new { x.AgentId, x.State, x.IssuedAt });
-                e.HasOne<EnrolledAgent>().WithMany().HasForeignKey(x => x.AgentId).OnDelete(DeleteBehavior.Cascade);
-            });
-
-            model.Entity<AgentBundle>(e =>
-            {
-                e.ToTable("agent_bundles");
-                Tenant(e);
-                e.Property(x => x.Sha256).HasMaxLength(64);
-                e.Property(x => x.Content).HasColumnType("bytea");
-                e.HasIndex(x => x.CommandId).IsUnique();
-                e.HasIndex(x => new { x.AgentId, x.CreatedAt });
-                e.HasIndex(x => x.ExpiresAt);
-                e.HasOne<EnrolledAgent>().WithMany().HasForeignKey(x => x.AgentId).OnDelete(DeleteBehavior.Cascade);
-                e.HasOne<AgentCommand>().WithMany().HasForeignKey(x => x.CommandId).OnDelete(DeleteBehavior.Cascade);
-            });
-
-            model.Entity<ActionRequest>(e =>
-            {
-                e.ToTable("action_requests");
-                Tenant(e);
-                e.Property(x => x.Action).HasMaxLength(64);
-                // Text, not jsonb: kept in the canonical form duplicates are compared by.
-                e.Property(x => x.Parameters).HasMaxLength(CommandLimitsBytes);
-                e.Property(x => x.Risk).HasMaxLength(10);
-                e.Property(x => x.Policy).HasMaxLength(20);
-                e.Property(x => x.Reason).HasMaxLength(500);
-                e.Property(x => x.RequestedBy).HasMaxLength(256);
-                e.Property(x => x.DecidedBy).HasMaxLength(256);
-                e.Property(x => x.Comment).HasMaxLength(500);
-                e.Property(x => x.State).HasConversion<string>().HasMaxLength(20);
-                e.Property(x => x.TargetType).HasConversion<string>().HasMaxLength(20);
-                e.Property(x => x.Verification).HasConversion<string>().HasMaxLength(20);
-                e.Property(x => x.VerificationNote).HasMaxLength(500);
-                e.HasIndex(x => new { x.TenantId, x.State, x.RequestedAt });
-                e.HasIndex(x => x.Verification);
-                e.HasIndex(x => new { x.AgentId, x.Action, x.State });
-                e.HasIndex(x => x.CommandId);
-                e.HasOne<EnrolledAgent>().WithMany().HasForeignKey(x => x.AgentId).OnDelete(DeleteBehavior.Cascade);
-            });
-        }
-
-        /// <summary>The most a command's signed payload holds, and so the most its parameters can be.</summary>
-        private const int CommandLimitsBytes = 16 * 1024;
 
         private static void ConfigureChanges(ModelBuilder model)
         {

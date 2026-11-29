@@ -23,9 +23,6 @@
     <!-- The plugin analyzer, as an assembly to run on test compilations (never as an analyzer of this project: sample.jobs sits beside HTTP test code). -->
     <ProjectReference Include="..\..\src\Juice.Observability.Extensibility.Analyzers\Juice.Observability.Extensibility.Analyzers.csproj" />
     <ProjectReference Include="..\..\src\Juice.Observability.Host\Juice.Observability.Host.csproj" />
-    <ProjectReference Include="..\..\src\Juice.Observability.Agent\Juice.Observability.Agent.csproj" />
-    <ProjectReference Include="..\..\src\Juice.Observability.Agent.Launcher\Juice.Observability.Agent.Launcher.csproj" />
-    <!-- Phase 5 M46: the legacy webhook setup's mapping onto notifications, its templates and the migration tool. -->
   </ItemGroup>
 
   <ItemGroup>

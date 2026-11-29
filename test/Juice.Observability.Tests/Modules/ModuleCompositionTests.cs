@@ -169,7 +169,7 @@ namespace Juice.Observability.Tests.Modules
         // ─── /api/v1/modules ──────────────────────────────────────────────────
 
         [Fact]
-        public async Task Modules_lists_core_agents_then_external_in_order()
+        public async Task Modules_lists_core_integrations_then_external_in_order()
         {
             await using var host = await ModuleTestHost.StartAsync(b => b.AddObservabilityModule<TestModule>());
             using var client = host.As("viewer");
@@ -178,9 +178,9 @@ namespace Juice.Observability.Tests.Modules
             var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)).RootElement;
             Assert.Equal(CoreVersion.Current.ToString(), json.GetProperty("coreVersion").GetString());
             var items = json.GetProperty("items").EnumerateArray().ToList();
-            Assert.Equal(["core", "agents", "integrations", "sample"], items.Select(i => i.GetProperty("name").GetString()));
-            Assert.Equal(["core", "module", "module", "module"], items.Select(i => i.GetProperty("kind").GetString()));
-            Assert.Equal("[2.0.0,3.0.0)", items[3].GetProperty("supportedCore").GetString());
+            Assert.Equal(["core", "integrations", "sample"], items.Select(i => i.GetProperty("name").GetString()));
+            Assert.Equal(["core", "module", "module"], items.Select(i => i.GetProperty("kind").GetString()));
+            Assert.Equal("[2.0.0,3.0.0)", items[2].GetProperty("supportedCore").GetString());
         }
 
         [Fact]

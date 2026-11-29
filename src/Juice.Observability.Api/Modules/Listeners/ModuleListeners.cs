@@ -59,11 +59,6 @@ namespace Juice.Observability.Api.Modules.Listeners
                     throw new ModuleCompositionException(Refused($"'{spec.PathPrefix}' starts with '{segment}', which the host uses."));
                 }
             }
-            // A prefix the core's own agent listener still serves is not a moved one to take: the core's route is there until its switch is off.
-            if (moved && b.Configuration.GetValue(CoreMovedFeatures.SwitchKey(CoreMovedFeatures.Agents), true))
-            {
-                throw new ModuleCompositionException(Refused($"'{spec.PathPrefix}' is still served by the core ({CoreMovedFeatures.SwitchKey(CoreMovedFeatures.Agents)} is true)."));
-            }
             if (claims.FirstOrDefault(c => c.Prefix.Equals(spec.PathPrefix, StringComparison.OrdinalIgnoreCase) || c.Name == spec.Name) is { } held)
             {
                 throw new ModuleCompositionException(Refused($"the prefix '{held.Prefix}' (or the name) is already claimed by module '{held.Module}'."));
@@ -120,7 +115,7 @@ namespace Juice.Observability.Api.Modules.Listeners
 
     /// <summary>
     /// Names the module listeners to Kestrel. Once code names an endpoint, Kestrel listens only on the endpoints it names, so the host's own are named too, as it
-    /// would have chosen them (<see cref="HostAddresses"/>), unless the core's own agent listener does that already.
+    /// would have chosen them (<see cref="HostAddresses"/>).
     /// </summary>
     internal sealed class ModuleListenerKestrel(IEnumerable<ModuleListenerRegistration> listeners, IConfiguration configuration) : IConfigureOptions<KestrelServerOptions>
     {
@@ -131,7 +126,6 @@ namespace Juice.Observability.Api.Modules.Listeners
             {
                 return;
             }
-            var coreNamesHost = configuration.GetValue(CoreMovedFeatures.SwitchKey(CoreMovedFeatures.Agents), true) && configuration.GetValue("Agents:Enabled", false);
             var host = HostAddresses.Of(configuration);
             foreach (var listener in all)
             {
@@ -140,29 +134,26 @@ namespace Juice.Observability.Api.Modules.Listeners
                     throw new InvalidOperationException($"The host's address uses port {listener.Port}, which is module '{listener.Module}' listener '{listener.Spec.Name}'s: a listener needs a port of its own.");
                 }
             }
-            if (!coreNamesHost)
+            foreach (var address in host)
             {
-                foreach (var address in host)
+                void Configure(ListenOptions listen)
                 {
-                    void Configure(ListenOptions listen)
+                    if (address.Https)
                     {
-                        if (address.Https)
-                        {
-                            listen.UseHttps();
-                        }
+                        listen.UseHttps();
                     }
-                    switch (address.Host)
-                    {
-                        case "localhost":
-                            kestrel.ListenLocalhost(address.Port, Configure);
-                            break;
-                        case null:
-                            kestrel.ListenAnyIP(address.Port, Configure);
-                            break;
-                        default:
-                            kestrel.Listen(IPAddress.Parse(address.Host), address.Port, Configure);
-                            break;
-                    }
+                }
+                switch (address.Host)
+                {
+                    case "localhost":
+                        kestrel.ListenLocalhost(address.Port, Configure);
+                        break;
+                    case null:
+                        kestrel.ListenAnyIP(address.Port, Configure);
+                        break;
+                    default:
+                        kestrel.Listen(IPAddress.Parse(address.Host), address.Port, Configure);
+                        break;
                 }
             }
             foreach (var listener in all)
