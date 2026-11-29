@@ -170,8 +170,8 @@ node "$(native "$here")/wait-for-demo.mjs" >"$logs/wait-for-demo.log" 2>&1 && sa
 # ── 4. Journeys and tests ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 # Order matters: agent-custom installs the agent build with the remediations and leaves the signed packages that agents-console, approvals and remediation
-# need on offer, and agent-update (a good package, a broken one that rolls back) runs after it. platform holds the workers' leases from psql; run before journey,
-# the demo shop's service-error-rate alerts that journey.mjs reads were gone: platform runs late. What revokes the agent (agent-reenroll) is last.
+# need on offer, and agent-update (a good package, a broken one that rolls back) runs after it. platform holds the workers' leases from psql: when it ran
+# before journey, the demo shop's service-error-rate alerts that journey.mjs reads were gone, so it runs late. What revokes the agent (agent-reenroll) is last.
 journeys=(agent agent-custom agent-update agents-console approvals-badge approvals bundle remediation correlation forms-layout inventory modules paging-check
   rule-editor slos tenant traceparent-check integrations journey ip-signin platform agent-reenroll)
 # Any journey added to console/e2e later still runs: appended after the ordered ones.
