@@ -49,6 +49,53 @@ public interface ICoreDirectory
     Task<IReadOnlyList<CoreServiceHealth>> ServiceHealthAsync(IReadOnlyCollection<Guid> serviceIds, CancellationToken ct);
 }
 
+/// <summary>
+/// What a module that took correlation over reads beyond <see cref="ICoreDirectory"/> (core 2.0 M5, W-29). A separate interface, so <see cref="ICoreDirectory"/> keeps its shape
+/// for anything that implements it. Scoped; every member is for the platform tenant only (an id of another tenant answers as an unknown one), read-only, and bounded: at most
+/// 500 ids, pairs or rows per call (<see cref="ArgumentException"/> or <see cref="ArgumentOutOfRangeException"/> beyond).
+/// </summary>
+public interface ICoreCorrelationReads
+{
+    /// <summary>
+    /// The hosts the active instances of each (service, environment) pair run on: one row per distinct service, environment and host resource, ordered by service,
+    /// environment, then host. Instances with no host, and retired ones, are left out. At most 500 pairs.
+    /// </summary>
+    Task<IReadOnlyList<CorePlacement>> PlacementsAsync(IReadOnlyCollection<CoreServiceEnvironment> pairs, CancellationToken ct);
+
+    /// <summary>
+    /// The platform tenant's change events that occurred from <paramref name="from"/> to <paramref name="to"/> (both inclusive; at most 31 days apart) on any of the services or
+    /// resources, newest first, at most <paramref name="limit"/> (1 to 500). At most 500 ids of each kind.
+    /// </summary>
+    Task<IReadOnlyList<CoreChange>> RecentChangesAsync(IReadOnlyCollection<Guid> serviceIds, IReadOnlyCollection<Guid> resourceIds, DateTimeOffset from, DateTimeOffset to, int limit, CancellationToken ct);
+
+    /// <summary>The platform tenant's services' names (without the namespace) by id; ids it has no service for are left out. At most 500 ids.</summary>
+    Task<IReadOnlyDictionary<Guid, string>> ServiceNamesAsync(IReadOnlyCollection<Guid> serviceIds, CancellationToken ct);
+
+    /// <summary>The platform tenant's resources' display names by id; ids it has no resource for are left out. At most 500 ids.</summary>
+    Task<IReadOnlyDictionary<Guid, string>> ResourceNamesAsync(IReadOnlyCollection<Guid> resourceIds, CancellationToken ct);
+
+    /// <summary>
+    /// The current health of the platform tenant's hosts, one row per host that has a snapshot, by id (ordered by id). Other resources have no health, and neither do
+    /// unknown ids or another tenant's. At most 500 ids.
+    /// </summary>
+    Task<IReadOnlyList<CoreResourceHealth>> ResourceHealthAsync(IReadOnlyCollection<Guid> resourceIds, CancellationToken ct);
+}
+
+/// <summary>A service in one environment.</summary>
+public sealed record CoreServiceEnvironment(Guid ServiceId, Guid EnvironmentId);
+
+/// <summary>An active instance of a service in an environment runs on the host resource <see cref="HostResourceId"/>.</summary>
+public sealed record CorePlacement(Guid ServiceId, Guid EnvironmentId, Guid HostResourceId);
+
+/// <summary>
+/// A change event. <see cref="Kind"/> is the change's kind (<c>Deployment</c>, <c>Version</c>, <c>Configuration</c> or <c>Other</c>), <see cref="Source"/> what reported it (<c>telemetry</c>, <c>platform</c> or a caller's name).
+/// The subject is <see cref="ServiceId"/> and/or <see cref="ResourceId"/>; <see cref="Environment"/> is the environment's key, null when the change isn't tied to one.
+/// </summary>
+public sealed record CoreChange(Guid Id, string Kind, string Summary, DateTimeOffset At, string Source, Guid? ServiceId, Guid? ResourceId, string? Environment);
+
+/// <summary>A host's health: <see cref="State"/> is <c>Healthy</c>, <c>Degraded</c>, <c>Unhealthy</c>, <c>Critical</c>, <c>Offline</c> or <c>Unknown</c>.</summary>
+public sealed record CoreResourceHealth(Guid ResourceId, string State);
+
 /// <summary>A service's health in one environment: <see cref="State"/> is <c>Healthy</c>, <c>Degraded</c>, <c>Unhealthy</c>, <c>Critical</c>, <c>Offline</c> or <c>Unknown</c>.</summary>
 public sealed record CoreServiceHealth(Guid ServiceId, Guid EnvironmentId, string State);
 

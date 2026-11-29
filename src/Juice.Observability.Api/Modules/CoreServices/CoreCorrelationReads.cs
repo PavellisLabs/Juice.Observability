@@ -1,0 +1,109 @@
+using Juice.Observability.Data;
+using Juice.Observability.Rules;
+using Juice.Observability.Extensibility;
+using Microsoft.EntityFrameworkCore;
+
+namespace Juice.Observability.Api.Modules.CoreServices
+{
+    /// <summary>
+    /// <see cref="ICoreCorrelationReads"/>: the platform tenant's placements, changes, names and host health for a module that took correlation over (W-29). The tenant is read from
+    /// <c>Platform:TenantKey</c>, never passed in, and every query carries it.
+    /// </summary>
+    internal sealed class CoreCorrelationReads(PlatformDbContext db, PlatformTenantCache tenant) : ICoreCorrelationReads
+    {
+        internal const int Max = 500;
+        internal static readonly TimeSpan MaxWindow = TimeSpan.FromDays(31);
+
+        private static List<Guid> Ids(IReadOnlyCollection<Guid> ids, string what)
+        {
+            ArgumentNullException.ThrowIfNull(ids);
+            if (ids.Count > Max)
+            {
+                throw new ArgumentException($"At most {Max} {what} in one call.", nameof(ids));
+            }
+            return [.. ids.Distinct()];
+        }
+
+        public async Task<IReadOnlyList<CorePlacement>> PlacementsAsync(IReadOnlyCollection<CoreServiceEnvironment> pairs, CancellationToken ct)
+        {
+            ArgumentNullException.ThrowIfNull(pairs);
+            if (pairs.Count > Max)
+            {
+                throw new ArgumentException($"At most {Max} pairs in one call.", nameof(pairs));
+            }
+            var wanted = pairs.ToHashSet();
+            if (wanted.Count == 0)
+            {
+                return [];
+            }
+            var services = wanted.Select(p => p.ServiceId).Distinct().ToList();
+            var tenantId = await tenant.GetAsync(db, ct);
+            var rows = await db.Instances.AsNoTracking()
+                .Where(i => i.TenantId == tenantId && services.Contains(i.ServiceId) && i.State == InstanceState.Active && i.HostResourceId != null)
+                .Select(i => new { i.ServiceId, i.EnvironmentId, Host = i.HostResourceId!.Value }).Distinct().ToListAsync(ct);
+            return [.. rows.Where(r => wanted.Contains(new CoreServiceEnvironment(r.ServiceId, r.EnvironmentId))).OrderBy(r => r.ServiceId).ThenBy(r => r.EnvironmentId).ThenBy(r => r.Host)
+                .Select(r => new CorePlacement(r.ServiceId, r.EnvironmentId, r.Host))];
+        }
+
+        public async Task<IReadOnlyList<CoreChange>> RecentChangesAsync(IReadOnlyCollection<Guid> serviceIds, IReadOnlyCollection<Guid> resourceIds, DateTimeOffset from, DateTimeOffset to, int limit, CancellationToken ct)
+        {
+            var services = Ids(serviceIds, "services");
+            var resources = Ids(resourceIds, "resources");
+            if (to < from || to - from > MaxWindow)
+            {
+                throw new ArgumentException($"The window is at most {MaxWindow.TotalDays:0} days and must not end before it starts.", nameof(from));
+            }
+            if (limit is < 1 or > Max)
+            {
+                throw new ArgumentOutOfRangeException(nameof(limit), limit, $"The limit is 1 to {Max}.");
+            }
+            if (services.Count == 0 && resources.Count == 0)
+            {
+                return [];
+            }
+            var tenantId = await tenant.GetAsync(db, ct);
+            var rows = await db.ChangeEvents.AsNoTracking()
+                .Where(c => c.TenantId == tenantId && c.OccurredAt >= from && c.OccurredAt <= to
+                    && ((c.ServiceId != null && services.Contains(c.ServiceId.Value)) || (c.ResourceId != null && resources.Contains(c.ResourceId.Value))))
+                .OrderByDescending(c => c.OccurredAt).ThenBy(c => c.Id).Take(limit)
+                .Select(c => new { c.Id, c.Kind, c.Summary, c.OccurredAt, c.Source, c.ServiceId, c.ResourceId, c.Environment }).ToListAsync(ct);
+            return [.. rows.Select(c => new CoreChange(c.Id, c.Kind.ToString(), c.Summary, c.OccurredAt, c.Source, c.ServiceId, c.ResourceId, c.Environment))];
+        }
+
+        public async Task<IReadOnlyDictionary<Guid, string>> ServiceNamesAsync(IReadOnlyCollection<Guid> serviceIds, CancellationToken ct)
+        {
+            var wanted = Ids(serviceIds, "services");
+            if (wanted.Count == 0)
+            {
+                return new Dictionary<Guid, string>();
+            }
+            var tenantId = await tenant.GetAsync(db, ct);
+            return await db.Services.AsNoTracking().Where(s => s.TenantId == tenantId && wanted.Contains(s.Id)).ToDictionaryAsync(s => s.Id, s => s.Name, ct);
+        }
+
+        public async Task<IReadOnlyDictionary<Guid, string>> ResourceNamesAsync(IReadOnlyCollection<Guid> resourceIds, CancellationToken ct)
+        {
+            var wanted = Ids(resourceIds, "resources");
+            if (wanted.Count == 0)
+            {
+                return new Dictionary<Guid, string>();
+            }
+            var tenantId = await tenant.GetAsync(db, ct);
+            return await db.Resources.AsNoTracking().Where(r => r.TenantId == tenantId && wanted.Contains(r.Id)).ToDictionaryAsync(r => r.Id, r => r.DisplayName, ct);
+        }
+
+        public async Task<IReadOnlyList<CoreResourceHealth>> ResourceHealthAsync(IReadOnlyCollection<Guid> resourceIds, CancellationToken ct)
+        {
+            var wanted = Ids(resourceIds, "resources");
+            if (wanted.Count == 0)
+            {
+                return [];
+            }
+            var tenantId = await tenant.GetAsync(db, ct);
+            var rows = await db.HealthSnapshots.AsNoTracking()
+                .Where(h => h.TenantId == tenantId && h.SubjectType == HealthSubject.Host && wanted.Contains(h.SubjectId))
+                .Select(h => new { h.SubjectId, h.State }).ToListAsync(ct);
+            return [.. rows.OrderBy(r => r.SubjectId).Select(r => new CoreResourceHealth(r.SubjectId, r.State.ToString()))];
+        }
+    }
+}

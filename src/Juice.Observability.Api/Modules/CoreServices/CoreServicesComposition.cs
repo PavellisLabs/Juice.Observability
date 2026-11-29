@@ -33,6 +33,7 @@ namespace Juice.Observability.Api.Modules.CoreServices
                 return scope;
             });
             services.TryAddScoped<ICoreDirectory, CoreDirectory>();
+            services.TryAddScoped<ICoreCorrelationReads, CoreCorrelationReads>();
             // Read-only, no tenant data: nothing here is a module's to ask about, so no key.
             services.TryAddSingleton<IPlatformSnapshot>(sp => new PlatformSnapshot(sp.GetRequiredService<PlatformSampler>(), sp.GetRequiredService<PlatformStatusService>()));
             // The three that act in a module's name are keyed by it and by nothing else: there is no unkeyed form to resolve by mistake.
