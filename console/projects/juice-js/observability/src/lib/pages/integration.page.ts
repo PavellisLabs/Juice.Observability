@@ -8,7 +8,7 @@ import { Router, RouterLink } from '@angular/router';
 import { ApiService } from '../core/api.service';
 import { DestinationDto, IntegrationInstanceDto, IntegrationsApi, ValidationCheckDto } from '../core/integrations-api';
 import { silenceInstanceQuery } from '../core/silence-subjects';
-import { LinkPipe,OBSERVABILITY_CAN_ADMIN, ObservabilityLinks } from '../core/options';
+import { LinkPipe, OBSERVABILITY_CAN_ADMIN, ObservabilityLinks } from '../core/options';
 import { AgoPipe } from '../shared/format';
 import { IntegrationForm } from '../shared/integration-form';
 import { apiResource } from '../shared/resource';
