@@ -42,7 +42,7 @@ public sealed class MyHandler : IObservabilityEventHandler<AlertTransitionedEven
 | Event | Raised when |
 |---|---|
 | `AlertTransitionedEvent` | an alert fires, or resolves after it fired (a Pending alert that resolves raises nothing) |
-| `IncidentChangedEvent` | an incident is created, changes state, gains or loses an alert, or gets a comment (the incident endpoints) |
+| `IncidentChangedEvent` | an incident is created, changes state, gains or loses an alert, gets a comment, or is assigned (the incident endpoints); or retention deletes a resolved incident (`Change` is `purged`, `State` is `Resolved`, raised only when a module handles the event) |
 | `ResourceChangedEvent` | discovery creates a service, instance, resource or dependency; retires or restores a service; deactivates or prunes an instance |
 | `ChangeRecordedEvent` | a change is reported through the API, or discovery records a version change |
 
