@@ -33,7 +33,12 @@ namespace Juice.Observability.Api
         private const string ApprovalPrefix = "approval:";
         private const string AlertPrefix = "alert:";
 
-        private readonly Dictionary<string, IModuleInboxDecisions> _modules = ModuleDecisions(services);
+        private readonly (Dictionary<string, IModuleInboxDecisions> Map, Dictionary<string, string> ModuleOf) _decided = ModuleDecisions(services);
+
+        private Dictionary<string, IModuleInboxDecisions> _modules => _decided.Map;
+
+        // The module each decided type belongs to: the core vouches for a request to that module only.
+        private Dictionary<string, string> _moduleOf => _decided.ModuleOf;
 
         // The alert acknowledgement is always the core's. The approval is the agents module's: the core's while it carries agents itself, otherwise a module's own
         // claim, and with none the inbox answers interaction_unhandled, as for any type no handler decides (core 2.0 M5, W-29).
@@ -44,9 +49,10 @@ namespace Juice.Observability.Api
         /// The types each module decides: what its <see cref="IModuleInboxDecisions.Types"/> names that the module itself declared or claimed and the core doesn't
         /// decide, and no more. A type of the core, or of another module, in a module's list is ignored.
         /// </summary>
-        private static Dictionary<string, IModuleInboxDecisions> ModuleDecisions(IServiceProvider services)
+        private static (Dictionary<string, IModuleInboxDecisions> Map, Dictionary<string, string> ModuleOf) ModuleDecisions(IServiceProvider services)
         {
             var map = new Dictionary<string, IModuleInboxDecisions>(StringComparer.Ordinal);
+            var moduleOf = new Dictionary<string, string>(StringComparer.Ordinal);
             var declared = services.GetServices<ModuleNotificationTypes>().ToList();
             foreach (var registration in services.GetServices<ModuleInboxDecisionsRegistration>())
             {
@@ -54,10 +60,13 @@ namespace Juice.Observability.Api
                 var own = declared.Where(d => d.Module == registration.Module).SelectMany(d => d.Types).Select(t => t.Key).OfType<string>().ToHashSet(StringComparer.Ordinal);
                 foreach (var type in decisions.Types.Where(own.Contains))
                 {
-                    map.TryAdd(type, decisions);
+                    if (map.TryAdd(type, decisions))
+                    {
+                        moduleOf[type] = registration.Module;
+                    }
                 }
             }
-            return map;
+            return (map, moduleOf);
         }
 
         public async Task<IResult?> DecideAsync(InboxInteraction interaction, HttpContext http, CancellationToken ct)
@@ -79,7 +88,7 @@ namespace Juice.Observability.Api
             if (_modules.TryGetValue(interaction.TypeKey, out var module))
             {
                 // The core vouches for this request's token: the module can write audit and change records as its caller, and only as that (IModuleSystemWrites.ForRequest).
-                services.GetRequiredService<Modules.CoreServices.VerifiedRequests>().Vouch(http, Via);
+                services.GetRequiredService<Modules.CoreServices.VerifiedRequests>().Vouch(http, _moduleOf[interaction.TypeKey], Via);
                 return await module.DecideAsync(tenant, interaction, http, ct);
             }
             // The approval is decided only where the core carries agents itself (or by a module that claimed it, above): otherwise nothing here decides it.

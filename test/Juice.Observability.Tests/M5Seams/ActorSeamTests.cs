@@ -178,22 +178,29 @@ namespace Juice.Observability.Tests.M5Seams
             var foreign = Request(scope.ServiceProvider, Person("root", "admin"), "other-mod");
             foreign.Items[Api.Endpoints.TelemetryEndpoints.TenantKeyItem] = LocalStack.TenantKey;
             Assert.Throws<InvalidOperationException>(() => writes.ForRequest(foreign));
-            // The tenant filter's mark with the module's own endpoint passes, as the person who called.
+            // The endpoint metadata and the tenant item are public: a context dressed with both is still one the core never vouched for.
             var own = Request(scope.ServiceProvider, Person("carol", "admin"), ActorMod.Name);
             own.Items[Api.Endpoints.TelemetryEndpoints.TenantKeyItem] = LocalStack.TenantKey;
-            Assert.Equal("carol", writes.ForRequest(own).Actor);
+            Assert.Throws<InvalidOperationException>(() => writes.ForRequest(own));
+            // A request the core vouched for is for the module it was handed to, and no other.
+            var verified = scope.ServiceProvider.GetRequiredService<VerifiedRequests>();
+            var handed = Request(scope.ServiceProvider, Person("carol", "admin"));
+            verified.Vouch(handed, "other-mod", null);
+            Assert.Throws<InvalidOperationException>(() => writes.ForRequest(handed));
+            Assert.Equal("carol", Writes(scope.ServiceProvider, "other-mod").ForRequest(handed).Actor);
+            verified.Vouch(handed, ActorMod.Name, null);
+            Assert.Equal("carol", writes.ForRequest(handed).Actor);
 
             // A vouched request by a caller whose name is one the platform writes itself: refused, so a person can't pass for the platform or an agent.
-            var verified = scope.ServiceProvider.GetRequiredService<VerifiedRequests>();
             foreach (var name in new[] { "platform", "Platform", "system:retention", "agent:7", "inbox" })
             {
                 var http = Request(scope.ServiceProvider, Person(name, "admin"));
-                verified.Vouch(http, "inbox");
+                verified.Vouch(http, ActorMod.Name, "inbox");
                 Assert.Contains("writes itself", Assert.Throws<InvalidOperationException>(() => writes.ForRequest(http)).Message);
             }
             // An unauthenticated one is not vouched for at all.
             var anonymous = Request(scope.ServiceProvider, new ClaimsPrincipal(new ClaimsIdentity()));
-            verified.Vouch(anonymous, "inbox");
+            verified.Vouch(anonymous, ActorMod.Name, "inbox");
             Assert.Throws<InvalidOperationException>(() => writes.ForRequest(anonymous));
             // The writer without a verified request has no actor to write as, and the platform's own write is still 'platform'.
             Assert.Throws<NotSupportedException>(() => ((IModuleSystemWrites)new Bare()).ForRequest(forged));
@@ -308,6 +315,15 @@ namespace Juice.Observability.Tests.M5Seams
             Assert.Equal("Resolved", await ProducerAdapterTests.CorrelationStateAsync(database, "approval:r1"));
             Assert.Equal("Resolved", await ProducerAdapterTests.CorrelationStateAsync(database, "action:r1"));
             Assert.Equal("Open", await ProducerAdapterTests.CorrelationStateAsync(database, "approval:o1"));
+
+            // Asked while nothing held the key, then another module's request joins it before the save: the save checks again, refuses, and closes nothing.
+            await using (var scope = host.App.Services.CreateAsyncScope())
+            {
+                await scope.ServiceProvider.GetRequiredKeyedService<IModuleNotifications>(ActorMod.Name).ResolveAsync("approval:late", "x", Ct);
+                await SendAsync("other-mod", OtherMod.Item, "o2", "approval:late");
+                await Assert.ThrowsAsync<InvalidOperationException>(() => Writes(scope.ServiceProvider).SaveAsync(Ct));
+            }
+            Assert.Equal("Open", await ProducerAdapterTests.CorrelationStateAsync(database, "approval:late"));
         }
 
         // ─── Evaluation times ──────────────────────────────────────────────────
