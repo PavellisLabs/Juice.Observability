@@ -314,6 +314,9 @@ namespace Juice.Observability.Tests.Integrations.Health
 
             var pass = host.OnePassAsync();
             await WaitUntilAsync(async () => (await host.GetAsync(id)).RunToken is not null);
+            // The claim is written while the first iteration is still reading (its alert source is cold on a first use): the table goes only once that iteration
+            // has got to its last step (the purge's gate), so what fails is the next repetition, as the test says, and not the first iteration, which the service records.
+            await WaitUntilAsync(() => Task.FromResult(host.State.Sweep.Gates > 0));
             await using (var db = host.Platform())
             {
                 await db.Database.ExecuteSqlRawAsync("ALTER TABLE integrations.integration_instances RENAME TO integration_instances_away", Ct);
