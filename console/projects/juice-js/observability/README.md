@@ -21,7 +21,7 @@ MenuModule.forRoot([...yourMenus, ...observabilityMenus('/observability', 100)])
 ```
 
 The menu puts the investigation pages at the top (Overview, Services, Traces, Logs, Metrics, Alerts, Incidents) and the
-rest in three groups: Explore (with Load runs), Automation and Configure. It needs juice-layout 2.2 or later, which
+rest in three groups: Explore, Automation and Configure (a module adds its own entries). It needs juice-layout 2.2 or later, which
 opens a group on any of its pages and adds the page switcher: every page one Ctrl+K away, and go-to keys
 for the top pages (`g s` Services, `g t` Traces, `g l` Logs, `g m` Metrics, `g a` Alerts, `g i` Incidents, `g o`
 Overview).
@@ -69,10 +69,9 @@ like juice-layout's dark-mode toggle) repaints the charts and the graph.
 - `auditLink` (optional): a link from a trace to its audit records, shown on the trace page as "Audit records ↗".
   With `@juice-js/audit` mounted at `/audit`: `auditLink: id => ['/audit/traces', id]`. A string is an external URL.
   Without it, the trace page shows no link.
-- The trace page's resource usage and a service's Capacity tab read .NET's `System.Runtime` meter (.NET 9+): add
+- The trace page's resource usage reads .NET's `System.Runtime` meter (.NET 9+): add
   `AddMeter("System.Runtime")` to the host's `WithMetrics`. If traces are sampled, also add `AddAspNetCoreInstrumentation()`
-  there: the Capacity tab then counts requests from `http.server.request.duration`, not from spans, which undercount.
-- The Load runs page reads windows a load test marks through the API: see "Load test runs" in the platform's README.
+  there: requests are then counted from `http.server.request.duration`, not from spans, which undercount.
 - The router needs `bindToComponentInputs: true`. The pages take their route and query parameters as inputs.
 - The host's bearer-token interceptor (`@juice-js/auth`) must cover `apiBase`. The token carries the `platform_tenant`
   claim and a platform role (`viewer`, `operator` or `admin`).

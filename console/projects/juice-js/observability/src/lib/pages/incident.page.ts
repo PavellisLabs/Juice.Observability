@@ -17,7 +17,6 @@ import { OBSERVABILITY_CAN_OPERATE } from '../core/options';
 import { apiResource } from '../shared/resource';
 import { problemText } from '../shared/telemetry';
 import { ContextBar } from '../shared/ui';
-import { SuggestionsCard } from '../shared/suggestions';
 import { ModuleSlots } from '../modules/module-slots';
 
 const MOVES: Record<string, string[]> = {
@@ -30,7 +29,7 @@ const MOVES: Record<string, string[]> = {
 /** One incident: its state and the moves from it, its alerts, and who did what. Resolving it changes no alert, and says so if some are still open. */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [LinkPipe, RouterLink, DatePipe, FormsModule, MatButtonModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, MatSelectModule, ContextBar, SuggestionsCard, ModuleSlots],
+  imports: [LinkPipe, RouterLink, DatePipe, FormsModule, MatButtonModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, MatSelectModule, ContextBar, ModuleSlots],
   template: `
     <jc-context-bar>
       <a [routerLink]="['incidents'] | jcLink" [queryParams]="ctx.keep()" class="jc-crumb">Incidents</a><span class="jc-crumb-sep">›</span>
@@ -87,13 +86,6 @@ const MOVES: Record<string, string[]> = {
           } @empty { <tr><td class="jc-muted">None. Open an alert and use “Open an incident”, or add one through the API.</td></tr> }
         </tbody></table>
       </section>
-      @if (d.incident.state !== 'Resolved') {
-        <section class="jc-card" data-testid="incident-suggestions">
-          <h2>Suggested alerts</h2>
-          <jc-suggestions [suggestions]="suggestions.value()" [withAlert]="true" [incident]="d.incident.id" (decided)="decided()" />
-          @if (suggestions.error()) { <p class="jc-error">{{ suggestionsError() }}</p> }
-        </section>
-      }
       <jc-module-slots kind="incident" [subjectId]="id()" />
       <section class="jc-card" data-testid="incident-events">
         <h2>What happened</h2>
@@ -130,15 +122,6 @@ export class IncidentPage {
   protected readonly choices = computed(() => assigneeChoices(this.people.value() ?? [], this.assigned(this.detail.value()).incident?.assignee));
   protected readonly selected = computed(() => this.picked() ?? this.assigned(this.detail.value()).incident?.assignee?.subject ?? '');
   protected readonly error = computed(() => problemText(this.detail.error()));
-  /** A resolved incident is suggested nothing, so its page doesn't ask. */
-  protected readonly suggestions = apiResource({
-    params: () => (this.detail.value() && this.detail.value()!.incident.state !== 'Resolved' ? this.id() : undefined),
-    stream: ({ params }) => this.api.incidentSuggestions(params),
-  });
-  protected readonly suggestionsError = computed(() => problemText(this.suggestions.error()));
-
-  protected decided() { this.detail.reload(); this.suggestions.reload(); }
-
   /** The detail with the assignee the API adds (the model stays as it is: an intersection type of its own). */
   protected assigned(d: IncidentDetail | undefined): Partial<AssignedIncidentDetail> { return (d ?? {}) as Partial<AssignedIncidentDetail>; }
 

@@ -1,5 +1,5 @@
-// Phase 11 milestone 6 through the browser: an operator's Overview has the Platform panel (workers, ingestion, ClickHouse, disk) and the
-// capacity view with its label; a viewer's Overview has neither, and asks for nothing it would be refused. Then the health worker's lease
+// Phase 11 milestone 6 through the browser: an operator's Overview has the Platform panel (workers, ingestion, ClickHouse, disk), and
+// no capacity view (the capacity module's panel is its own); a viewer's Overview has no panel, and asks for nothing it would be refused. Then the health worker's lease
 // is held from psql (the API's lease session ended, the advisory lock taken by a session that isn't a worker's, so no takeover ends it):
 // the worker turns red, unheld, within its threshold (90 s) and a sample; released, it is green again.
 //   node e2e/platform.mjs
@@ -24,11 +24,9 @@ const op = step(operator, 'operator');
 await op('panel', async () => {
   await operator.waitForSelector('#jc-platform-title', { timeout: 30000 });
   // The first sample may still be on its way: the panel fills within one (15 s) plus the API's cache.
-  await operator.waitForSelector('.jc-platform h3:has-text("Capacity")', { timeout: 45000 });
+  await operator.waitForSelector('.jc-platform h3:has-text("Disk")', { timeout: 45000 });
   const text = await operator.locator('.jc-platform').innerText();
-  for (const part of ['workers', 'ingestion', 'clickhouse', 'disk', 'capacity', 'discovery']) expect(text.toLowerCase().includes(part), `the panel shows ${part}`);
-  expect(/Calibrated on|Not calibrated/.test(text), 'the capacity view says what it is calibrated on, or that it is not');
-  expect(/spans \d+(\.\d)?×|spans —/.test(text), 'the load is a multiple of the reference');
+  for (const part of ['workers', 'ingestion', 'clickhouse', 'disk', 'discovery']) expect(text.toLowerCase().includes(part), `the panel shows ${part}`);
 });
 
 const viewer = await signIn(browser, 'victor', problems);

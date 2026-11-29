@@ -40,7 +40,6 @@ export function observabilityMenus(basePath = '/', order = 1, alertNotifications
       { id: 'topology', label: 'Dependencies', icon: 'account_tree', routerLink: link('topology') },
       { id: 'resources', label: 'Resources', icon: 'dns', routerLink: link('resources') },
       { id: 'timeline', label: 'Timeline', icon: 'history', routerLink: link('timeline') },
-      { id: 'load-runs', label: 'Load runs', icon: 'speed', routerLink: link('load-runs') },
     ]),
     group('observability-automation', 'Automation', 'precision_manufacturing', [
       { id: 'agents', label: 'Agents', icon: 'smart_toy', routerLink: link('agents') },

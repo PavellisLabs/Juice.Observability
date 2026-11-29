@@ -13,10 +13,8 @@ import { ContextService } from '../core/context.service';
 import { AgoPipe, ReasonPipe } from '../shared/format';
 import { ContextBar, HealthBadge, KeyValueTable } from '../shared/ui';
 import { problemText } from '../shared/telemetry';
-import { SuggestionsCard } from '../shared/suggestions';
 import { ModuleSlots } from '../modules/module-slots';
 import { EvidenceSections } from '../shared/evidence-sections';
-import { CorrelationDecision } from '../core/models';
 
 /**
  * One alert (Console requirements §14): evidence, lifecycle history, the subject's health and reasons, the way into
@@ -25,7 +23,7 @@ import { CorrelationDecision } from '../core/models';
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [LinkPipe, RouterLink, DatePipe, FormsModule, MatButtonModule, MatFormFieldModule, MatInputModule, MatProgressBarModule,
-    ContextBar, HealthBadge, KeyValueTable, AgoPipe, ReasonPipe, SuggestionsCard, ModuleSlots, EvidenceSections],
+    ContextBar, HealthBadge, KeyValueTable, AgoPipe, ReasonPipe, ModuleSlots, EvidenceSections],
   template: `
     <jc-context-bar>
       <a [routerLink]="['alerts'] | jcLink" [queryParams]="ctx.keep()" class="jc-crumb">Alerts</a><span class="jc-crumb-sep">›</span>
@@ -91,14 +89,6 @@ import { CorrelationDecision } from '../core/models';
         }
         @if (related.error()) { <p class="jc-error">{{ relatedError() }}</p> }
       </section>
-      @if (d.alert.state === 'Firing' || merged()) {
-        <section class="jc-card" data-testid="alert-suggestions">
-          <h2>Suggested with this alert</h2>
-          @if (merged(); as m) { <p data-testid="alert-suggestion-merged">Merged into <a [routerLink]="['incidents', m] | jcLink" [queryParams]="ctx.keep()">the incident</a>.</p> }
-          <jc-suggestions [suggestions]="suggestions.value()" (decided)="decided($event)" />
-          @if (suggestions.error()) { <p class="jc-error">{{ suggestionsError() }}</p> }
-        </section>
-      }
       <section class="jc-card" data-testid="alert-notifications">
         <h2>Notifications</h2>
         @if (notifications.value(); as n) {
@@ -150,23 +140,6 @@ export class AlertPage {
   private readonly links = inject(ObservabilityLinks);
   /** The admin page of the alert's correlation: an external link or a route, as the host mounted the pages. */
   protected correlation(key: string) { const l = this.links.correlation(key); return l ? { href: 'href' in l ? l.href : null, route: 'route' in l ? l.route : [] } : null; }
-  /** Only a firing alert is suggested with others, so only its page asks. */
-  protected readonly suggestions = apiResource({
-    params: () => (this.detail.value()?.alert.state === 'Firing' ? this.id() : undefined),
-    stream: ({ params }) => this.api.alertSuggestions(params),
-  });
-  protected readonly suggestionsError = computed(() => problemText(this.suggestions.error()));
-  /** The incident a suggestion on this page was merged into. Keyed by alert: the page is reused when a suggestion's link opens another alert. */
-  private readonly mergedInto = signal<{ alert: string; incident: string } | null>(null);
-  protected readonly merged = computed(() => (this.mergedInto()?.alert === this.id() ? this.mergedInto()!.incident : null));
-
-  /** A decision, or null when one was refused because the list was stale: either way, read it again. */
-  protected decided(d: CorrelationDecision | null) {
-    if (d?.incidentId) this.mergedInto.set({ alert: this.id(), incident: d.incidentId });
-    this.suggestions.reload();
-    this.notifications.reload();
-  }
-
   incidentLink(alert: string, rule: string, subject: string) { return this.ctx.keep({ alert, title: `${rule} on ${subject}` }); }
 
   /** The instance an integration alert is about: its subject key is <c>integration:&lt;id&gt;</c> (32 hex digits), anything else gives no link. */

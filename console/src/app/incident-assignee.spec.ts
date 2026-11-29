@@ -47,7 +47,7 @@ const detail = (extra: Record<string, unknown> = {}) => ({ incident: incident(ex
 
 async function openIncident(extra: Record<string, unknown>, assignment: Handlers = {}, events: unknown[] = [], operate = true) {
   const { calls, assignCalls } = setup(
-    { incident: () => of({ ...detail(extra), events }), incidentSuggestions: () => of({ items: [], decisions: [] }) },
+    { incident: () => of({ ...detail(extra), events }) },
     { assignees: () => of([{ subject: 'op-1', name: 'Olga' }]), assign: () => of(incident()), ...assignment }, operate);
   const fixture = TestBed.createComponent(IncidentPage);
   fixture.componentRef.setInput('id', 'i1');

@@ -1,6 +1,6 @@
 // Console requirements §21 acceptance: sign in through Keycloak, then the investigation journey, with no Grafana.
 // Needs deploy/local up with the platform profile and demo traffic from e2e/demo-traffic.mjs (a failing payments-2),
-// started at least 3 minutes before: the Capacity tab needs CPU readings from two whole minutes.
+// started at least 3 minutes before.
 //   BASE=http://localhost:5180 BROWSER="C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe" node e2e/journey.mjs
 // Screenshots land in e2e/shots/. Exits 1 on any failed step, browser error or failed API call.
 import { localDir, localPath, localUrl, keycloakUrl } from './stack.mjs';
@@ -80,16 +80,6 @@ await step('global-search', async () => {
   await page.fill('.jc-lookup input', 'checkout'); await page.press('.jc-lookup input', 'Enter');
   await page.waitForURL(/\/services\/[0-9a-f-]{36}/); await page.waitForSelector('text=Instances');
 });
-await step('capacity', async () => {
-  await page.goto(`${base}/services?env=production&range=15m`); await page.click('text=demo-shop/payments');
-  await page.click('role=tab[name="Capacity"]'); await page.waitForSelector('[data-testid=capacity-plan]', { timeout: 20000 });
-  // The plan follows the inputs: more users, more cores.
-  const cores = async () => Number(await page.textContent('[data-testid=capacity-plan] div:nth-child(2) strong'));
-  await page.fill('input[name=users]', '100'); const few = await cores();
-  await page.fill('input[name=users]', '100000'); const many = await cores();
-  if (!(many > few)) throw new Error(`cores for 100 users ${few}, for 100000 users ${many}`);
-  await page.waitForSelector('[data-testid=capacity-beyond]');
-});
 await step('alerts', async () => { await page.goto(`${base}/alerts?env=production`); await page.waitForSelector('text=service-error-rate'); });
 await step('rules', async () => { await page.goto(`${base}/rules`); await page.waitForSelector('text=Service error rate'); });
 await step('alert-related', async () => {
@@ -113,22 +103,6 @@ await step('alert-related', async () => {
   if (!(await page.textContent('[data-testid=alert-related-note]')).includes('not a proven cause')) throw new Error('not labelled as correlation');
   await page.click('[data-testid=alert-related] >> text=Open the timeline');
   await page.waitForSelector(`[data-testid=timeline] >> text=${summary}`, { timeout: 20000 });
-});
-await step('load-runs', async () => {
-  // A test marks its window through the API; here, a short one over the demo traffic.
-  const token = (await (await fetch(`${env.KEYCLOAK_URL ?? keycloakUrl}/realms/juice/protocol/openid-connect/token`, { method: 'POST',
-    body: new URLSearchParams({ grant_type: 'password', client_id: 'juice-platform-cli', username: 'erin', password: env.KEYCLOAK_DEMO_PASSWORD }) })).json()).access_token;
-  const api = { authorization: `Bearer ${token}`, 'content-type': 'application/json' };
-  const tenant = (await (await fetch(`${base}/api/v1/tenants`, { headers: api })).json()).items[0].id;
-  const runs = `${base}/api/v1/tenants/${tenant}/load-runs`;
-  const name = `journey ${Date.now()}`;
-  const run = await (await fetch(runs, { method: 'POST', headers: api, body: JSON.stringify({ name, environment: 'production' }) })).json();
-  await new Promise(r => setTimeout(r, 40_000)); // long enough for two whole 15 s steps
-  await fetch(`${runs}/${run.id}/end`, { method: 'POST', headers: api });
-  await page.goto(`${base}/load-runs`); await page.waitForSelector(`text=${name}`);
-  await page.check(`input[aria-label="Compare ${name}"]`);
-  await page.waitForSelector('[data-testid=load-compare] >> text=demo-shop/payments', { timeout: 20000 });
-  await page.reload(); await page.waitForSelector('[data-testid=load-compare]'); // the selection is in the URL
 });
 
 console.log('\nPROBLEMS:\n' + (problems.length ? [...new Set(problems)].join('\n') : 'none'));
