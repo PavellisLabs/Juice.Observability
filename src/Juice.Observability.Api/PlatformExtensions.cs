@@ -165,6 +165,7 @@ namespace Juice.Observability.Api
             app.MapPlatformNotificationsInbox();
             // Answers only on the agent listener, and only when agents are enabled (Agents:Enabled).
             // (the agents module's, with any other the internal modules own outside /api/v1)
+            Modules.ModuleEndpoints.RequireAgentsModule(app);
             Modules.ModuleEndpoints.MapRoot(app);
             // Every route is mapped: a module route that lowers the floor refuses the host here, before it starts.
             Modules.ModuleEndpoints.VerifyFloor(app);

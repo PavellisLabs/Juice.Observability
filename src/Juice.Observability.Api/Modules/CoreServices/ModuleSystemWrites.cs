@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 using Juice.Observability.Api.Modules.ModuleData;
 using Juice.Observability.Data;
 using Juice.Observability.Extensibility;
+using Juice.Observability.Notifications;
 using Juice.Observability.Rules;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -120,6 +121,8 @@ namespace Juice.Observability.Api.Modules.CoreServices
                 }
                 _staged.Clear();
                 await db.SaveChangesAsync(ct);
+                // The notifications the module queued, sent in this transaction: they commit with its rows and the audit records, or none of it does.
+                await ModuleNotificationFlush.FlushAsync(services, module, ct);
                 if (own is not null)
                 {
                     await own.CommitAsync(ct);

@@ -237,12 +237,12 @@ namespace Juice.Observability.Notifications
             return b;
         }
 
-        private static HashSet<string> RegisteredChannels(IServiceCollection services)
+        internal static HashSet<string> RegisteredChannels(IServiceCollection services)
             => services.Where(d => !d.IsKeyedService && d.ImplementationInstance is ChannelDefinition).Select(d => ((ChannelDefinition)d.ImplementationInstance!).Key)
                 .Concat(services.Where(d => d.ServiceType == typeof(ModuleNotificationChannels)).Select(d => d.ImplementationInstance).OfType<ModuleNotificationChannels>().SelectMany(c => c.Keys))
                 .ToHashSet(StringComparer.Ordinal);
 
-        private static NotificationsEmbeddedOptions Options(IModuleServicesBuilder b)
+        internal static NotificationsEmbeddedOptions Options(IModuleServicesBuilder b)
             => b.Services.LastOrDefault(d => d.ServiceType == typeof(NotificationsEmbeddedOptions))?.ImplementationInstance as NotificationsEmbeddedOptions
                 ?? throw new ModuleCompositionException($"Module '{b.Module.Name}' notification types are refused: the notification pipeline isn't registered (AddJuiceObservability registers it).");
 
@@ -252,6 +252,8 @@ namespace Juice.Observability.Notifications
             if (services.LastOrDefault(d => d.ServiceType == typeof(NotificationsEmbeddedOptions))?.ImplementationInstance is NotificationsEmbeddedOptions options)
             {
                 TakeBack(options, services.Where(d => d.ServiceType == typeof(ModuleNotificationTypes)).Select(d => d.ImplementationInstance).OfType<ModuleNotificationTypes>().ToList());
+                // The templates a refused module added to the alert types go with its records too.
+                MovedChannelExtensions.Rebuild(options, services);
             }
         }
 
@@ -270,6 +272,8 @@ namespace Juice.Observability.Notifications
         }
 
         /// <summary>The module's name is the contract's key: only the host's own builder can be trusted to say it (the same rule as workers and event handlers).</summary>
+        internal static void RequireHost(IModuleServicesBuilder b) => RequireHostBuilder(b);
+
         private static void RequireHostBuilder(IModuleServicesBuilder b)
         {
             var marker = typeof(IModuleServicesBuilder).Assembly.GetType("Juice.Observability.Extensibility.ICoreModuleBuilder");

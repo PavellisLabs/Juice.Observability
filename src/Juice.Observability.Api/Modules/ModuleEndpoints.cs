@@ -46,12 +46,35 @@ namespace Juice.Observability.Api.Modules
             }
         }
 
-        /// <summary>Routes outside <c>/api/v1</c> that internal modules own (the agent listener's API), in the slot the platform always mapped them.</summary>
+        /// <summary>
+        /// Routes outside <c>/api/v1</c> that internal modules own (the agent listener's API), in the slot the platform always mapped them, and the endpoints
+        /// of every module listener (core 2.0 M5): under its prefix, for its port, with no core authorization (the module authenticates, W-29).
+        /// </summary>
         public static void MapRoot(IEndpointRouteBuilder app)
         {
-            foreach (var entry in app.ServiceProvider.GetRequiredService<ModuleRegistry>().Entries)
+            var registry = app.ServiceProvider.GetRequiredService<ModuleRegistry>();
+            foreach (var entry in registry.Entries)
             {
                 (entry.Module as IInternalModule)?.MapRoot(app);
+            }
+            foreach (var listener in app.ServiceProvider.GetServices<Listeners.ModuleListenerRegistration>())
+            {
+                var group = app.MapGroup(listener.Spec.PathPrefix.TrimEnd('/')).RequireHost($"*:{listener.Port}").AllowAnonymous()
+                    .WithMetadata(new Listeners.ModuleListenerMetadata(listener.Module));
+                listener.Map(group);
+            }
+        }
+
+        /// <summary>
+        /// A host that enables agents (<c>Agents:Enabled</c>) with no agents module refuses to start, and says what to do: an enrolled agent would otherwise find
+        /// nothing there, or the half of a feature (W-29). The core's own module counts while <c>Modules:agents:Internal</c> is true.
+        /// </summary>
+        public static void RequireAgentsModule(IEndpointRouteBuilder app)
+        {
+            var services = app.ServiceProvider;
+            if (services.GetRequiredService<IConfiguration>().GetValue("Agents:Enabled", false) && !services.GetRequiredService<ModuleRegistry>().Has(Data.CoreMovedFeatures.Agents))
+            {
+                throw new ModuleCompositionException("Agents:Enabled is true and this host has no 'agents' module. Install and add the agents module, or set Agents:Enabled to false.");
             }
         }
 

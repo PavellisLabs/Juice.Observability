@@ -23,9 +23,68 @@ public interface ICoreDirectory
 
     /// <summary>The platform tenant's environments by key (lower case): key to id. Keys it has none for are left out; at most 500 keys.</summary>
     Task<IReadOnlyDictionary<string, Guid>> EnvironmentsByKeyAsync(IReadOnlyCollection<string> keys, CancellationToken ct);
+
+    // Core 2.0 M5 (W-29): what a module that took correlation or capacity over reads. Every member is for the platform tenant: an id of another tenant answers
+    // exactly as an unknown one (null, empty).
+
+    /// <summary>The platform tenant's alert, or null when there is none with that id (another tenant's included).</summary>
+    Task<CoreAlert?> AlertAsync(Guid id, CancellationToken ct);
+
+    /// <summary>The platform tenant's firing or acknowledged alerts, the ones fired last first, at most <paramref name="limit"/> (1 to 500; <see cref="ArgumentOutOfRangeException"/> otherwise).</summary>
+    Task<IReadOnlyList<CoreAlert>> OpenAlertsAsync(int limit, CancellationToken ct);
+
+    /// <summary>The ids of the alerts of an unresolved incident of the platform tenant; empty when it is resolved, doesn't exist or is another tenant's.</summary>
+    Task<IReadOnlyList<Guid>> OpenIncidentAlertsAsync(Guid incidentId, CancellationToken ct);
+
+    /// <summary>The platform tenant's host resource by its name (host id or host name, lower case), or null.</summary>
+    Task<CoreHost?> HostAsync(string hostname, CancellationToken ct);
+
+    /// <summary>The platform tenant's dependencies whose source is one of <paramref name="serviceIds"/> (at most 500; <see cref="ArgumentException"/> beyond), one edge each, by id.</summary>
+    Task<IReadOnlyList<CoreEdge>> DependenciesAsync(IReadOnlyCollection<Guid> serviceIds, CancellationToken ct);
 }
 
 public sealed record CoreService(Guid Id, string Namespace, string Name);
+
+/// <summary>
+/// An alert of the platform tenant. <see cref="State"/> is <c>pending</c>, <c>firing</c>, <c>acknowledged</c> (firing and acknowledged) or <c>resolved</c>;
+/// <see cref="Severity"/> is <c>Info</c>, <c>Warning</c> or <c>Critical</c>; <see cref="Template"/> is the rule's template. <see cref="ServiceId"/> is the subject's id when the
+/// subject is a service; <see cref="Environment"/> is the environment's key. <see cref="OpenIncidentId"/> is the unresolved incident the alert is in.
+/// </summary>
+public sealed record CoreAlert(Guid Id, string RuleKey, string Template, string Severity, string State, string SubjectKey, Guid? ServiceId, string? Environment,
+    DateTimeOffset BreachStartedAt, Guid? OpenIncidentId)
+{
+    /// <summary><c>service</c>, <c>host</c>, <c>instance</c>, <c>application</c> or <c>integration</c>.</summary>
+    public string SubjectType { get; init; } = "";
+
+    /// <summary>The subject's id, when discovery knows it.</summary>
+    public Guid? SubjectId { get; init; }
+
+    public Guid? EnvironmentId { get; init; }
+
+    public DateTimeOffset? FiredAt { get; init; }
+
+    public DateTimeOffset? ResolvedAt { get; init; }
+}
+
+/// <summary>A host resource: <see cref="Health"/> is its snapshot's state (<c>Healthy</c>, <c>Degraded</c>, <c>Unhealthy</c>, <c>Critical</c>, <c>Offline</c>), or <c>Unknown</c>.</summary>
+public sealed record CoreHost(Guid ResourceId, string Name, string Health);
+
+/// <summary>
+/// A dependency: <see cref="From"/> is the source service, <see cref="To"/> the target service or resource (<see cref="ToKind"/>). <see cref="Basis"/> is the
+/// confidence of the evidence, <c>observed</c> (both sides reported it) or <c>inferred</c> (the calling side only).
+/// </summary>
+public sealed record CoreEdge(Guid From, Guid To, string Basis)
+{
+    /// <summary><c>service</c> or <c>resource</c>.</summary>
+    public string ToKind { get; init; } = "service";
+
+    /// <summary><c>calls</c>, <c>publishes-to</c>, <c>consumes-from</c> or <c>uses-database</c>.</summary>
+    public string Relation { get; init; } = "calls";
+
+    public Guid EnvironmentId { get; init; }
+
+    public DateTimeOffset LastSeen { get; init; }
+}
 
 /// <summary>
 /// The way a module reaches ClickHouse (D5, W-20, W-23). Singleton. The telemetry it makes is the host's: the platform tenant and the workers' reader

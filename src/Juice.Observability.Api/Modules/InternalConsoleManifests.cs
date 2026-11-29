@@ -1,3 +1,4 @@
+using Juice.Observability.Data;
 using Juice.Observability.Extensibility;
 
 namespace Juice.Observability.Api.Modules
@@ -19,28 +20,42 @@ namespace Juice.Observability.Api.Modules
         private static ConsoleRoute Route(string path) => new(path, null);
 
         /// <summary>Overview, the investigation pages, alerts and rules: the pages that need no other module.</summary>
-        public static ConsoleManifest Core { get; } = new(Package,
-        [
-            Route(""), Route("services"), Route("services/:id"), Route("traces"), Route("traces/:id"), Route("topology"), Route("logs"), Route("metrics"),
-            Route("resources"), Route("resources/:id"), Route("alerts"), Route("alerts/:id"), Route("rules"), Route("escalation"), Route("silences"),
-            Route("incidents"), Route("incidents/:id"), Route("timeline"), Route("load-runs"),
-        ],
-        [
-            Entry("overview", "Overview", "", "dashboard", 10),
-            Entry("services", "Services", "services", "hub", 20),
-            Entry("traces", "Traces", "traces", "timeline", 30),
-            Entry("logs", "Logs", "logs", "notes", 40),
-            Entry("metrics", "Metrics", "metrics", "show_chart", 50),
-            Entry("alerts", "Alerts", "alerts", "notifications", 60),
-            Entry("incidents", "Incidents", "incidents", "emergency", 70),
-            Entry("topology", "Dependencies", "topology", "account_tree", 100, ConsoleMenuGroups.Explore),
-            Entry("resources", "Resources", "resources", "dns", 110, ConsoleMenuGroups.Explore),
-            Entry("timeline", "Timeline", "timeline", "history", 130, ConsoleMenuGroups.Explore),
-            Entry("load-runs", "Load runs", "load-runs", "speed", 140, ConsoleMenuGroups.Explore),
-            Entry("rules", "Rules", "rules", "rule", 300, ConsoleMenuGroups.Configure),
-            Entry("silences", "Silences", "silences", "notifications_paused", 310, ConsoleMenuGroups.Configure),
-            Entry("escalation", "Escalation selection", "escalation", "campaign", 320, ConsoleMenuGroups.Configure),
-        ]);
+        public static ConsoleManifest Core { get; } = CoreFor(CoreMovedFeatures.Switched);
+
+        /// <summary>
+        /// The core's manifest with the features whose switch is off (<c>Modules:&lt;feature&gt;:Internal</c>, core 2.0 M5) left out: with <c>capacity</c> off,
+        /// the <c>load-runs</c> page and entry; with <c>escalation</c> off, the <c>escalation</c> page and entry. The module that took the feature over declares them.
+        /// </summary>
+        public static ConsoleManifest CoreFor(IEnumerable<string> on)
+        {
+            var features = on.ToHashSet(StringComparer.Ordinal);
+            var capacity = features.Contains(CoreMovedFeatures.Capacity);
+            var escalation = features.Contains(CoreMovedFeatures.Escalation);
+            IEnumerable<ConsoleRoute> routes =
+            [
+                Route(""), Route("services"), Route("services/:id"), Route("traces"), Route("traces/:id"), Route("topology"), Route("logs"), Route("metrics"),
+                Route("resources"), Route("resources/:id"), Route("alerts"), Route("alerts/:id"), Route("rules"), .. escalation ? [Route("escalation")] : Array.Empty<ConsoleRoute>(),
+                Route("silences"), Route("incidents"), Route("incidents/:id"), Route("timeline"), .. capacity ? [Route("load-runs")] : Array.Empty<ConsoleRoute>(),
+            ];
+            IEnumerable<ConsoleMenuEntry> menu =
+            [
+                Entry("overview", "Overview", "", "dashboard", 10),
+                Entry("services", "Services", "services", "hub", 20),
+                Entry("traces", "Traces", "traces", "timeline", 30),
+                Entry("logs", "Logs", "logs", "notes", 40),
+                Entry("metrics", "Metrics", "metrics", "show_chart", 50),
+                Entry("alerts", "Alerts", "alerts", "notifications", 60),
+                Entry("incidents", "Incidents", "incidents", "emergency", 70),
+                Entry("topology", "Dependencies", "topology", "account_tree", 100, ConsoleMenuGroups.Explore),
+                Entry("resources", "Resources", "resources", "dns", 110, ConsoleMenuGroups.Explore),
+                Entry("timeline", "Timeline", "timeline", "history", 130, ConsoleMenuGroups.Explore),
+                .. capacity ? [Entry("load-runs", "Load runs", "load-runs", "speed", 140, ConsoleMenuGroups.Explore)] : Array.Empty<ConsoleMenuEntry>(),
+                Entry("rules", "Rules", "rules", "rule", 300, ConsoleMenuGroups.Configure),
+                Entry("silences", "Silences", "silences", "notifications_paused", 310, ConsoleMenuGroups.Configure),
+                .. escalation ? [Entry("escalation", "Escalation selection", "escalation", "campaign", 320, ConsoleMenuGroups.Configure)] : Array.Empty<ConsoleMenuEntry>(),
+            ];
+            return new ConsoleManifest(Package, [.. routes], [.. menu]);
+        }
 
         /// <summary>Agents and the approvals of their action requests.</summary>
         public static ConsoleManifest Agents { get; } = new(Package,

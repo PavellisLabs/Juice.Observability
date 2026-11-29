@@ -135,10 +135,16 @@ namespace Juice.Observability.Notifications
         };
 
         /// <summary><see cref="ByChannel"/> as a declaration's <c>templates</c>.</summary>
-        public static JsonElement Declaration()
+        public static JsonElement Declaration() => Declaration(chat: true);
+
+        /// <summary>
+        /// As <see cref="Declaration()"/>; without <paramref name="chat"/> the Slack and Teams templates are left out: the module that took the chat channels over
+        /// adds them (<c>AddAlertChannelTemplates</c>, core 2.0 M5).
+        /// </summary>
+        public static JsonElement Declaration(bool chat)
         {
             var templates = new JsonObject();
-            foreach (var (channel, body) in ByChannel)
+            foreach (var (channel, body) in ByChannel.Where(c => chat || (c.Key != ChatChannels.Slack && c.Key != ChatChannels.Teams)))
             {
                 templates[channel] = body;
             }

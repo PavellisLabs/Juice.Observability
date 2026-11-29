@@ -25,7 +25,7 @@ namespace Juice.Observability.Api.Modules.MovedFeatures
         {
             try
             {
-                var open = CoreMovedFeatures.All.Where(f => !registry.Has(f.Name)).ToList();
+                var open = CoreMovedFeatures.All.Where(f => !registry.Claims(f.Name)).ToList();
                 if (open.Count == 0)
                 {
                     registry.Unclaimed = [];
@@ -48,8 +48,9 @@ namespace Juice.Observability.Api.Modules.MovedFeatures
                     if (holding.Count > 0)
                     {
                         unclaimed.Add(feature.Name);
-                        logger.LogWarning("The database holds {Feature} data ({Tables}) and this site has no '{Feature}' module. The data is left as it is: nothing reads, changes or drops it, " +
-                            "and no {Templates} alert is raised until a module for it is added.", feature.Name, string.Join(", ", holding), feature.Name, string.Join(", ", feature.Templates));
+                        logger.LogWarning("The database holds {Feature} data ({Tables}) and this site has no '{Feature}' module. The data is left as it is: nothing reads, changes or drops it{Raised}.",
+                            feature.Name, string.Join(", ", holding), feature.Name,
+                            feature.Templates.Count == 0 ? "" : $", and no {string.Join(", ", feature.Templates)} alert is raised until a module for it is added");
                     }
                 }
                 registry.Unclaimed = unclaimed;

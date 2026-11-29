@@ -2,6 +2,7 @@ using Juice.Observability.Api.Endpoints;
 using Juice.Observability.Api.Modules.ModuleData;
 using Juice.Observability.Data;
 using Juice.Observability.Extensibility;
+using Juice.Observability.Notifications;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 
@@ -27,10 +28,18 @@ namespace Juice.Observability.Api.Modules
             {
                 throw new InvalidOperationException("A module mutation is for the tenant the core authorized for this route.");
             }
-            return new ModuleMutation(new Mutation(http, db, tenantId, operation, targetType), db, services.GetService<ModuleDataSession>(), http);
+            var mutation = new Mutation(http, db, tenantId, operation, targetType);
+            // Who the module's request acts as, for the core services that write in its name (ICoreIncidents): the module and the actor of the mutation begun last.
+            Current = new(module, tenantId, mutation.Actor);
+            return new ModuleMutation(mutation, db, services.GetService<ModuleDataSession>(), http, module, services);
         }
 
-        private sealed class ModuleMutation(Mutation mutation, PlatformDbContext db, ModuleDataSession? modules, HttpContext http) : IModuleMutation
+        /// <summary>The module mutation begun in this scope, if any: never set from outside a module's own endpoint.</summary>
+        internal ModuleActor? Current { get; private set; }
+
+        internal sealed record ModuleActor(string Module, Guid TenantId, string Actor);
+
+        private sealed class ModuleMutation(Mutation mutation, PlatformDbContext db, ModuleDataSession? modules, HttpContext http, string module, IServiceProvider services) : IModuleMutation
         {
             private const string Begun = "module_begin";
 
@@ -123,7 +132,7 @@ namespace Juice.Observability.Api.Modules
             {
                 // Without one of its own, joins a transaction already open on the core's connection and leaves its commit to whoever began it.
                 var joined = _transaction is not null || db.Database.CurrentTransaction is not null;
-                if (!joined && modules is not null)
+                if (!joined && (modules is not null || ModuleNotificationFlush.HasPending(services, module)))
                 {
                     await BeginTransactionAsync(ct);
                 }
@@ -134,6 +143,8 @@ namespace Juice.Observability.Api.Modules
                         await modules.SaveAsync(ct);
                     }
                     await db.SaveChangesAsync(ct);
+                    // The notifications the module queued go out in this transaction, so they commit or roll back with its rows (ModuleNotifications).
+                    await ModuleNotificationFlush.FlushAsync(services, module, ct);
                 }
                 catch
                 {

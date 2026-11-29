@@ -3,6 +3,7 @@ using Juice.Observability.Api.Modules.MovedFeatures;
 using Juice.Observability.Data;
 using Juice.Observability.Discovery;
 using Juice.Observability.Extensibility;
+using Juice.Observability.Notifications;
 using Juice.Observability.Rules;
 using Juice.Observability.Signals;
 using Microsoft.AspNetCore.Hosting;
@@ -32,6 +33,8 @@ namespace Juice.Observability.Api.Modules.CoreServices
                 return scope;
             });
             services.TryAddScoped<ICoreDirectory, CoreDirectory>();
+            // Read-only, no tenant data: nothing here is a module's to ask about, so no key.
+            services.TryAddSingleton<IPlatformSnapshot>(sp => new PlatformSnapshot(sp.GetRequiredService<PlatformSampler>(), sp.GetRequiredService<PlatformStatusService>()));
             // The three that act in a module's name are keyed by it and by nothing else: there is no unkeyed form to resolve by mistake.
             services.TryAddSingleton<MovedFeatureProbe>();
             services.AddSingleton<IStartupFilter, MovedFeatureProbeStartup>();
@@ -43,6 +46,12 @@ namespace Juice.Observability.Api.Modules.CoreServices
             services.AddKeyedSingleton<ITemplateTelemetryFactory>(module, (sp, _) => Telemetry(sp, module));
             services.AddKeyedScoped<ILeasedWorkerStatus>(module, (sp, _) => Status(sp, module));
             services.AddKeyedScoped<IModuleSystemWrites>(module, (sp, _) => Writes(sp, module));
+            // Core 2.0 M5: the same rule, for what acts in a module's name or is tagged with it: keyed by the module, no unkeyed form.
+            services.AddKeyedScoped<ITelemetryScopes>(module, (sp, _) => new TelemetryScopes(sp.GetRequiredService<PlatformDbContext>(), sp.GetRequiredService<PlatformTenantCache>(),
+                sp.GetRequiredService<ClickHouseTelemetrySource>(), sp.GetRequiredService<SignalPacks>(), sp.GetRequiredService<IOptions<PlatformOptions>>(), module));
+            services.AddKeyedScoped<ICoreIncidents>(module, (sp, _) => new Incidents.CoreIncidents(sp.GetRequiredService<PlatformDbContext>(), sp.GetRequiredService<PlatformTenantCache>(),
+                sp.GetRequiredService<ModuleMutations>(), sp.GetRequiredService<TimeProvider>(), module));
+            services.AddKeyedScoped<IModuleNotifications>(module, (sp, _) => ModuleNotificationSender.For(sp, module));
         }
 
         private static TemplateTelemetryFactory Telemetry(IServiceProvider sp, string module)

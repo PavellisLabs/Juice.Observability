@@ -135,28 +135,17 @@ namespace Juice.Observability.Api.Endpoints
             if (accepting)
             {
                 var from = $"From a correlation suggestion, score {score}";
-                if (suggestion.IncidentId is { } existing)
+                // The merge is the core's one (ICoreIncidents merges through it too): the incident either is in takes the other, or a new one is opened.
+                var merge = await Modules.Incidents.IncidentMerges.JoinOrOpenAsync(db, tenantId, alert, other, title, from, mutation.Actor, now, ct);
+                if (merge.Refused == Modules.Incidents.IncidentMerges.Resolved)
                 {
-                    // Lock it as a transition does, so it can't be resolved while the alert joins it.
-                    await db.Database.ExecuteSqlAsync($"SELECT 1 FROM incidents WHERE id = {existing} FOR UPDATE", ct);
-                    var incident = await db.Incidents.SingleAsync(i => i.Id == existing, ct);
-                    if (incident.State == IncidentState.Resolved)
-                    {
-                        return await RefuseAsync("incident_resolved", "Incident resolved", "The incident was resolved meanwhile. Look again.");
-                    }
-                    if (await db.IncidentAlerts.CountAsync(l => l.IncidentId == existing, ct) >= IncidentEndpoints.MaxAlerts)
-                    {
-                        return await RefuseAsync("incident_full", "Too many alerts", $"An incident has at most {IncidentEndpoints.MaxAlerts} alerts.");
-                    }
-                    IncidentEndpoints.Join(db, incident, incidents.ContainsKey(alertId) ? otherId : alertId, mutation.Actor, now, from);
-                    incidentId = existing;
+                    return await RefuseAsync("incident_resolved", "Incident resolved", "The incident was resolved meanwhile. Look again.");
                 }
-                else
+                if (merge.Refused == Modules.Incidents.IncidentMerges.Full)
                 {
-                    if (title.Length == 0) title = await DefaultTitleAsync(db, alert, other, ct);
-                    var severity = (AlertSeverity)Math.Max((int)alert.Severity, (int)other.Severity);
-                    incidentId = IncidentEndpoints.Open(db, tenantId, title, severity, mutation.Actor, from, [alertId, otherId], now).Id;
+                    return await RefuseAsync("incident_full", "Too many alerts", $"An incident has at most {IncidentEndpoints.MaxAlerts} alerts.");
                 }
+                incidentId = merge.IncidentId;
             }
 
             var decision = new CorrelationDecision
@@ -173,14 +162,6 @@ namespace Juice.Observability.Api.Endpoints
             await db.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
             return result;
-        }
-
-        /// <summary>"error-rate on service:shop/orders@production and slo-fast-burn on service:shop/payments@production", cut to fit.</summary>
-        private static async Task<string> DefaultTitleAsync(PlatformDbContext db, Alert a, Alert b, CancellationToken ct)
-        {
-            var rules = await db.Rules.AsNoTracking().Where(r => r.Id == a.RuleId || r.Id == b.RuleId).ToDictionaryAsync(r => r.Id, r => r.Key, ct);
-            var title = $"{rules.GetValueOrDefault(a.RuleId, "alert")} on {a.SubjectKey} and {rules.GetValueOrDefault(b.RuleId, "alert")} on {b.SubjectKey}";
-            return title.Length <= IncidentEndpoints.MaxTitle ? title : title[..(IncidentEndpoints.MaxTitle - 1)] + "…";
         }
     }
 }

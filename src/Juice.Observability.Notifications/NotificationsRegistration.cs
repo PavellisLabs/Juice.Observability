@@ -3,6 +3,7 @@ using Juice.Notifications.Embedded;
 using Juice.Notifications.Providers.Chat;
 using Juice.Observability.Data;
 using Juice.Observability.Discovery;
+using Juice.Observability.Extensibility;
 using Juice.Observability.Health.DeadMan;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -42,6 +43,8 @@ namespace Juice.Observability.Notifications
             var before = services.Where(s => s.ServiceType == typeof(Microsoft.Extensions.Hosting.IHostedService)).ToList();
             var settings = PipelineSettings(section);
             var tenantId = PlatformOptions.TenantId(configuration[$"{PlatformOptions.Section}:{nameof(PlatformOptions.TenantKey)}"]);
+            // Modules:escalation:Internal (default true; temporary, core 2.0 M5): the core's escalation selection and chat providers. Off, a module's own are registered.
+            var chatInCore = configuration.GetValue(CoreMovedFeatures.SwitchKey(CoreMovedFeatures.Escalation), true);
             services.AddJuiceNotificationsEmbedded(settings, embedded =>
             {
                 embedded.ConnectionString = configuration.GetConnectionString("Platform") ?? throw new InvalidOperationException("ConnectionStrings:Platform is required");
@@ -50,7 +53,8 @@ namespace Juice.Observability.Notifications
                 embedded.ApplicationKey = ApplicationKey;
                 embedded.ApplicationName = ApplicationName;
                 // The core's own types; the action requests' are the agents module's (it declares them as it composes, after these, so the order is All()'s).
-                embedded.Types.AddRange(ObservabilityTypes.Core());
+                // With escalation (and the chat that goes with it) a module's now, the alert types hold no chat template: that module adds its own.
+                embedded.Types.AddRange(ObservabilityTypes.Core(chat: chatInCore));
                 // The inbox, when opted in (M54): the three Console roles are recorded from people's sign-ins, and the alerts name the configured ones.
                 // Off, nothing is recorded and the host is what it was.
                 if (section.GetValue<bool>($"Inbox:{nameof(InboxNotificationsOptions.Enabled)}"))
@@ -59,13 +63,25 @@ namespace Juice.Observability.Notifications
                     embedded.Inbox.Roles.AddRange(InboxNotificationsOptions.KnownRoles);
                 }
             });
-            services.AddChatProviders();
+            if (chatInCore)
+            {
+                services.AddChatProviders();
+                services.AddScoped<IAlertEscalationSelector, BuiltInEscalationSelector>();
+            }
+            else
+            {
+                // Nothing escalates until the module that took escalation over registers its selector (AddEscalationSelector replaces this one).
+                services.AddScoped<IAlertEscalationSelector, NoEscalationSelector>();
+            }
+            // What the modules send and decide (core 2.0 M5): their queued requests of a scope, sent when they save.
+            services.AddScoped<ModuleNotificationQueue>();
             // Its changes to the setup, as the platform's audit records, in the change's transaction (I62).
             services.AddScoped<INotificationsAuditSink, PlatformAuditSink>();
             // The schema migrated by the platform, and the pipeline's start failing readiness, not the host.
             var guarded = PipelineStart.Guard(services, MigratesSchema(section, configuration), settings["Provisioning:Path"], tenantId);
             // The producer adapter (I64): the platform's domain events and action request notices, in their own transactions.
             services.AddScoped<PipelinePolicies>();
+            services.AddScoped<IPipelineEscalationPolicies>(sp => sp.GetRequiredService<PipelinePolicies>());
             services.AddScoped<ProducerAdapter>();
             services.AddScoped<IActionRequestNotifications, ActionRequestNotifications>();
             services.AddScoped<SilenceHolds>();
