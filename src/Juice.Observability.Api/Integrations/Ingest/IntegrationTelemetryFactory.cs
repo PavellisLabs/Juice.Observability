@@ -111,6 +111,9 @@ namespace Juice.Observability.Api.Integrations.Ingest
             return Uri.TryCreate(full, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp) ? uri : null;
         }
 
+        /// <summary>The exporter queue: room for every span the cap lets in (at least the default 2048).</summary>
+        internal static int QueueSize(int maxSpansPerRun) => Math.Max(2048, maxSpansPerRun);
+
         internal static TagList Tags(string plugin, string instance, string state) => new() { { "plugin", plugin }, { "instance", instance }, { "state", state } };
 
         public void Dispose()
@@ -167,7 +170,7 @@ namespace Juice.Observability.Api.Integrations.Ingest
                         exporter.TimeoutMilliseconds = (int)_flush.TotalMilliseconds;
                         exporter.BatchExportProcessorOptions.ScheduledDelayMilliseconds = 1000;
                         // Room for every span the cap lets in, so the queue never drops one the cap counted as recorded (spans_dropped stays honest).
-                        exporter.BatchExportProcessorOptions.MaxQueueSize = Math.Max(2048, max);
+                        exporter.BatchExportProcessorOptions.MaxQueueSize = QueueSize(max);
                     })
                     .Build()!;
             }
