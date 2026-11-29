@@ -35,13 +35,34 @@ async function request(erin, reason) {
   await erin.waitForSelector('[data-testid=command-issued] >> text=runs once approved', { timeout: 20000 });
 }
 
+/** erin's requests still waiting (from an earlier or interrupted run): withdrawn by erin, so a new one isn't refused as a duplicate. */
+async function withdrawPending() {
+  const waiting = ((await must('erin', 'GET', await platformPath('action-requests?limit=100'))).items ?? []).filter(r => r.state === 'Pending' && r.requestedBy === 'erin');
+  for (const r of waiting) await must('erin', 'POST', await platformPath(`action-requests/${r.id}/cancellation`), {}, { allow: [409] });
+  return waiting.length;
+}
+
 try {
+  const withdrawn = await withdrawPending();
+  if (withdrawn) console.log(`withdrew ${withdrawn} of erin's waiting request(s) from earlier runs`);
   const step = steps('inbox-bell', problems);
   // Everyone signs in first: only people who have signed in are recorded with their roles, and so reached.
   const erin = await signIn(browser, 'erin', problems);
   const alice = await signIn(browser, 'alice', problems);
-  // adam's stale Approve is refused on purpose (409): that is the point of the journey, not a problem.
-  const adam = await signIn(browser, 'adam', problems, e => { if (!/409|status of 409/.test(e)) problems.push(e); });
+  // adam's stale Approve is refused on purpose, and only that: a 409 on /inbox/<id>/actions/approve (and the browser's console line for it),
+  // only while the refusal step runs. Anything else on his page is a problem.
+  let refusalExpected = false;
+  const refused = [];
+  const adam = await signIn(browser, 'adam', problems, e => {
+    if (refusalExpected && /^adam http 409 \S*\/inbox\/[0-9a-f-]{36}\/actions\/approve$/.test(e)) return;
+    if (refusalExpected && /^adam console: Failed to load resource: the server responded with a status of 409/.test(e)) return;
+    problems.push(e);
+  });
+  adam.on('response', async r => {
+    if (/\/inbox\/[0-9a-f-]{36}\/actions\/approve$/.test(r.url()) && r.request().method() === 'POST') {
+      refused.push({ status: r.status(), body: await r.json().catch(() => null) });
+    }
+  });
   for (const page of [erin, alice, adam]) await bell(page).waitFor({ timeout: 15000 });
 
   // A: approve.
@@ -74,13 +95,11 @@ try {
     expect(await itemOf(adam, reasonA).first().locator('.inbox-item-action').count() === 0, 'adam can no longer decide it');
   });
   await step(alice, 'alice')('approvals-page-reads-approved', async () => {
-    // The request itself (by its reason), then the page: the newest decided row reads "Issued by alice" (the list doesn't show reasons).
-    const asked = (await must('alice', 'GET', await platformPath('action-requests?limit=50'))).items.find(r => r.reason === reasonA);
+    // This request's own record, by its reason: the Approvals page's decided list shows no ids or reasons (only the minute asked), so a page
+    // row couldn't be told from an earlier run's. The API's record is what the page lists.
+    const asked = (await must('alice', 'GET', await platformPath('action-requests?limit=100'))).items.find(r => r.reason === reasonA);
     expect(asked && asked.state === 'Issued' && asked.decidedBy === 'alice', `the request is issued by alice (got ${asked?.state} by ${asked?.decidedBy})`);
-    await alice.goto(`${base}/approvals`);
-    const recent = alice.locator('[data-testid=approvals-decided] tbody tr', { hasText: 'Issued by alice' });
-    await recent.first().waitFor({ timeout: 20000 });
-    expect(await recent.count() > 0, 'the Approvals page lists a decision issued by alice');
+    expect(asked.requestedBy === 'erin', 'asked by erin');
   });
 
   // B: alice rejects from the bell while adam's panel can't refresh: his stale Approve is refused under his item only.
@@ -100,10 +119,18 @@ try {
   });
   await step(adam, 'adam')('refusal-under-that-item-only', async () => {
     const item = itemOf(adam, reasonB).first();
+    refused.length = 0;
+    refusalExpected = true;
     await item.locator('.inbox-item-action', { hasText: 'Approve' }).click();
     const error = item.locator('.inbox-item-error');
     await error.waitFor({ timeout: 15000 });
-    expect((await error.textContent()).trim().length > 0, 'the refusal has a sentence');
+    await until(async () => refused.length, n => n > 0, 10);
+    refusalExpected = false;
+    // The server's own answer: already decided, not some other failure.
+    expect(refused.length === 1, `adam's click posted once (${refused.length})`);
+    expect(refused[0].status === 409 && refused[0].body?.code === 'correlation_closed',
+      `the server answered 409 correlation_closed (got ${refused[0].status} ${JSON.stringify(refused[0].body)?.slice(0, 200)})`);
+    expect((await error.textContent()).includes(refused[0].body.detail), 'the sentence under the item is the server\'s detail');
     expect(await adam.locator('.inbox-item-error').count() === 1, 'the refusal shows under one item only');
     expect(await adam.locator('.inbox-error').count() === 0, 'the list-level error is not shown');
     console.log(`refusal under adam's item: ${(await error.textContent()).trim()}`);
@@ -127,12 +154,18 @@ try {
     await item.locator('.inbox-item-acknowledge').waitFor({ state: 'detached', timeout: 15000 });
   });
 
-  // Cleanup: the rule this run made stops (rules can't be deleted, only disabled).
-  await must('alice', 'PUT', `${await platformPath('rules')}/e2e-${run}`, { name: `E2E ${run}`, template: 'ErrorRate', severity: 'Critical',
-    service: `e2e-m48/svc-${run}`, threshold: 0.05, forDuration: '00:00:00', enabled: false }, { allow: [404] });
 } catch (e) {
   problems.push(e.message.split('\n')[0]);
 } finally {
   await browser.close();
+  // Cleanup, whatever happened: the rule this run made stops (rules can't be deleted, only disabled), and erin's requests still waiting are
+  // withdrawn so the next run's request isn't refused as a duplicate.
+  try {
+    await must('alice', 'PUT', `${await platformPath('rules')}/e2e-${run}`, { name: `E2E ${run}`, template: 'ErrorRate', severity: 'Critical',
+      service: `e2e-m48/svc-${run}`, threshold: 0.05, forDuration: '00:00:00', enabled: false }, { allow: [404] });
+    await withdrawPending();
+  } catch (e) {
+    problems.push(`cleanup: ${e.message.split('\n')[0]}`);
+  }
 }
 finish(problems);

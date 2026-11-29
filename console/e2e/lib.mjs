@@ -36,7 +36,10 @@ const types = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/htm
 async function serveConsoleDist(context) {
   const own = readdirSync(consoleDist);
   const port = new URL(base).port;
-  await context.route(u => u.port === port && !u.pathname.startsWith('/api') && u.pathname !== '/config.json', route => {
+  // The stack answers its API, the embedded inbox (`/notifications/api` and, for the hub's negotiate, `/notifications/hubs`) and config.json;
+  // `/notifications` alone is a Console route, so it stays ours.
+  await context.route(u => u.port === port && !u.pathname.startsWith('/api') && !u.pathname.startsWith('/notifications/api/')
+    && !u.pathname.startsWith('/notifications/hubs/') && u.pathname !== '/config.json', route => {
     const path = new URL(route.request().url()).pathname;
     const file = join(consoleDist, decodeURIComponent(path));
     if (existsSync(file) && !statSync(file).isDirectory())
