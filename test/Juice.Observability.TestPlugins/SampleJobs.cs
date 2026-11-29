@@ -131,6 +131,13 @@ namespace Juice.Observability.Tests.Integrations.Sample
             {
                 throw new InvalidOperationException($"the jobs service refused {token}");
             }
+            // The instance's own `outcome` setting (the browser journey console/e2e/integrations.mjs sets it from the Console's form): Failed makes the
+            // collection fail the way an unreachable service does. A test that sets the control's outcome on the host's singleton is not affected.
+            if (control.Result == CollectionResult.Succeeded && context.Config.ValueKind == System.Text.Json.JsonValueKind.Object
+                && context.Config.TryGetProperty("outcome", out var configured) && configured.ValueKind == System.Text.Json.JsonValueKind.String && configured.GetString() == "Failed")
+            {
+                return new CollectionOutcome(CollectionResult.Failed, IntegrationFailure.Connectivity, $"jobs service unreachable for {token}", 0, control.RetryAfter);
+            }
             context.Checkpoints.Set("jobs", context.Clock.GetUtcNow(), "cursor-1");
             if (control.OnCollect is { } hook)
             {

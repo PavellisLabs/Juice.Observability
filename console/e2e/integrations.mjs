@@ -73,6 +73,8 @@ try {
     // Required by the plugin's schema (sample.jobs: baseUrl, a string matching ^https?://).
     await alice.fill('[data-testid="if-config.baseUrl"]', 'https://jobs.example.test');
     await alice.selectOption('[data-testid="if-config.outcome"]', 'Succeeded');
+    // The plugin's floor (60 s) instead of its 5-minute default: the runs that take the instance to Failed come minutes, not tens of minutes, apart.
+    await alice.fill('[data-testid=if-interval]', '60');
     const secret = alice.locator('[data-testid^="if-secret."]').first();
     expect(await secret.getAttribute('type') === 'text', 'the secret is asked for as a reference in a text input');
     await secret.fill(SECRET_REF);
