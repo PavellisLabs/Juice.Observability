@@ -30,6 +30,11 @@ if [[ "$1" == init ]]; then
   # Called by init.sh (safe to repeat). Creates the file, or replaces the fixed placeholder an earlier version wrote, in place (cat, not mv), so the
   # container's bind mount keeps seeing it. Issued tokens are kept.
   mkdir -p "$(dirname "$file")"
+  # Docker makes an empty directory of a missing bind-mount file when a stack comes up before init ran: replaced by the file (never with content in it).
+  if [[ -d $file ]]; then
+    rmdir "$file" 2>/dev/null || { echo "$file is a directory with content: remove it, then run this again" >&2; exit 1; }
+    echo "removed the empty directory Docker made at $file"
+  fi
   if [[ ! -f $file ]]; then
     placeholder > "$file"
     echo "wrote $file"

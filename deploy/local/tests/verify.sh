@@ -10,6 +10,12 @@ cd "$(dirname "$0")/.."
 export MSYS_NO_PATHCONV=1
 source .env
 
+# A stack brought up before init.sh made the integration token file leaves Docker's empty directory in its place, and the Collector (so app ingest too) won't start.
+if [[ -d secrets/integration-otlp-tokens ]]; then
+  echo "secrets/integration-otlp-tokens is a directory (the stack came up before init): docker compose down; scripts/integration-token.sh init; docker compose up -d"
+  exit 1
+fi
+
 docker compose --profile test ps --status running --services 2>/dev/null | grep -qx otel-collector-test \
   || { echo "the test Collector is not running: docker compose --profile test up -d --wait"; exit 1; }
 
