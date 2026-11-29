@@ -23,7 +23,7 @@ namespace Juice.Observability.Api.Integrations
     internal sealed record IntegrationInstanceDto(Guid Id, string PluginKey, string? PluginName, string Name, string State, string? StateReason, int IntervalSeconds, int ConfigVersion,
         IReadOnlyList<string> Capabilities, IntegrationHealthDto Health, DateTimeOffset? LastSuccessAt, DateTimeOffset? LastRunAt, DateTimeOffset? NextRunAt,
         JsonElement? Config, JsonElement? Scope, IReadOnlyDictionary<string, string>? SecretRefs, ValidationDto? LastValidation,
-        string CreatedBy, DateTimeOffset CreatedAt, string UpdatedBy, DateTimeOffset UpdatedAt, string Etag);
+        string CreatedBy, DateTimeOffset CreatedAt, string UpdatedBy, DateTimeOffset UpdatedAt, string Etag, IReadOnlyList<Outbound.DestinationDto> Destinations);
 
     internal sealed record IntegrationInstanceRequest(string? PluginKey, string? Name, JsonElement? Config, JsonElement? Scope, Dictionary<string, string>? SecretRefs, int? IntervalSeconds);
 

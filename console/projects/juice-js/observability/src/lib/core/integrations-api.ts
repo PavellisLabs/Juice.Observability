@@ -30,12 +30,18 @@ export interface IntegrationHealthDto {
 export interface ValidationCheckDto { name: string; passed: boolean; detail: string | null; }
 export interface LastValidationDto { passed: boolean; checks: ValidationCheckDto[]; at: string; }
 
+/** A place an instance's plugin may call (integration core I3): the host and port an admin listed. `internal` allows private addresses, `allowHttp` plain http (internal only). */
+export interface DestinationDto { host: string; port: number; internal: boolean; allowHttp: boolean; }
+/** What `GET`/`PUT .../integrations/{id}/destinations` return: the list and the tag to send back in `If-Match`. */
+export interface DestinationsDto { destinations: DestinationDto[]; etag: string; }
+
 export interface IntegrationInstanceDto {
   id: string; pluginKey: string; pluginName: string | null; name: string; state: IntegrationState; stateReason: string | null; intervalSeconds: number;
   configVersion: number; capabilities: string[]; health: IntegrationHealthDto;
   lastSuccessAt: string | null; lastRunAt: string | null; nextRunAt: string | null;
   config: Record<string, unknown> | null; scope: Record<string, unknown> | null; secretRefs: Record<string, string> | null; lastValidation: LastValidationDto | null;
   createdBy: string; createdAt: string; updatedBy: string; updatedAt: string; etag: string;
+  destinations?: DestinationDto[];
 }
 
 export type MappingBasisDto = 'identifier' | 'declared' | 'rule' | 'inferred';
@@ -91,6 +97,13 @@ export class IntegrationsApi {
   }
   removeMapping(refId: string, subjectType: DeclarableSubject): Observable<void> {
     return this.tenant.pipe(switchMap(t => this.http.delete<void>(this.url(t.id, `/external-refs/${refId}/mappings/declared/${subjectType}`))));
+  }
+  destinations(id: string): Observable<DestinationsDto> {
+    return this.tenant.pipe(switchMap(t => this.http.get<DestinationsDto>(this.url(t.id, `/${id}/destinations`))));
+  }
+  /** Replaces the list. With the instance's etag (If-Match, required): 428 without it, 412 when the instance changed since it was read. Admin only. */
+  putDestinations(id: string, destinations: DestinationDto[], etag: string): Observable<DestinationsDto> {
+    return this.tenant.pipe(switchMap(t => this.http.put<DestinationsDto>(this.url(t.id, `/${id}/destinations`), { destinations }, { headers: this.ifMatch(etag) })));
   }
   create(body: IntegrationInstanceRequest): Observable<IntegrationInstanceDto> {
     return this.tenant.pipe(switchMap(t => this.http.post<IntegrationInstanceDto>(this.url(t.id, '/instances'), body, { headers: { 'Idempotency-Key': idempotencyKey() } })));

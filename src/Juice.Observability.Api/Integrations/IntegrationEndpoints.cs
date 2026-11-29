@@ -30,6 +30,7 @@ namespace Juice.Observability.Api.Integrations
             group.MapPost("/instances/{id:guid}/enable", EnableAsync);
             group.MapPost("/instances/{id:guid}/disable", DisableAsync);
             RefEndpoints.Map(group);
+            Outbound.DestinationEndpoints.Map(group);
             return group;
         }
 

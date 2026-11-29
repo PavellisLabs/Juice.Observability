@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Observable, distinctUntilChanged, forkJoin, map, skip } from 'rxjs';
@@ -6,7 +6,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { Router, RouterLink } from '@angular/router';
 import { ApiService } from '../core/api.service';
-import { IntegrationInstanceDto, IntegrationsApi, ValidationCheckDto } from '../core/integrations-api';
+import { DestinationDto, IntegrationInstanceDto, IntegrationsApi, ValidationCheckDto } from '../core/integrations-api';
 import { LinkPipe, OBSERVABILITY_CAN_ADMIN, ObservabilityLinks } from '../core/options';
 import { AgoPipe } from '../shared/format';
 import { IntegrationForm } from '../shared/integration-form';
@@ -19,6 +19,153 @@ import { integrationHealthText, integrationStateClass } from './integrations.pag
 const VALIDATABLE = ['Configured', 'Validated', 'Disabled', 'Failed'];
 const DELETABLE = ['Configured', 'Validated', 'Disabled'];
 
+/** A row of the destinations editor: the text as typed. */
+export interface DestinationDraft { host: string; port: string; internal: boolean; allowHttp: boolean; }
+
+export const MAX_DESTINATIONS = 20;
+
+/** The editor's rows as the API's body: an empty port is 443. A port that isn't a whole number goes as it is (NaN is never sent), so the server names the row. */
+export function destinationBody(rows: DestinationDraft[]): DestinationDto[] {
+  return rows.map(r => ({ host: r.host.trim(), port: r.port.trim() === '' ? 443 : /^\d+$/.test(r.port.trim()) ? Number(r.port.trim()) : 0, internal: r.internal, allowHttp: r.internal && r.allowHttp }));
+}
+
+/** The API's 400 (`errors["destinations[1].host"]`) in words, one line per message. */
+export function destinationErrors(error: unknown): string[] {
+  const errors = (error as { error?: { errors?: Record<string, unknown> } } | undefined)?.error?.errors;
+  const fields = errors && typeof errors === 'object' ? Object.entries(errors) : [];
+  const lines = fields.flatMap(([field, messages]) => (Array.isArray(messages) ? messages : [messages]).filter(m => typeof m === 'string').map(m => `${field}: ${m}`));
+  return lines.length ? lines : [problemText(error)];
+}
+
+/**
+ * The hosts and ports an instance's plugin may call, and nothing else (W-27). Everyone who can read the instance sees them; an admin edits the whole list,
+ * which is saved with the instance's etag: when someone changed the instance since it was read, the page says to reload instead of saving. Host text comes
+ * from an admin and is only ever interpolated.
+ */
+@Component({
+  selector: 'jc-instance-destinations',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [MatButtonModule],
+  template: `
+    <section class="jc-card" data-testid="destinations">
+      <h2>Destinations</h2>
+      <p class="jc-small jc-muted">The only hosts this integration’s plugin may call. Calls to anything else are refused, so an empty list refuses every call. Loopback and
+        link-local addresses are never allowed; an <em>internal</em> destination may be a private address, and only an internal one may use plain http.</p>
+      @if (data.error()) { <p class="jc-error" data-testid="destinations-error">{{ error() }}</p> }
+      @if (stale()) {
+        <div class="jc-notice" role="alert" data-testid="destinations-stale">
+          <p>This instance was changed by someone else since you opened it. Reload to see the current list.</p>
+          <button mat-flat-button data-testid="destinations-reload" (click)="reload()">Reload</button>
+        </div>
+      }
+      @if (saveError().length) {
+        <ul class="jc-error" role="alert" data-testid="destinations-save-error">@for (m of saveError(); track $index) { <li>{{ m }}</li> }</ul>
+      }
+      @if (list(); as rows) {
+        @if (draft(); as edit) {
+          @for (r of edit; track $index) {
+            <div class="jc-row" data-testid="destination-edit-row">
+              <input data-testid="destination-host-input" aria-label="Host" placeholder="api.example.com" [value]="r.host" (input)="text($index, 'host', $event)" />
+              <input data-testid="destination-port-input" aria-label="Port" placeholder="443" size="5" [value]="r.port" (input)="text($index, 'port', $event)" />
+              <label><input type="checkbox" data-testid="destination-internal-input" [checked]="r.internal" (change)="flag($index, 'internal', $event)" /> internal</label>
+              <label><input type="checkbox" data-testid="destination-http-input" [checked]="r.allowHttp" [disabled]="!r.internal" (change)="flag($index, 'allowHttp', $event)" /> plain http</label>
+              <button mat-button data-testid="destination-remove" [disabled]="busy()" (click)="removeRow($index)">Remove</button>
+            </div>
+          }
+          <div class="jc-row">
+            <button mat-button data-testid="destination-add" [disabled]="busy() || edit.length >= max" (click)="addRow()">Add destination</button>
+            <button mat-flat-button data-testid="destinations-save" [disabled]="busy()" (click)="save()">Save</button>
+            <button mat-button data-testid="destinations-cancel" [disabled]="busy()" (click)="cancel()">Cancel</button>
+          </div>
+        } @else {
+          @if (rows.length === 0) {
+            <p class="jc-muted" data-testid="destinations-empty">No destinations: every outbound call is refused.</p>
+          } @else {
+            <table class="jc-table">
+              <thead><tr><th>Host</th><th>Port</th><th>Kind</th></tr></thead>
+              <tbody>
+                @for (d of rows; track $index) {
+                  <tr data-testid="destination-row">
+                    <td class="jc-mono" data-testid="destination-host">{{ d.host }}</td>
+                    <td class="jc-mono">{{ d.port }}</td>
+                    <td>{{ d.internal ? 'internal' : 'public' }}{{ d.allowHttp ? ', plain http' : '' }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          }
+          @if (admin()) { <button mat-button data-testid="destinations-edit" [disabled]="busy()" (click)="edit(rows)">Edit</button> }
+          @else { <p class="jc-muted jc-small" data-testid="destinations-readonly">Read-only: the admin role changes the list.</p> }
+        }
+      }
+    </section>`,
+})
+export class InstanceDestinations {
+  private readonly api = inject(IntegrationsApi);
+  private readonly canAdmin = inject(OBSERVABILITY_CAN_ADMIN);
+  readonly instanceId = input.required<string>();
+  /** The instance's etag as the page read it: a change (the page reloaded the instance) reads the list again. */
+  readonly tag = input<string>('');
+  readonly changed = output<void>();
+  protected readonly max = MAX_DESTINATIONS;
+  protected readonly admin = () => this.canAdmin();
+  protected readonly draft = signal<DestinationDraft[] | null>(null);
+  protected readonly busy = signal(false);
+  protected readonly stale = signal(false);
+  protected readonly saveError = signal<string[]>([]);
+
+  protected readonly data = apiResource({
+    params: () => ({ id: this.instanceId(), tag: this.tag() }),
+    stream: ({ params }) => this.api.destinations(params.id),
+  });
+  protected readonly error = computed(() => problemText(this.data.error()));
+  protected readonly list = computed(() => this.data.value()?.destinations ?? null);
+
+  protected edit(rows: DestinationDto[]) {
+    this.saveError.set([]);
+    this.draft.set(rows.map(d => ({ host: d.host, port: String(d.port), internal: d.internal, allowHttp: d.allowHttp })));
+  }
+
+  protected cancel() { this.draft.set(null); this.saveError.set([]); }
+
+  protected reload() {
+    this.stale.set(false);
+    this.draft.set(null);
+    this.saveError.set([]);
+    this.changed.emit();
+    this.data.reload();
+  }
+
+  protected addRow() { this.draft.update(d => [...(d ?? []), { host: '', port: '443', internal: false, allowHttp: false }]); }
+  protected removeRow(i: number) { this.draft.update(d => (d ?? []).filter((_, n) => n !== i)); }
+  protected text(i: number, field: 'host' | 'port', e: Event) {
+    const value = (e.target as HTMLInputElement).value;
+    this.draft.update(d => (d ?? []).map((r, n) => (n === i ? { ...r, [field]: value } : r)));
+  }
+  protected flag(i: number, field: 'internal' | 'allowHttp', e: Event) {
+    const value = (e.target as HTMLInputElement).checked;
+    this.draft.update(d => (d ?? []).map((r, n) => (n === i ? { ...r, [field]: value, ...(field === 'internal' && !value ? { allowHttp: false } : {}) } : r)));
+  }
+
+  protected save() {
+    const rows = this.draft();
+    const etag = this.data.value()?.etag;
+    if (!rows || !etag || !this.canAdmin()) return;
+    this.busy.set(true);
+    this.saveError.set([]);
+    this.api.putDestinations(this.instanceId(), destinationBody(rows), etag).subscribe({
+      next: () => { this.busy.set(false); this.draft.set(null); this.changed.emit(); this.data.reload(); },
+      error: e => {
+        this.busy.set(false);
+        const status = (e as { status?: number }).status;
+        if (status === 412) { this.stale.set(true); return; }
+        this.saveError.set(status === 403 ? ['Changing destinations needs the admin role in this deployment’s tenant.']
+          : status === 428 ? ['Reload the instance before changing it.'] : status === 400 ? destinationErrors(e) : [problemText(e)]);
+      },
+    });
+  }
+}
+
 /**
  * One integration instance: state, health and the last validation for everyone; for an admin also its configuration and secret references
  * (never a secret value) and the controls to edit, validate, enable, disable and delete it. Every change carries the instance's etag, so a
@@ -27,7 +174,7 @@ const DELETABLE = ['Configured', 'Validated', 'Disabled'];
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [LinkPipe, RouterLink, DatePipe, MatButtonModule, MatProgressBarModule, ContextBar, AgoPipe, IntegrationForm, InstanceReferences],
+  imports: [LinkPipe, RouterLink, DatePipe, MatButtonModule, MatProgressBarModule, ContextBar, AgoPipe, IntegrationForm, InstanceReferences, InstanceDestinations],
   template: `
     <jc-context-bar>
       <h1>{{ item()?.name ?? 'Integration' }}</h1>
@@ -113,6 +260,8 @@ const DELETABLE = ['Configured', 'Validated', 'Disabled'];
           </ul>
         </section>
       }
+
+      <jc-instance-destinations [instanceId]="i.id" [tag]="i.etag" (changed)="data.reload()" />
 
       <jc-instance-references [instanceId]="i.id" />
 

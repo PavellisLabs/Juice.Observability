@@ -271,3 +271,21 @@ BEGIN
 END $EF$;
 COMMIT;
 
+START TRANSACTION;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM integrations.__ef_migrations_history WHERE "MigrationId" = '20261129050913_IntegrationsDestinations') THEN
+    ALTER TABLE integrations.integration_instances ADD destinations jsonb NOT NULL DEFAULT ('[]'::jsonb);
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM integrations.__ef_migrations_history WHERE "MigrationId" = '20261129050913_IntegrationsDestinations') THEN
+    INSERT INTO integrations.__ef_migrations_history ("MigrationId", "ProductVersion")
+    VALUES ('20261129050913_IntegrationsDestinations', '10.0.15');
+    END IF;
+END $EF$;
+COMMIT;
+

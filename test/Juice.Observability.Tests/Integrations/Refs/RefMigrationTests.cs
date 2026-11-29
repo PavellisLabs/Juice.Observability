@@ -45,11 +45,17 @@ namespace Juice.Observability.Tests.Integrations.Refs
                 .UseNpgsql(database.ConnectionString, npgsql => npgsql.MigrationsHistoryTable("__ef_migrations_history", "integrations"));
             await using var db = new IntegrationsDbContext(options.Options);
             await db.GetService<IMigrator>().MigrateAsync(I1, Ct);
-            var instance = new IntegrationInstance { TenantId = tenant, PluginKey = "sample.jobs", Name = "jobs", CreatedBy = "t", UpdatedBy = "t", CreatedAt = DateTimeOffset.UtcNow, UpdatedAt = DateTimeOffset.UtcNow };
-            db.Instances.Add(instance);
-            db.Checkpoints.Add(new IntegrationCheckpointRow { InstanceId = instance.Id, Stream = "jobs", Watermark = DateTimeOffset.UtcNow, Cursor = "c1", UpdatedAt = DateTimeOffset.UtcNow });
+            // Raw SQL: the model has columns (I3's destinations) that this older schema doesn't, so EF can't insert the instance.
+            var id = Guid.CreateVersion7();
+            var empty = "{}";
+            await db.Database.ExecuteSqlAsync($"""
+                INSERT INTO integrations.integration_instances (id, tenant_id, plugin_key, name, config, config_version, secret_refs, scope, interval_seconds, state,
+                    consecutive_failures, version, row_version, created_by, created_at, updated_by, updated_at)
+                VALUES ({id}, {tenant}, 'sample.jobs', 'jobs', {empty}::jsonb, 0, {empty}::jsonb, {empty}::jsonb, 0, 'Configured', 0, 1, 1, 't', now(), 't', now())
+                """, Ct);
+            db.Checkpoints.Add(new IntegrationCheckpointRow { InstanceId = id, Stream = "jobs", Watermark = DateTimeOffset.UtcNow, Cursor = "c1", UpdatedAt = DateTimeOffset.UtcNow });
             await db.SaveChangesAsync(Ct);
-            return instance.Id;
+            return id;
         }
 
         [Fact]

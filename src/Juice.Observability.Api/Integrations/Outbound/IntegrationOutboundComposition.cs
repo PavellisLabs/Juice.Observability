@@ -1,13 +1,18 @@
+using Microsoft.Extensions.DependencyInjection.Extensions;
+
 namespace Juice.Observability.Api.Integrations.Outbound
 {
     /// <summary>
-    /// What the <c>integrations</c> module registers for outbound calls (I3, slice B): the destination list, <see cref="IIntegrationHttpFactory"/> and the metrics.
-    /// A stub until slice B fills it. Register the factory with <c>AddSingleton</c>: the defaults only fill what is left unset.
+    /// What the <c>integrations</c> module registers for a plugin's outbound calls (W-27): the options, the metric and the factory that takes the place of the
+    /// default one (which refuses every call). The factory is registered with <c>AddSingleton</c>: the last registration wins, and the defaults only fill what is left unset.
     /// </summary>
     internal static class IntegrationOutboundComposition
     {
         public static void Add(IModuleServicesBuilder module)
         {
+            module.Services.Configure<IntegrationsHttpOptions>(module.Configuration.GetSection(IntegrationsHttpOptions.Section));
+            module.Services.TryAddSingleton<IntegrationHttpMetrics>();
+            module.Services.AddSingleton<IIntegrationHttpFactory, IntegrationHttpFactory>();
         }
     }
 }
