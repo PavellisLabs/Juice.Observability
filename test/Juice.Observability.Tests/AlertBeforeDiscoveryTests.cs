@@ -79,14 +79,14 @@ namespace Juice.Observability.Tests
                     Open(otherTenant.Id, otherRule.Id, otherRule.Key, "service:orders@production"));
                 db.AddRange(exact, atEu, slashed, namespaced, host, other);
                 await db.SaveChangesAsync(Ct);
-                await ReconcileAsync(db, tenant, ("", "orders"), ("shop", "billing"));
+                await ReconcileAsync(db, tenant, ("", "orders"), ("shop", "billing"), ("", "orders@eu"));
             }
 
             await using var check = database.Context();
             var orders = (await check.Services.SingleAsync(s => s.Namespace == "" && s.Name == "orders", Ct)).Id;
             async Task<Guid?> Subject(Alert a) => (await check.Alerts.AsNoTracking().SingleAsync(x => x.Id == a.Id, Ct)).SubjectId;
             Assert.Equal(orders, await Subject(exact));
-            Assert.Null(await Subject(atEu));        // the service "orders@eu", not "orders"
+            Assert.Null(await Subject(atEu));        // service "orders" in environment "eu@production" or service "orders@eu" in "production": the evaluator decides
             Assert.Null(await Subject(slashed));     // could be namespace shop's "billing" or the empty namespace's "shop/billing"
             Assert.Null(await Subject(namespaced));  // no service yet
             Assert.Null(await Subject(host));
@@ -99,13 +99,22 @@ namespace Juice.Observability.Tests
 
         /// <summary>An open alert stored before the fix (no environment, no subject) is filled in by the next evaluation; a host alert and another tenant's are not.</summary>
         [Fact]
-        public async Task Evaluation_fills_an_open_alert_stored_without_environment_or_subject_Async()
+        public Task Evaluation_fills_an_open_alert_stored_without_environment_or_subject_Async() => EvaluationFillsAsync("", "legacy");
+
+        /// <summary>The same for a namespaced service, which discovery leaves to the evaluator (its key can't tell the namespace from a slash in the name).</summary>
+        [Fact]
+        public Task Evaluation_links_an_alert_for_a_namespaced_service_Async() => EvaluationFillsAsync($"demo-shop-{_run}", "checkout");
+
+        private async Task EvaluationFillsAsync(string ns, string name)
         {
             LocalStack.RequireAvailable();
             await using var database = await LocalStack.CreateDatabaseAsync();
-            var (service, metric) = ($"abd-{_run}-legacy", $"abd.{_run}.legacy");
-            var resource = new[] { ("service.name", service), ("deployment.environment.name", "production") };
-            var definition = Definition($"abd-{_run}-l", service, metric);
+            var (service, metric) = ($"abd-{_run}-{name}", $"abd.{_run}.{name}");
+            var subject = $"service:{(ns.Length == 0 ? service : $"{ns}/{service}")}@production";
+            var resource = ns.Length == 0
+                ? new[] { ("service.name", service), ("deployment.environment.name", "production") }
+                : [("service.name", service), ("service.namespace", ns), ("deployment.environment.name", "production")];
+            var definition = Definition($"abd-{_run}-{name}", ns.Length == 0 ? service : $"{ns}/{service}", metric);
             Rule rule;
             Alert legacy, host, other;
             Guid tenant;
@@ -116,13 +125,15 @@ namespace Juice.Observability.Tests
                 db.Tenants.Add(otherTenant);
                 await db.SaveChangesAsync(Ct);
                 rule = await AddRuleAsync(db, tenant, definition);
-                var otherRule = await AddRuleAsync(db, otherTenant.Id, Definition($"abd-{_run}-o", service, metric));
-                (legacy, host, other) = (Open(tenant, rule.Id, rule.Key, $"service:{service}@production"),
+                var otherRule = await AddRuleAsync(db, otherTenant.Id, Definition($"abd-{_run}-{name}-o", service, metric));
+                // Discovery meets the service first, so it cannot be what links the alert stored after: only the evaluator can fill the subject.
+                await ReconcileAsync(db, tenant, (ns, service));
+                (legacy, host, other) = (Open(tenant, rule.Id, rule.Key, subject),
                     Open(tenant, rule.Id, rule.Key, "host:web-1", HealthSubject.Host),
-                    Open(otherTenant.Id, otherRule.Id, otherRule.Key, $"service:{service}@production"));
+                    Open(otherTenant.Id, otherRule.Id, otherRule.Key, subject));
                 db.AddRange(legacy, host, other);
                 await db.SaveChangesAsync(Ct);
-                await ReconcileAsync(db, tenant, ("", service));   // discovery has met the service, as it does after the alert was stored
+                Assert.Null((await db.Alerts.AsNoTracking().SingleAsync(a => a.Id == legacy.Id, Ct)).SubjectId);
             }
             await LocalStack.SendAsync("metrics", OtlpMetrics.Gauge(resource, metric, [], (DateTimeOffset.UtcNow.AddMinutes(-1), 99)));
             for (var i = 0; i < 100 && int.Parse(await LocalStack.ClickHouseAsync($"SELECT count() FROM otel.otel_metrics_gauge WHERE MetricName = '{metric}'")) < 1; i++)
