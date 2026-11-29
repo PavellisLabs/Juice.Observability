@@ -595,5 +595,5 @@ with the Collector's ClickHouse pool at 32 connections, on a ClickHouse already 
 
 The capacity view is the capacity module's (core 2.0 M5), calibrated on the reference host: on another machine it shows utilisation only, and says so. To calibrate
 it on yours, run the scale steps there (`deploy/local/scale/steps.sh`, on a stack that isn't serving, with `HELD_OUT` steps to check
-it, and `CALIBRATION_MJS` naming the module's calibration script), and give the file it writes to the module as `Capacity:CalibrationFile`: the view then sets each
+it, and `CALIBRATION_MJS` naming the module's calibration script, by any path, relative or absolute), and give the file it writes to the module as `Capacity:CalibrationFile`: the view then sets each
 figure beside what that machine measured where every line held, and where one crossed. The core reads no calibration.
