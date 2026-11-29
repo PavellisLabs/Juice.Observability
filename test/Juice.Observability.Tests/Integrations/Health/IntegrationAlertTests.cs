@@ -185,7 +185,7 @@ namespace Juice.Observability.Tests.Integrations.Health
             Assert.Equal("integration:" + id.ToString("N"), alert.SubjectKey);
             Assert.True(SilenceMatcher.Matches(Make([IntegrationHealthRule.Key]), context));
             Assert.True(SilenceMatcher.Matches(Make([], all: true), context));
-            // Silencing one instance isn't possible yet (a silence can't match a subject key): by rule key, or all alerts. A silence on a service or host never holds it.
+            // One instance is silenced by its subject key (see the Silences tests), the rule's alerts by rule key, all of them by allAlerts. A silence on a service or host never holds it.
             Assert.False(SilenceMatcher.Matches(Make([IntegrationHealthRule.Key], service: "orders"), context));
             Assert.False(SilenceMatcher.Matches(Make(["other-rule"]), context));
         }
