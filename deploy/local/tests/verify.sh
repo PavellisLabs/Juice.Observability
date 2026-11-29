@@ -191,6 +191,15 @@ platform_post() {
 check "platform receiver: no token → 401" "$(platform_post)" "401"
 check "platform receiver: an application token → 401" "$(platform_post -H "Authorization: Bearer $TOKEN")" "401"
 check "platform receiver: the platform token → 200" "$(platform_post -H "Authorization: Bearer $PLATFORM_TOKEN")" "200"
+integration_post() { # the integration receiver (4320): its own token file; the identity comes from the token (docs/integrations-ingest.md)
+  curl -s -m 30 -o /dev/null -w '%{http_code}' --ssl-no-revoke --cacert "$CA" -H 'Content-Type: application/json' "$@" \
+    -d '{"resourceSpans":[]}' https://localhost:4320/v1/traces
+}
+PLACEHOLDER=$(head -1 secrets/integration-otlp-tokens | cut -d' ' -f1)
+check "integration receiver: no token → 401" "$(integration_post)" "401"
+check "integration receiver: an application token → 401" "$(integration_post -H "Authorization: Bearer $TOKEN")" "401"
+check "integration receiver: the platform token → 401" "$(integration_post -H "Authorization: Bearer $PLATFORM_TOKEN")" "401"
+check "application receiver: the integration file's placeholder → 401" "$(post traces "$traces" -H "Authorization: Bearer $PLACEHOLDER")" "401"
 recent="TimeUnix > now() - INTERVAL 5 MINUTE"
 platform="ResourceAttributes['juice.platform_tenant_id'] = 'juice-platform'"
 check "the Collector's own metrics arrive under juice-platform" \

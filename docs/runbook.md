@@ -114,6 +114,22 @@ For the application tokens:
 
 Token changes need the restart; this was tested.
 
+## Integration tokens (issue, rotate, revoke)
+
+An integration instance sends its own telemetry to the Collector's integration receiver (`otlp/integrations`, port 4320) with a token
+that names it: `jit_<pluginKey>_<instanceId>_<64 hex>`. The Collector takes the instance and kind from that token, so a plugin can
+only report as itself (`integrations-ingest.md`). The tokens live in `secrets/integration-otlp-tokens`, apart from `otlp-tokens`.
+
+- **Issue.** `deploy/local/scripts/integration-token.sh issue <pluginKey> <instanceId>` prints the token once and appends the line.
+  Restart the Collector (`docker compose restart otel-collector`). Put the token in the instance's `otlpToken` secret.
+- **Rotate.** Issue a new token, restart the Collector, switch the instance's secret to it, then delete the old line by hand and
+  restart again.
+- **Revoke.** `integration-token.sh revoke <instanceId>` removes every token of the instance. Restart the Collector. Until then
+  the old token still sends as that one instance and no other. Deleting an instance does not revoke its token: revoke it too.
+- **List.** `integration-token.sh list` shows plugin and instance per token, never the secret.
+- **A token can't be forged into another identity.** The part before the secret is only read after the Collector has authenticated
+  the whole token against the file. Records sent with another token's identity attributes get the sender's.
+
 ## Change rules, endpoints or the allowlist
 
 Rules belong to one side. Endpoints, routes and the allowlist are the notification pipeline's, and come from its provisioning file or its admin pages.

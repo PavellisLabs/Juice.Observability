@@ -11,6 +11,9 @@ when it is missing, and what only Juice services provide.
   (a line of `deploy/local/secrets/otlp-tokens`). The Collector is the trust boundary: it removes any tenant attribute a
   client sends, stamps the deployment's tenant, and redacts credential-like attributes. Telemetry written to ClickHouse
   any other way is not seen.
+- Integration plugins' own telemetry goes to a separate receiver (HTTP `4320`, a token per instance, `docs/integrations-ingest.md`).
+  The Collector strips any `juice.integration.*` attribute an application sends and takes the instance and kind of an integration's
+  records from its token.
 - If you already run a Collector (or an agent such as Grafana Alloy), add an OTLP exporter to the platform's Collector:
 
   ```yaml
