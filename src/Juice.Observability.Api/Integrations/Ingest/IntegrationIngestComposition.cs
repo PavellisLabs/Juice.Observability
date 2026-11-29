@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Options;
+
 namespace Juice.Observability.Api.Integrations.Ingest
 {
     /// <summary>
@@ -6,10 +8,13 @@ namespace Juice.Observability.Api.Integrations.Ingest
     /// </summary>
     internal static class IntegrationIngestComposition
     {
-        public static void Add(IModuleServicesBuilder module)
+        public static void Add(IModuleServicesBuilder module) => AddOptions(module.Services, module.Configuration);
+
+        internal static void AddOptions(IServiceCollection services, IConfiguration configuration)
         {
-            module.Services.Configure<IntegrationsOtlpOptions>(module.Configuration.GetSection(IntegrationsOtlpOptions.Section));
-            module.Services.AddSingleton<IIntegrationTelemetryFactory, IntegrationTelemetryFactory>();
+            services.AddOptions<IntegrationsOtlpOptions>().Bind(configuration.GetSection(IntegrationsOtlpOptions.Section)).ValidateOnStart();
+            services.AddSingleton<IValidateOptions<IntegrationsOtlpOptions>, IntegrationsOtlpOptionsValidator>();
+            services.AddSingleton<IIntegrationTelemetryFactory, IntegrationTelemetryFactory>();
         }
     }
 }
