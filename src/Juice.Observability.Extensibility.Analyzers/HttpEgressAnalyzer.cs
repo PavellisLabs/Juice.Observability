@@ -13,7 +13,8 @@ namespace Juice.Observability.Extensibility.Analyzers
     /// <para>
     /// Active in a compilation that declares a type implementing <c>IIntegrationPlugin</c> or <c>IIntegrationCollector</c>, or when the MSBuild property
     /// <c>JuiceIntegrationPlugin</c> is <c>true</c> (a helper project of a plugin). Banned: <c>HttpClient</c> and the handlers under it, sockets, <c>SslStream</c>,
-    /// <c>WebRequest</c> and <c>WebClient</c>, <c>ClientWebSocket</c>, QUIC, <c>IHttpClientFactory</c> and <c>AddHttpClient</c>, and any type derived from one of them.
+    /// <c>WebRequest</c> and <c>WebClient</c>, <c>ClientWebSocket</c>, QUIC, <c>IHttpClientFactory</c> and <c>AddHttpClient</c>, <c>SmtpClient</c>, <c>Ping</c>,
+    /// <c>Dns</c>, <c>Process</c> and <c>ProcessStartInfo</c>, and any type derived from one of them. Generated code is analyzed too.
     /// Exceptions and enums of those namespaces (<c>SocketException</c>, <c>SocketError</c>) open nothing, so they are allowed. Reflection and native code are left to review.
     /// </para>
     /// </summary>
@@ -36,7 +37,9 @@ namespace Juice.Observability.Extensibility.Analyzers
 
         private static readonly ImmutableHashSet<string> BannedTypes = ImmutableHashSet.Create(StringComparer.Ordinal,
             "System.Net.Http.HttpClient", "System.Net.Http.HttpMessageInvoker", "System.Net.Http.HttpClientHandler", "System.Net.Http.SocketsHttpHandler",
-            "System.Net.Http.IHttpClientFactory", "System.Net.Security.SslStream", "System.Net.WebRequest", "System.Net.WebClient", "System.Net.WebSockets.ClientWebSocket");
+            "System.Net.Http.IHttpClientFactory", "System.Net.Security.SslStream", "System.Net.WebRequest", "System.Net.WebClient", "System.Net.WebSockets.ClientWebSocket",
+            // Other ways out: mail, ICMP, DNS (a lookup can carry data out), and starting a process (which has a network of its own).
+            "System.Net.Mail.SmtpClient", "System.Net.NetworkInformation.Ping", "System.Net.Dns", "System.Diagnostics.Process", "System.Diagnostics.ProcessStartInfo");
 
         private static readonly string[] BannedNamespaces = ["System.Net.Sockets", "System.Net.Quic"];
 
@@ -44,7 +47,8 @@ namespace Juice.Observability.Extensibility.Analyzers
 
         public override void Initialize(AnalysisContext context)
         {
-            context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
+            // Generated code is plugin code too: an auto-generated or *.g.cs file is no way round the rule.
+            context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.Analyze | GeneratedCodeAnalysisFlags.ReportDiagnostics);
             context.EnableConcurrentExecution();
             context.RegisterCompilationStartAction(start =>
             {

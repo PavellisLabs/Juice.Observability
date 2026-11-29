@@ -53,8 +53,15 @@ namespace Juice.Observability.Api.Integrations
                 }
                 kept = ChangeSanitizer.Attributes(attributes.ToDictionary(a => a.Key, a => (string?)a.Value), out _);
             }
-            return new BufferedChange(kind, change.ExternalKey, summary, change.OccurredAt, change.Subject, ChangeRecorder.Environment(change.Environment),
-                ChangeRecorder.Version(change.FromVersion), toVersion, kept);
+            // The sanitized text is what is stored: it must still be well-formed (a cut or a mask must not leave a broken character, which the INSERT would refuse
+            // and take the run's whole outcome with it).
+            var environment = ChangeRecorder.Environment(change.Environment);
+            var fromVersion = ChangeRecorder.Version(change.FromVersion);
+            if (!SinkChecks.Clean(summary) || !Plain(environment) || !Plain(fromVersion) || !Plain(toVersion) || kept.Any(a => !SinkChecks.Clean(a.Value)))
+            {
+                return null;
+            }
+            return new BufferedChange(kind, change.ExternalKey, summary, change.OccurredAt, change.Subject, environment, fromVersion, toVersion, kept);
         }
 
         /// <summary>Null is fine (an optional field); text must have no control or bidirectional character and be well-formed UTF-16.</summary>

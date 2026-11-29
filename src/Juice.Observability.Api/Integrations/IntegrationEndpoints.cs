@@ -437,15 +437,10 @@ namespace Juice.Observability.Api.Integrations
                 {
                     // A call we stopped waiting for is cancelled and its run objects closed now (its outbound client refuses from here on), as a run's are when it ends;
                     // only the scope (the plugin's database context) outlives it.
-                    try
-                    {
-                        timeout.Cancel();
-                    }
-                    catch (ObjectDisposedException)
-                    {
-                    }
-                    await scope.ServiceProvider.GetRequiredService<RunResources>().DisposeAsync();
-                    _ = call.ContinueWith(_ => scope.DisposeAsync().AsTask(), TaskScheduler.Default);
+                    // A callback the plugin registered on its token may throw when it is cancelled (an AggregateException from Cancel): that never turns the timeout
+                    // into a 500, and the run objects and the scope are released all the same.
+                    await IntegrationRunServices.AbandonAsync(timeout, scope.ServiceProvider.GetRequiredService<RunResources>(),
+                        () => _ = call.ContinueWith(_ => scope.DisposeAsync().AsTask(), TaskScheduler.Default));
                 }
                 else
                 {

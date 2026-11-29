@@ -292,6 +292,30 @@ namespace Juice.Observability.Tests.Integrations.Changes
         }
 
         [Fact]
+        public async Task Unresolved_first_change_does_not_hide_a_valid_repeat_of_its_key()
+        {
+            await using var host = await IntegrationHealthHost.StartAsync(compose: Compose);
+            var instance = await host.AddAsync();
+            var measurements = new List<(double Value, Dictionary<string, object?> Tags)>();
+            using var listener = Listen("juice.integration.sink.writes", measurements);
+
+            // "same" is first reported for a service that doesn't exist, then with no subject: the second is the change. "lost" has no resolvable report at all.
+            await host.RunAsync(instance, sinks =>
+            {
+                Assert.Equal(SinkWrite.Accepted, sinks.Changes.Record(new(IntegrationChangeKind.Deployment, "same", "unresolvable", Ago(5), CoreEntityRef.Service("shop", "ghost"))));
+                Assert.Equal(SinkWrite.Accepted, sinks.Changes.Record(new(IntegrationChangeKind.Deployment, "same", "valid", Ago(5))));
+                Assert.Equal(SinkWrite.Accepted, sinks.Changes.Record(new(IntegrationChangeKind.Deployment, "lost", "unresolvable", Ago(5), CoreEntityRef.Service("shop", "ghost"))));
+            });
+
+            var change = Assert.Single(await ChangesAsync(host));
+            Assert.Equal(("same", "valid"), (change.ExternalKey, change.Summary));
+            lock (measurements)
+            {
+                Assert.Equal(1, measurements.Where(m => m.Tags["sink"] is "changes" && m.Tags["result"] is "unresolved").Sum(m => m.Value));
+            }
+        }
+
+        [Fact]
         public async Task Concurrent_run_and_identical_key_from_two_instances_both_kept()
         {
             await using var host = await IntegrationHealthHost.StartAsync(compose: Compose);

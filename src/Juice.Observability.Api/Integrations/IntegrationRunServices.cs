@@ -110,6 +110,33 @@ namespace Juice.Observability.Api.Integrations
     internal static class IntegrationRunServices
     {
         /// <summary>
+        /// A call the host stopped waiting for: its token is cancelled and its run objects closed now, and <paramref name="releaseLater"/> hands the rest (the scope)
+        /// to the end of the call. A callback the plugin registered on its token may throw when it is cancelled (an <see cref="AggregateException"/> from
+        /// <c>Cancel</c>): that is no failure of the host's, and the run objects are closed and the rest released all the same.
+        /// </summary>
+        public static async Task AbandonAsync(CancellationTokenSource token, RunResources resources, Action releaseLater)
+        {
+            try
+            {
+                token.Cancel();
+            }
+            catch (Exception e) when (e is AggregateException or ObjectDisposedException)
+            {
+            }
+            finally
+            {
+                try
+                {
+                    await resources.DisposeAsync();
+                }
+                finally
+                {
+                    releaseLater();
+                }
+            }
+        }
+
+        /// <summary>
         /// The defaults, registered after the outbound and ingest compositions: those register their factories with <c>AddSingleton</c> (the last registration wins),
         /// and these only fill what they left unset.
         /// </summary>
