@@ -339,6 +339,13 @@ pipeline stops getting notifications out. The alarm never goes through the pipel
     `resolved`, with `reconcile: true`. A `resolved` for a cause that isn't open is a no-op, so a receiver can always act on it.
   - Each post has a fresh `webhook-id`: dedupe on it, as for webhooks.
 
+## Upgrading to 2.0: the integration token file
+
+2.0 mounts `secrets/integration-otlp-tokens` into the Collector as a file. On an existing deployment, run `scripts/init.sh` (or
+`scripts/integration-token.sh init`) **before** `docker compose up`. Without it Docker creates a directory at that path, the Collector doesn't
+start, and application ingest stops with it. If that happened: `docker compose down`, run `scripts/integration-token.sh init` (it removes the empty
+directory and writes the file), then `up` again. `tests/verify.sh` stops with this message when the path is a directory.
+
 ## Moving to a tenant Id
 
 A deployment installed before the tenant pattern names its tenant (`local-dev`, say). The pattern makes the tenant its Id from juice-tenants,
