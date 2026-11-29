@@ -189,6 +189,7 @@ namespace Juice.Observability.Rules
                 var existing = await db.Rules.Where(r => r.TenantId == tenantId && keys.Contains(r.Key)).ToDictionaryAsync(r => r.Key, ct);
                 int created = 0, updated = 0;
                 var conflicts = new List<string>();
+                var conflictKeys = new List<string>();
                 foreach (var (spec, definition) in definitions)
                 {
                     var hash = definition.Hash();
@@ -209,6 +210,7 @@ namespace Juice.Observability.Rules
                         // A user's rule, or a platform rule of another template (another module's, or the core's own): never taken over or changed.
                         // The one exception is a burn rule set aside by the documented rollback (docs/deployment.md), restored below.
                         conflicts.Add($"rule '{spec.Key}' ({rule.ManagedBy}, {rule.Template}) holds a key the platform keeps for {Template} alerts, so '{spec.Key}' alerts are not raised");
+                        conflictKeys.Add(spec.Key);
                         continue;
                     }
                     else if (rule.DefinitionHash != hash || !rule.Enabled || rule.Template != known)
@@ -242,7 +244,7 @@ namespace Juice.Observability.Rules
                 }
                 // Flushed in the transaction, not committed: a second call in the scope sees these rows, and nothing else does until the module saves.
                 await db.SaveChangesAsync(ct);
-                return new ManagedRulesResult(created, updated, conflicts);
+                return new ManagedRulesResult(created, updated, conflicts) { ConflictKeys = conflictKeys };
             }
             catch
             {
@@ -276,10 +278,10 @@ namespace Juice.Observability.Rules
             var ruleIds = Rules(tenantId, known).AsNoTracking().Select(r => new { r.Id, r.Key });
             var alerts = from a in db.Alerts.AsNoTracking().Where(a => a.TenantId == tenantId && keys.Contains(a.DedupKey))
                          join r in ruleIds on a.RuleId equals r.Id
-                         select new { a.Id, RuleKey = r.Key, a.DedupKey, a.SubjectKey, a.State, a.FiredAt, a.LastValue, a.ResolvedAt, a.Severity };
+                         select new { a.Id, RuleKey = r.Key, a.DedupKey, a.SubjectKey, a.State, a.FiredAt, a.LastValue, a.ResolvedAt, a.Severity, a.NoData };
             var open = await alerts.Where(a => a.State != AlertState.Resolved).OrderByDescending(a => a.Id).ToListAsync(ct);
             var resolved = await alerts.Where(a => a.State == AlertState.Resolved).OrderByDescending(a => a.Id).Take(Math.Clamp(resolvedLimit, 0, MaxResolved)).ToListAsync(ct);
-            return [.. open.Concat(resolved).Select(a => new SourceAlert(a.Id, a.RuleKey, a.DedupKey, a.SubjectKey, a.State.ToString(), a.FiredAt, a.LastValue, a.ResolvedAt, a.Severity.ToString()))];
+            return [.. open.Concat(resolved).Select(a => new SourceAlert(a.Id, a.RuleKey, a.DedupKey, a.SubjectKey, a.State.ToString(), a.FiredAt, a.LastValue, a.ResolvedAt, a.Severity.ToString()) { NoData = a.NoData })];
         }
     }
 }
