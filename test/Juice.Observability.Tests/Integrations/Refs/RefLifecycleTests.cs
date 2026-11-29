@@ -115,6 +115,87 @@ namespace Juice.Observability.Tests.Integrations.Refs
         }
 
         [Fact]
+        public async Task Purge_queries_use_an_index()
+        {
+            await using var host = await IntegrationHealthHost.StartAsync(EveryPass);
+            var instance = await host.AddAsync();
+            await SqlAsync(host, $"""
+                INSERT INTO integrations.external_refs (id, tenant_id, instance_id, kind, external_id, display_name, attributes, first_seen, last_seen, stale_at, row_version)
+                SELECT gen_random_uuid(), '{host.Host.TenantId}', '{instance}', 'sample.job', 'j' || n, 'Job ' || n, jsonb_build_object(), now(), now(), now() + interval '7 days' + n * interval '1 second', 1
+                FROM generate_series(1, 30000) n;
+                INSERT INTO integrations.entity_mappings (id, tenant_id, external_ref_id, subject_type, subject_id, basis, confidence, evidence, created_by, first_seen, last_seen, superseded_at)
+                SELECT gen_random_uuid(), '{host.Host.TenantId}', r.id, 'Service', gen_random_uuid(), 'Rule', 1, 'e', 'p', now(), now(),
+                       CASE WHEN r.external_id LIKE 'j1_' THEN now() - interval '2 days' END
+                FROM integrations.external_refs r;
+                INSERT INTO integrations.relationship_evidence (id, tenant_id, instance_id, source_service_id, relation, target_resource_id, evidence, first_seen, last_seen, stale_at)
+                SELECT gen_random_uuid(), '{host.Host.TenantId}', '{instance}', gen_random_uuid(), 'Calls', gen_random_uuid(), 'e', now(), now(), now() + interval '7 days' + n * interval '1 second'
+                FROM generate_series(1, 30000) n;
+                ANALYZE integrations.external_refs; ANALYZE integrations.entity_mappings; ANALYZE integrations.relationship_evidence
+                """);
+
+            await using var db = host.Platform();
+            await using var connection = new Npgsql.NpgsqlConnection(db.Database.GetConnectionString());
+            await connection.OpenAsync(Ct);
+            async Task<string> PlanAsync(string sql)
+            {
+                await using var command = new Npgsql.NpgsqlCommand("EXPLAIN " + sql, connection);
+                await using var reader = await command.ExecuteReaderAsync(Ct);
+                var lines = new List<string>();
+                while (await reader.ReadAsync(Ct))
+                {
+                    lines.Add(reader.GetString(0));
+                }
+                return string.Join("\n", lines);
+            }
+            // The statements the purge sends (see IntegrationRefSweeper): each must find its rows through an index of its own, not by reading the table.
+            Assert.Contains("ix_external_refs_stale_at", await PlanAsync("SELECT id FROM integrations.external_refs WHERE stale_at < now() - interval '30 days' ORDER BY id LIMIT 1000 FOR UPDATE SKIP LOCKED"));
+            Assert.Contains("ix_relationship_evidence_stale_at", await PlanAsync("SELECT id FROM integrations.relationship_evidence WHERE stale_at < now() - interval '30 days' ORDER BY id LIMIT 1000 FOR UPDATE SKIP LOCKED"));
+            Assert.Contains("ix_entity_mappings_superseded_at", await PlanAsync("SELECT id FROM integrations.entity_mappings WHERE superseded_at < now() - interval '30 days' ORDER BY id LIMIT 1000 FOR UPDATE SKIP LOCKED"));
+        }
+
+        [Fact]
+        public async Task Sweep_error_does_not_fail_the_pass_or_cancel_runs()
+        {
+            await using var host = await IntegrationHealthHost.StartAsync(EveryPass);
+            var instance = await host.AddAsync();
+            host.Control.CollectDelay = TimeSpan.FromSeconds(1);
+            await SqlAsync(host, "ALTER TABLE integrations.relationship_evidence RENAME TO relationship_evidence_away");
+
+            // The pass starts the run, then its purge meets the missing table: that is logged, not thrown, and the run goes on to its outcome.
+            await host.OnePassAsync();
+            await host.State.WhenRunsDoneAsync();
+
+            Assert.Equal("Succeeded", (await host.GetAsync(instance)).LastOutcome);
+            Assert.False(host.Control.CollectToken.IsCancellationRequested);
+        }
+
+        [Fact]
+        public async Task Purge_skips_a_reference_locked_or_refreshed_meanwhile()
+        {
+            await using var host = await IntegrationHealthHost.StartAsync(EveryPass);
+            var (instance, _, _) = await ReportAsync(host);
+            await SqlAsync(host, "UPDATE integrations.external_refs SET stale_at = now() - interval '31 days'");
+            await using var db = host.Platform();
+            await using var side = new Npgsql.NpgsqlConnection(db.Database.GetConnectionString());
+            await side.OpenAsync(Ct);
+            await using var held = await side.BeginTransactionAsync(Ct);
+            // A run's commit is refreshing it: the row is locked, and about to be fresh.
+            await using (var refresh = new Npgsql.NpgsqlCommand("UPDATE integrations.external_refs SET stale_at = now() + interval '7 days'", side, held))
+            {
+                await refresh.ExecuteNonQueryAsync(Ct);
+            }
+
+            var pass = host.OnePassAsync();
+            await Task.WhenAny(pass, Task.Delay(3000, Ct));
+            Assert.True(pass.IsCompleted, "the purge waited for a locked row");
+            await held.CommitAsync(Ct);
+            await pass;
+            await host.OnePassAsync();
+
+            Assert.Single(await host.RefsAsync(instance));
+        }
+
+        [Fact]
         public async Task Sweep_runs_at_most_once_per_interval()
         {
             await using var host = await IntegrationHealthHost.StartAsync();

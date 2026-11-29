@@ -100,6 +100,19 @@ namespace Juice.Observability.Api.Integrations
         private static async Task<ExternalRef?> LockAsync(IntegrationsDbContext db, Guid tenantId, Guid refId, CancellationToken ct)
             => (await db.ExternalRefs.FromSql($"SELECT * FROM integrations.external_refs WHERE id = {refId} AND tenant_id = {tenantId} FOR UPDATE").ToListAsync(ct)).FirstOrDefault();
 
+        /// <summary>
+        /// Ends the transaction a mutation opened when the request is refused or changes nothing: rolled back now, so the connection doesn't hold the reference's
+        /// row lock (or an open transaction) until the request's scope is disposed.
+        /// </summary>
+        private static async Task<IResult> AbortAsync(PlatformDbContext platform, IResult result)
+        {
+            if (platform.Database.CurrentTransaction is { } transaction)
+            {
+                await transaction.RollbackAsync(CancellationToken.None);
+            }
+            return result;
+        }
+
         private static async Task<IResult> DeclareAsync(Guid tenantId, Guid refId, string subjectType, DeclareMappingRequest? request, HttpContext http, IntegrationsDbContext db,
             PlatformDbContext platform, TimeProvider clock, CancellationToken ct)
         {
@@ -126,21 +139,26 @@ namespace Juice.Observability.Api.Integrations
                 return IntegrationEndpoints.Invalid(errors);
             }
             var subject = request!.SubjectId!.Value;
+            // A declare replaces what is there, so it needs the tag of what was read: "*" (any version) is not one.
+            if (http.Request.Headers.IfMatch.ToString().Split(',').Any(t => t.Trim() == "*"))
+            {
+                return IntegrationEndpoints.Problem(StatusCodes.Status428PreconditionRequired, "If-Match required", "Send the ETag you read in If-Match; * is not accepted.");
+            }
 
             await mutation.BeginTransactionAsync(ct);
             var row = await LockAsync(db, tenantId, refId, ct);
             if (row is null)
             {
-                return NotFound(refId);
+                return await AbortAsync(platform, NotFound(refId));
             }
             if (IntegrationEndpoints.PreconditionFailure(http, row.RowVersion) is { } precondition)
             {
-                return precondition;
+                return await AbortAsync(platform, precondition);
             }
             // The subject must be an entity of the route's tenant: another tenant's id is as good as none.
             if (!await RefMapping.ExistsAsync(platform, tenantId, type, subject, ct))
             {
-                return IntegrationEndpoints.Invalid(new() { ["subjectId"] = ["is not a " + RefMapping.Lower(type.ToString()) + " of this tenant"] });
+                return await AbortAsync(platform, IntegrationEndpoints.Invalid(new() { ["subjectId"] = ["is not a " + RefMapping.Lower(type.ToString()) + " of this tenant"] }));
             }
             var now = clock.GetUtcNow();
             var current = await db.Mappings.Where(m => m.ExternalRefId == refId && m.SubjectType == type && m.Basis == StoredBasis.Declared && m.SupersededAt == null).SingleOrDefaultAsync(ct);
@@ -148,7 +166,7 @@ namespace Juice.Observability.Api.Integrations
             {
                 // The same subject again: nothing changes, so no new row and no new tag.
                 http.Response.Headers.ETag = RefMapping.Etag(row);
-                return Results.Ok((await BuildAsync([row], includeHistory: true, tenantId, db, platform, now, ct))[0]);
+                return await AbortAsync(platform, Results.Ok((await BuildAsync([row], includeHistory: true, tenantId, db, platform, now, ct))[0]));
             }
             if (current is not null)
             {
@@ -173,7 +191,7 @@ namespace Juice.Observability.Api.Integrations
             return Results.Ok((await BuildAsync([row], includeHistory: true, tenantId, db, platform, now, ct))[0]);
         }
 
-        private static async Task<IResult> RemoveAsync(Guid tenantId, Guid refId, string subjectType, HttpContext http, IntegrationsDbContext db, TimeProvider clock, CancellationToken ct)
+        private static async Task<IResult> RemoveAsync(Guid tenantId, Guid refId, string subjectType, HttpContext http, IntegrationsDbContext db, PlatformDbContext platform, TimeProvider clock, CancellationToken ct)
         {
             var (mutation, refused) = await IntegrationEndpoints.BeginAdminAsync(http, tenantId, "integrations.mapping.remove", TargetType, refId.ToString(), ct);
             if (mutation is null)
@@ -188,13 +206,13 @@ namespace Juice.Observability.Api.Integrations
             var row = await LockAsync(db, tenantId, refId, ct);
             if (row is null)
             {
-                return NotFound(refId);
+                return await AbortAsync(platform, NotFound(refId));
             }
             var current = await db.Mappings.Where(m => m.ExternalRefId == refId && m.SubjectType == type && m.Basis == StoredBasis.Declared && m.SupersededAt == null).SingleOrDefaultAsync(ct);
             if (current is null)
             {
                 // Already gone: removing it again is not an error and changes nothing.
-                return Results.NoContent();
+                return await AbortAsync(platform, Results.NoContent());
             }
             var now = clock.GetUtcNow();
             await db.Mappings.Where(m => m.Id == current.Id).ExecuteUpdateAsync(s => s.SetProperty(m => m.SupersededAt, (DateTimeOffset?)now), ct);

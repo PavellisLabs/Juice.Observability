@@ -155,7 +155,16 @@ namespace Juice.Observability.Api.Integrations.Health
                 state.Replace([]);
             }
             // The purge of stale references and the like: at most once per interval, and one query when nothing is stored (so an install with no plugin stays Idle).
-            var swept = await sweeper.SweepIfDueAsync(ct);
+            // A failure of the purge is logged and tried again at the next interval: it never fails the pass, which would cancel the runs in flight.
+            var swept = false;
+            try
+            {
+                swept = await sweeper.SweepIfDueAsync(ct);
+            }
+            catch (Exception e) when (e is not OperationCanceledException && !ct.IsCancellationRequested)
+            {
+                logger.LogWarning(e, "The purge of integration references failed; it is tried again at the next interval");
+            }
             return active.Count == 0 && !reconciled && !swept ? LeasedPassOutcome.Idle : LeasedPassOutcome.Succeeded;
         }
 

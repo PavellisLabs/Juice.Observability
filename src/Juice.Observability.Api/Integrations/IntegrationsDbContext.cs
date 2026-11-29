@@ -64,6 +64,8 @@ namespace Juice.Observability.Api.Integrations
                 e.Property(r => r.RowVersion).IsConcurrencyToken();
                 e.HasIndex(r => new { r.InstanceId, r.Kind, r.ExternalId }, "ix_external_refs_instance_kind_external_id").IsUnique();
                 e.HasIndex(r => new { r.TenantId, r.StaleAt }, "ix_external_refs_tenant_id_stale_at");
+                // The purge looks at every tenant's stale rows at once (it has no tenant to prefix with).
+                e.HasIndex(r => r.StaleAt, "ix_external_refs_stale_at");
                 e.HasOne<IntegrationInstance>().WithMany().HasForeignKey(r => r.InstanceId).OnDelete(DeleteBehavior.Cascade);
                 e.HasMany(r => r.Mappings).WithOne().HasForeignKey(m => m.ExternalRefId).OnDelete(DeleteBehavior.Cascade);
             });
@@ -80,6 +82,7 @@ namespace Juice.Observability.Api.Integrations
                 e.HasIndex(m => new { m.ExternalRefId, m.SubjectType, m.SubjectId, m.Basis }, "ix_entity_mappings_ref_subject_basis_active").IsUnique().HasFilter("superseded_at IS NULL");
                 e.HasIndex(m => new { m.ExternalRefId, m.SubjectType }, "ix_entity_mappings_ref_subject_type_declared").IsUnique().HasFilter("basis = 'Declared' AND superseded_at IS NULL");
                 e.HasIndex(m => new { m.TenantId, m.SubjectType, m.SubjectId }, "ix_entity_mappings_subject_active").HasFilter("superseded_at IS NULL");
+                e.HasIndex(m => m.SupersededAt, "ix_entity_mappings_superseded_at").HasFilter("superseded_at IS NOT NULL");
             });
             model.Entity<RelationshipEvidence>(e =>
             {
@@ -90,6 +93,7 @@ namespace Juice.Observability.Api.Integrations
                 e.HasIndex(r => new { r.InstanceId, r.SourceServiceId, r.Relation, r.TargetServiceId, r.TargetResourceId, r.EnvironmentId }, "ix_relationship_evidence_edge")
                     .IsUnique().AreNullsDistinct(false);
                 e.HasIndex(r => new { r.TenantId, r.StaleAt }, "ix_relationship_evidence_tenant_id_stale_at");
+                e.HasIndex(r => r.StaleAt, "ix_relationship_evidence_stale_at");
                 e.HasOne<IntegrationInstance>().WithMany().HasForeignKey(r => r.InstanceId).OnDelete(DeleteBehavior.Cascade);
             });
             SnakeCase(model);

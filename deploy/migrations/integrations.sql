@@ -239,3 +239,35 @@ BEGIN
 END $EF$;
 COMMIT;
 
+START TRANSACTION;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM integrations.__ef_migrations_history WHERE "MigrationId" = '20261129001216_IntegrationsRefSweepIndexes') THEN
+    CREATE INDEX ix_relationship_evidence_stale_at ON integrations.relationship_evidence (stale_at);
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM integrations.__ef_migrations_history WHERE "MigrationId" = '20261129001216_IntegrationsRefSweepIndexes') THEN
+    CREATE INDEX ix_external_refs_stale_at ON integrations.external_refs (stale_at);
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM integrations.__ef_migrations_history WHERE "MigrationId" = '20261129001216_IntegrationsRefSweepIndexes') THEN
+    CREATE INDEX ix_entity_mappings_superseded_at ON integrations.entity_mappings (superseded_at) WHERE superseded_at IS NOT NULL;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM integrations.__ef_migrations_history WHERE "MigrationId" = '20261129001216_IntegrationsRefSweepIndexes') THEN
+    INSERT INTO integrations.__ef_migrations_history ("MigrationId", "ProductVersion")
+    VALUES ('20261129001216_IntegrationsRefSweepIndexes', '10.0.15');
+    END IF;
+END $EF$;
+COMMIT;
+
