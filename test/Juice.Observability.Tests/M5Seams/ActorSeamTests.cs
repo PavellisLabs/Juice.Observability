@@ -190,6 +190,12 @@ namespace Juice.Observability.Tests.M5Seams
             Assert.Equal("carol", Writes(scope.ServiceProvider, "other-mod").ForRequest(handed).Actor);
             verified.Vouch(handed, ActorMod.Name, null);
             Assert.Equal("carol", writes.ForRequest(handed).Actor);
+            // Kestrel reuses HttpContext objects: the same object under another request scope is not the request that was vouched for.
+            await using var other = host.App.Services.CreateAsyncScope();
+            handed.RequestServices = other.ServiceProvider;
+            Assert.Throws<InvalidOperationException>(() => writes.ForRequest(handed));
+            handed.RequestServices = scope.ServiceProvider;
+            Assert.Equal("carol", writes.ForRequest(handed).Actor);
 
             // A vouched request by a caller whose name is one the platform writes itself: refused, so a person can't pass for the platform or an agent.
             foreach (var name in new[] { "platform", "Platform", "system:retention", "agent:7", "inbox" })
