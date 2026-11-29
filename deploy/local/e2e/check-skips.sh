@@ -19,7 +19,9 @@ done < "$list"
 explicit=0
 for n in "${!kind[@]}"; do [[ "${kind[$n]}" == explicit ]] && explicit=$((explicit+1)); done
 
-skipped=$(grep -E '^ *[A-Za-z0-9_.]+ \[SKIP\]' "$log" | sed -E 's/^ *([A-Za-z0-9_.]+) \[SKIP\].*/\1/')
+# A theory row reads "Class.Method(arg: value) [SKIP]": the allowlist names the method.
+# A display-named test reads "Some name(...) [SKIP]": whatever comes before the first "(" is its name.
+skipped=$(grep -E '^ +[^ ].* \[SKIP\]$' "$log" | sed -E 's/^ +([^(]*[^ (])(\(.*\))? \[SKIP\]$/\1/')
 total_skipped=$(grep -E 'Total:' "$log" | tail -1 | sed -nE 's/.*Skipped: *([0-9]+).*/\1/p')
 not_run=$(grep -E 'Total:' "$log" | tail -1 | sed -nE 's/.*Not Run: *([0-9]+).*/\1/p')
 
