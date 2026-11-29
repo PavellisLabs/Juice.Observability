@@ -32,14 +32,16 @@ const span = (trace, id, parent, name, kind, ok, at, ms, values) => ({ traceId: 
 
 while (Date.now() - started < seconds * 1000) {
   const at0 = Date.now();
-  const orders = [];
+  const orders = [], payments = [];
   for (let i = 0; i < 10; i++) {
     const at = at0 - 2000 + i * 100;
-    const [trace, root, call] = [hex(16), hex(8), hex(8)];
+    const [trace, root, call, charge] = [hex(16), hex(8), hex(8), hex(8)];
     orders.push(span(trace, root, null, 'POST /orders', 2, true, at, 1300, { 'http.request.method': 'POST', 'http.route': '/orders' }),
       span(trace, call, root, 'POST payments/charge', 3, true, at + 5, 1200, { 'http.request.method': 'POST', 'server.address': 'payments' }));
+    payments.push(span(trace, charge, call, 'POST /charge', 2, true, at + 8, 24, { 'http.route': '/charge' }));
   }
   await post('traces', { resourceSpans: [
-    { resource: resource('orders', 'orders-1'), scopeSpans: [{ spans: orders }] }] }).catch(e => console.error(e.message));
+    { resource: resource('orders', 'orders-1'), scopeSpans: [{ spans: orders }] },
+    { resource: resource('payments', 'payments-1'), scopeSpans: [{ spans: payments }] }] }).catch(e => console.error(e.message));
   await new Promise(r => setTimeout(r, Math.max(0, 5000 - (Date.now() - at0))));
 }
