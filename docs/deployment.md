@@ -204,7 +204,7 @@ SLOs are the `slos` module's now, not the core's: the core keeps their tables an
      the open burn alerts at startup and says so in its log; resolves are notified as usual. While any replica still counts, it leaves them,
      since they're still being judged.
   2. Set the three rules aside:
-     `UPDATE rules SET template = 'ErrorRate', enabled = false, definition = jsonb_set(definition, '{Template}', '"ErrorRate"') WHERE managed_by = 'platform';`
+     `UPDATE rules SET template = 'ErrorRate', enabled = false, definition = jsonb_set(definition, '{Template}', '"ErrorRate"') WHERE managed_by = 'platform' AND key IN ('slo-fast-burn', 'slo-slow-burn', 'slo-slow-burn-3d');`
   3. Roll back. Upgrading again puts the rules back as they were (the module that raises burn alerts restores a rule only in exactly this shape: platform-managed,
      disabled, template `ErrorRate`, one of the three burn keys; any other rule holding a burn key stays as it is and is reported as a conflict); their alerts keep their history either way.
 - **Rolling back below integration instances** (before integration core I1): that build doesn't know the `IntegrationHealth` template or the `Integration`
