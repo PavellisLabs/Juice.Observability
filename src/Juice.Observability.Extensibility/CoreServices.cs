@@ -75,7 +75,7 @@ public interface ICoreCorrelationReads
     Task<IReadOnlyDictionary<Guid, string>> ResourceNamesAsync(IReadOnlyCollection<Guid> resourceIds, CancellationToken ct);
 
     /// <summary>
-    /// The current health of the platform tenant's hosts, one row per host that has a snapshot, by id (ordered by id). Other resources have no health, and neither do
+    /// The current health of the platform tenant's hosts, one row per host that has a snapshot (its own, not an environment's: the one correlation reads; the latest if there were several), by id (ordered by id). Other resources have no health, and neither do
     /// unknown ids or another tenant's. At most 500 ids.
     /// </summary>
     Task<IReadOnlyList<CoreResourceHealth>> ResourceHealthAsync(IReadOnlyCollection<Guid> resourceIds, CancellationToken ct);

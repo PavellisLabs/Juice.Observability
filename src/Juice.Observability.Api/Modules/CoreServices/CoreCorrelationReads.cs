@@ -42,12 +42,13 @@ namespace Juice.Observability.Api.Modules.CoreServices
                 .Where(i => i.TenantId == tenantId && services.Contains(i.ServiceId) && i.State == InstanceState.Active && i.HostResourceId != null)
                 .Select(i => new { i.ServiceId, i.EnvironmentId, Host = i.HostResourceId!.Value }).Distinct().ToListAsync(ct);
             return [.. rows.Where(r => wanted.Contains(new CoreServiceEnvironment(r.ServiceId, r.EnvironmentId))).OrderBy(r => r.ServiceId).ThenBy(r => r.EnvironmentId).ThenBy(r => r.Host)
-                .Select(r => new CorePlacement(r.ServiceId, r.EnvironmentId, r.Host))];
+                .Take(Max).Select(r => new CorePlacement(r.ServiceId, r.EnvironmentId, r.Host))];
         }
 
         public async Task<IReadOnlyList<CoreChange>> RecentChangesAsync(IReadOnlyCollection<Guid> serviceIds, IReadOnlyCollection<Guid> resourceIds, DateTimeOffset from, DateTimeOffset to, int limit, CancellationToken ct)
         {
             var services = Ids(serviceIds, "services");
+            (from, to) = (from.ToUniversalTime(), to.ToUniversalTime());
             var resources = Ids(resourceIds, "resources");
             if (to < from || to - from > MaxWindow)
             {
@@ -101,9 +102,9 @@ namespace Juice.Observability.Api.Modules.CoreServices
             }
             var tenantId = await tenant.GetAsync(db, ct);
             var rows = await db.HealthSnapshots.AsNoTracking()
-                .Where(h => h.TenantId == tenantId && h.SubjectType == HealthSubject.Host && wanted.Contains(h.SubjectId))
-                .Select(h => new { h.SubjectId, h.State }).ToListAsync(ct);
-            return [.. rows.OrderBy(r => r.SubjectId).Select(r => new CoreResourceHealth(r.SubjectId, r.State.ToString()))];
+                .Where(h => h.TenantId == tenantId && h.SubjectType == HealthSubject.Host && h.EnvironmentId == null && wanted.Contains(h.SubjectId))
+                .Select(h => new { h.SubjectId, h.State, h.EvaluatedAt }).ToListAsync(ct);
+            return [.. rows.GroupBy(r => r.SubjectId).Select(g => g.OrderByDescending(r => r.EvaluatedAt).First()).OrderBy(r => r.SubjectId).Select(r => new CoreResourceHealth(r.SubjectId, r.State.ToString()))];
         }
     }
 }

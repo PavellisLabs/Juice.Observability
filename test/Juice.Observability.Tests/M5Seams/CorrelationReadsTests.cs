@@ -22,7 +22,7 @@ namespace Juice.Observability.Tests.M5Seams
                 new Dictionary<string, string?>(M5.Off(CoreMovedFeatures.Capacity)) { ["ClickHouse:ConnectionString"] = LocalStack.ClickHouseReader });
 
             var now = DateTimeOffset.UtcNow;
-            Guid orders, ordersOther, hostMine, hostTheirs, db1, envMine, change;
+            Guid orders, ordersOther, hostMine, hostTheirs, db1, envMine, envTheirs, change;
             await using (var db = database.Context())
             {
                 var tenant = (await db.Tenants.SingleAsync(t => t.Key == LocalStack.TenantKey, Ct)).Id;
@@ -48,14 +48,14 @@ namespace Juice.Observability.Tests.M5Seams
                 db.AddRange(mine, Change(tenant, sMine, "older", now.AddMinutes(-20)), Change(tenant, sMine, "outside window", now.AddDays(-2)), Change(other.Id, sTheirs, "theirs", now.AddMinutes(-5)),
                     new ChangeEvent { TenantId = tenant, Kind = ChangeKind.Configuration, Source = "platform", Summary = "host config", ResourceId = hMine.Id, OccurredAt = now.AddMinutes(-3), RecordedAt = now });
                 await db.SaveChangesAsync(Ct);
-                (orders, ordersOther, hostMine, hostTheirs, db1, envMine, change) = (sMine.Id, sTheirs.Id, hMine.Id, hTheirs.Id, db2.Id, eMine.Id, mine.Id);
+                (orders, ordersOther, hostMine, hostTheirs, db1, envMine, envTheirs, change) = (sMine.Id, sTheirs.Id, hMine.Id, hTheirs.Id, db2.Id, eMine.Id, eTheirs.Id, mine.Id);
             }
 
             await using var scope = host.App.Services.CreateAsyncScope();
             var reads = scope.ServiceProvider.GetRequiredService<ICoreCorrelationReads>();
 
             // Placements: active instances with a host, distinct, for the pairs asked; the retired one, the hostless one and another tenant's are not there.
-            var placement = Assert.Single(await reads.PlacementsAsync([new(orders, envMine), new(ordersOther, envMine)], Ct));
+            var placement = Assert.Single(await reads.PlacementsAsync([new(orders, envMine), new(ordersOther, envTheirs)], Ct));
             Assert.Equal(new CorePlacement(orders, envMine, hostMine), placement);
             Assert.Empty(await reads.PlacementsAsync([new(orders, Guid.NewGuid())], Ct));
             Assert.Empty(await reads.PlacementsAsync([], Ct));
@@ -69,6 +69,9 @@ namespace Juice.Observability.Tests.M5Seams
             Assert.Equal(("Configuration", "platform", hostMine), (changes[0].Kind, changes[0].Source, changes[0].ResourceId));
             Assert.Equal(2, (await reads.RecentChangesAsync([orders], [hostMine], from, to, 2, Ct)).Count);
             Assert.Empty(await reads.RecentChangesAsync([ordersOther], [hostTheirs], from, to, 10, Ct));
+            // A window given in another offset is the same instants.
+            var offset = TimeSpan.FromHours(7);
+            Assert.Equal(changes.Select(c => c.Id), (await reads.RecentChangesAsync([orders], [hostMine], from.ToOffset(offset), to.ToOffset(offset), 10, Ct)).Select(c => c.Id));
             Assert.Empty(await reads.RecentChangesAsync([], [], from, to, 10, Ct));
             await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => reads.RecentChangesAsync([orders], [], from, to, 0, Ct));
             await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => reads.RecentChangesAsync([orders], [], from, to, 501, Ct));
