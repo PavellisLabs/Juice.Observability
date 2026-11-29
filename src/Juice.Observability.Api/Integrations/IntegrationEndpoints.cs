@@ -435,6 +435,16 @@ namespace Juice.Observability.Api.Integrations
                 // The scope lives as long as the plugin's call does, which may be past this request.
                 if (call is { IsCompleted: false })
                 {
+                    // A call we stopped waiting for is cancelled and its run objects closed now (its outbound client refuses from here on), as a run's are when it ends;
+                    // only the scope (the plugin's database context) outlives it.
+                    try
+                    {
+                        timeout.Cancel();
+                    }
+                    catch (ObjectDisposedException)
+                    {
+                    }
+                    await scope.ServiceProvider.GetRequiredService<RunResources>().DisposeAsync();
                     _ = call.ContinueWith(_ => scope.DisposeAsync().AsTask(), TaskScheduler.Default);
                 }
                 else

@@ -126,6 +126,28 @@ namespace Juice.Observability.Tests
             Assert.Equal(HttpStatusCode.BadRequest, (await Get(client, $"{changes}?kind=nonsense", viewer)).StatusCode);
         }
 
+        /// <summary>The <c>integration:</c> source prefix is the integrations' own (I3): the API refuses it, in any case, and other sources are as they were.</summary>
+        [Fact]
+        public async Task Post_changes_integration_prefix_400()
+        {
+            LocalStack.RequireAvailable();
+            await using var database = await LocalStack.CreateDatabaseAsync();
+            await using var host = await Modules.ModuleTestHost.StartAsync(database: database);
+            using var client = host.As("operator");
+            var path = $"/api/v1/tenants/{host.TenantId}/changes";
+            foreach (var source in new[] { "integration:0193f0aa00007000800000000000f1f1", "Integration:x", "INTEGRATION:", " integration:x" })
+            {
+                var refused = await client.PostAsJsonAsync(path, new { kind = "deployment", summary = "x", source, externalKey = "k-" + Guid.NewGuid().ToString("N") });
+                Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+                Assert.Contains("reserved", await refused.Content.ReadAsStringAsync());
+            }
+            // A source that only mentions the word, and the default, are accepted as before.
+            Assert.Equal(HttpStatusCode.Created, (await client.PostAsJsonAsync(path, new { kind = "deployment", summary = "x", source = "my-integration:x", externalKey = "a" })).StatusCode);
+            Assert.Equal(HttpStatusCode.Created, (await client.PostAsJsonAsync(path, new { kind = "deployment", summary = "x", externalKey = "b" })).StatusCode);
+            await using var db = database.Context();
+            Assert.DoesNotContain(await db.ChangeEvents.ToListAsync(), c => c.Source.StartsWith("integration:", StringComparison.OrdinalIgnoreCase));
+        }
+
         [Fact]
         public async Task The_timeline_joins_changes_health_and_alerts_within_the_tenant_Async()
         {

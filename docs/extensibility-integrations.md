@@ -82,7 +82,7 @@ An admin's disable or change always wins over a run in progress: its plugin's ca
 
 ## What a collection reports: references, mappings and relationships
 
-A collector gets `ICollectionSinks` with three sinks. Every call is checked and buffered, never saved at once; the buffer is saved in the same
+A collector gets `ICollectionSinks` with four sinks (the last, changes, arrived in I3). Every call is checked and buffered, never saved at once; the buffer is saved in the same
 transaction as the run's outcome, and only when the run **Succeeded** or was **Partial** and still holds its claim. A Failed run, a timeout, a thrown
 exception, a lost lease, a disable or a change of the instance's configuration while it ran saves nothing. When the collection returns, the sinks close:
 a plugin that keeps them gets `SinkWrite.Closed`. The tenant is always the instance's.
@@ -92,6 +92,7 @@ a plugin that keeps them gets `SinkWrite.Closed`. The tenant is always the insta
 | `ExternalRefs.Upsert(ExternalRefInput)` | Discovery or Metadata | A thing in the target system (a job, a queue) by its own id: kind, external id, display name, attributes |
 | `Mappings.Map(kind, externalId, CoreEntityRef, basis, evidence, confidence)` | Discovery or Correlation | Ties a reference (reported earlier or in this run) to a core entity. Basis `Identifier`, `Rule` or `Inferred`; `Declared` is refused (`Invalid`): only an admin declares |
 | `Relationships.Report(source, relation, target, evidence, environment?)` | Relationship | Evidence that a Service calls, publishes to, consumes from or uses a Service or Resource |
+| `Changes.Record(IntegrationChange)` | Events | A change in the target system (a deployment, a version, a configuration change), see below |
 
 Core entities are named by their **natural key**, never an id (`CoreEntityRef.Service(namespace, name)`, `Resource(type, key)`, `ServiceInstance(...)`,
 `Environment(key)`, `Application(key)`), and resolved at the commit in the instance's tenant only (retired services don't resolve). A key that matches
@@ -122,6 +123,16 @@ superseded (shown as history; a plugin that reports one again keeps it supersede
 locking the reference's row. `GET /external-refs` (`instance`, `kind`, `q`, `stale`, `limit`, `cursor`) and `GET /external-refs/{refId}` (active
 mappings plus the last 20 superseded, and an ETag) are for the Read floor. All plugin text is returned as text; consumers render it as text.
 
+**Changes (I3).** `Changes.Record(new IntegrationChange(kind, externalKey, summary, occurredAt, subject?, environment?, fromVersion?, toVersion?, attributes?))`
+needs the **Events** capability (otherwise `NotDeclared`). It is checked as `POST /changes` is, and the text goes through the same `ChangeSanitizer`
+(secrets masked, attributes limited to its allowlist, anything else dropped): `externalKey` is required (1 to 128 of `[A-Za-z0-9._:/-]`), `occurredAt` is
+within the last 7 days and at most 5 minutes ahead, a `Version` change needs `toVersion`, and the subject is a `Service` or `Resource` natural key, or none
+(any other kind is `Invalid`). Control and bidirectional characters are `Invalid`. At most `MaxChangesPerRun` (500) per run (`OverLimit`); a repeated key in
+the same run keeps the first. The change is saved **with the run's outcome and its event in one transaction**, under the source `integration:<instance id,
+N format>` with no actor; a failed publish rolls the changes and the outcome back. A subject that doesn't exist in the instance's tenant drops the change
+(`unresolved`); a key the instance already saved is kept as it was (`duplicate`). Changes show in the timeline and in what relates to an alert like any
+other. The `integration:` source prefix belongs to the integrations: `POST /changes` refuses it with 400.
+
 **Rolling back.** An older build ignores the new tables (`external_refs`, `entity_mappings`, `relationship_evidence`); nothing needs deleting.
 
 ## Health, metrics and the alert
@@ -146,6 +157,17 @@ with Edit, Validate, Enable, Disable and Delete. Each change carries the instanc
 offers Reload. A viewer or operator gets the read-only view. An instance whose plugin is gone is marked "not installed" and can only be disabled or
 deleted.
 
-## Known gap until I3
+## Calls out of the host: `context.Http` and the analyzer (I3)
 
-A plugin runs in the host process and could open its own sockets. Code review bounds that until the outbound client (I3) and its CI check exist.
+A plugin calls out only through `IntegrationRunContext.Http` (`IIntegrationHttpClient`): to the host:port pairs an admin listed for the instance, with the
+core adding credentials from the secrets the descriptor declares (`IntegrationCredential.Bearer|Basic|Header`, by secret name, never a value). A refused
+call throws `IntegrationEgressException` with the reason (`NotListed`, `BlockedAddress`, ...). The client is closed when the run or validation returns.
+`context.Telemetry` carries the run's own spans (`Executions`, an `ActivitySource`); when it isn't set up, `Enabled` is false and nothing is recorded.
+
+**The build check.** The `Juice.Observability.Extensibility` package ships a Roslyn analyzer (`analyzers/dotnet/cs`). **JOI0001** (error) fails the build of
+an assembly that uses `HttpClient`, `HttpMessageInvoker`, `HttpClientHandler`, `SocketsHttpHandler`, `System.Net.Sockets.*`, `SslStream`, `WebRequest`,
+`WebClient`, `ClientWebSocket`, `System.Net.Quic.*`, `IHttpClientFactory` or `AddHttpClient`, or a type derived from one of them. It reads symbols, so an
+alias or a fully qualified name is seen too. Exceptions and enums of those namespaces (`SocketException`, `SocketError`) open nothing and are allowed. It runs
+in a compilation that declares a type implementing `IIntegrationPlugin` or `IIntegrationCollector`. **A helper project** of a plugin (a library with no plugin
+type) opts in with `<JuiceIntegrationPlugin>true</JuiceIntegrationPlugin>` in its project file. Reflection and native code are not covered: they are left to
+review, as are database and broker drivers.

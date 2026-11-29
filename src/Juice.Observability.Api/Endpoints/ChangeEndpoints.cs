@@ -103,13 +103,13 @@ namespace Juice.Observability.Api.Endpoints
             }
             var now = clock.GetUtcNow();
             var occurredAt = request.OccurredAt ?? now;
-            if (occurredAt > now + MaxClockSkew || occurredAt < now - MaxBackdate)
+            if (!ChangeRecorder.IsAcceptableTime(occurredAt, now))
             {
                 return Problem(StatusCodes.Status400BadRequest, "Invalid occurredAt", "occurredAt is at most 7 days ago, and not in the future.");
             }
             var externalKey = request.ExternalKey?.Trim();
             if (externalKey is { Length: 0 }) externalKey = null;
-            if (externalKey is not null && !ExternalKey().IsMatch(externalKey))
+            if (externalKey is not null && !ChangeRecorder.IsExternalKey(externalKey))
             {
                 return Problem(StatusCodes.Status400BadRequest, "Invalid externalKey", "externalKey is 1 to 128 of [A-Za-z0-9._:/-].");
             }
@@ -139,6 +139,10 @@ namespace Juice.Observability.Api.Endpoints
             {
                 return Problem(StatusCodes.Status400BadRequest, "Invalid source", "That source is reserved for what the platform records itself.");
             }
+            if (ChangeRecorder.IsReservedSource(source))
+            {
+                return Problem(StatusCodes.Status400BadRequest, "Invalid source", "The integration: prefix is reserved for what integrations record.");
+            }
             if (externalKey is not null)
             {
                 var existing = await db.ChangeEvents.AsNoTracking().SingleOrDefaultAsync(c => c.TenantId == tenantId && c.Source == source && c.ExternalKey == externalKey, ct);
@@ -146,40 +150,14 @@ namespace Juice.Observability.Api.Endpoints
             }
 
             var attributes = ChangeSanitizer.Attributes(request.Attributes, out var dropped);
-            var environment = ChangeSanitizer.Text(request.Environment, MaxShortText).ToLowerInvariant();
-            var change = new ChangeEvent
-            {
-                TenantId = tenantId, Kind = kind, Source = source, Actor = actor, Summary = summary, ServiceId = serviceId, ResourceId = request.ResourceId,
-                Environment = environment.Length > 0 ? environment : null,
-                FromVersion = Optional(ChangeSanitizer.Text(request.FromVersion, MaxShortText)), ToVersion = Optional(ChangeSanitizer.Text(request.ToVersion, MaxShortText)),
-                Attributes = attributes, OccurredAt = occurredAt, RecordedAt = now, ExternalKey = externalKey,
-            };
+            var change = ChangeRecorder.Create(tenantId, kind, source, actor, summary, serviceId, request.ResourceId, ChangeRecorder.Environment(request.Environment),
+                ChangeRecorder.Version(request.FromVersion), ChangeRecorder.Version(request.ToVersion), attributes, occurredAt, now, externalKey);
             db.ChangeEvents.Add(change);
             Audit(AuditOutcome.Succeeded, change.Id, dropped > 0 ? $"{dropped} attributes dropped" : null);
             // With a module listening, the event commits with the change: one transaction. Otherwise it is one save, as it was.
-            await using var transaction = events.HasSubscribers<ChangeRecordedEvent>() ? await db.Database.BeginTransactionAsync(ct) : null;
-            try
-            {
-                await db.SaveChangesAsync(ct);
-                if (transaction is not null)
-                {
-                    await events.PublishAsync(new ChangeRecordedEvent(change.Id, change.Kind.ToString(), change.ServiceId) { EventId = Guid.CreateVersion7(), TenantId = tenantId, At = now }, ct);
-                    await transaction.CommitAsync(ct);
-                }
-            }
-            catch (DbUpdateException) when (externalKey is not null)
-            {
-                // Two reports of one change at once: the other one stored it (and, with a transaction, no event was written for this one).
-                if (transaction is not null) await transaction.RollbackAsync(ct);
-                db.ChangeTracker.Clear();
-                var existing = await db.ChangeEvents.AsNoTracking().SingleOrDefaultAsync(c => c.TenantId == tenantId && c.Source == source && c.ExternalKey == externalKey, ct);
-                if (existing is null) throw;
-                return Results.Ok(ToDto(existing));
-            }
-            return Results.Created($"changes/{change.Id}", ToDto(change));
+            var (saved, created) = await ChangeRecorder.SaveReportedAsync(db, events, change, now, ct);
+            return created ? Results.Created($"changes/{saved.Id}", ToDto(saved)) : Results.Ok(ToDto(saved));
         }
-
-        private static string? Optional(string text) => text.Length > 0 ? text : null;
 
         /// <summary>
         /// Changes, health transitions and alert transitions in one order, oldest first, for a service or the tenant. Telemetry is drawn beside
@@ -302,8 +280,5 @@ namespace Juice.Observability.Api.Endpoints
 
             return new RelatedDto(CorrelationRanker.Relation, CorrelationRanker.Note, alert.BreachStartedAt, CorrelationRanker.Rank(alert.BreachStartedAt, candidates));
         }
-
-        [GeneratedRegex(@"^[A-Za-z0-9._:/-]{1,128}$")]
-        private static partial Regex ExternalKey();
     }
 }
