@@ -47,6 +47,8 @@ the core's own calls do: the signed-in user's bearer token (the host's HTTP inte
 | `tenantPut<T>(path, body?, headers?)` | `PUT` | No idempotency key; pass `If-Match` in `headers` for an endpoint that needs the etag. |
 | `tenantDelete<T = void>(path, headers?)` | `DELETE` | |
 
+A `path` must start with a single `/` and hold no `..` segment (also written `%2e%2e`); otherwise the method throws before any request.
+
 Each returns an `Observable`. An HTTP failure reaches the subscriber as the `HttpErrorResponse` the core's own writes give (the API's problem details are in
 `error`), and a user with no tenant gets the same "No tenant is authorized" error before anything is sent. The server still decides every request: a role the
 module's endpoint checks is checked there, and the Console hiding a button is only a convenience.
