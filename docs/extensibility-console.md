@@ -55,7 +55,7 @@ module's endpoint checks is checked there, and the Console hiding a button is on
 
 ## The build
 
-`console/src/app/console-modules.ts` exports `CONSOLE_MODULES`, which in the core is `CORE_CONSOLE_MODULES` (core, agents, integrations). A distribution's
+`console/src/app/console-modules.ts` exports `CONSOLE_MODULES`, which in the core is `CORE_CONSOLE_MODULES` (core, integrations). A distribution's
 Console build (M6) overwrites that one file and adds its npm packages:
 
 ```ts

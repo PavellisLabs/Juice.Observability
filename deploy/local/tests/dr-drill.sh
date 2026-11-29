@@ -69,7 +69,7 @@ read -r search_from search_to <<< "$window"
 [[ "$search_from" == 19* ]] && { say "no spans of the deployment's tenant on the working stack: the search would test nothing"; exit 1; }
 
 say "the loss: the working stack stops (its volumes stay, unused by the drill)"
-docker compose --profile platform --profile test --profile grafana --profile agent stop >> "$log" 2>&1
+docker compose --profile platform --profile test --profile grafana stop >> "$log" 2>&1
 lost_at=$(date +%s)
 
 # ─── 2. the rebuild on a fresh project ───

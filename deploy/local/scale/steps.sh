@@ -46,7 +46,7 @@ cleanup() {
   fi
   # Restored only when the start wasn't refused (exit 3): the working stack was then stopped, so it is started again.
   if $restore && $started; then
-    docker compose --profile platform --profile test --profile grafana --profile agent up -d --wait --no-build >> "$log" 2>&1 \
+    docker compose --profile platform --profile test --profile grafana up -d --wait --no-build >> "$log" 2>&1 \
       && say "working stack restarted" || { say "working stack did not restart: see $log"; (( status )) || status=1; }
   fi
   say "done (exit $status)"

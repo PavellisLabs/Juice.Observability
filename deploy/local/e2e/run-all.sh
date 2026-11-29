@@ -12,7 +12,7 @@
 #   2. picks free ports and starts the stack under its own compose project: its own Keycloak (the dev-infra realm, with redirect URIs for these ports
 #      added to this copy only), the API built from Dockerfile.e2e (release host + the test module `sample`, plugin sample.jobs), the host Collector,
 #      the sample service, the test Collector and Grafana;
-#   3. sends demo traffic to this stack's Collector only, enrolls the agent (console/e2e/agent.mjs), and waits for the demo alerts;
+#   3. sends demo traffic to this stack's Collector only, and waits for the demo alerts;
 #   4. runs every console/e2e/*.mjs journey and the gated .NET tests (HostCollector_*, SampleService_*) against it, each with its log;
 #   5. writes build/e2e/<project>/summary.txt and tears everything down (down -v --rmi local); the logs, the summary and the .NET trx are kept in
 #      build/e2e-results/<project>-<timestamp>/ (outside the stack folder, so a failure can be read after the teardown).
@@ -70,10 +70,10 @@ teardown() {
   [[ -n "${orders_pid:-}" ]] && kill "$orders_pid" 2>/dev/null
   if [[ "${KEEP_STACK:-}" == 1 ]]; then
     echo "stack left up: project $project, console http://localhost:${E2E_API_PORT:-?}, keycloak http://localhost:${E2E_KEYCLOAK_PORT:-?}" | tee -a "$summary"
-    echo "remove it: (cd $run && docker compose --profile platform --profile agent --profile host --profile sample --profile test --profile grafana down -v --rmi local)" | tee -a "$summary"
+    echo "remove it: (cd $run && docker compose --profile platform --profile host --profile sample --profile test --profile grafana down -v --rmi local)" | tee -a "$summary"
   elif [[ -f "$run/.env" ]]; then
     echo "tearing down $project (down -v)" | tee -a "$summary"
-    stack --profile platform --profile agent --profile host --profile sample --profile test --profile grafana down -v --remove-orphans --rmi local >"$logs/down.log" 2>&1 \
+    stack --profile platform --profile host --profile sample --profile test --profile grafana down -v --remove-orphans --rmi local >"$logs/down.log" 2>&1 \
       || echo "teardown failed, see $logs/down.log" | tee -a "$summary"
   fi
   copy_results
@@ -85,7 +85,7 @@ trap teardown EXIT
 # ── 1. The stack's own folder, secrets and ports ───────────────────────────────────────────────────────────────────────────────────────────────────
 
 echo "== stack folder $run"
-(cd "$repo/deploy/local" && tar cf - docker-compose.yml agent.json rules.json notifications-provisioning.json clickhouse collector grafana scripts \
+(cd "$repo/deploy/local" && tar cf - docker-compose.yml rules.json notifications-provisioning.json clickhouse collector grafana scripts \
   tests/sample-service) | (cd "$run" && tar xf -)
 cp "$here/compose.e2e.yml" "$run/docker-compose.override.yml"
 cp -r "$repo/deploy/host-collector" "$run/host-collector"
@@ -95,18 +95,16 @@ echo "== init.sh (own secrets)"
 (cd "$run" && bash scripts/init.sh) >"$logs/init.log" 2>&1 || { cat "$logs/init.log"; exit 1; }
 sed -i "s/^COMPOSE_PROJECT_NAME=.*/COMPOSE_PROJECT_NAME=$project/" "$run/.env"
 grep -q "^COMPOSE_PROJECT_NAME=$project\$" "$run/.env" || { echo "init.sh did not write COMPOSE_PROJECT_NAME" >&2; exit 1; }
-# The agent's enrollment token file is mounted into the agent: it must be a file before the agent's first start (console/e2e/agent.mjs fills it).
-: > "$run/secrets/agent-enrollment-token"
 
 echo "== free ports"
 read -r -a ports < <(node -e '
 const net = require("net");
-const want = 15, got = [], servers = [];
+const want = 14, got = [], servers = [];
 (function next() {
   if (got.length === want) { console.log(got.join(" ")); servers.forEach(s => s.close()); return; }
   const s = net.createServer().listen(0, "127.0.0.1", () => { got.push(s.address().port); servers.push(s); next(); });
 })();')
-names=(CLICKHOUSE OTLP_GRPC OTLP_HTTP PLATFORM_OTLP COLLECTOR_METRICS COLLECTOR_HEALTH TEST_COLLECTOR TEST_COLLECTOR_METRICS POSTGRES API AGENT GRAFANA KEYCLOAK INTEGRATIONS_OTLP TEST_INTEGRATIONS)
+names=(CLICKHOUSE OTLP_GRPC OTLP_HTTP PLATFORM_OTLP COLLECTOR_METRICS COLLECTOR_HEALTH TEST_COLLECTOR TEST_COLLECTOR_METRICS POSTGRES API GRAFANA KEYCLOAK INTEGRATIONS_OTLP TEST_INTEGRATIONS)
 {
   echo ""
   echo "# The isolated e2e stack (deploy/local/e2e/run-all.sh): free ports, the repository the images are built from."
@@ -159,7 +157,7 @@ export BASE="http://localhost:$E2E_API_PORT"
 export POSTGRES_CONTAINER="$project-postgres-1" COMPOSE_PROJECT_NAME="$project"
 export SKIP_BUILD=1
 
-# ── 3. Demo data, the agent ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+# ── 3. Demo data ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 cd "$repo/console"
 [[ -d node_modules/playwright-core ]] || npm ci --no-audit --no-fund >"$logs/npm-ci.log" 2>&1 || { tail -20 "$logs/npm-ci.log"; exit 1; }
@@ -167,7 +165,7 @@ cd "$repo/console"
 echo "== seed (environment local: logs and error traces for paging-check; the demo shop introduced to discovery first)"
 node "$(native "$here")/seed.mjs" >"$logs/seed.log" 2>&1 && say "seeded: $(tail -1 "$logs/seed.log")" || say "seed FAILED (see $logs/seed.log)"
 
-echo "== wait until discovery knows the host and the demo shop (alerts made before are stored without their environment; an agent links to its host when it enrolls)"
+echo "== wait until discovery knows the host and the demo shop (alerts made before are stored without their environment)"
 WAIT_MS=600000 node "$(native "$here")/wait-for-demo.mjs" discovery >"$logs/wait-for-discovery.log" 2>&1 && say "discovery: $(tail -1 "$logs/wait-for-discovery.log")" || say "discovery NOT ready: $(tail -1 "$logs/wait-for-discovery.log")"
 
 echo "== demo traffic to this stack's Collector (port $E2E_OTLP_HTTP_PORT)"
@@ -176,18 +174,14 @@ traffic_pid=$!
 node "$(native "$here")/demo-orders.mjs" 7200 >"$logs/demo-orders.log" 2>&1 &
 orders_pid=$!
 
-echo "== enroll the agent"
-node e2e/agent.mjs >"$logs/agent-enroll.log" 2>&1 && say "agent enrolled" || say "agent enrollment FAILED (see $logs/agent-enroll.log)"
-
-echo "== wait for the demo shop's alerts, the agent's host link, and the host and sample data"
+echo "== wait for the demo shop's alerts, and the host and sample data"
 node "$(native "$here")/wait-for-demo.mjs" >"$logs/wait-for-demo.log" 2>&1 && say "demo data ready: $(tail -1 "$logs/wait-for-demo.log")" || say "demo data NOT ready: $(tail -1 "$logs/wait-for-demo.log")"
 
 # ── 4. Journeys and tests ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-# Order matters: agent-custom installs the agent build with the remediations and leaves the signed packages that agents-console, approvals and remediation
-# need on offer, and agent-update (a good package, a broken one that rolls back) runs after it. What revokes the agent (agent-reenroll) is last.
-journeys=(agent agent-custom agent-update agents-console approvals-badge approvals bundle remediation forms-layout inventory modules paging-check
-  platform rule-editor tenant traceparent-check integrations integration-refs journey ip-signin agent-reenroll)
+# The agents module's journeys (agent, agent-custom, agent-update, approvals) run in its own repository, on a stack that carries the module (core 2.0 M5 D2).
+journeys=(forms-layout inventory modules paging-check
+  platform rule-editor tenant traceparent-check integrations integration-refs journey ip-signin)
 # Any journey added to console/e2e later still runs: appended after the ordered ones.
 for f in e2e/*.mjs; do
   n="$(basename "$f" .mjs)"

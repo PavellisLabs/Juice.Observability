@@ -12,7 +12,7 @@ case "${1:-}" in
     working=$(docker compose -p "$COMPOSE_PROJECT_NAME" ps -q --status running 2>/dev/null | wc -l)
     if (( working > 0 )) && [[ "$COMPOSE_PROJECT_NAME" != "$SCALE_PROJECT" ]]; then
       echo "the working stack ($COMPOSE_PROJECT_NAME) is running and holds the same ports. Stop it first (its volumes stay):" >&2
-      echo "  docker compose --profile platform --profile test --profile grafana --profile agent stop" >&2
+      echo "  docker compose --profile platform --profile test --profile grafana stop" >&2
       exit 3
     fi
     dc up -d --wait --build

@@ -8,9 +8,9 @@
 #   2. In .env: JUICE_PLATFORM_PREVIOUS_TENANT_ID=<old name>, JUICE_PLATFORM_TENANT_ID=<the Id>; update the shared Keycloak
 #      (dev-infra scripts/keycloak-update.sh), whose platform_tenant claims name the tenant.
 #   3. docker compose up -d: the Collector stamps the Id from now on, Grafana's row policy follows it, and the API renames the tenant
-#      at start (Platform:PreviousTenantKey) and tells enrolled agents the new one.
+#      at start (Platform:PreviousTenantKey); the agents module, when installed, tells enrolled agents the new one.
 #   4. This script, for what was stamped before: run it once the Collector stamps the Id, so no old name arrives after it.
-#   5. Once every agent reports the new tenant (agents.reported_tenant), remove JUICE_PLATFORM_PREVIOUS_TENANT_ID.
+#   5. Once every agent reports the new tenant (the agents module says when: its agents.reported_tenant column), remove JUICE_PLATFORM_PREVIOUS_TENANT_ID.
 #
 # A mutation per table, run to its end (mutations_sync = 2); safe to run again: a second run finds nothing to rewrite.
 set -euo pipefail

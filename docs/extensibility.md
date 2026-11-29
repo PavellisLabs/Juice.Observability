@@ -12,7 +12,7 @@ builder.AddObservabilityModule<SampleModule>();   // after AddJuiceObservability
 
 - `ModuleInfo(Name, DisplayName, Version, SupportedCore)`
   - `Name`: `^[a-z][a-z0-9-]{0,30}[a-z0-9]$`, lower case ASCII. It is the route segment, the policy and audit prefix and the configuration key
-    (`Modules:<Name>:*`). It may not equal a core tenant-root segment (`alerts`, `telemetry`, ...) or an internal module's name (`core`, `agents`, `integrations`).
+    (`Modules:<Name>:*`). It may not equal a core tenant-root segment (`alerts`, `telemetry`, ...) or an internal module's name (`core`, `integrations`).
   - `Version`: SemVer 2.0.
   - `SupportedCore`: a NuGet interval over the core version, for example `[2.0.0,3.0.0)`, `(1.9,2.1]`, `[2.0.0,)` or `[2.0.0]`.
     The core version is Major.Minor.Patch of the Extensibility assembly's informational version: prerelease and build metadata are ignored, so
@@ -27,7 +27,7 @@ builder.AddObservabilityModule<SampleModule>();   // after AddJuiceObservability
 - `Paging`, `PageCursor` and `Page<T>`: the same cursor encoding and the same 400 problems as the core lists.
 - `ConsoleManifest`: data only (package, routes, menu), validated at composition and returned by `GET /api/v1/modules`.
 
-`GET /api/v1/modules` lists what a site runs (core, agents, integrations, then external modules in registration order). Any platform role may read it; it
+`GET /api/v1/modules` lists what a site runs (core, integrations, then external modules in registration order). Any platform role may read it; it
 makes no database access.
 
 ## Limits in 2.0 M1
@@ -39,7 +39,7 @@ makes no database access.
 - **Audit and idempotency** are written to the core store. A module's own state and its audit record are therefore **not** atomic in M1; a mutation
   must tolerate a retry (use the idempotency key) until E4 enlists the module context in the core transaction.
 - Modules are trusted compiled code. The contract bounds the honest path; code review bounds the rest.
-- **The core's Console manifest is null in M1.** The internal modules (`core`, `agents`) declare none, because a manifest needs a
+- **The core's Console manifest is null in M1.** The internal module `core` declared none, because a manifest needs a
   `@juice-js/observability-<name>` package and the core's own package has no such name. M3 answers this; see below.
 
 ## Limits in 2.0 M2
@@ -90,7 +90,7 @@ M3 puts modules in the Console, in the embedded notifications and on the evidenc
 is in [extensibility-console.md](extensibility-console.md) (Console slots, routes and the build), [extensibility-notifications.md](extensibility-notifications.md)
 (notification types and channels) and [extensibility-evidence.md](extensibility-evidence.md) (evidence contributors).
 
-- **The internal modules declare real manifests** (`core`, `agents`, `integrations`), served by `GET /api/v1/modules` like any module's. They declare the package
+- **The internal modules declare real manifests** (`core`, `integrations`), served by `GET /api/v1/modules` like any module's. They declare the package
   `@juice-js/observability`, the library that holds their pages; an external module keeps `@juice-js/observability-<name>`, and the check that a
   package belongs to one module applies to external modules only. Only an internal module may declare the empty route (the Overview).
 - **`ConsoleMenuEntry.Group`** is an init-only property: null (the top level of the menu) or a core group, `explore`, `automation` or `configure`
