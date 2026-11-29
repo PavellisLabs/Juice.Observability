@@ -145,6 +145,7 @@ export JUICE_STACK_POSTGRES_PORT=$E2E_POSTGRES_PORT JUICE_STACK_CLICKHOUSE_PORT=
 export JUICE_STACK_TEST_COLLECTOR_PORT=$E2E_TEST_COLLECTOR_PORT JUICE_STACK_COLLECTOR_PORT=$E2E_OTLP_HTTP_PORT
 export JUICE_STACK_INTEGRATIONS_PORT=$E2E_INTEGRATIONS_OTLP_PORT JUICE_STACK_TEST_INTEGRATIONS_PORT=$E2E_TEST_INTEGRATIONS_PORT
 export JUICE_STACK_API_PORT=$E2E_API_PORT JUICE_STACK_GRAFANA_PORT=$E2E_GRAFANA_PORT
+export JUICE_STACK_TEST_COLLECTOR_METRICS_PORT=$E2E_TEST_COLLECTOR_METRICS_PORT JUICE_STACK_PLATFORM_OTLP_PORT=$E2E_PLATFORM_OTLP_PORT
 export JUICE_STACK_KEYCLOAK="http://localhost:$E2E_KEYCLOAK_PORT" KEYCLOAK="http://localhost:$E2E_KEYCLOAK_PORT"
 export BASE="http://localhost:$E2E_API_PORT"
 export POSTGRES_CONTAINER="$project-postgres-1" COMPOSE_PROJECT_NAME="$project"
@@ -201,6 +202,22 @@ for j in "${journeys[@]}"; do
   [[ $code -eq 0 ]] || fails=$((fails+1))
 done
 
+# tests/verify.sh (ingestion security, tenant stamping, redaction, Grafana sign-in, platform telemetry) on this stack: it reads its addresses from the
+# JUICE_STACK_* variables exported above and its .env and secrets from JUICE_STACK_DEPLOY, so it never reaches the shared stack's ports.
+if [[ "${SKIP_VERIFY:-}" != 1 && -z "${ONLY:-}" ]]; then
+  say ""
+  say "== tests/verify.sh (this stack's ports)"
+  started=$SECONDS
+  bash "$repo/deploy/local/tests/verify.sh" >"$logs/verify.log" 2>&1
+  code=$?
+  say "verify.sh exit=$code ($((SECONDS-started)) s): $(tail -1 "$logs/verify.log")"
+  # Strict: a check that "skipped" (Grafana's, when its profile isn't up) checked nothing.
+  if [[ $code -eq 0 && "${E2E_STRICT:-1}" == 1 ]] && grep -qi "checks skipped" "$logs/verify.log"; then
+    say "verify.sh SKIPPED some checks under E2E_STRICT=1 (see $logs/verify.log)"; code=skipped
+  fi
+  [[ $code -eq 0 ]] || fails=$((fails+1))
+fi
+
 if [[ "${SKIP_DOTNET:-}" != 1 ]]; then
   say ""
   say "== gated .NET tests"
@@ -211,9 +228,11 @@ if [[ "${SKIP_DOTNET:-}" != 1 ]]; then
   "$exe" "${filter[@]}" >"$logs/dotnet-test.log" 2>&1
   code=$?
   say "dotnet tests exit=$code: $(grep -E 'Total:' "$logs/dotnet-test.log" | tail -1 | sed 's/^ *//')"
-  # Strict: a skipped test checked nothing (the stack-gated tests skip themselves when their profile isn't up).
-  if [[ $code -eq 0 && "${E2E_STRICT:-1}" == 1 ]] && grep -Eq "Skipped: *[1-9]|\[SKIP\]" "$logs/dotnet-test.log"; then
-    say "dotnet tests SKIPPED some tests under E2E_STRICT=1 (see $logs/dotnet-test.log)"; code=skipped
+  # Strict: a skipped test checked nothing (the stack-gated tests skip themselves when their profile isn't up). Only the skips listed in
+  # expected-skips.txt, each with its reason, are allowed (the benchmark; the shared-stack defaults test, which the JUICE_STACK_* here skip).
+  if [[ $code -eq 0 && "${E2E_STRICT:-1}" == 1 ]]; then
+    "$here/check-skips.sh" "$logs/dotnet-test.log" "$here/expected-skips.txt" | tee -a "$summary" \
+      || { say "dotnet tests SKIPPED unexpected tests under E2E_STRICT=1 (see $logs/dotnet-test.log; allowlist: e2e/expected-skips.txt)"; code=skipped; }
   fi
   [[ $code -eq 0 ]] || fails=$((fails+1))
 fi

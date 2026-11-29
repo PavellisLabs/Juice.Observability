@@ -10,6 +10,23 @@ KEEP_STACK=1 deploy/local/e2e/run-all.sh             # leave the stack up (the s
 E2E_DOTNET_FULL=1 deploy/local/e2e/run-all.sh        # the whole test project against this stack
 ```
 
+## Steps and strict mode
+
+In order: the journeys, `deploy/local/tests/verify.sh` on this stack (`SKIP_VERIFY=1` skips it; it also doesn't run when `ONLY` narrows the run),
+then the .NET tests. `E2E_STRICT=1` (the default) makes a skip a failure:
+
+- a journey that prints `skipped: ...`, and a `verify.sh` that skips its Grafana checks (`checks skipped`), fail;
+- a .NET test that skips fails unless it is listed in `expected-skips.txt` (`kind | Namespace.Class.Method | reason`, checked by
+  `check-skips.sh`; the summary names each expected skip with its reason). Today: `StreamingBenchmark.Scheduled_evaluation_at_the_reference_load_Async`
+  (a 50-minute benchmark) and `LocalStackResolutionTests.Ports_default_to_the_shared_stacks` (it skips whenever `JUICE_STACK_*` is set, as here).
+- "Not Run" in the test summary counts `[Fact(Explicit = true)]` tests: `DeadManDrill` (a 2-minute drill, run on demand), listed as `explicit`.
+  More "Not Run" tests than the list's explicit entries fail.
+
+`verify.sh` reads the stack's addresses from `JUICE_STACK_HOST`, `JUICE_STACK_TEST_COLLECTOR_PORT`, `JUICE_STACK_TEST_COLLECTOR_METRICS_PORT`,
+`JUICE_STACK_COLLECTOR_PORT`, `JUICE_STACK_PLATFORM_OTLP_PORT`, `JUICE_STACK_INTEGRATIONS_PORT`, `JUICE_STACK_API_PORT`, `JUICE_STACK_GRAFANA_PORT`,
+`JUICE_STACK_KEYCLOAK` (a URL) and its `.env`/`secrets/` from `JUICE_STACK_DEPLOY`; unset, each is the shared stack's value. `run-all.sh` exports
+them all, so the isolated run never touches the shared stack's ports.
+
 ## What is isolated
 
 | | shared stack | e2e stack |
