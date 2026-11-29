@@ -153,27 +153,28 @@ export SKIP_BUILD=1
 cd "$repo/console"
 [[ -d node_modules/playwright-core ]] || npm ci --no-audit --no-fund >"$logs/npm-ci.log" 2>&1 || { tail -20 "$logs/npm-ci.log"; exit 1; }
 
+echo "== seed (environment local: logs and error traces for paging-check; the demo shop introduced to discovery first)"
+node "$(native "$here")/seed.mjs" >"$logs/seed.log" 2>&1 && say "seeded: $(tail -1 "$logs/seed.log")" || say "seed FAILED (see $logs/seed.log)"
+
+echo "== wait until discovery knows the host and the demo shop (alerts made before are stored without their environment; an agent links to its host when it enrolls)"
+WAIT_MS=600000 node "$(native "$here")/wait-for-demo.mjs" discovery >"$logs/wait-for-discovery.log" 2>&1 && say "discovery: $(tail -1 "$logs/wait-for-discovery.log")" || say "discovery NOT ready: $(tail -1 "$logs/wait-for-discovery.log")"
+
 echo "== demo traffic to this stack's Collector (port $E2E_OTLP_HTTP_PORT)"
 node e2e/demo-traffic.mjs 7200 >"$logs/demo-traffic.log" 2>&1 &
 traffic_pid=$!
 
-echo "== wait until discovery knows the host, then enroll the agent (it links to the host it finds by name when it enrolls)"
-WAIT_MS=300000 node "$(native "$here")/wait-for-demo.mjs" host >"$logs/wait-for-host.log" 2>&1 || say "host not discovered before enrollment: $(tail -1 "$logs/wait-for-host.log")"
+echo "== enroll the agent"
 node e2e/agent.mjs >"$logs/agent-enroll.log" 2>&1 && say "agent enrolled" || say "agent enrollment FAILED (see $logs/agent-enroll.log)"
 
-echo "== seed (environment local: logs and error traces for paging-check)"
-node "$(native "$here")/seed.mjs" >"$logs/seed.log" 2>&1 && say "seeded: $(tail -1 "$logs/seed.log")" || say "seed FAILED (see $logs/seed.log)"
-
-echo "== wait for the demo alerts and the host and sample data"
+echo "== wait for the demo shop's alerts, the agent's host link, and the host and sample data"
 node "$(native "$here")/wait-for-demo.mjs" >"$logs/wait-for-demo.log" 2>&1 && say "demo data ready: $(tail -1 "$logs/wait-for-demo.log")" || say "demo data NOT ready: $(tail -1 "$logs/wait-for-demo.log")"
 
 # ── 4. Journeys and tests ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 # Order matters: agent-custom installs the agent build with the remediations and leaves the signed packages that agents-console, approvals and remediation
-# need on offer, and agent-update (a good package, a broken one that rolls back) runs after it. platform holds the workers' leases from psql: when it ran
-# before journey, the demo shop's service-error-rate alerts that journey.mjs reads were gone, so it runs late. What revokes the agent (agent-reenroll) is last.
+# need on offer, and agent-update (a good package, a broken one that rolls back) runs after it. What revokes the agent (agent-reenroll) is last.
 journeys=(agent agent-custom agent-update agents-console approvals-badge approvals bundle remediation correlation forms-layout inventory modules paging-check
-  rule-editor slos tenant traceparent-check integrations journey ip-signin platform agent-reenroll)
+  platform rule-editor slos tenant traceparent-check integrations journey ip-signin agent-reenroll)
 # Any journey added to console/e2e later still runs: appended after the ordered ones.
 for f in e2e/*.mjs; do
   n="$(basename "$f" .mjs)"
