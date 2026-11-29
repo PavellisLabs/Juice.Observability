@@ -60,7 +60,7 @@ export const SILENCE_FIELDS: FieldMap = {
   maximumSeverity: { label: 'Severity up to', numeric: false, field: 'maximum' },
 };
 
-/** The "Ask the agent" form: the API's `reason` is the Why box. */
+/** The "Ask the agent" form: the API's `reason` is the Why box. The form is the agents library's (core 2.0 M5 D2); the map stays here, exported, because that library builds on it. */
 export const AGENT_REQUEST_FIELDS: FieldMap = {
   reason: { label: 'Why', numeric: false, field: 'requestReason' },
   action: { label: 'Action', numeric: false },

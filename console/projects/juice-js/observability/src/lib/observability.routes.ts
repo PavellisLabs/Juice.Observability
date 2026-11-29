@@ -1,6 +1,5 @@
 import { Routes } from '@angular/router';
 import { Menus } from '@juice-js/core';
-import { APPROVALS_MENU_ID } from './core/approval-count';
 import { normalizeBasePath } from './core/options';
 import { PAGES } from './modules/core-pages';
 
@@ -13,7 +12,7 @@ export const OBSERVABILITY_ROUTES: Routes = PAGES.map(p => p.route);
 
 /**
  * The side menu entries (juice-layout), linking under `basePath`. The pages an investigation starts from sit at the top
- * with a `shortcut` for the shell's go-to keys; the rest are grouped (Explore, Automation, Configure).
+ * with a `shortcut` for the shell's go-to keys; the rest are grouped (Explore, Configure; a module adds its own entries, such as the agents' Automation group).
  *
  * A group links to its first page and keeps its pages' own links (`replaceChildRouterLink: false`): juice-layout only
  * opens and closes the group on a click (it has no page of its own).
@@ -40,10 +39,6 @@ export function observabilityMenus(basePath = '/', order = 1, alertNotifications
       { id: 'topology', label: 'Dependencies', icon: 'account_tree', routerLink: link('topology') },
       { id: 'resources', label: 'Resources', icon: 'dns', routerLink: link('resources') },
       { id: 'timeline', label: 'Timeline', icon: 'history', routerLink: link('timeline') },
-    ]),
-    group('observability-automation', 'Automation', 'precision_manufacturing', [
-      { id: 'agents', label: 'Agents', icon: 'smart_toy', routerLink: link('agents') },
-      { id: APPROVALS_MENU_ID, label: 'Approvals', icon: 'approval', routerLink: link('approvals') },
     ]),
     group('observability-configure', 'Configure', 'tune', [
       { id: 'rules', label: 'Rules', icon: 'rule', routerLink: link('rules') },
