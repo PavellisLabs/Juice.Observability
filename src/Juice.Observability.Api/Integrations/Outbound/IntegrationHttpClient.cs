@@ -31,7 +31,7 @@ namespace Juice.Observability.Api.Integrations.Outbound
 
         private readonly Guid _instance;
         private readonly string _plugin;
-        private readonly IReadOnlyList<IntegrationDestination> _list;
+        private readonly Func<CancellationToken, ValueTask<IReadOnlyList<IntegrationDestination>>> _list;
         private readonly IReadOnlySet<string> _declaredSecrets;
         private readonly IIntegrationSecrets _secrets;
         private readonly IntegrationsHttpOptions _options;
@@ -40,8 +40,20 @@ namespace Juice.Observability.Api.Integrations.Outbound
         private readonly HttpClient _http;
         private readonly CancellationTokenSource _closed = new();
 
+        /// <summary>A fixed list (a test's).</summary>
         public IntegrationHttpClient(Guid instance, string plugin, IReadOnlyList<IntegrationDestination> list, IReadOnlySet<string> declaredSecrets, IIntegrationSecrets secrets,
             IntegrationsHttpOptions options, IntegrationHttpMetrics metrics, ILogger logger)
+            : this(instance, plugin, _ => ValueTask.FromResult(list), declaredSecrets, secrets, options, metrics, logger)
+        {
+        }
+
+        /// <summary>
+        /// <paramref name="list"/> is the instance's destination list as it is <b>now</b>, read for every call, every redirect hop and every new connection: an
+        /// admin's change takes effect on the plugin's next call, however long the run or validation that holds this client lives. A list that can't be read is an
+        /// empty one (nothing allowed).
+        /// </summary>
+        public IntegrationHttpClient(Guid instance, string plugin, Func<CancellationToken, ValueTask<IReadOnlyList<IntegrationDestination>>> list, IReadOnlySet<string> declaredSecrets,
+            IIntegrationSecrets secrets, IntegrationsHttpOptions options, IntegrationHttpMetrics metrics, ILogger logger)
         {
             _instance = instance;
             _plugin = plugin;
@@ -52,16 +64,33 @@ namespace Juice.Observability.Api.Integrations.Outbound
             _metrics = metrics;
             _logger = logger;
             // Only internal entries are allowlisted: a private address is reachable only through one. Plain http is decided per destination by this class.
-            var allowlist = new List<AllowedDestination>();
-            foreach (var d in list.Where(d => d.Internal))
+            _http = SafeHttpClient.Create(TimeSpan.FromSeconds(10), allowHttpToAllowlisted: true, async ct =>
             {
-                allowlist.Add(new AllowedDestination(d.Host, [d.Port]));
-                if (d.Host.Contains(':'))
+                var allowlist = new List<AllowedDestination>();
+                foreach (var d in (await CurrentAsync(ct)).Where(d => d.Internal))
                 {
-                    allowlist.Add(new AllowedDestination($"[{d.Host}]", [d.Port]));
+                    allowlist.Add(new AllowedDestination(d.Host, [d.Port]));
+                    if (d.Host.Contains(':'))
+                    {
+                        allowlist.Add(new AllowedDestination($"[{d.Host}]", [d.Port]));
+                    }
                 }
+                return (IReadOnlyList<AllowedDestination>)allowlist;
+            });
+        }
+
+        private async ValueTask<IReadOnlyList<IntegrationDestination>> CurrentAsync(CancellationToken ct)
+        {
+            try
+            {
+                return await _list(ct);
             }
-            _http = SafeHttpClient.Create(TimeSpan.FromSeconds(10), allowHttpToAllowlisted: true, _ => ValueTask.FromResult<IReadOnlyList<AllowedDestination>>(allowlist));
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                // Fail closed: nothing is listed when the list can't be read.
+                _logger.LogWarning("Integration {Plugin} {Instance}: the destination list could not be read ({Error})", _plugin, _instance.ToString("N"), e.GetType().Name);
+                return [];
+            }
         }
 
         public async Task<IntegrationHttpResponse> SendAsync(IntegrationHttpRequest request, CancellationToken ct)
@@ -107,7 +136,7 @@ namespace Juice.Observability.Api.Integrations.Outbound
                 throw Refuse(IntegrationEgressRefusal.SchemeRefused, uri);
             }
             // The list is read before anything resolves a name: a host that isn't listed never reaches DNS.
-            var destination = Find(uri);
+            var destination = await FindAsync(uri, ct);
             if (destination is null)
             {
                 throw Refuse(IntegrationEgressRefusal.NotListed, uri);
@@ -187,11 +216,14 @@ namespace Juice.Observability.Api.Integrations.Outbound
                         {
                             throw Refuse(IntegrationEgressRefusal.RedirectRefused, next);
                         }
-                        var target = Find(next);
+                        var target = await FindAsync(next, ct);
                         if (target is null || next.Scheme == Uri.UriSchemeHttp && !target.AllowHttp)
                         {
                             throw Refuse(IntegrationEgressRefusal.RedirectRefused, next);
                         }
+                        // The hop that answered with the redirect is counted under the destination it hit; the next hop is counted under its own.
+                        _metrics.Count(_plugin, _instance, destination.Key, "ok");
+                        listed(target);
                         if (!SameOrigin(origin, next))
                         {
                             // A credential, and any header the plugin set beyond the plain ones, belong to the host they were meant for.
@@ -335,10 +367,10 @@ namespace Juice.Observability.Api.Integrations.Outbound
             }
         }
 
-        private IntegrationDestination? Find(Uri uri)
+        private async ValueTask<IntegrationDestination?> FindAsync(Uri uri, CancellationToken ct)
         {
             var host = CanonicalHost(uri);
-            return _list.FirstOrDefault(d => d.Port == uri.Port && string.Equals(d.Host, host, StringComparison.Ordinal));
+            return (await CurrentAsync(ct)).FirstOrDefault(d => d.Port == uri.Port && string.Equals(d.Host, host, StringComparison.Ordinal));
         }
 
         /// <summary>The host the way the list stores it (see <see cref="IntegrationDestinations.CanonicalHost"/>), without refusing anything.</summary>

@@ -124,10 +124,10 @@ namespace Juice.Observability.Tests.Integrations.Outbound
         [Fact]
         public async Task Loopback_link_local_metadata_refused_even_if_listed()
         {
-            // The list can't hold these (the API refuses them); a damaged or hand-edited row still can, and the connection check refuses them all the same.
+            // The list can't hold these (the API refuses them); a damaged or hand-edited row still can, and the connection check refuses them all the same. An IPv6 literal that carries an IPv4 address (::1) is looked up as that address (0.0.0.1).
             using var rig = ClientRig.Create(list:
             [
-                new("127.0.0.1", 80, true, true), new("169.254.169.254", 80, true, true), new("::1", 80, true, true), new("localhost", 80, true, true), new("0.0.0.0", 80, true, true),
+                new("127.0.0.1", 80, true, true), new("169.254.169.254", 80, true, true), new("0.0.0.1", 80, true, true), new("localhost", 80, true, true), new("0.0.0.0", 80, true, true),
             ]);
             foreach (var url in new[] { "http://127.0.0.1/", "http://169.254.169.254/latest/meta-data/", "http://[::1]/", "http://localhost/", "http://0.0.0.0/" })
             {
@@ -135,7 +135,7 @@ namespace Juice.Observability.Tests.Integrations.Outbound
                 Assert.Equal(IntegrationEgressRefusal.BlockedAddress, e.Reason);
             }
             Assert.All(rig.Metrics.Seen(rig.Instance), s => Assert.Equal("refused_blockedaddress", s.Result));
-            Assert.Equal(["0.0.0.0:80", "127.0.0.1:80", "169.254.169.254:80", "[::1]:80", "localhost:80"], rig.Metrics.Seen(rig.Instance).Select(s => s.Destination).Order(StringComparer.Ordinal));
+            Assert.Equal(["0.0.0.0:80", "0.0.0.1:80", "127.0.0.1:80", "169.254.169.254:80", "localhost:80"], rig.Metrics.Seen(rig.Instance).Select(s => s.Destination).Order(StringComparer.Ordinal));
         }
 
         [Fact]
