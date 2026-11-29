@@ -9,14 +9,13 @@ core's: no seam takes a tenant, and none can see another tenant's rows.
 | Service | Lifetime | Resolve with | What it is |
 |---|---|---|---|
 | `ICoreDirectory` | scoped | `GetRequiredService` | The platform tenant's id and key, whether the Juice signal pack is on, its services by name (`namespace/name` or `name`) and its environments by key. At most 500 names or keys per call. |
-| `ITemplateTelemetryFactory` | singleton | the module's name as key | `Create(TemplateWindow)` gives the same `ITemplateTelemetry` rule templates get: platform tenant, the workers' reader profile, SQL that carries the tenant, window and limit placeholders. Windows are at most 31 days and 100,000 rows. Queries are tagged `log_comment = juice:<module>`. |
-| `ILeasedWorkerStatus` | scoped | the module's name as key | `IsHeldAsync(worker)`: whether some replica holds the lease of one of the module's own leased workers. A core worker's name, another module's name and a name nobody registered are refused (`ArgumentException`). |
+| `ITemplateTelemetryFactory` | singleton | the module's name as key (keyed only) | `Create(TemplateWindow)` gives the same `ITemplateTelemetry` rule templates get: platform tenant, the workers' reader profile, SQL that carries the tenant, window and limit placeholders. Windows are at most 31 days and 100,000 rows. Queries are tagged `log_comment = juice:<module>`. |
+| `ILeasedWorkerStatus` | scoped | the module's name as key (keyed only) | `IsHeldAsync(worker)`: whether some replica holds the lease of one of the module's own leased workers. A core worker's name, another module's name and a name nobody registered are refused (`ArgumentException`). A module worker's lease is `module:<name>`; the one exception is module `slos`, worker `slos`, which keeps the lease `slos` the core's counter held, so replicas of both builds contend for one counter in a rolling upgrade. |
 | `IManagedAlertRules` | scoped | `AlertSourceKeys.Key(module, template)` | The platform-managed rules of the template the module claimed with `AddAlertSource`. Only the claiming module can resolve it. |
-| `IModuleSystemWrites` | scoped | the module's name as key | Audit records and change events of the platform tenant, actor `platform`, in the transaction of the module's own contexts. |
+| `IModuleSystemWrites` | scoped | the module's name as key (keyed only) | Audit records and change events of the platform tenant, actor `platform`, in the transaction of the module's own contexts. Change events carry the attribute `module`. |
 
-Without a key, `ITemplateTelemetryFactory`, `ILeasedWorkerStatus` and `IModuleSystemWrites` also resolve, and accept any composed external module's
-workers and operations (the core's are refused). The core can't tell who asks through a plain service, so use the keyed form: a module is trusted code
-(W-15), and the keys catch mistakes rather than stop a hostile module.
+`ITemplateTelemetryFactory`, `ILeasedWorkerStatus` and `IModuleSystemWrites` have no unkeyed registration: only the keyed ones resolve. A module is
+trusted code (W-15), so the key guards against mistakes (asking about another module's worker, writing under another prefix), not against a hostile module.
 
 ## Managed rules
 
@@ -25,7 +24,7 @@ create each rule once.
 
 - A rule that already matches (same definition hash, enabled) writes nothing, not even an audit record.
 - A rule that is created or updated writes `rule.create` or `rule.update` (actor `platform`, metadata `hash`, `template`, `module`) and a change event.
-- A key held by a rule that isn't the platform's is a conflict: it comes back in `Conflicts`, untouched, never taken over.
+- A key held by any rule that isn't the platform's, or that is a rule of another template (the core's own, or another module's), is a conflict: it comes back in `Conflicts`, untouched, never taken over or changed.
 - The core builds the stored definition from `ManagedRuleSpec`: the same inputs give the definition, and so the hash, that the 1.x core wrote for
   its SLO burn rules. `Parameters` may carry `schedule`, `forDuration`, `recoveryDuration` and `cooldown` (durations such as `"00:10:00"`); without them a
   managed rule has schedule 30 s, no for or recovery duration and cooldown 10 min. Any other key is refused. (The 1.x burn rules kept cooldown equal to
@@ -40,7 +39,7 @@ create each rule once.
 
 `Audit(operation, targetType, targetId, metadata)` and `Change(summary, attributes)` stage records; `SaveAsync` saves every module context of the scope and
 the core's records in one transaction, or none. The operation is `<module>.<x>`. The records are written by the platform: actor `platform`, outcome
-succeeded, and for a change event kind Configuration and source `platform`.
+succeeded, and for a change event kind Configuration, source `platform` and the attribute `module`.
 
 ## Moved templates and core-only data
 

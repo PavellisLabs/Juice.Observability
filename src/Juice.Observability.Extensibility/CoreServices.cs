@@ -32,8 +32,8 @@ public sealed record CoreService(Guid Id, string Namespace, string Name);
 /// profile, a window bounded in time and rows, and only SQL that carries the tenant, window and limit placeholders (<see cref="TemplateSql"/>). Its queries are
 /// tagged <c>log_comment = juice:&lt;module&gt;</c> in ClickHouse's query log, and in the platform's own metrics by the same caller.
 /// <para>
-/// Resolve it with the module's name as the key, <c>[FromKeyedServices("slos")]</c> or <c>GetRequiredKeyedService&lt;ITemplateTelemetryFactory&gt;("slos")</c>,
-/// so the tag is the module's. Resolved without a key, the tag is the caller the platform has named for the flow (a leased worker's name), or <c>module</c>.
+/// Resolved only with the module's name as the key, <c>[FromKeyedServices("slos")]</c> or <c>GetRequiredKeyedService&lt;ITemplateTelemetryFactory&gt;("slos")</c>,
+/// so the tag is the module's. There is no unkeyed form.
 /// </para>
 /// </summary>
 public interface ITemplateTelemetryFactory
@@ -45,8 +45,8 @@ public interface ITemplateTelemetryFactory
 /// <summary>
 /// Whether a leased worker's lease is held by some replica now, so a module whose worker is off on this replica (<c>Modules:&lt;module&gt;:Workers:&lt;name&gt;:Enabled</c>
 /// false) can tell whether another replica still does its work. Scoped. Only the module's own workers: a core worker's name, a name no module registered, and
-/// another module's name are refused (<see cref="ArgumentException"/>). Resolve it keyed by the module's name to bind it to that module; without a key
-/// any registered worker of a module (not the core's) is accepted.
+/// another module's name are refused (<see cref="ArgumentException"/>). Resolved only keyed by the module's name; there is no unkeyed form. The lease is
+/// <c>module:&lt;worker&gt;</c>, except module <c>slos</c>'s worker <c>slos</c>, which keeps the lease <c>slos</c> of the core's counter.
 /// </summary>
 public interface ILeasedWorkerStatus
 {

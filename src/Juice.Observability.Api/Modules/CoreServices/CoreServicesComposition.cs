@@ -32,9 +32,7 @@ namespace Juice.Observability.Api.Modules.CoreServices
                 return scope;
             });
             services.TryAddScoped<ICoreDirectory, CoreDirectory>();
-            services.TryAddSingleton<ITemplateTelemetryFactory>(sp => Telemetry(sp, null));
-            services.TryAddScoped<ILeasedWorkerStatus>(sp => Status(sp, null));
-            services.TryAddScoped<IModuleSystemWrites>(sp => Writes(sp, null));
+            // The three that act in a module's name are keyed by it and by nothing else: there is no unkeyed form to resolve by mistake.
             services.TryAddSingleton<MovedFeatureProbe>();
             services.AddSingleton<IStartupFilter, MovedFeatureProbeStartup>();
         }
@@ -47,14 +45,14 @@ namespace Juice.Observability.Api.Modules.CoreServices
             services.AddKeyedScoped<IModuleSystemWrites>(module, (sp, _) => Writes(sp, module));
         }
 
-        private static TemplateTelemetryFactory Telemetry(IServiceProvider sp, string? module)
+        private static TemplateTelemetryFactory Telemetry(IServiceProvider sp, string module)
             => new(sp.GetRequiredService<ClickHouseTelemetrySource>(), sp.GetRequiredService<IOptions<PlatformOptions>>(), module);
 
-        private static LeasedWorkerStatus Status(IServiceProvider sp, string? module)
+        private static LeasedWorkerStatus Status(IServiceProvider sp, string module)
             => new(sp.GetRequiredService<PlatformDbContext>(), sp.GetServices<LeasedWorkerRegistration>().ToList(), module);
 
-        private static ModuleSystemWrites Writes(IServiceProvider sp, string? module)
+        private static ModuleSystemWrites Writes(IServiceProvider sp, string module)
             => new(sp.GetRequiredService<PlatformDbContext>(), sp.GetRequiredService<PlatformTenantCache>(), sp.GetRequiredService<SystemWriteScope>(),
-                sp.GetRequiredService<ModuleRegistry>(), sp.GetRequiredService<TimeProvider>(), sp, module);
+                sp.GetRequiredService<TimeProvider>(), sp, module);
     }
 }

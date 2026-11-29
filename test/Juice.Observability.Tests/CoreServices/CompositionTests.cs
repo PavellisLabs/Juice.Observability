@@ -125,11 +125,24 @@ namespace Juice.Observability.Tests.CoreServices
             {
                 await Assert.ThrowsAsync<ArgumentException>(() => mine.IsHeldAsync(name, Ct));
             }
-            var any = scope.ServiceProvider.GetRequiredService<ILeasedWorkerStatus>();
-            foreach (var name in new[] { "rules", "slos", "nobody" })
-            {
-                await Assert.ThrowsAsync<ArgumentException>(() => any.IsHeldAsync(name, Ct));
-            }
+            // The three that act in a module's name have no unkeyed form: only the keyed ones resolve.
+            Assert.Null(scope.ServiceProvider.GetService<ILeasedWorkerStatus>());
+            Assert.Null(scope.ServiceProvider.GetService<IModuleSystemWrites>());
+            Assert.Null(scope.ServiceProvider.GetService<ITemplateTelemetryFactory>());
+            Assert.Null(host.App.Services.GetService<ITemplateTelemetryFactory>());
+            Assert.NotNull(scope.ServiceProvider.GetKeyedService<IModuleSystemWrites>("wrk"));
+            Assert.NotNull(host.App.Services.GetKeyedService<ITemplateTelemetryFactory>("other"));
+        }
+
+        [Fact]
+        public void SourceAlert_keeps_its_seven_argument_form()
+        {
+            var id = Guid.NewGuid();
+            var at = DateTimeOffset.UtcNow;
+            var alert = new SourceAlert(id, "rule", "dedup", "subject", "Firing", at, 2.5);
+            var (a, b, c, d, e, f, g) = alert;
+            Assert.Equal((id, "rule", "dedup", "subject", "Firing", at, 2.5), (a, b, c, d, e, f, g));
+            Assert.Equal((null, null), (alert.ResolvedAt, alert.Severity));
         }
 
         [Fact]

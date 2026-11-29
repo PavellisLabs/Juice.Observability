@@ -33,29 +33,35 @@ namespace Juice.Observability.Rules
     /// </summary>
     internal sealed class PlatformTenantCache(IOptions<PlatformOptions> platform)
     {
-        private Guid _id;
+        // A boxed Guid in a volatile reference: a Guid is 16 bytes, and a plain field could be read half written. Every writer stores the same value.
+        private volatile object? _id;
 
         public string Key => platform.Value.TenantKey;
 
-        /// <summary>The id when it is known; false before the first read.</summary>
-        public bool TryGet(out Guid id)
-        {
-            id = _id;
-            return id != Guid.Empty;
-        }
-
         public async ValueTask<Guid> GetAsync(PlatformDbContext db, CancellationToken ct)
         {
-            if (_id != Guid.Empty)
+            if (_id is Guid known)
             {
-                return _id;
+                return known;
             }
             var key = Key;
-            return _id = await db.Tenants.AsNoTracking().Where(t => t.Key == key).Select(t => t.Id).SingleAsync(ct);
+            var id = await db.Tenants.AsNoTracking().Where(t => t.Key == key).Select(t => t.Id).SingleAsync(ct);
+            _id = id;
+            return id;
         }
 
-        /// <summary>For the one property that can't await: the read is made once, then it is kept.</summary>
-        public Guid Get(PlatformDbContext db) => _id != Guid.Empty ? _id : GetAsync(db, CancellationToken.None).AsTask().GetAwaiter().GetResult();
+        /// <summary>For the one property that can't await: a synchronous read (not a wait on an async one), made until it is known, then kept.</summary>
+        public Guid Get(PlatformDbContext db)
+        {
+            if (_id is Guid known)
+            {
+                return known;
+            }
+            var key = Key;
+            var id = db.Tenants.AsNoTracking().Where(t => t.Key == key).Select(t => t.Id).Single();
+            _id = id;
+            return id;
+        }
     }
 
     /// <summary>
@@ -191,15 +197,15 @@ namespace Juice.Observability.Rules
                         operation = "rule.create";
                         created++;
                     }
-                    else if (rule.ManagedBy != ManagedBy.Platform)
+                    else if (rule.ManagedBy != ManagedBy.Platform || rule.Template != known)
                     {
-                        conflicts.Add($"rule '{spec.Key}' ({rule.ManagedBy}) holds a key the platform keeps for {Template} alerts, so '{spec.Key}' alerts are not raised");
+                        // A user's rule, or a platform rule of another template (another module's, or the core's own): never taken over or changed.
+                        conflicts.Add($"rule '{spec.Key}' ({rule.ManagedBy}, {rule.Template}) holds a key the platform keeps for {Template} alerts, so '{spec.Key}' alerts are not raised");
                         continue;
                     }
-                    else if (rule.DefinitionHash != hash || rule.Template != known || !rule.Enabled)
+                    else if (rule.DefinitionHash != hash || !rule.Enabled)
                     {
                         // Changed here, or set aside for a rollback to a build without these alerts: put back as the platform's.
-                        rule.Template = known;
                         rule.Enabled = true;
                         rule.Name = definition.Name;
                         rule.Severity = definition.Severity;

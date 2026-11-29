@@ -4,25 +4,26 @@ using Juice.Observability.Extensibility;
 namespace Juice.Observability.Api.Modules.CoreServices
 {
     /// <summary>
-    /// <see cref="ILeasedWorkerStatus"/>: whether a module's leased worker holds its lease on some replica. Only a worker a module registered, and with a module's
-    /// key only that module's: a core worker's lease, or another module's, is not one to ask about (W-28).
-    /// <c>module</c> is the module the service is for, or null for any module's worker (never the core's).
+    /// <see cref="ILeasedWorkerStatus"/>: whether the lease of one of a module's own leased workers is held by some replica. Only a worker the module
+    /// registered: a core worker's lease, another module's and a name nobody registered are refused (W-28; the key guards against mistakes, W-15).
     /// </summary>
-    internal sealed class LeasedWorkerStatus(PlatformDbContext db, IEnumerable<LeasedWorkerRegistration> workers, string? module) : ILeasedWorkerStatus
+    internal sealed class LeasedWorkerStatus(PlatformDbContext db, IEnumerable<LeasedWorkerRegistration> workers, string module) : ILeasedWorkerStatus
     {
-        /// <summary>A module worker's lease is named apart from every core lease (<c>LeasedWorkerHost</c>).</summary>
-        internal const string LeasePrefix = "module:";
+        /// <summary>
+        /// A module worker's lease is named apart from every core lease (<c>module:&lt;name&gt;</c>), except the slos module's counter: it keeps the lease the
+        /// core's counter held (<c>slos</c>), so replicas of either build contend for one counter during a rolling upgrade and no burn alert is judged twice.
+        /// </summary>
+        internal static string LeaseNameOf(string module, string worker) => module == "slos" && worker == "slos" ? "slos" : "module:" + worker;
 
         public async Task<bool> IsHeldAsync(string worker, CancellationToken ct)
         {
             ArgumentException.ThrowIfNullOrEmpty(worker);
             var registration = workers.FirstOrDefault(w => w.Name == worker);
-            if (registration is null || (module is not null && registration.Module != module))
+            if (registration is null || registration.Module != module)
             {
-                throw new ArgumentException(
-                    module is null ? $"'{worker}' is not a leased worker of a module." : $"'{worker}' is not a leased worker of module '{module}'.", nameof(worker));
+                throw new ArgumentException($"'{worker}' is not a leased worker of module '{module}'.", nameof(worker));
             }
-            return await WorkerLease.IsHeldAsync(db, LeasePrefix + worker, ct);
+            return await WorkerLease.IsHeldAsync(db, LeaseNameOf(module, worker), ct);
         }
     }
 }

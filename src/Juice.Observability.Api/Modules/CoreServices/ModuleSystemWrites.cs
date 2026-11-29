@@ -11,12 +11,15 @@ namespace Juice.Observability.Api.Modules.CoreServices
     /// <summary>
     /// <see cref="IModuleSystemWrites"/>: audit records and change events of the platform tenant, actor <c>platform</c>, written in the transaction of the
     /// module's own contexts (W-28). Nothing is staged on the core's context until <see cref="SaveAsync"/>, which saves every module context of the scope and
-    /// the core's records together or not at all. <c>module</c> is the module the service is for (the operation's prefix), or null for any composed external module's.
+    /// the core's records together or not at all. <c>module</c> is the module the service is for (the operation's prefix, and the module its change events name).
     /// </summary>
-    internal sealed partial class ModuleSystemWrites(PlatformDbContext db, PlatformTenantCache tenant, SystemWriteScope scope, ModuleRegistry registry, TimeProvider clock,
-        IServiceProvider services, string? module) : IModuleSystemWrites
+    internal sealed partial class ModuleSystemWrites(PlatformDbContext db, PlatformTenantCache tenant, SystemWriteScope scope, TimeProvider clock,
+        IServiceProvider services, string module) : IModuleSystemWrites
     {
         private const int MaxMetadata = 20;
+
+        /// <summary>The attribute of a change event that names the module that wrote it.</summary>
+        internal const string ModuleAttribute = "module";
 
         private readonly List<Func<Guid, object>> _staged = [];
 
@@ -47,9 +50,9 @@ namespace Juice.Observability.Api.Modules.CoreServices
                 throw new InvalidOperationException($"Operation '{operation}' must be '<module>.<x>'.");
             }
             var prefix = match.Groups[1].Value;
-            if (module is not null ? prefix != module : !registry.Entries.Any(e => !e.IsInternal && e.Info.Name == prefix))
+            if (prefix != module)
             {
-                throw new InvalidOperationException($"Operation '{operation}' must start with '{module ?? "the name of a module"}.'.");
+                throw new InvalidOperationException($"Operation '{operation}' must start with '{module}.'.");
             }
             if (targetType is null || !TargetTypePattern().IsMatch(targetType) || targetId is { Length: > 256 })
             {
@@ -74,7 +77,8 @@ namespace Juice.Observability.Api.Modules.CoreServices
             ArgumentNullException.ThrowIfNull(attributes);
             CheckMap(attributes, "attributes");
             var now = clock.GetUtcNow();
-            var copy = new Dictionary<string, string>(attributes);
+            // Which module wrote it, so its events are told from the core's (the module's own attribute of the same name is replaced).
+            var copy = new Dictionary<string, string>(attributes) { [ModuleAttribute] = module };
             _staged.Add(tenantId => new ChangeEvent
             {
                 TenantId = tenantId, Kind = ChangeKind.Configuration, Source = ChangeEvent.PlatformSource, Actor = "platform", Summary = summary, Attributes = copy,

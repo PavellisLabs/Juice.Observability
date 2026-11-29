@@ -23,7 +23,18 @@ public interface IAlertSource
 
 /// <summary><paramref name="ResolvedAt"/> and <paramref name="Severity"/> (<c>Warning</c> or <c>Critical</c>) are filled by <see cref="IManagedAlertRules.AlertsAsync"/>.</summary>
 public sealed record SourceAlert(Guid Id, string RuleKey, string DedupKey, string SubjectKey, string State, DateTimeOffset? FiredAt, double? LastValue,
-    DateTimeOffset? ResolvedAt = null, string? Severity = null);
+    DateTimeOffset? ResolvedAt = null, string? Severity = null)
+{
+    /// <summary>The seven-argument form of before <c>ResolvedAt</c> and <c>Severity</c>, kept for binary compatibility.</summary>
+    public SourceAlert(Guid id, string ruleKey, string dedupKey, string subjectKey, string state, DateTimeOffset? firedAt, double? lastValue)
+        : this(id, ruleKey, dedupKey, subjectKey, state, firedAt, lastValue, null, null)
+    {
+    }
+
+    /// <summary>The seven-value deconstruction of before <c>ResolvedAt</c> and <c>Severity</c>, kept for binary compatibility.</summary>
+    public void Deconstruct(out Guid id, out string ruleKey, out string dedupKey, out string subjectKey, out string state, out DateTimeOffset? firedAt, out double? lastValue)
+        => (id, ruleKey, dedupKey, subjectKey, state, firedAt, lastValue) = (Id, RuleKey, DedupKey, SubjectKey, State, FiredAt, LastValue);
+}
 
 public sealed record AlertSubject(AlertSubjectKind Kind, string Key, Guid? SubjectId = null, Guid? EnvironmentId = null);
 
