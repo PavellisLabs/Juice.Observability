@@ -114,6 +114,7 @@ namespace Juice.Observability.Api.Endpoints
             tenant.MapRuleAdminEndpoints();
             tenant.MapSilenceEndpoints(escalationPolicies: registry.On(Data.CoreMovedFeatures.Escalation));
             tenant.MapIncidentEndpoints();
+            tenant.MapIncidentAssignmentEndpoints();
             if (registry.On(Data.CoreMovedFeatures.Correlation))
             {
                 tenant.MapSuggestionEndpoints();

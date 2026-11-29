@@ -5,6 +5,7 @@ using Juice.Observability.Data;
 using Juice.Observability.Discovery;
 using Juice.Observability.Extensibility;
 using Juice.Observability.Health.DeadMan;
+using Juice.Observability.Notifications.Incidents;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -55,6 +56,8 @@ namespace Juice.Observability.Notifications
                 // The core's own types; the action requests' are the agents module's (it declares them as it composes, after these, so the order is All()'s).
                 // With escalation (and the chat that goes with it) a module's now, the alert types hold no chat template: that module adds its own.
                 embedded.Types.AddRange(ObservabilityTypes.Core(chat: chatInCore));
+                // The incident notices (hardening H1): core, send-only, with no escalation and no actions.
+                embedded.Types.AddRange(IncidentTypes.All());
                 // The inbox, when opted in (M54): the three Console roles are recorded from people's sign-ins, and the alerts name the configured ones.
                 // Off, nothing is recorded and the host is what it was.
                 if (section.GetValue<bool>($"Inbox:{nameof(InboxNotificationsOptions.Enabled)}"))
@@ -90,6 +93,8 @@ namespace Juice.Observability.Notifications
             // After the migrations and the provisioning (hosted services start in order).
             services.AddHostedService<NotificationsReleasePass>();
             services.AddHostedService<SilenceHoldPass>();
+            // Incident opened, assigned and resolved notices (hardening H1): inside the gate, so the worker doesn't start when the pipeline didn't.
+            IncidentNoticeComposition.Add(services, configuration);
             // After a failed start, none of the pipeline's other services starts (they would poll tables that aren't there).
             PipelineStart.GateTheRest(services, before, guarded);
             // The platform's transaction leaves the pipeline's commands to the pipeline's own (by its list, not by name).

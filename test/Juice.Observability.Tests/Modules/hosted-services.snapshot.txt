@@ -18,6 +18,7 @@ Juice.Observability.Notifications.PipelineStart+UnlessStartFailed
 Microsoft.Extensions.Diagnostics.HealthChecks.HealthCheckPublisherHostedService
 Juice.Observability.Notifications.PipelineStart+UnlessStartFailed
 Juice.Observability.Notifications.PipelineStart+UnlessStartFailed
+Juice.Observability.Notifications.PipelineStart+UnlessStartFailed
 Juice.Observability.Discovery.DiscoveryWorker
 Juice.Observability.Health.HealthWorker
 Juice.Observability.Rules.RuleProvisioner

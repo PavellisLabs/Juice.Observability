@@ -17,7 +17,7 @@ public sealed class MyWorker : ILeasedWorker
 - **One replica at a time.** The worker runs on the same loop as discovery and health (`LeasedWorkerService`): it takes a PostgreSQL
   advisory lease, runs a pass every `Interval`, and when the replica holding the lease stops, another takes it on its next tick.
 - **Names.** The module's name, or `<module>-<x>`. A core worker's name (`discovery`, `health`, `rules`, `sampler`, `action-requests`,
-  `notifications-holds`, `notifications-release`, `retention`), a name that is another module's, or a name without the prefix is refused at composition with a
+  `incident-notices`, `notifications-holds`, `notifications-release`, `retention`), a name that is another module's, or a name without the prefix is refused at composition with a
   `ModuleCompositionException`. The name is the lease, so a module can't take a core lease.
 - **Switch.** `Modules:<module>:Workers:<name>:Enabled` (default true), read at composition. Off means not registered.
 - **Scope.** The worker is scoped: every pass gets a new instance in a new scope. `Interval` is read once, when the worker starts.
