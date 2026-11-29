@@ -32,6 +32,7 @@ namespace Juice.Observability.Api.Modules.CoreServices
                 scope.Release = ct => sp.GetService<ModuleDataSession>() is { } modules ? modules.ReleaseAsync(ct) : Task.CompletedTask;
                 return scope;
             });
+            services.TryAddScoped<VerifiedRequests>();
             services.TryAddScoped<ICoreDirectory, CoreDirectory>();
             services.TryAddScoped<ICoreCorrelationReads, CoreCorrelationReads>();
             // Read-only, no tenant data: nothing here is a module's to ask about, so no key.
