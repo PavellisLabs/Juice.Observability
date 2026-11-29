@@ -300,6 +300,84 @@ namespace Juice.Observability.Tests.Integrations.Refs
         }
 
         [Fact]
+        public async Task Declare_and_run_commit_both_wait_for_the_reference_lock()
+        {
+            await using var host = await IntegrationHealthHost.StartAsync();
+            var s = await SetupAsync(host);
+            var before = (await host.GetAsync(s.Instance)).LastRunAt;
+            var etag = await s.EtagAsync();
+            await using var db = host.Platform();
+            await using var side = new Npgsql.NpgsqlConnection(db.Database.GetConnectionString());
+            await side.OpenAsync(Ct);
+            await using var held = await side.BeginTransactionAsync(Ct);
+            await using (var lockRow = new Npgsql.NpgsqlCommand($"SELECT id FROM integrations.external_refs WHERE id = '{s.RefId}' FOR UPDATE", side, held))
+            {
+                await lockRow.ExecuteNonQueryAsync(Ct);
+            }
+
+            // Both start while another transaction holds the row: neither can get past the lock.
+            var declare = PutAsync(s.Admin, s.Declared(), new { subjectId = s.Pay }, etag);
+            var run = host.RunAsync(s.Instance, sinks =>
+            {
+                ReportJob(sinks);
+                sinks.Mappings.Map("sample.job", "j1", CoreEntityRef.Service("shop", "checkout"), MappingBasis.Rule, "rule");
+            });
+            await Task.Delay(1500, Ct);
+            Assert.False(declare.IsCompleted, "the declare went on while the reference was locked");
+            Assert.False(run.IsCompleted, "the run's commit went on while the reference was locked");
+            Assert.DoesNotContain(await host.MappingsAsync(), m => m.Basis is StoredBasis.Declared or StoredBasis.Rule);
+
+            await held.CommitAsync(Ct);
+            var (response, _) = await declare;
+            await run;
+
+            // Whichever took the lock first, the other saw its result: one active Declared mapping, the plugin's to the other subject superseded, the run's outcome kept.
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            var rows = await host.MappingsAsync();
+            var active = Assert.Single(rows, m => m.Basis == StoredBasis.Declared && m.SupersededAt == null);
+            Assert.Equal(s.Pay, active.SubjectId);
+            Assert.All(rows.Where(m => m.Basis != StoredBasis.Declared), m => Assert.NotNull(m.SupersededAt));
+            Assert.Contains(rows, m => m.Basis == StoredBasis.Rule);
+            var after = await host.GetAsync(s.Instance);
+            Assert.Equal("Succeeded", after.LastOutcome);
+            Assert.True(after.LastRunAt > before);
+        }
+
+        [Fact]
+        public async Task If_match_star_is_not_a_tag_for_a_declare()
+        {
+            await using var host = await IntegrationHealthHost.StartAsync();
+            var s = await SetupAsync(host);
+
+            var (response, _) = await PutAsync(s.Admin, s.Declared(), new { subjectId = s.Pay }, "*");
+
+            Assert.Equal(HttpStatusCode.PreconditionRequired, response.StatusCode);
+            Assert.DoesNotContain(await host.MappingsAsync(), m => m.Basis == StoredBasis.Declared);
+        }
+
+        [Fact]
+        public async Task Early_returns_leave_no_transaction_open()
+        {
+            await using var host = await IntegrationHealthHost.StartAsync();
+            var s = await SetupAsync(host);
+            var etag = await s.EtagAsync();
+
+            await PutAsync(s.Admin, $"{s.Base}/{Guid.NewGuid()}/mappings/declared/service", new { subjectId = s.Pay }, etag);
+            await PutAsync(s.Admin, s.Declared(), new { subjectId = s.Pay }, "\"999\"");
+            await PutAsync(s.Admin, s.Declared(), new { subjectId = Guid.NewGuid() }, etag);
+            await PutAsync(s.Admin, s.Declared(), new { subjectId = s.Pay }, etag);
+            await PutAsync(s.Admin, s.Declared(), new { subjectId = s.Pay }, await s.EtagAsync());
+            await s.Admin.DeleteAsync($"{s.Base}/{Guid.NewGuid()}/mappings/declared/service", Ct);
+            await s.Admin.DeleteAsync(s.Declared("resource"), Ct);
+
+            await using var db = host.Platform();
+            var open = await db.Database.SqlQuery<long>($"SELECT count(*) AS \"Value\" FROM pg_stat_activity WHERE datname = current_database() AND state LIKE 'idle in transaction%'").SingleAsync(Ct);
+            Assert.Equal(0, open);
+            // And the writes of the refused ones didn't happen.
+            Assert.Single(await host.MappingsAsync(), m => m.Basis == StoredBasis.Declared);
+        }
+
+        [Fact]
         public async Task List_and_detail_shapes_filters_and_paging()
         {
             await using var host = await IntegrationHealthHost.StartAsync();

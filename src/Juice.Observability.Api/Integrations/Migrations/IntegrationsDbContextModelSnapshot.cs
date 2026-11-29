@@ -96,6 +96,9 @@ namespace Juice.Observability.Api.Integrations.Migrations
                     b.HasIndex(new[] { "TenantId", "SubjectType", "SubjectId" }, "ix_entity_mappings_subject_active")
                         .HasFilter("superseded_at IS NULL");
 
+                    b.HasIndex(new[] { "SupersededAt" }, "ix_entity_mappings_superseded_at")
+                        .HasFilter("superseded_at IS NOT NULL");
+
                     b.ToTable("entity_mappings", "integrations");
                 });
 
@@ -159,6 +162,8 @@ namespace Juice.Observability.Api.Integrations.Migrations
 
                     b.HasIndex(new[] { "InstanceId", "Kind", "ExternalId" }, "ix_external_refs_instance_kind_external_id")
                         .IsUnique();
+
+                    b.HasIndex(new[] { "StaleAt" }, "ix_external_refs_stale_at");
 
                     b.HasIndex(new[] { "TenantId", "StaleAt" }, "ix_external_refs_tenant_id_stale_at");
 
@@ -408,6 +413,8 @@ namespace Juice.Observability.Api.Integrations.Migrations
                         .IsUnique();
 
                     NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex(new[] { "InstanceId", "SourceServiceId", "Relation", "TargetServiceId", "TargetResourceId", "EnvironmentId" }, "ix_relationship_evidence_edge"), false);
+
+                    b.HasIndex(new[] { "StaleAt" }, "ix_relationship_evidence_stale_at");
 
                     b.HasIndex(new[] { "TenantId", "StaleAt" }, "ix_relationship_evidence_tenant_id_stale_at");
 

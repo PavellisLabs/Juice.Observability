@@ -37,12 +37,20 @@ namespace Juice.Observability.Api.Integrations
             }
             Interlocked.Increment(ref sweep.Purges);
             var cutoff = now - settings.RefRetention;
-            var staleRefs = db.ExternalRefs.Where(r => r.StaleAt < cutoff).OrderBy(r => r.StaleAt).Select(r => r.Id).Take(Batch);
-            await db.ExternalRefs.Where(r => staleRefs.Contains(r.Id)).ExecuteDeleteAsync(ct);
-            var staleEdges = db.Relationships.Where(r => r.StaleAt < cutoff).OrderBy(r => r.StaleAt).Select(r => r.Id).Take(Batch);
-            await db.Relationships.Where(r => staleEdges.Contains(r.Id)).ExecuteDeleteAsync(ct);
-            var superseded = db.Mappings.Where(m => m.SupersededAt != null && m.SupersededAt < cutoff).OrderBy(m => m.SupersededAt).Select(m => m.Id).Take(Batch);
-            await db.Mappings.Where(m => superseded.Contains(m.Id)).ExecuteDeleteAsync(ct);
+            // The rows are taken in id order, the order a run's commit locks references in, and a row that is locked right now (a run is refreshing it) is skipped,
+            // so the purge never waits on a commit and the two can't deadlock. The test on the date is made again on the locked row: one refreshed meanwhile stays.
+            await db.Database.ExecuteSqlAsync($"""
+                WITH doomed AS (SELECT id FROM integrations.external_refs WHERE stale_at < {cutoff} ORDER BY id LIMIT {Batch} FOR UPDATE SKIP LOCKED)
+                DELETE FROM integrations.external_refs r USING doomed WHERE r.id = doomed.id AND r.stale_at < {cutoff}
+                """, ct);
+            await db.Database.ExecuteSqlAsync($"""
+                WITH doomed AS (SELECT id FROM integrations.relationship_evidence WHERE stale_at < {cutoff} ORDER BY id LIMIT {Batch} FOR UPDATE SKIP LOCKED)
+                DELETE FROM integrations.relationship_evidence r USING doomed WHERE r.id = doomed.id AND r.stale_at < {cutoff}
+                """, ct);
+            await db.Database.ExecuteSqlAsync($"""
+                WITH doomed AS (SELECT id FROM integrations.entity_mappings WHERE superseded_at < {cutoff} ORDER BY id LIMIT {Batch} FOR UPDATE SKIP LOCKED)
+                DELETE FROM integrations.entity_mappings m USING doomed WHERE m.id = doomed.id AND m.superseded_at < {cutoff}
+                """, ct);
             await SweepMappingSubjectsAsync(sweep, ct);
             await SweepEdgeEndpointsAsync(sweep, ct);
             return true;
