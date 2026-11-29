@@ -9,25 +9,16 @@ using static Juice.Observability.Api.PlatformSampler;
 
 namespace Juice.Observability.Tests
 {
-    /// <summary>Phase 11 R8, R9: the Overview's platform panel and the capacity view, from the status, the last sample and the calibration.</summary>
+    /// <summary>
+    /// Phase 11 R8: the Overview's platform panel, from the status and the last sample. The capacity view of R9 and its calibration moved to the <c>capacity</c> module
+    /// (core 2.0 M5, W-29); its tests are in the Pro repository's <c>parity-capacity.txt</c>.
+    /// </summary>
     public class PlatformOverviewTests
     {
         private static readonly DateTimeOffset Now = new(2026, 11, 16, 12, 0, 0, TimeSpan.Zero);
 
         /// <summary>The reference host's memory, as ClickHouse saw it in the final rerun (the Docker VM's).</summary>
         private const double ReferenceMemory = 33427488768;
-
-        private static string Repository()
-        {
-            for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
-            {
-                if (File.Exists(Path.Combine(dir.FullName, "deploy", "local", "capacity", "calibration.json"))) return dir.FullName;
-            }
-            throw new InvalidOperationException("deploy/local/capacity/calibration.json not found above " + AppContext.BaseDirectory);
-        }
-
-        private static CapacityCalibration Shipped()
-            => CapacityCalibration.Parse(File.ReadAllText(Path.Combine(Repository(), "deploy", "local", "capacity", "calibration.json")));
 
         private static PlatformStatus.Report Status(params PlatformStatus.WorkerStatus[] workers)
             => new(PlatformStatus.Ok, Now, workers, [], [new("discovery", "ok", 80, 150)], []);
@@ -91,76 +82,11 @@ namespace Juice.Observability.Tests
         }
 
         [Fact]
-        public void The_shipped_calibration_is_the_pool_reruns_bracket_with_the_held_out_step_kept_apart()
-        {
-            var calibration = Shipped();
-            Assert.Equal((6d, 7d), (calibration.Knee.HeldTo!.Value, calibration.Knee.CrossedAt!.Value));
-            Assert.Equal([1d, 3d, 5d, 6d, 7d, 8d, 10d], calibration.Steps.Where(s => !s.HeldOut).Select(s => s.Multiplier));
-            // R10's check (17 November): the held-out step falls where the bracket says, 4× held below it; the lower bound, 6×, is within ±25 %
-            // of the first crossing measured, 7×.
-            Assert.Equal([4d], calibration.Steps.Where(s => s.HeldOut).Select(s => s.Multiplier));
-            Assert.True(calibration.Steps.Single(s => s.Multiplier == 4).Held);
-            Assert.InRange(calibration.Knee.HeldTo!.Value / calibration.Knee.CrossedAt!.Value - 1, -0.25, 0.25);
-            Assert.True(calibration.Matches(24, ReferenceMemory));
-            Assert.False(calibration.Matches(8, ReferenceMemory));
-            Assert.False(calibration.Matches(24, ReferenceMemory / 2));
-            Assert.All(calibration.Steps, s => Assert.Contains("clickhouse.inserts_in_flight", s.Resources.Keys));
-        }
-
-        [Fact]
-        public void Calibrated_on_this_machine_the_view_says_so_and_judges_each_resource_against_the_steps()
-        {
-            var calibration = Shipped();
-            var overview = PlatformOverview.Build(Status(Worker("slos", 30, 3), Worker("notifications", 2, 0.02)), SampleOf(inFlight: 3), Now, calibration);
-            var capacity = overview.Capacity;
-
-            Assert.True(capacity.Calibrated);
-            Assert.Equal(Now - TimeSpan.FromSeconds(5), overview.SampledAt);   // the sample's time, not the request's
-            Assert.Null(PlatformOverview.Build(Status(), null, Now, calibration).SampledAt);
-            Assert.StartsWith("Calibrated on 24 cores", capacity.Label);
-            Assert.Equal((6d, 7d), (capacity.HeldTo!.Value, capacity.CrossedAt!.Value));
-            Assert.Equal(1, capacity.Load.Single(l => l.Signal == "points").Multiple);
-            Assert.Equal(6, capacity.Headroom);
-            Assert.Equal((50L, 50L), (capacity.Mix.Rules!.Value, capacity.Mix.CalibratedRules!.Value));
-            // Inserts in flight: 2.78 where every line held (6×), 5.83 where one crossed (7×). 3 is past the first.
-            var inserts = capacity.Resources.Single(r => r.Name == "clickhouse.inserts_in_flight");
-            Assert.Equal(PlatformOverview.Warn, inserts.Level);
-            Assert.InRange(inserts.AtHeld!.Value, 2.7, 2.9);
-            Assert.InRange(inserts.AtCrossed!.Value, 5.7, 5.9);
-            Assert.Equal(PlatformOverview.Ok, capacity.Resources.Single(r => r.Name == "worker.slos").Level);
-            // A light worker measured a few milliseconds a pass in the steps: 1 % busy is still green, its line is its interval.
-            var notifications = capacity.Resources.Single(r => r.Name == "worker.notifications");
-            Assert.Equal(PlatformOverview.Ok, notifications.Level);
-            Assert.True(notifications.AtCrossed < 0.01);
-
-            Assert.Equal(PlatformOverview.Bad,
-                PlatformOverview.Build(Status(), SampleOf(inFlight: 11), Now, calibration).Capacity.Resources.Single(r => r.Name == "clickhouse.inserts_in_flight").Level);
-            Assert.Equal(PlatformOverview.Ok,
-                PlatformOverview.Build(Status(), SampleOf(inFlight: 1), Now, calibration).Capacity.Resources.Single(r => r.Name == "clickhouse.inserts_in_flight").Level);
-        }
-
-        [Fact]
-        public void On_another_machine_or_without_a_file_it_shows_utilisation_only_and_says_so()
-        {
-            var elsewhere = PlatformOverview.Build(Status(), SampleOf(available: 8, memory: 16e9), Now, Shipped()).Capacity;
-            Assert.False(elsewhere.Calibrated);
-            Assert.StartsWith("Not calibrated for this machine: the calibration is for 24 cores", elsewhere.Label);
-            Assert.EndsWith("Utilisation only.", elsewhere.Label);
-            Assert.Null(elsewhere.HeldTo);
-            Assert.Null(elsewhere.Headroom);
-            Assert.All(elsewhere.Resources, r => Assert.Null(r.AtHeld));
-
-            var none = PlatformOverview.Build(Status(), SampleOf(), Now, null).Capacity;
-            Assert.StartsWith("Not calibrated: no calibration file", none.Label);
-            Assert.Equal(1, none.Load.Single(l => l.Signal == "spans").Multiple);   // §9's reference still gives the load
-        }
-
-        [Fact]
         public void Each_figure_has_its_level()
         {
             var overview = PlatformOverview.Build(
                 Status(Worker("discovery", 30, 27), Worker("health", 30, 31), Worker("rules", 60, 1, state: "stale")),
-                SampleOf(cores: 20, dropped: 5, queue: 190000, insertP95: 0.4), Now, null);
+                SampleOf(cores: 20, dropped: 5, queue: 190000, insertP95: 0.4), Now);
 
             Assert.Equal([PlatformOverview.Warn, PlatformOverview.Bad, PlatformOverview.Bad], overview.Workers.Select(w => w.Level));
             Assert.Equal(0.9, overview.Workers[0].Utilisation!.Value, 3);
@@ -177,13 +103,13 @@ namespace Juice.Observability.Tests
         public void The_disk_says_what_the_tables_need_at_their_retention_and_when_it_is_full()
         {
             var disk = PlatformOverview.Build(Status(), SampleOf(growth: [new TableGrowth("otel_traces", 4e9, false, 30), new TableGrowth("otel_metrics_sum", 8e9, true, 90)],
-                diskFree: 120e9), Now, null).Disk!;
+                diskFree: 120e9), Now).Disk!;
             Assert.Equal(12e9, disk.BytesPerDay);
             Assert.Equal(4e9 * 30 + 8e9 * 90, disk.NeedAtRetention);
             Assert.Equal(10, disk.DaysUntilFull);
             Assert.True(disk.Estimated);
             Assert.Equal(PlatformOverview.Warn, disk.Level);   // under a month
-            Assert.Equal(PlatformOverview.Bad, PlatformOverview.Build(Status(), SampleOf(diskFree: 20e9), Now, null).Disk!.Level);
+            Assert.Equal(PlatformOverview.Bad, PlatformOverview.Build(Status(), SampleOf(diskFree: 20e9), Now).Disk!.Level);
 
             Assert.Equal(new TableGrowth("t", 5, false, 30), PlatformSampler.TableGrowthOf("t", 5, 86000, 9, 7200, 30));
             // Yesterday's rows span two hours (ingestion started at 22:00): scaled to a day, and an estimate.
@@ -195,8 +121,9 @@ namespace Juice.Observability.Tests
         [Fact]
         public void A_full_queue_is_red_even_where_the_calibrations_queues_sum_went_past_one()
         {
-            // Review of milestone 6: the calibration's queue is the three queues' sum (1.05 of one bound at 10×), so one queue against it never reached red.
-            var overview = PlatformOverview.Build(Status(), SampleOf(queue: 200000), Now, Shipped());
+            // Review of milestone 6: the calibration's queue was the three queues' sum (1.05 of one bound at 10×), so one queue against it never reached red. The panel
+            // judges each queue against its own bound.
+            var overview = PlatformOverview.Build(Status(), SampleOf(queue: 200000), Now);
             Assert.Equal(PlatformOverview.Bad, overview.Ingestion!.Queues.Single(q => q.Exporter == "clickhouse/metrics").Level);
         }
 
@@ -205,10 +132,9 @@ namespace Juice.Observability.Tests
         {
             var sample = SampleOf();
             sample = sample with { Collector = sample.Collector! with { Queues = [new ExportQueue("clickhouse/metrics", 50, 0)] } };
-            var overview = PlatformOverview.Build(Status(), sample, Now, null);
+            var overview = PlatformOverview.Build(Status(), sample, Now);
 
             Assert.Equal(PlatformOverview.Unknown, overview.Ingestion!.Queues.Single().Level);
-            Assert.Null(overview.Capacity.Resources.Single(r => r.Name == "collector.queue").Now);
             System.Text.Json.JsonSerializer.Serialize(overview);   // no NaN or infinity to refuse
         }
 
@@ -216,68 +142,18 @@ namespace Juice.Observability.Tests
         public void Tables_that_reach_their_retention_before_the_disk_is_full_dont_count_down_to_full()
         {
             // 40 GB of traces on disk, 4 GB a day, 30 days: 80 GB still to grow, and 100 GB free. The disk never fills.
-            var disk = PlatformOverview.Build(Status(), SampleOf(diskFree: 100e9), Now, null).Disk!;
+            var disk = PlatformOverview.Build(Status(), SampleOf(diskFree: 100e9), Now).Disk!;
             Assert.Null(disk.DaysUntilFull);
             Assert.Equal(PlatformOverview.Ok, disk.Level);
         }
 
         [Fact]
-        public void A_calibration_without_cpu_figures_falls_back_to_shares_of_the_cores()
-        {
-            var shipped = Shipped();
-            var calibration = shipped with { Steps = [.. shipped.Steps.Select(s => s with { Resources = s.Resources.Where(r => r.Key != "clickhouse.cpu").ToDictionary() })] };
-            Assert.Equal(PlatformOverview.Bad, PlatformOverview.Build(Status(), SampleOf(cores: 22), Now, calibration).ClickHouse!.CpuLevel);
-        }
-
-        [Fact]
-        public void A_calibration_missing_a_section_is_a_bad_file_and_is_read_again_only_once_it_changes()
-        {
-            Assert.Throws<InvalidDataException>(() => CapacityCalibration.Parse("""{ "version": 1, "steps": [] }"""));
-
-            var file = Path.Combine(Path.GetTempPath(), $"calibration-{Guid.NewGuid():N}.json");
-            try
-            {
-                File.WriteAllText(file, "{ not json");
-                var logger = new CountingLogger();
-                var store = new CapacityCalibrationStore(Options.Create(new CapacityOptions { CalibrationFile = file }), logger);
-                Assert.Null(store.Get());
-                Assert.Null(store.Get());
-                Assert.Equal(1, logger.Warnings);   // logged once a change, not on every poll
-
-                File.Copy(Path.Combine(Repository(), "deploy", "local", "capacity", "calibration.json"), file, overwrite: true);
-                File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddSeconds(5));
-                Assert.Equal(6, store.Get()!.Knee.HeldTo);
-            }
-            finally
-            {
-                File.Delete(file);
-            }
-        }
-
-        private sealed class CountingLogger : Microsoft.Extensions.Logging.ILogger<CapacityCalibrationStore>
-        {
-            public int Warnings { get; private set; }
-
-            public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
-
-            public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => true;
-
-            public void Log<TState>(Microsoft.Extensions.Logging.LogLevel logLevel, Microsoft.Extensions.Logging.EventId eventId, TState state, Exception? exception,
-                Func<TState, Exception?, string> formatter)
-            {
-                if (logLevel == Microsoft.Extensions.Logging.LogLevel.Warning) Warnings++;
-            }
-        }
-
-        [Fact]
         public void An_old_sample_shows_no_figures_but_the_workers()
         {
-            var overview = PlatformOverview.Build(Status(Worker("slos", 30, 3)), SampleOf(), Now + TimeSpan.FromMinutes(5), Shipped());
+            var overview = PlatformOverview.Build(Status(Worker("slos", 30, 3)), SampleOf(), Now + TimeSpan.FromMinutes(5));
             Assert.Null(overview.ClickHouse);
             Assert.Null(overview.Ingestion);
             Assert.Null(overview.Disk);
-            Assert.False(overview.Capacity.Calibrated);
-            Assert.StartsWith("ClickHouse isn't sampled now", overview.Capacity.Label);   // not "for another machine"
             Assert.Single(overview.Workers);
         }
 
@@ -392,7 +268,6 @@ namespace Juice.Observability.Tests
             await using var factory = new ApiTests.ApiFactory(database, settings: new Dictionary<string, string>
             {
                 ["ClickHouse:MonitorConnectionString"] = LocalStack.ClickHouseMonitor,
-                ["Capacity:CalibrationFile"] = Path.Combine(Repository(), "deploy", "local", "capacity", "calibration.json"),
             });
             using var client = factory.CreateClient();
             for (var i = 0; i < 100 && factory.Services.GetRequiredService<PlatformSampler>().Latest is null; i++) await Task.Delay(100, ct);
@@ -406,17 +281,8 @@ namespace Juice.Observability.Tests
             Assert.False(CanOperate(await ApiTests.JsonAsync(await ApiTests.Get(client, "/api/v1/tenants", await LocalStack.TokenAsync("victor")))));
             Assert.True(CanOperate(await ApiTests.JsonAsync(await ApiTests.Get(client, "/api/v1/tenants", await LocalStack.TokenAsync("erin")))));
             var overview = await ApiTests.JsonAsync(await ApiTests.Get(client, "/api/v1/platform/overview", await LocalStack.TokenAsync("erin")));
-            var capacity = overview.GetProperty("capacity");
-            // The local stack runs on the machine the shipped calibration is for (the reference host); elsewhere it says it isn't calibrated.
-            if (capacity.GetProperty("calibrated").GetBoolean())
-            {
-                Assert.Equal(6, capacity.GetProperty("heldTo").GetDouble());
-                Assert.StartsWith("Calibrated on", capacity.GetProperty("label").GetString());
-            }
-            else
-            {
-                Assert.StartsWith("Not calibrated for this machine", capacity.GetProperty("label").GetString());
-            }
+            // The capacity view is the capacity module's (/capacity/platform): the core's overview carries none.
+            Assert.False(overview.TryGetProperty("capacity", out _));
             Assert.True(overview.GetProperty("clickHouse").GetProperty("coresAvailable").GetDouble() > 0);
             Assert.True(overview.GetProperty("disk").GetProperty("total").GetDouble() > 0);
         }

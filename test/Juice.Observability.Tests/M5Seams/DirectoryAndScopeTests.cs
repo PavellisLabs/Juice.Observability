@@ -30,7 +30,7 @@ namespace Juice.Observability.Tests.M5Seams
         }
 
         private static Task<ModuleTestHost> HostAsync(ScratchDatabase database)
-            => ModuleTestHost.StartAsync(b => { b.AddObservabilityModule<CapacityStub>(); }, database, hostedServices: false, With(M5.Off(CoreMovedFeatures.Capacity)));
+            => ModuleTestHost.StartAsync(b => { b.AddObservabilityModule<CapacityStub>(); }, database, hostedServices: false, With(M5.Off()));
 
         private sealed record Seeded(Guid Alert, Guid Acknowledged, Guid Pending, Guid Resolved, Guid Incident, Guid ResolvedIncident, Guid Service, Guid Other, Guid Host, Guid ServiceOfOther,
             Guid AlertOfOther, Guid IncidentOfOther, Guid EdgeTarget, Guid Environment);
@@ -203,78 +203,15 @@ namespace Juice.Observability.Tests.M5Seams
         }
 
         [Fact]
-        public void TelemetrySql_is_the_text_the_core_reads_capacity_with()
+        public void TelemetrySql_is_the_pinned_text_the_capacity_module_reads_with()
         {
+            // The core's own capacity read is gone (D1): these fragments are now a contract the capacity module's queries depend on, so each is pinned to its text, and the
+            // outbox spans to the signal pack's constants (the pack's coverage and its docs name the same spans). A change here changes a module's figures.
             Assert.Equal(Juice.Observability.Signals.JuiceSignals.OutboxCreatedSpan, TelemetrySql.OutboxCreated);
             Assert.Equal(Juice.Observability.Signals.JuiceSignals.OutboxDeliveredSpan, TelemetrySql.OutboxDelivered);
-            // The core's own capacity read takes its instance expression from TelemetrySql, not from a copy of the text: compared with the core's constant, never a literal.
-            var core = typeof(TelemetryEndpoints).GetField("InstanceOfRow", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
-            Assert.Equal(TelemetrySql.InstanceOfRow, core.GetRawConstantValue());
-            Assert.Contains("JuiceServiceInstance", TelemetrySql.InstanceOfRow);
-        }
-
-        /// <summary>
-        /// The capacity DTO, once from the core's endpoint and once from a scope with the same queries run by a module: the same spans, the same samples, the same
-        /// estimate (the module takes <see cref="CapacityEstimate"/>'s arithmetic as a package; the inputs are what the scope must make equal).
-        /// </summary>
-        [Fact]
-        public async Task Capacity_via_scope_equals_base_capacity_dto()
-        {
-            LocalStack.RequireAvailable();
-            await using var database = await LocalStack.CreateDatabaseAsync();
-            var run = Guid.NewGuid().ToString("N")[..8];
-            var service = $"m5-cap-{run}";
-            var first = DateTimeOffset.UtcNow.AddMinutes(-12);
-            first = new DateTimeOffset(first.Year, first.Month, first.Day, first.Hour, first.Minute, 0, TimeSpan.Zero);
-            const int Minutes = 6;
-            (string, string)[] resource = [("service.name", service), ("service.instance.id", "cap-1"), ("host.name", "cap-host"), ("deployment.environment.name", "production")];
-            var spans = Enumerable.Range(0, Minutes).SelectMany(m => Otlp.Requests(3 + m, 0, first.AddMinutes(m).AddSeconds(10))).ToArray();
-            await LocalStack.SendAsync("traces", Otlp.Traces(resource, spans));
-            await LocalStack.WaitForSpansAsync(service, spans.Length);
-            var discovery = new ServiceCollection().AddDbContext<PlatformDbContext>(o => PlatformDbContext.Configure(o, database.ConnectionString)).BuildServiceProvider();
-            await new DiscoveryRunner(discovery.GetRequiredService<IServiceScopeFactory>(),
-                new ClickHouseTelemetrySource(Options.Create(new ClickHouseOptions { ConnectionString = LocalStack.ClickHouseReader })),
-                Options.Create(new DiscoveryOptions { Lag = TimeSpan.Zero, InitialLookback = TimeSpan.FromMinutes(30) }),
-                Options.Create(new PlatformOptions { TenantKey = LocalStack.TenantKey }), TimeProvider.System,
-                Microsoft.Extensions.Logging.Abstractions.NullLogger<DiscoveryRunner>.Instance).RunOnceAsync(Ct);
-            Guid id;
-            await using (var db = database.Context())
-            {
-                id = (await db.Services.SingleAsync(s => s.Name == service, Ct)).Id;
-            }
-            var (from, to) = (first, first.AddMinutes(Minutes));
-
-            // The core's own answer.
-            await using var factory = new ApiFactory(database);
-            using var client = factory.CreateClient();
-            var token = await LocalStack.TokenAsync("victor");
-            var tenant = (await JsonAsync(await Get(client, "/api/v1/tenants", token))).GetProperty("items")[0].GetProperty("id").GetGuid();
-            var window = $"from={Uri.EscapeDataString(from.ToString("O"))}&to={Uri.EscapeDataString(to.ToString("O"))}";
-            var expected = await JsonAsync(await Get(client, $"/api/v1/tenants/{tenant}/telemetry/capacity?serviceId={id}&{window}", token));
-
-            // The module's: its own SQL over the scope's predicate, the core's fragments, and the same bucketing.
-            await using var host = await ModuleTestHost.StartAsync(b => b.AddObservabilityModule<CapacityStub>(), database, false, With(M5.Off(CoreMovedFeatures.Capacity)));
-            await using var scope = host.App.Services.CreateAsyncScope();
-            var telemetry = (await scope.ServiceProvider.GetRequiredKeyedService<ITelemetryScopes>("capacity").ServiceAsync(id, null, from, to, 50_400, Ct))!;
-            var step = telemetry.Param("UInt32", 60u);
-            var rows = await telemetry.QueryAsync($"""
-                SELECT {TelemetrySql.InstanceOfRow} AS instance, toStartOfInterval(Timestamp, toIntervalSecond({step})) AS b, countIf(SpanKind = 'Server'), countIf(SpanKind = 'Consumer'),
-                       sumIf(Duration, SpanKind = 'Server') / 1e9, sumIf(Duration, SpanKind = 'Consumer') / 1e9
-                FROM otel.otel_traces
-                WHERE {telemetry.Where("Timestamp")} AND SpanKind IN ('Server', 'Consumer')
-                GROUP BY instance, b ORDER BY b DESC
-                {LimitClause}
-                """, r => (Instance: r.GetString(0), At: ClickHouseTelemetrySource.Utc(r.GetValue(1)), Requests: Convert.ToDouble(r.GetValue(2)), Messages: Convert.ToDouble(r.GetValue(3)),
-                    RequestSeconds: Convert.ToDouble(r.GetValue(4)), MessageSeconds: Convert.ToDouble(r.GetValue(5))), Ct);
-            var samples = rows.Where(r => r.At >= from && r.At.AddSeconds(60) <= to)
-                .Select(r => new CapacitySample(r.Instance, r.At, r.Requests / 60 + r.Messages / 60, r.RequestSeconds / 60 + r.MessageSeconds / 60, null, null, null, r.Messages / 60, r.MessageSeconds / 60)).ToList();
-            var actual = JsonSerializer.SerializeToElement(CapacityEstimate.From(samples, 60, false, "spans", ["cap-host"], null) with { Outbox = null }, new JsonSerializerOptions(JsonSerializerDefaults.Web));
-
-            Assert.Equal(Minutes, samples.Count);
-            // The whole DTO but the outbox (the Juice signal pack's read, which has queries of its own): field for field.
-            var fields = expected.EnumerateObject().Where(p => p.Name != "outbox").ToList();
-            Assert.NotEmpty(fields);
-            Assert.All(fields, p => Assert.Equal(p.Value.ToString(), actual.GetProperty(p.Name).ToString()));
+            Assert.Equal("SpanKind = 'Producer' AND SpanName LIKE 'create %' AND ScopeName = 'Juice'", TelemetrySql.OutboxCreated);
+            Assert.Equal("SpanName LIKE 'deliver %' AND ScopeName = 'Juice' AND SpanAttributes['juice.delivery.outcome'] = 'published'", TelemetrySql.OutboxDelivered);
+            Assert.Equal("concat(JuiceServiceInstance, '|', JuiceHostName, '|', JuiceProcessPid)", TelemetrySql.InstanceOfRow);
         }
     }
 }

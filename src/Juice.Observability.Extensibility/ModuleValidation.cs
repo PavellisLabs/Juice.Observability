@@ -17,9 +17,9 @@ internal static partial class ModuleValidation
     /// <summary>Names an external module can't take: the core's own, the internal modules' and the core's tenant-root segments (a floor; the host pins the full list to the real routes).</summary>
     private static readonly HashSet<string> Reserved = new(StringComparer.Ordinal)
     {
-        "core", "platform", "agents", "integrations", "modules", "tenants", "notifications", "inbox", "capacity", "correlation", "escalation",
+        "core", "platform", "agents", "integrations", "modules", "tenants", "notifications", "inbox", "escalation",
         "action-requests", "agent", "alerts", "api", "applications", "auth", "changes", "environments", "escalation-policies", "health", "incidents",
-        "load-runs", "resources", "rules", "search", "silences", "telemetry", "timeline", "topology",
+        "resources", "rules", "search", "silences", "telemetry", "timeline", "topology",
     };
 
     [GeneratedRegex(@"^[a-z0-9][a-z0-9/_:-]{0,127}\z", RegexOptions.CultureInvariant)]

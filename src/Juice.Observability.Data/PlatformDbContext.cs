@@ -39,7 +39,6 @@ namespace Juice.Observability.Data
         public DbSet<Alert> Alerts => Set<Alert>();
         public DbSet<AlertTransition> AlertTransitions => Set<AlertTransition>();
         public DbSet<IdempotencyRecord> IdempotencyRecords => Set<IdempotencyRecord>();
-        public DbSet<LoadRun> LoadRuns => Set<LoadRun>();
         public DbSet<WorkerHeartbeat> WorkerHeartbeats => Set<WorkerHeartbeat>();
         public DbSet<ChangeEvent> ChangeEvents => Set<ChangeEvent>();
         public DbSet<Silence> Silences => Set<Silence>();
@@ -50,7 +49,6 @@ namespace Juice.Observability.Data
         public DbSet<Incident> Incidents => Set<Incident>();
         public DbSet<IncidentAlert> IncidentAlerts => Set<IncidentAlert>();
         public DbSet<IncidentEvent> IncidentEvents => Set<IncidentEvent>();
-        public DbSet<CorrelationDecision> CorrelationDecisions => Set<CorrelationDecision>();
         public DbSet<EnrolledAgent> Agents => Set<EnrolledAgent>();
         public DbSet<AgentEnrollmentToken> AgentEnrollmentTokens => Set<AgentEnrollmentToken>();
         public DbSet<AgentCommand> AgentCommands => Set<AgentCommand>();
@@ -209,7 +207,6 @@ namespace Juice.Observability.Data
             });
 
             ConfigureAlerts(model);
-            ConfigureLoadRuns(model);
             ConfigureHeartbeats(model);
             ConfigureChanges(model);
             ConfigureNotifications(model);
@@ -356,29 +353,6 @@ namespace Juice.Observability.Data
                 e.HasIndex(x => x.At).HasFilter("noticed_at IS NULL AND type IN ('created','state','assigned')").HasDatabaseName("ix_incident_events_unnoticed");
                 e.HasOne<Incident>().WithMany().HasForeignKey(x => x.IncidentId).OnDelete(DeleteBehavior.Cascade);
             });
-
-            model.Entity<CorrelationDecision>(e =>
-            {
-                e.ToTable("correlation_decisions");
-                Tenant(e);
-                e.Property(x => x.Decision).HasConversion<string>().HasMaxLength(20);
-                e.Property(x => x.WeightsVersion).HasMaxLength(40);
-                e.Property(x => x.Reason).HasMaxLength(500);
-                e.Property(x => x.DecidedBy).HasMaxLength(256);
-                e.Property(x => x.Evidence).HasColumnType("jsonb").HasConversion(new ValueConverter<List<CorrelationEvidence>, string>(
-                        v => JsonSerializer.Serialize(v, JsonOptions),
-                        v => JsonSerializer.Deserialize<List<CorrelationEvidence>>(v, JsonOptions) ?? new()),
-                    new ValueComparer<List<CorrelationEvidence>>(
-                        (a, b) => JsonSerializer.Serialize(a, JsonOptions) == JsonSerializer.Serialize(b, JsonOptions),
-                        v => JsonSerializer.Serialize(v, JsonOptions).GetHashCode(),
-                        v => JsonSerializer.Deserialize<List<CorrelationEvidence>>(JsonSerializer.Serialize(v, JsonOptions), JsonOptions)!));
-                // One decision per pair: a second one, from a retry or a colleague at the same moment, is refused.
-                e.HasIndex(x => new { x.TenantId, x.FirstAlertId, x.SecondAlertId }).IsUnique();
-                e.HasIndex(x => x.SecondAlertId);
-                e.HasOne<Alert>().WithMany().HasForeignKey(x => x.FirstAlertId).OnDelete(DeleteBehavior.Restrict);
-                e.HasOne<Alert>().WithMany().HasForeignKey(x => x.SecondAlertId).OnDelete(DeleteBehavior.Restrict);
-                e.HasOne<Incident>().WithMany().HasForeignKey(x => x.IncidentId).OnDelete(DeleteBehavior.SetNull);
-            });
         }
 
         private static void ConfigureAgents(ModelBuilder model)
@@ -518,19 +492,6 @@ namespace Juice.Observability.Data
                 e.Property(x => x.Version).HasMaxLength(63);
                 e.Property(x => x.LastOutcome).HasMaxLength(20);
                 e.HasIndex(x => x.SeenAt);
-            });
-        }
-
-        private static void ConfigureLoadRuns(ModelBuilder model)
-        {
-            model.Entity<LoadRun>(e =>
-            {
-                e.ToTable("load_runs");
-                Tenant(e);
-                e.Property(x => x.Name).HasMaxLength(128);
-                e.Property(x => x.Environment).HasMaxLength(128);
-                e.Property(x => x.StartedBy).HasMaxLength(200);
-                e.HasIndex(x => new { x.TenantId, x.Environment });
             });
         }
 

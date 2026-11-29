@@ -1,25 +1,6 @@
 namespace Juice.Observability.Data
 {
     /// <summary>
-    /// The time window of a load test. The platform generates no load: the test marks its start and end, and the results are
-    /// read from the telemetry of that window. <see cref="EndedAt"/> stays null if the test died without marking its end.
-    /// </summary>
-    public sealed class LoadRun
-    {
-        public Guid Id { get; init; } = Guid.CreateVersion7();
-        public Guid TenantId { get; init; }
-        public required string Name { get; init; }
-        /// <summary>The environment key the run is read from; null reads every environment.</summary>
-        public string? Environment { get; init; }
-        public DateTimeOffset StartedAt { get; init; }
-        public DateTimeOffset? EndedAt { get; set; }
-        public required string StartedBy { get; init; }
-    }
-}
-
-namespace Juice.Observability.Data
-{
-    /// <summary>
     /// One worker in one replica, as that replica last reported it (Phase 11 R6): written every few seconds by the replica's heartbeat writer, so
     /// the platform's status reads PostgreSQL, not ClickHouse. Not a tenant's: the platform's own. Every replica reports every worker the platform
     /// has, enabled or not. Times are the database's (the writer turns each replica's monotonic ages into them), so replicas' clocks don't matter.

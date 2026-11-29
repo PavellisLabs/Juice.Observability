@@ -22,7 +22,7 @@ namespace Juice.Observability.Api.Modules.Incidents
         public static async Task<IncidentMerge> JoinOrOpenAsync(PlatformDbContext db, Guid tenantId, Alert alert, Alert other, string title, string? note, string actor,
             DateTimeOffset now, CancellationToken ct)
         {
-            var members = await CorrelationSuggestions.OpenIncidentsAsync(db, [alert.Id, other.Id], ct);
+            var members = await OpenIncidentsAsync(db, [alert.Id, other.Id], ct);
             if (members.ContainsKey(alert.Id) && members.ContainsKey(other.Id))
             {
                 return new IncidentMerge(null, InIncidents);
@@ -49,6 +49,13 @@ namespace Juice.Observability.Api.Modules.Incidents
             var severity = (AlertSeverity)Math.Max((int)alert.Severity, (int)other.Severity);
             return new IncidentMerge(IncidentEndpoints.Open(db, tenantId, title, severity, actor, note, [alert.Id, other.Id], now).Id, null);
         }
+
+        /// <summary>The unresolved incident each alert is in, if any (the lowest id when an alert is in several).</summary>
+        public static async Task<Dictionary<Guid, Guid>> OpenIncidentsAsync(PlatformDbContext db, IReadOnlyCollection<Guid> alertIds, CancellationToken ct)
+            => (await db.IncidentAlerts.AsNoTracking().Where(l => alertIds.Contains(l.AlertId))
+                    .Join(db.Incidents.AsNoTracking().Where(i => i.State != IncidentState.Resolved), l => l.IncidentId, i => i.Id, (l, i) => new { l.AlertId, IncidentId = i.Id })
+                    .ToListAsync(ct))
+                .GroupBy(x => x.AlertId).ToDictionary(g => g.Key, g => g.Min(x => x.IncidentId));
 
         /// <summary>"error-rate on service:shop/orders@production and slo-fast-burn on service:shop/payments@production", cut to fit.</summary>
         public static async Task<string> DefaultTitleAsync(PlatformDbContext db, Guid tenantId, Alert a, Alert b, CancellationToken ct)

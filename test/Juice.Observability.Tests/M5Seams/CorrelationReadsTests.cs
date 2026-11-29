@@ -19,7 +19,7 @@ namespace Juice.Observability.Tests.M5Seams
             LocalStack.RequireAvailable();
             await using var database = await LocalStack.CreateDatabaseAsync();
             await using var host = await ModuleTestHost.StartAsync(b => { b.AddObservabilityModule<CapacityStub>(); }, database, hostedServices: false,
-                new Dictionary<string, string?>(M5.Off(CoreMovedFeatures.Capacity)) { ["ClickHouse:ConnectionString"] = LocalStack.ClickHouseReader });
+                new Dictionary<string, string?>(M5.Off()) { ["ClickHouse:ConnectionString"] = LocalStack.ClickHouseReader });
 
             var now = DateTimeOffset.UtcNow;
             Guid orders, ordersOther, hostMine, hostTheirs, db1, envMine, envTheirs, change;

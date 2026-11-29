@@ -11,8 +11,8 @@ using Microsoft.Extensions.Hosting;
 namespace Juice.Observability.Tests.M5Seams
 {
     /// <summary>
-    /// The switches <c>Modules:{correlation|capacity|escalation|agents}:Internal</c> (core 2.0 M5, W-29): with one off, the core composes none of that feature, and its
-    /// name is free for the module that took it over. No database.
+    /// The switches <c>Modules:{escalation|agents}:Internal</c> (core 2.0 M5, W-29; correlation and capacity left the core in D1 and have none): with one off, the core
+    /// composes none of that feature, and its name is free for the module that took it over. No database.
     /// </summary>
     [Trait("Milestone", "C2-M5")]
     public sealed class SwitchTests
@@ -22,16 +22,12 @@ namespace Juice.Observability.Tests.M5Seams
         // What each feature adds to the base host's routes and hosted services: the lines a switch off must take out, and no others.
         private static readonly Dictionary<string, Func<string, bool>> RouteLines = new()
         {
-            [CoreMovedFeatures.Correlation] = r => r.Contains("/suggestions"),
-            [CoreMovedFeatures.Capacity] = r => r.Contains(Tenant + "load-runs") || r.Contains(Tenant + "telemetry/capacity"),
             [CoreMovedFeatures.Escalation] = r => r.Contains(" " + Tenant + "escalation-policies"),
             [CoreMovedFeatures.Agents] = r => r.Contains(" /agent/v1/") || r.Contains(Tenant + "agents") || r.Contains(Tenant + "action-requests"),
         };
 
         private static readonly Dictionary<string, Func<string, bool>> ServiceLines = new()
         {
-            [CoreMovedFeatures.Correlation] = _ => false,
-            [CoreMovedFeatures.Capacity] = _ => false,
             [CoreMovedFeatures.Escalation] = _ => false,
             [CoreMovedFeatures.Agents] = s => s.EndsWith(".ActionRequestSweeper", StringComparison.Ordinal),
         };
@@ -57,7 +53,7 @@ namespace Juice.Observability.Tests.M5Seams
             var expected = Lines(Snapshot("core-routes.snapshot.txt")).Where(l => !RouteLines[feature](l)).ToList();
             Assert.NotEmpty(expected);
             Assert.Equal(expected, CoreHost.Routes(app).Where(r => !r.Contains(" /api/v1/modules |")));
-            // The base has the feature's lines at all: the snapshot is the proof the filter takes something out (correlation, capacity, escalation, agents have routes).
+            // The base has the feature's lines at all: the snapshot is the proof the filter takes something out (escalation and agents have routes).
             Assert.Contains(Lines(Snapshot("core-routes.snapshot.txt")), l => RouteLines[feature](l));
 
             // The hosted services, in order.
@@ -70,7 +66,6 @@ namespace Juice.Observability.Tests.M5Seams
             var all = InternalConsoleManifests.CoreFor(CoreMovedFeatures.Switched);
             var gone = feature switch
             {
-                CoreMovedFeatures.Capacity => new[] { "load-runs" },
                 CoreMovedFeatures.Escalation => new[] { "escalation" },
                 _ => [],
             };
@@ -100,12 +95,11 @@ namespace Juice.Observability.Tests.M5Seams
         [Fact]
         public void Switched_off_segments_are_free_and_the_tenant_roots_still_match()
         {
-            using var app = CoreHost.Build(settings: M5.Off(CoreMovedFeatures.Agents, CoreMovedFeatures.Capacity, CoreMovedFeatures.Escalation, CoreMovedFeatures.Correlation));
+            using var app = CoreHost.Build(settings: M5.Off(CoreMovedFeatures.Agents, CoreMovedFeatures.Escalation));
             var registry = app.Services.GetRequiredService<ModuleRegistry>();
             Assert.Equal(CoreHost.TenantRootSegments(app).Order(), registry.CoreSegments.Order());
             Assert.DoesNotContain("agents", registry.CoreSegments);
             Assert.DoesNotContain("action-requests", registry.CoreSegments);
-            Assert.DoesNotContain("load-runs", registry.CoreSegments);
             Assert.DoesNotContain("escalation-policies", registry.CoreSegments);
             Assert.All(CoreMovedFeatures.Switched, f => Assert.False(registry.Claims(f)));
         }
@@ -117,7 +111,7 @@ namespace Juice.Observability.Tests.M5Seams
         {
             foreach (var compose in new Action<WebApplicationBuilder>[]
             {
-                b => b.AddObservabilityModule<CorrelationStub>(), b => b.AddObservabilityModule<CapacityStub>(), b => b.AddObservabilityModule<EscalationStub>(),
+                b => b.AddObservabilityModule<EscalationStub>(),
             })
             {
                 var builder = CoreHost.CreateBuilder();
@@ -127,9 +121,10 @@ namespace Juice.Observability.Tests.M5Seams
         }
 
         [Fact]
-        public void A_moved_feature_name_composes_once_its_switch_is_off()
+        public void Correlation_and_capacity_names_are_free_with_no_switch()
         {
-            var builder = CoreHost.CreateBuilder(M5.Off(CoreMovedFeatures.Capacity, CoreMovedFeatures.Correlation));
+            // D1: the core carries neither, so there is nothing to switch off: the names, the route segments and the Console route are the modules' from the start.
+            var builder = CoreHost.CreateBuilder();
             builder.Services.AddJuiceObservability(builder.Configuration);
             builder.AddObservabilityModule<CapacityStub>();
             builder.AddObservabilityModule<CorrelationStub>();
@@ -157,12 +152,27 @@ namespace Juice.Observability.Tests.M5Seams
         {
             var on = CoreHost.CreateBuilder();
             on.Services.AddJuiceObservability(on.Configuration);
-            Assert.Contains("which a core page uses", Assert.Throws<ModuleCompositionException>(() => on.AddObservabilityModule<LoadRunsPage>()).Message);
-            var off = CoreHost.CreateBuilder(M5.Off(CoreMovedFeatures.Capacity));
+            Assert.Contains("which a core page uses", Assert.Throws<ModuleCompositionException>(() => on.AddObservabilityModule<EscalationPage>()).Message);
+            var off = CoreHost.CreateBuilder(M5.Off(CoreMovedFeatures.Escalation));
             off.Services.AddJuiceObservability(off.Configuration);
-            off.AddObservabilityModule<LoadRunsPage>();
+            off.AddObservabilityModule<EscalationPage>();
             using var app = off.Build();
-            Assert.Contains(app.Services.GetRequiredService<ModuleRegistry>().Entries, e => e.Info.Name == "load-runs-page" && e.Manifest!.Routes.Any(r => r.Path == "load-runs"));
+            Assert.Contains(app.Services.GetRequiredService<ModuleRegistry>().Entries, e => e.Info.Name == "escpage" && e.Manifest!.Routes.Any(r => r.Path == "escalation"));
+
+            // The load runs page left the core in D1: its route and menu key are free with no switch.
+            var free = CoreHost.CreateBuilder();
+            free.Services.AddJuiceObservability(free.Configuration);
+            free.AddObservabilityModule<LoadRunsPage>();
+            using var freed = free.Build();
+            Assert.Contains(freed.Services.GetRequiredService<ModuleRegistry>().Entries, e => e.Info.Name == "load-runs-page" && e.Manifest!.Routes.Any(r => r.Path == "load-runs"));
+        }
+
+        public sealed class EscalationPage : IObservabilityModule
+        {
+            public ModuleInfo Info { get; } = new("escpage", "Escalation selection", "1.0.0", "[2.0.0,3.0.0)");
+
+            public void ConfigureServices(IModuleServicesBuilder module)
+                => module.SetConsoleManifest(new("@juice-js/observability-escpage", [new("escalation", null)], [new ConsoleMenuEntry("escalation", "Escalation selection", "escalation", "campaign", null, 320)]));
         }
 
         public sealed class LoadRunsPage : IObservabilityModule
@@ -170,7 +180,7 @@ namespace Juice.Observability.Tests.M5Seams
             public ModuleInfo Info { get; } = new("load-runs-page", "Load runs", "1.0.0", "[2.0.0,3.0.0)");
 
             public void ConfigureServices(IModuleServicesBuilder module)
-                => module.SetConsoleManifest(new("@juice-js/observability-load-runs-page", [new("load-runs", null)], [new ConsoleMenuEntry("load-runs-page", "Load runs", "load-runs", "speed", null, 140)]));
+                => module.SetConsoleManifest(new("@juice-js/observability-load-runs-page", [new("load-runs", null)], [new ConsoleMenuEntry("load-runs", "Load runs", "load-runs", "speed", null, 140)]));
         }
 
         // ─── Agents ────────────────────────────────────────────────────────────

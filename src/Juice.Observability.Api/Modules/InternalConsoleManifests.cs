@@ -23,19 +23,18 @@ namespace Juice.Observability.Api.Modules
         public static ConsoleManifest Core { get; } = CoreFor(CoreMovedFeatures.Switched);
 
         /// <summary>
-        /// The core's manifest with the features whose switch is off (<c>Modules:&lt;feature&gt;:Internal</c>, core 2.0 M5) left out: with <c>capacity</c> off,
-        /// the <c>load-runs</c> page and entry; with <c>escalation</c> off, the <c>escalation</c> page and entry. The module that took the feature over declares them.
+        /// The core's manifest with the features whose switch is off (<c>Modules:&lt;feature&gt;:Internal</c>, core 2.0 M5) left out: with <c>escalation</c> off, the <c>escalation</c> page and entry.
+        /// The module that took the feature over declares them. Correlation and capacity have no switch since D1: the core has none of their pages.
         /// </summary>
         public static ConsoleManifest CoreFor(IEnumerable<string> on)
         {
             var features = on.ToHashSet(StringComparer.Ordinal);
-            var capacity = features.Contains(CoreMovedFeatures.Capacity);
             var escalation = features.Contains(CoreMovedFeatures.Escalation);
             IEnumerable<ConsoleRoute> routes =
             [
                 Route(""), Route("services"), Route("services/:id"), Route("traces"), Route("traces/:id"), Route("topology"), Route("logs"), Route("metrics"),
                 Route("resources"), Route("resources/:id"), Route("alerts"), Route("alerts/:id"), Route("rules"), .. escalation ? [Route("escalation")] : Array.Empty<ConsoleRoute>(),
-                Route("silences"), Route("incidents"), Route("incidents/:id"), Route("timeline"), .. capacity ? [Route("load-runs")] : Array.Empty<ConsoleRoute>(),
+                Route("silences"), Route("incidents"), Route("incidents/:id"), Route("timeline"),
             ];
             IEnumerable<ConsoleMenuEntry> menu =
             [
@@ -49,7 +48,6 @@ namespace Juice.Observability.Api.Modules
                 Entry("topology", "Dependencies", "topology", "account_tree", 100, ConsoleMenuGroups.Explore),
                 Entry("resources", "Resources", "resources", "dns", 110, ConsoleMenuGroups.Explore),
                 Entry("timeline", "Timeline", "timeline", "history", 130, ConsoleMenuGroups.Explore),
-                .. capacity ? [Entry("load-runs", "Load runs", "load-runs", "speed", 140, ConsoleMenuGroups.Explore)] : Array.Empty<ConsoleMenuEntry>(),
                 Entry("rules", "Rules", "rules", "rule", 300, ConsoleMenuGroups.Configure),
                 Entry("silences", "Silences", "silences", "notifications_paused", 310, ConsoleMenuGroups.Configure),
                 .. escalation ? [Entry("escalation", "Escalation selection", "escalation", "campaign", 320, ConsoleMenuGroups.Configure)] : Array.Empty<ConsoleMenuEntry>(),
