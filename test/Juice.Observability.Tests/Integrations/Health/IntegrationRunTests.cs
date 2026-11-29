@@ -437,7 +437,7 @@ namespace Juice.Observability.Tests.Integrations.Health
             await using var host = await IntegrationHealthHost.StartAsync();
             var id = await host.AddAsync(name: "secret-looking-name");
             var instance = await host.GetAsync(id);
-            var measurements = new List<(string Name, double Value, Dictionary<string, object?> Tags)>();
+            var measurements = new Measurements();
             using var listener = Listen(measurements);
 
             await host.PassAsync();
@@ -464,7 +464,7 @@ namespace Juice.Observability.Tests.Integrations.Health
             await using var host = await IntegrationHealthHost.StartAsync();
             var id = await host.AddAsync();
             var gone = await host.AddAsync(plugin: "gone.plugin", name: "gone");
-            var measurements = new List<(string Name, double Value, Dictionary<string, object?> Tags)>();
+            var measurements = new Measurements();
             using var listener = Listen(measurements);
 
             // A partial run that names what limited it is a run, and not a failure.
@@ -493,7 +493,7 @@ namespace Juice.Observability.Tests.Integrations.Health
         {
             await using var host = await IntegrationHealthHost.StartAsync();
             var id = await host.AddAsync();
-            var measurements = new List<(string Name, double Value, Dictionary<string, object?> Tags)>();
+            var measurements = new Measurements();
             using var listener = Listen(measurements);
             await host.PassAsync();
             listener.RecordObservableInstruments();
@@ -516,7 +516,7 @@ namespace Juice.Observability.Tests.Integrations.Health
         {
             await using var host = await IntegrationHealthHost.StartAsync();
             var id = await host.AddAsync();
-            var measurements = new List<(string Name, double Value, Dictionary<string, object?> Tags)>();
+            var measurements = new Measurements();
             using var listener = Listen(measurements);
             await host.PassAsync();
             listener.RecordObservableInstruments();
@@ -534,7 +534,20 @@ namespace Juice.Observability.Tests.Integrations.Health
             Assert.DoesNotContain(measurements, m => m.Name == "juice.integration.freshness" && (string?)m.Tags["instance"] == id.ToString("N"));
         }
 
-        private static MeterListener Listen(List<(string Name, double Value, Dictionary<string, object?> Tags)> into)
+        /// <summary>Meter callbacks write from any thread (and hear other tests' hosts), so enumeration works on a snapshot.</summary>
+        private sealed class Measurements : IEnumerable<(string Name, double Value, Dictionary<string, object?> Tags)>
+        {
+            private readonly List<(string Name, double Value, Dictionary<string, object?> Tags)> _items = new();
+            public void Add((string Name, double Value, Dictionary<string, object?> Tags) item) { lock (_items) _items.Add(item); }
+            public void Clear() { lock (_items) _items.Clear(); }
+            public IEnumerator<(string Name, double Value, Dictionary<string, object?> Tags)> GetEnumerator()
+            {
+                lock (_items) return _items.ToList().GetEnumerator();
+            }
+            System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+        }
+
+        private static MeterListener Listen(Measurements into)
         {
             var listener = new MeterListener
             {
@@ -546,7 +559,7 @@ namespace Juice.Observability.Tests.Integrations.Health
             void Record(Instrument instrument, double value, ReadOnlySpan<KeyValuePair<string, object?>> tags)
             {
                 var map = tags.ToArray().ToDictionary(t => t.Key, t => t.Value);
-                lock (into) into.Add((instrument.Name, value, map));
+                into.Add((instrument.Name, value, map));
             }
             listener.SetMeasurementEventCallback<long>((instrument, value, tags, _) => Record(instrument, value, tags));
             listener.SetMeasurementEventCallback<double>((instrument, value, tags, _) => Record(instrument, value, tags));
