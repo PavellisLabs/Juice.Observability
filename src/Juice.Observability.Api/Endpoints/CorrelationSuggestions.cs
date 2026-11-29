@@ -187,8 +187,8 @@ namespace Juice.Observability.Api.Endpoints
             var serviceIds = services.Concat(dependencies.Where(d => d.TargetServiceId != null).Select(d => d.TargetServiceId!.Value)).Distinct().ToList();
             var resourceIds = alerts.Where(a => a.SubjectType == HealthSubject.Host && a.SubjectId is not null).Select(a => a.SubjectId!.Value)
                 .Concat(placements.Select(p => p.Host)).Concat(dependencies.Where(d => d.TargetResourceId != null).Select(d => d.TargetResourceId!.Value)).Distinct().ToList();
-            var serviceNames = await db.Services.AsNoTracking().Where(s => serviceIds.Contains(s.Id)).ToDictionaryAsync(s => s.Id, s => s.Name, ct);
-            var resourceNames = await db.Resources.AsNoTracking().Where(r => resourceIds.Contains(r.Id)).ToDictionaryAsync(r => r.Id, r => r.DisplayName, ct);
+            var serviceNames = await db.Services.AsNoTracking().Where(s => s.TenantId == tenantId && serviceIds.Contains(s.Id)).ToDictionaryAsync(s => s.Id, s => s.Name, ct);
+            var resourceNames = await db.Resources.AsNoTracking().Where(r => r.TenantId == tenantId && resourceIds.Contains(r.Id)).ToDictionaryAsync(r => r.Id, r => r.DisplayName, ct);
             var environmentKeys = await db.Environments.AsNoTracking().Where(e => e.TenantId == tenantId).ToDictionaryAsync(e => e.Id, e => e.Key, ct);
 
             // Current health of what they depend on: services per environment, hosts on their own. Other resources have no health.
