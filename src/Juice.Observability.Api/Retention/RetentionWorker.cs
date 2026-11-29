@@ -68,8 +68,6 @@ namespace Juice.Observability.Api.Retention
             services.AddScoped<RetentionPurger>();
             if (configuration.GetSection(RetentionOptions.Section).GetValue(nameof(RetentionOptions.Enabled), false))
             {
-                // Named for every replica's heartbeat, so one that runs it nowhere reads as gone, not as off.
-                WorkerPulse.Declare(RetentionWorker.Name);
                 var migrates = configuration.GetValue("Database:Migrate", false);
                 services.AddHostedService(sp => new RetentionSchemaGuard(sp.GetRequiredService<IServiceScopeFactory>(), migrates));
                 services.AddHostedService<RetentionWorker>();
