@@ -172,6 +172,7 @@ namespace Juice.Observability.Tests.CoreServices
                 var result = await Rules(scope, Burn).EnsureAsync(Burns(), Ct);
                 Assert.Equal((2, 0), (result.Created, result.Updated));
                 Assert.Equal(SloBurnRules.FastBurn, Assert.Single(result.Conflicts).Split('\'')[1]);
+                Assert.Equal([SloBurnRules.FastBurn], result.ConflictKeys);
                 await Writes(scope).SaveAsync(Ct);
             }
 
@@ -277,7 +278,7 @@ namespace Juice.Observability.Tests.CoreServices
             {
                 Id = Guid.CreateVersion7(at.AddMinutes(minute)), TenantId = tenantId, RuleId = ruleId, DedupKey = key, SubjectKey = "service:shop/orders@production", State = state,
                 BreachStartedAt = at.AddMinutes(minute), FiredAt = at.AddMinutes(minute), ResolvedAt = state == AlertState.Resolved ? at.AddMinutes(minute + 1) : null,
-                LastEvaluatedAt = at.AddMinutes(minute), Severity = AlertSeverity.Critical,
+                LastEvaluatedAt = at.AddMinutes(minute), Severity = AlertSeverity.Critical, NoData = state == AlertState.Pending,
             };
             await using (var db = database.Context())
             {
@@ -316,6 +317,12 @@ namespace Juice.Observability.Tests.CoreServices
             Assert.Equal(52, all.Count);
             Assert.Equal(["k1", "k0"], all.Take(2).Select(a => a.DedupKey));
             Assert.All(all.Take(2), a => Assert.NotEqual("Resolved", a.State));
+            // k1 is the pending (no data) one; the firing one and every resolved one are not.
+            Assert.Equal(["k1"], all.Where(a => a.NoData).Select(a => a.DedupKey));
+            // The seven-argument form and deconstruction of before NoData still work.
+            var compat = new SourceAlert(Guid.Empty, "r", "d", "s", "Firing", null, 1.5);
+            var (cid, _, _, _, _, _, cvalue) = compat;
+            Assert.Equal((Guid.Empty, 1.5, false), (cid, cvalue, compat.NoData));
             Assert.All(all.Skip(2), a => Assert.Equal(("Resolved", "Critical", SloBurnRules.FastBurn), (a.State, a.Severity, a.RuleKey)));
             Assert.Equal(Enumerable.Range(12, 50).Reverse().Select(i => $"k{i}"), all.Skip(2).Select(a => a.DedupKey));
             Assert.All(all.Skip(2), a => Assert.NotNull(a.ResolvedAt));
@@ -738,6 +745,7 @@ namespace Juice.Observability.Tests.CoreServices
                 var spec = Burns()[0] with { Key = IntegrationHealthRule.Key };
                 var result = await Rules(scope, Burn).EnsureAsync([spec], Ct);
                 Assert.Equal((0, 0, 1), (result.Created, result.Updated, result.Conflicts.Count));
+                Assert.Equal([IntegrationHealthRule.Key], result.ConflictKeys);
                 await Writes(scope).SaveAsync(Ct);
             }
             await using var after = database.Context();

@@ -24,7 +24,7 @@ create each rule once.
 
 - A rule that already matches (same definition hash, enabled) writes nothing, not even an audit record.
 - A rule that is created or updated writes `rule.create` or `rule.update` (actor `platform`, metadata `hash`, `template`, `module`) and a change event.
-- A key held by any rule that isn't the platform's, or that is a rule of another template (the core's own, or another module's), is a conflict: it comes back in `Conflicts`, untouched, never taken over or changed.
+- A key held by any rule that isn't the platform's, or that is a rule of another template (the core's own, or another module's), is a conflict: it comes back in `Conflicts` (message text) and its key in `ConflictKeys` (structured, one per conflict), untouched, never taken over or changed.
 - The core builds the stored definition from `ManagedRuleSpec`: the same inputs give the definition, and so the hash, that the 1.x core wrote for
   its SLO burn rules. `Parameters` may carry `schedule`, `forDuration`, `recoveryDuration` and `cooldown` (durations such as `"00:10:00"`); without them a
   managed rule has schedule 30 s, no for or recovery duration and cooldown 10 min. Any other key is refused. (The 1.x burn rules kept cooldown equal to
@@ -33,7 +33,7 @@ create each rule once.
   `IModuleSystemWrites.SaveAsync` commits it with the module's own writes. A scope that ends without a save leaves nothing.
 
 `AlertsAsync(dedupKeys, resolvedLimit)` returns the alerts of those dedup keys on the template's platform-managed rules: every open one, then the latest
-`resolvedLimit` resolved (at most 50). They carry `ResolvedAt` and `Severity`.
+`resolvedLimit` resolved (at most 50). They carry `ResolvedAt`, `Severity` and `NoData` (the last evaluation had no data, so the alert was held, neither fired nor resolved). `NoData` is an init property, so the seven-argument constructor and deconstruction still work.
 
 ## System writes
 

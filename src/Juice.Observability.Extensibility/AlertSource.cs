@@ -25,6 +25,9 @@ public interface IAlertSource
 public sealed record SourceAlert(Guid Id, string RuleKey, string DedupKey, string SubjectKey, string State, DateTimeOffset? FiredAt, double? LastValue,
     DateTimeOffset? ResolvedAt = null, string? Severity = null)
 {
+    /// <summary>The alert's last evaluation had no data (a window without a rate): it was held, neither fired nor resolved. Filled by <see cref="IManagedAlertRules.AlertsAsync"/>.</summary>
+    public bool NoData { get; init; }
+
     /// <summary>The seven-argument form of before <c>ResolvedAt</c> and <c>Severity</c>, kept for binary compatibility.</summary>
     public SourceAlert(Guid id, string ruleKey, string dedupKey, string subjectKey, string state, DateTimeOffset? firedAt, double? lastValue)
         : this(id, ruleKey, dedupKey, subjectKey, state, firedAt, lastValue, null, null)

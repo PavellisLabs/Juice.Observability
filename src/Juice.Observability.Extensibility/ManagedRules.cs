@@ -40,4 +40,8 @@ public sealed record ManagedRuleSpec(string Key, string Name, string Severity, T
     double Threshold, double RecoveryThreshold, int MinimumSamples, JsonElement? Parameters = null);
 
 /// <summary><paramref name="Conflicts"/> says, for each key held by a rule that isn't the platform's, why it was left.</summary>
-public sealed record ManagedRulesResult(int Created, int Updated, IReadOnlyList<string> Conflicts);
+public sealed record ManagedRulesResult(int Created, int Updated, IReadOnlyList<string> Conflicts)
+{
+    /// <summary>The rule keys of <see cref="Conflicts"/>, one per conflict, in the order of the specs.</summary>
+    public IReadOnlyList<string> ConflictKeys { get; init; } = [];
+}
