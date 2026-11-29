@@ -125,8 +125,9 @@ namespace Juice.Observability.Discovery
             // Alerts raised before discovery met a service name it by key (service:ns/name@environment) with no subject: link the open ones, in this tenant.
             // Idempotent (only empty links are filled), and the alert's dedup key is untouched. A link is never undone, so only a key that names exactly
             // one (namespace, name) is linked here: the service part is cut at the last '@' and compared whole, and a namespaced service is left to the
-            // rule evaluator, which knows the observation's namespace and name ("shop/orders" is also the empty namespace's service of that name).
-            foreach (var created in _createdServices.Where(s => s.Namespace.Length == 0 && !s.Name.Contains('/')))
+            // rule evaluator, which knows the observation's namespace and name ("shop/orders" is also the empty namespace's service of that name). The same goes
+            // for a name with '@': service "orders" in environment "eu@prod" has the key of service "orders@eu" in "prod".
+            foreach (var created in _createdServices.Where(s => s.Namespace.Length == 0 && !s.Name.Contains('/') && !s.Name.Contains('@')))
             {
                 var part = $"service:{created.Name}";
                 var candidates = await db.Alerts.AsNoTracking()
