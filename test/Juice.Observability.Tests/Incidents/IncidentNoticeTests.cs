@@ -301,7 +301,7 @@ namespace Juice.Observability.Tests.Incidents
             var failing = new RecordingClient((_, _) => new InvalidOperationException("database away"));
             await using (var db = database.Context())
             {
-                await Assert.ThrowsAsync<InvalidOperationException>(() => Sender(db, failing).RunOnceAsync(Ct));
+                Assert.Equal(0, await Sender(db, failing).RunOnceAsync(Ct));   // the failure is the event's own: nothing settled, nothing thrown
             }
             Assert.All(await EventsAsync(database), e => Assert.Null(e.NoticedAt));
 
@@ -311,6 +311,30 @@ namespace Juice.Observability.Tests.Incidents
                 await Sender(db, client).RunOnceAsync(Ct);
             }
             Assert.Single(client.Sent);
+        }
+
+        [Fact]
+        public async Task One_poison_event_does_not_block_the_good_ones_after_it_Async()
+        {
+            LocalStack.RequireAvailable();
+            await using var database = await LocalStack.CreateDatabaseAsync();
+            var (poison, _) = await SeedAsync(database, at: Now.AddSeconds(-30));
+            await SeedAsync(database, at: Now.AddSeconds(-20));
+            await SeedAsync(database, at: Now.AddSeconds(-10));
+            var client = new RecordingClient((request, _) => request.Labels!["incident"] == poison.Id.ToString() ? new InvalidOperationException("poison") : null);
+
+            await using (var db = database.Context())
+            {
+                Assert.Equal(2, await Sender(db, client).RunOnceAsync(Ct));
+            }
+
+            Assert.Equal(2, client.Sent.Count);
+            Assert.DoesNotContain(client.Sent, r => r.Labels!["incident"] == poison.Id.ToString());
+            Assert.Equal([false, true, true], (await EventsAsync(database)).Select(e => e.NoticedAt is not null));   // the poison one waits, and is retried alone
+            await using (var db = database.Context())
+            {
+                Assert.Equal(1, await Sender(db, new RecordingClient()).RunOnceAsync(Ct));
+            }
         }
 
         [Fact]

@@ -83,8 +83,11 @@ describe('incident assignee (H1)', () => {
   });
 
   it('a viewer neither asks for the directory nor is refused text it cannot read', async () => {
-    const { assignCalls } = await openIncident({}, {}, [], false);
+    const { fixture, assignCalls } = await openIncident({}, {}, [], false);
     expect(assignCalls['assignees']).toBeUndefined();
+    expect(q(fixture, 'incident-assign')).toBeNull();
+    expect(q(fixture, 'incident-assign-me')).toBeNull();
+    expect(q(fixture, 'incident-assignee-name')).not.toBeNull();   // who it is assigned to still reads
   });
 
   it('a resolved incident offers no assignment', async () => {

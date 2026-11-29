@@ -67,7 +67,7 @@ namespace Juice.Observability.Notifications.Incidents
 
         private const int ConflictRetries = 3;
 
-        /// <summary>One batch; returns how many events it claimed.</summary>
+        /// <summary>One batch; returns how many events it settled (marked noticed). One that failed is left for the next pass and not counted.</summary>
         public async Task<int> RunOnceAsync(CancellationToken cancellationToken)
         {
             using var context = PlatformMessageContext.Begin(IncidentNoticeWorker.Name);
@@ -79,6 +79,7 @@ namespace Juice.Observability.Notifications.Incidents
                 return 0;
             }
             var outcomes = new List<(string Type, string Outcome)>();
+            var settled = 0;
             await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
             var batch = settings.Batch;
             var events = await db.IncidentEvents
@@ -97,6 +98,7 @@ namespace Juice.Observability.Notifications.Incidents
                 if (type is null)
                 {
                     e.NoticedAt = now;
+                    settled++;
                     continue;
                 }
                 var name = IncidentTypes.Short(type);
@@ -116,9 +118,24 @@ namespace Juice.Observability.Notifications.Incidents
                 }
                 else
                 {
-                    outcome = await SendAsync(type, e, incident, cancellationToken);
+                    // Its own savepoint: an event that fails (the pipeline throws, a concurrent change that stays) undoes only its own writes, is left
+                    // unnoticed for the next pass (or given up past MaxAge), and the events after it go on.
+                    const string savepoint = "incident_notice";
+                    await transaction.CreateSavepointAsync(savepoint, cancellationToken);
+                    try
+                    {
+                        outcome = await SendAsync(type, e, incident, cancellationToken);
+                    }
+                    catch (Exception ex) when (ex is not OperationCanceledException)
+                    {
+                        await transaction.RollbackToSavepointAsync(savepoint, cancellationToken);
+                        logger.LogError(ex, "Incident notice for event {Event} failed; it is tried again next pass", e.Id);
+                        continue;
+                    }
+                    await transaction.ReleaseSavepointAsync(savepoint, cancellationToken);
                 }
                 e.NoticedAt = now;
+                settled++;
                 outcomes.Add((name, outcome));
             }
             await db.SaveChangesAsync(cancellationToken);
@@ -127,7 +144,7 @@ namespace Juice.Observability.Notifications.Incidents
             {
                 Notices.Add(1, new KeyValuePair<string, object?>("type", type), new KeyValuePair<string, object?>("outcome", outcome));
             }
-            return events.Count;
+            return settled;
         }
 
         /// <summary>The notice for the event, sent in the open transaction; <c>sent</c>, or <c>failed</c> when the pipeline refused it for good.</summary>

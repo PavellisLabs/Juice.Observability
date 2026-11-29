@@ -78,12 +78,15 @@ namespace Juice.Observability.Api
         public static readonly IReadOnlySet<string> AllowedKeys = new HashSet<string>(StringComparer.Ordinal)
         {
             // the platform's own
-            "worker", "caller", "outcome", "kind", "state", "user", "disk", "table", "subject_type", "template", "queued", "reason", "type",
+            "worker", "caller", "outcome", "kind", "state", "user", "disk", "table", "subject_type", "template", "queued", "reason",
             // ASP.NET Core and HttpClient
             "http.request.method", "http.response.status_code", "http.route", "error.type",
             // the runtime and Npgsql
             "gc.heap.generation", "cpu.mode", "db.client.connection.state",
         };
+
+        /// <summary>The one instrument that keeps the `type` attribute (bounded: opened, assigned, resolved).</summary>
+        internal const string IncidentNoticeMetric = "juice.incident.notices";
 
         /// <summary>Boundaries for the platform's own duration histograms (seconds): a query in milliseconds to a pass of minutes.</summary>
         public static readonly double[] SecondsBuckets = [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 20, 30, 60, 120, 300];
@@ -119,7 +122,8 @@ namespace Juice.Observability.Api
             {
                 return null;
             }
-            var keys = AllowedKeys.ToArray();
+            // `type` is the incident notice counter's alone: a Juice or Npgsql instrument carrying a `type` of its own is not exported with it.
+            var keys = instrument.Meter.Name == WorkerPulse.MeterName && instrument.Name == IncidentNoticeMetric ? [.. AllowedKeys, "type"] : AllowedKeys.ToArray();
             if (instrument.Meter.Name == WorkerPulse.MeterName && instrument.Unit == "s" && instrument is Histogram<double>)
             {
                 return new ExplicitBucketHistogramConfiguration { Boundaries = SecondsBuckets, TagKeys = keys };
