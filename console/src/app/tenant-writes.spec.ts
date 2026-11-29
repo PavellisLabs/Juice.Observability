@@ -65,6 +65,24 @@ describe('ApiService tenant writes', () => {
     expect((error as HttpErrorResponse).error.title).toBe('Conflict');
   });
 
+  it('refuses a path that does not start with "/" or holds a ".." segment, before any request', () => {
+    const bad = ['x', '', 'correlation/merge', '//evil', '/a/../b', '/..', '/a/%2E%2e/b', '/a/..?x=1', '/a\\..\\b'];
+    for (const path of bad) {
+      expect(() => api.tenantGet(path), path).toThrow();
+      expect(() => api.tenantPost(path, {}), path).toThrow();
+      expect(() => api.tenantPut(path, {}), path).toThrow();
+      expect(() => api.tenantDelete(path), path).toThrow();
+    }
+    http.expectNone('https://obs.test/api/v1/tenants');
+    http.verify();
+  });
+
+  it('accepts a path with dots that is not a ".." segment', () => {
+    api.tenantGet('/things/a..b/v1.2').subscribe();
+    signedIn();
+    http.expectOne(`https://obs.test/api/v1/tenants/${TENANT}/things/a..b/v1.2`).flush({});
+  });
+
   it('a user with no tenant gets the core\'s own error, and nothing is sent', () => {
     let error: unknown;
     api.tenantPut('/x', {}).subscribe({ error: e => (error = e) });

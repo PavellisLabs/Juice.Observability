@@ -20,6 +20,16 @@ export function idempotencyKey(): string {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
+/**
+ * The path of a module's own call under the caller's tenant: it must start with `/` and must not climb out of the tenant with a `..` segment (also written `%2e%2e`),
+ * so a module can't reach another route by the path it builds. Throws before any request is made.
+ */
+export function tenantPath(path: string): string {
+  if (typeof path !== 'string' || !path.startsWith('/') || path.startsWith('//')) throw new Error(`A tenant path starts with a single "/": ${path}`);
+  if (path.split(/[/?#\\]/).some(segment => /^(\.|%2e){2}$/i.test(segment))) throw new Error(`A tenant path may not hold a ".." segment: ${path}`);
+  return path;
+}
+
 export type Query =Record<string, string | number | boolean | string[] | null | undefined>;
 
 /**
@@ -48,7 +58,7 @@ export class ApiService {
    * A read under the caller's tenant: `GET /api/v1/tenants/{tenant}{path}`. The one door a Console module library (a separate package) has to its own
    * endpoints (`/<module>/...`): the tenant is the caller's, never passed in. `null`, `undefined` and empty values are left out of the query.
    */
-  tenantGet<T>(path: string, params?: Query): Observable<T> { return this.get<T>(path, params ?? {}); }
+  tenantGet<T>(path: string, params?: Query): Observable<T> { return this.get<T>(tenantPath(path), params ?? {}); }
 
   /**
    * A change under the caller's tenant, for a Console module library: `POST /api/v1/tenants/{tenant}{path}` with the caller's bearer token and the tenant resolved
@@ -56,14 +66,14 @@ export class ApiService {
    * doesn't do it twice; an HTTP error reaches the subscriber as the same `HttpErrorResponse` the core's own writes give (the API's problem details in `error`).
    */
   tenantPost<T>(path: string, body?: unknown, headers: Record<string, string> = {}): Observable<T> {
-    return this.send<T>('POST', path, body, { 'Idempotency-Key': idempotencyKey(), ...headers });
+    return this.send<T>('POST', tenantPath(path), body, { 'Idempotency-Key': idempotencyKey(), ...headers });
   }
 
   /** A replacing change under the caller's tenant: `PUT /api/v1/tenants/{tenant}{path}`, as {@link tenantPost} (no idempotency key: a PUT repeats safely; pass `If-Match` in `headers` when the endpoint needs it). */
-  tenantPut<T>(path: string, body?: unknown, headers: Record<string, string> = {}): Observable<T> { return this.send<T>('PUT', path, body, headers); }
+  tenantPut<T>(path: string, body?: unknown, headers: Record<string, string> = {}): Observable<T> { return this.send<T>('PUT', tenantPath(path), body, headers); }
 
   /** A removal under the caller's tenant: `DELETE /api/v1/tenants/{tenant}{path}`, as {@link tenantPut}. */
-  tenantDelete<T = void>(path: string, headers: Record<string, string> = {}): Observable<T> { return this.send<T>('DELETE', path, undefined, headers); }
+  tenantDelete<T = void>(path: string, headers: Record<string, string> = {}): Observable<T> { return this.send<T>('DELETE', tenantPath(path), undefined, headers); }
 
   private get<T>(path: string, query: Query = {}): Observable<T> {
     let params = new HttpParams();
