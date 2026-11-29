@@ -1,4 +1,3 @@
-using Juice.Observability.Agents;
 using Juice.Observability.Api;
 using Juice.Observability.Api.Modules.Listeners;
 
@@ -14,19 +13,10 @@ if (RemovedCommands.IsRemoved(args))
 var builder = WebApplication.CreateBuilder(args);
 builder.Configuration.AddJuiceObservabilityFiles();
 builder.Services.AddJuiceObservability(builder.Configuration);
-// The agent listener, when Agents:Enabled: its own port with TLS and client certificates. A customer's host behind its own TLS proxy passes it through.
-// Only while the core carries the agents itself (Modules:agents:Internal, default true): the module that takes them over has a listener of its own.
-builder.WebHost.ConfigureKestrel((context, kestrel) =>
-{
-    if (context.Configuration.GetValue(Juice.Observability.Data.CoreMovedFeatures.SwitchKey("agents"), true))
-    {
-        kestrel.ListenForAgents(context.Configuration);
-    }
-});
 
 var app = builder.Build();
 
-app.UseAgentListener();
+// A module's own listener (the agents module's agent port, say): its port answers only its prefix, and the main port 404s the prefix.
 app.UseObservabilityModuleListeners();
 app.UseCorrelationId();
 app.UseExceptionHandler();

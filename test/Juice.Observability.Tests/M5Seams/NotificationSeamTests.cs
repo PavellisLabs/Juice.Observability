@@ -356,7 +356,7 @@ namespace Juice.Observability.Tests.M5Seams
         {
             LocalStack.RequireAvailable();
             await using var database = await LocalStack.CreateDatabaseAsync();
-            var (host, handler, scope) = await InboxAsync(database, b => b.AddObservabilityModule<InboxModule>(), M5.Off(CoreMovedFeatures.Agents));
+            var (host, handler, scope) = await InboxAsync(database, b => b.AddObservabilityModule<InboxModule>());
             await using var _ = host;
             await using var __ = scope;
             var platformTenant = PlatformOptions.TenantId(LocalStack.TenantKey);
@@ -383,7 +383,7 @@ namespace Juice.Observability.Tests.M5Seams
         {
             LocalStack.RequireAvailable();
             await using var database = await LocalStack.CreateDatabaseAsync();
-            var (host, handler, scope) = await InboxAsync(database, _ => { }, M5.Off(CoreMovedFeatures.Agents));
+            var (host, handler, scope) = await InboxAsync(database, _ => { });
             await using var _ = host;
             await using var __ = scope;
             var platformTenant = PlatformOptions.TenantId(LocalStack.TenantKey);
@@ -393,13 +393,6 @@ namespace Juice.Observability.Tests.M5Seams
             var approval = Interaction(ObservabilityTypes.ActionApproval, platformTenant);
             var unhandled = await handler.DecideAsync(approval, Caller(scope, LocalStack.TenantKey), Ct);
             Assert.Equal(StatusCodes.Status409Conflict, (unhandled as IStatusCodeHttpResult)?.StatusCode);
-
-            // With the core carrying agents the approval is the core's, as before.
-            await using var coreDatabase = await LocalStack.CreateDatabaseAsync();
-            var (core, coreHandler, coreScope) = await InboxAsync(coreDatabase, _ => { });
-            await using var ___ = core;
-            await using var ____ = coreScope;
-            Assert.Contains(ObservabilityTypes.ActionApproval, coreHandler.Types);
         }
     }
 }

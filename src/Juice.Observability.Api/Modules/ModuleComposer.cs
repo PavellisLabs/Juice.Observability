@@ -11,7 +11,7 @@ namespace Juice.Observability.Api.Modules
     /// </summary>
     internal static class ModuleComposer
     {
-        /// <summary>Creates the registry with <c>core</c>, then composes <c>agents</c> and <c>integrations</c> in the slot the platform always gave them.</summary>
+        /// <summary>Creates the registry with <c>core</c>, then composes <c>integrations</c> in the slot the platform always gave it.</summary>
         public static IServiceCollection AddInternalModules(this IServiceCollection services, IConfiguration configuration)
         {
             // Modules:<feature>:Internal (default true; temporary, core 2.0 M5): off, the core composes none of that feature and its name is free for the module that takes it over.
@@ -26,10 +26,6 @@ namespace Juice.Observability.Api.Modules
             services.AddSingleton<IModuleDataComposer>(new Modules.ModuleData.ModuleDataComposerService());
             services.AddSingleton<IAlertSourceComposer>(new Modules.AlertSources.AlertSourceComposerService());
             services.AddSingleton<IListenerComposer>(new Modules.Listeners.ListenerComposerService());
-            if (on.Contains(CoreMovedFeatures.Agents))
-            {
-                ComposeInternal(services, configuration, registry, new AgentsModule(), InternalConsoleManifests.Agents);
-            }
             ComposeInternal(services, configuration, registry, new IntegrationsModule(), InternalConsoleManifests.Integrations);
             return services;
         }

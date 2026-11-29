@@ -195,48 +195,6 @@
       }
     },
     {
-      "name": "agents",
-      "displayName": "Agents",
-      "kind": "module",
-      "console": {
-        "package": "@juice-js/observability",
-        "routes": [
-          {
-            "path": "agents",
-            "policy": null
-          },
-          {
-            "path": "agents/:id",
-            "policy": null
-          },
-          {
-            "path": "approvals",
-            "policy": null
-          }
-        ],
-        "menu": [
-          {
-            "key": "agents",
-            "label": "Agents",
-            "route": "agents",
-            "icon": "smart_toy",
-            "policy": null,
-            "order": 200,
-            "group": "automation"
-          },
-          {
-            "key": "approvals",
-            "label": "Approvals",
-            "route": "approvals",
-            "icon": "approval",
-            "policy": null,
-            "order": 210,
-            "group": "automation"
-          }
-        ]
-      }
-    },
-    {
       "name": "integrations",
       "displayName": "Integrations",
       "kind": "module",

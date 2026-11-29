@@ -82,7 +82,7 @@ namespace Juice.Observability.Tests.CoreServices
             Assert.NotNull(scope.ServiceProvider.GetKeyedService<IManagedAlertRules>(AlertSourceKeys.Key(External.Name, External.Template)));
             Assert.NotNull(scope.ServiceProvider.GetKeyedService<IModuleSystemWrites>(External.Name));
 
-            Assert.Contains("reserved", Assert.Throws<ModuleCompositionException>(() => Core().AddObservabilityModule<ReservedAgents>()).Message);
+            Assert.Contains("reserved", Assert.Throws<ModuleCompositionException>(() => Core().AddObservabilityModule<ReservedAgent>()).Message);
             Assert.Contains("reserved", Assert.Throws<ModuleCompositionException>(() => Core().AddObservabilityModule<ReservedPlatform>()).Message);
         }
 

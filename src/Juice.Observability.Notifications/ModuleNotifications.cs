@@ -16,8 +16,18 @@ namespace Juice.Observability.Notifications
     /// </summary>
     public static class CoreMovedNotificationTypes
     {
-        public static IReadOnlySet<string> All { get; } = new HashSet<string>(
-            ObservabilityTypes.ActionRequests().Select(t => t.Key).OfType<string>(), StringComparer.Ordinal);
+        /// <summary>
+        /// The keys, as the core declared them until it removed the agents (core 2.0 M5 D2, W-29): public contract, so written out and pinned by a test, no longer
+        /// derived from a declaration the core doesn't hold. The approval is <see cref="ObservabilityTypes.ActionApproval"/>; the others are
+        /// <see cref="ObservabilityTypes.ForPlatformEvent"/> of an <c>action.request.*</c> event.
+        /// </summary>
+        public static IReadOnlySet<string> All { get; } = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "observability.action.approval",
+            "observability.action.request.created", "observability.action.request.approved", "observability.action.request.rejected",
+            "observability.action.request.cancelled", "observability.action.request.expired", "observability.action.request.verified",
+            "observability.action.request.not_verified",
+        };
     }
 
     /// <summary>What a module declared, as composed (the host's own record: only <see cref="NotificationModuleExtensions"/> makes it).</summary>
@@ -80,7 +90,7 @@ namespace Juice.Observability.Notifications
         private static readonly string[] ReservedChannels = ["webhook", "email", "inbox", "slack", "teams"];
 
         /// <summary>The first segment after <c>observability.</c> of every core type (<c>alert</c>, <c>action</c>): no module takes it as its name.</summary>
-        private static readonly HashSet<string> CoreFamilies = ObservabilityTypes.All().Select(t => t.Key).OfType<string>()
+        private static readonly HashSet<string> CoreFamilies = ObservabilityTypes.Core().Select(t => t.Key).OfType<string>().Concat(CoreMovedNotificationTypes.All)
             .Select(k => k.Split('.')[1]).ToHashSet(StringComparer.Ordinal);
 
         // What this host's options hold that a module put there: lets a later call take back what a refused module left.

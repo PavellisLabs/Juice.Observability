@@ -52,7 +52,7 @@ namespace Juice.Observability.Tests
         };
 
         private static string DeclaredTemplate(string type, string channel)
-            => ObservabilityTypes.All().Single(t => t.Key == type).Templates!.Value.GetProperty(channel).GetString()!;
+            => ObservabilityTypes.Core().Single(t => t.Key == type).Templates!.Value.GetProperty(channel).GetString()!;
 
         private static (string Payload, Guid Id, (string Policy, int Step)? Escalation) Frozen(string @event, string subject, string ruleName, double? value, string reason)
         {

@@ -23,7 +23,7 @@ namespace Juice.Observability.Tests
         [Fact]
         public void No_shipped_project_references_a_test_project()
         {
-            foreach (var root in new[] { "src", "samples" })
+            foreach (var root in new[] { "src", "samples" }.Where(r => Directory.Exists(Path.Combine(Repo(), r))))
             {
                 foreach (var project in Directory.EnumerateFiles(Path.Combine(Repo(), root), "*.csproj", SearchOption.AllDirectories))
                 {
@@ -49,7 +49,6 @@ namespace Juice.Observability.Tests
 
         [Theory]
         [InlineData("Dockerfile", "src/Juice.Observability.Host")]
-        [InlineData("Dockerfile.agent", "src/Juice.Observability.Agent")]
         public void The_release_dockerfiles_build_from_src_alone(string dockerfile, string published)
         {
             var text = File.ReadAllText(Path.Combine(Repo(), dockerfile));
@@ -84,7 +83,7 @@ namespace Juice.Observability.Tests
         public void The_release_assemblies_carry_no_trace_of_the_test_plugin()
         {
             // The Host project's own output (a project reference of the tests) and the assemblies it ships with.
-            foreach (var name in new[] { "Juice.Observability.Host", "Juice.Observability.Api", "Juice.Observability.Extensibility", "Juice.Observability.Agents" })
+            foreach (var name in new[] { "Juice.Observability.Host", "Juice.Observability.Api", "Juice.Observability.Extensibility", "Juice.Observability.Notifications" })
             {
                 var path = Path.Combine(AppContext.BaseDirectory, name + ".dll");
                 Assert.True(File.Exists(path), path);

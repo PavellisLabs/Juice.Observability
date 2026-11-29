@@ -47,7 +47,7 @@ namespace Juice.Observability.Api.Modules
         }
 
         /// <summary>
-        /// Routes outside <c>/api/v1</c> that internal modules own (the agent listener's API), in the slot the platform always mapped them, and the endpoints
+        /// Routes outside <c>/api/v1</c> that internal modules own, in the slot the platform always mapped them, and the endpoints
         /// of every module listener (core 2.0 M5): under its prefix, for its port, with no core authorization (the module authenticates, W-29).
         /// </summary>
         public static void MapRoot(IEndpointRouteBuilder app)
@@ -71,7 +71,7 @@ namespace Juice.Observability.Api.Modules
 
         /// <summary>
         /// A host that enables agents (<c>Agents:Enabled</c>) with no agents module refuses to start, and says what to do: an enrolled agent would otherwise find
-        /// nothing there, or the half of a feature (W-29). The core's own module counts while <c>Modules:agents:Internal</c> is true.
+        /// nothing there, or the half of a feature (W-29). Only a module named <c>agents</c> counts: the core carries no agents of its own any more (core 2.0 M5 D2).
         /// </summary>
         public static void RequireAgentsModule(IEndpointRouteBuilder app)
         {

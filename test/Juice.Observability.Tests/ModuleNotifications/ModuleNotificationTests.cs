@@ -39,7 +39,7 @@ namespace Juice.Observability.Tests.ModuleNotifications
         private static string Hash(IEnumerable<TypeDeclaration> types)
             => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join("\n", types.Select(t => JsonSerializer.Serialize(t))))));
 
-        /// <summary>What the host declares: the core's alert types, the incident notices (hardening H1), then the action requests the agents module claims.</summary>
+        /// <summary>What the host declares: the core's alert types, the incident notices (hardening H1), and nothing else: the action request types are the agents module's (D2).</summary>
         private static IEnumerable<TypeDeclaration> WithIncidents(IEnumerable<TypeDeclaration> baseTypes)
         {
             var all = baseTypes.ToList();
@@ -94,7 +94,7 @@ namespace Juice.Observability.Tests.ModuleNotifications
             {
                 Assert.Contains("core type", Refused<NotifySampleModule>(builder).Message);
             }
-            Assert.Equal(WithIncidents(ObservabilityTypes.All()).Select(t => t.Key), Keys(builder.Services));
+            Assert.Equal(WithIncidents(ObservabilityTypes.Core()).Select(t => t.Key), Keys(builder.Services));
         }
 
         [Fact]
@@ -115,17 +115,23 @@ namespace Juice.Observability.Tests.ModuleNotifications
         public void Moved_key_claimed_twice_refused()
         {
             var builder = Core();
-            // The agents module claimed the action request types as it composed.
-            Assert.Equal(ObservabilityTypes.ActionRequests().Select(t => t.Key), Keys(builder.Services).Skip(2 + IncidentTypes.All().Count()));
+            // The core declares none of the action request types now (D2): the first module to claim a moved key has it, once.
+            Assert.DoesNotContain(Keys(builder.Services), CoreMovedNotificationTypes.All.Contains);
+            var created = ObservabilityTypes.ForPlatformEvent("action.request.created");
+            using (NotifySampleModule.Use(() => [Declare(ObservabilityTypes.ActionApproval), Declare(created)]))
+            {
+                builder.AddObservabilityModule<NotifySampleModule>();
+            }
+            Assert.Contains(ObservabilityTypes.ActionApproval, Keys(builder.Services));
             using (NotifySampleModule.Use(() => [Declare(ObservabilityTypes.ActionApproval)]))
             {
-                var e = Refused<NotifySampleModule>(builder);
+                var e = Refused<NotifyOtherModule>(builder);
                 Assert.Contains("claimed", e.Message);
-                Assert.Contains("agents", e.Message);
+                Assert.Contains(NotifySampleModule.Name, e.Message);
             }
-            using (NotifySampleModule.Use(() => [Declare(ObservabilityTypes.ForPlatformEvent(Juice.Observability.Data.ActionRequestEvents.Created))]))
+            using (NotifySampleModule.Use(() => [Declare(created)]))
             {
-                Assert.Contains("claimed", Refused<NotifySampleModule>(builder).Message);
+                Assert.Contains("claimed", Refused<NotifyOtherModule>(builder).Message);
             }
         }
 
@@ -159,7 +165,7 @@ namespace Juice.Observability.Tests.ModuleNotifications
             {
                 builder.AddObservabilityModule<NotifySampleModule>();
             }
-            Assert.Equal(2 + IncidentTypes.All().Count() + 8 + 50, Keys(builder.Services).Length);
+            Assert.Equal(2 + IncidentTypes.All().Count() + 50, Keys(builder.Services).Length);
         }
 
         [Fact]
@@ -198,21 +204,39 @@ namespace Juice.Observability.Tests.ModuleNotifications
         {
             var builder = Core();
             var embedded = Embedded(builder.Services).Types;
-            var all = ObservabilityTypes.All().ToList();
+            var all = ObservabilityTypes.Core().ToList();
             // The incident notices (H1) are the core's too, after the alert types; the rest is exactly what the core declared before them.
             Assert.Equal(WithIncidents(all).Select(t => t.Key), embedded.Select(t => t.Key));
             var incidentKeys = IncidentTypes.All().Select(t => t.Key).ToHashSet();
             var rest = embedded.Where(t => !incidentKeys.Contains(t.Key)).ToList();
             Assert.Equal(Hash(all), Hash(rest));
             Assert.Equal(Hash(IncidentTypes.All()), Hash(embedded.Where(t => incidentKeys.Contains(t.Key))));
-            // Pinned from base (the declarations as the core made them, before the agents module declared the action requests): a change here is a new type version.
+            // Pinned: the alert declarations as the core has always made them (a change here is a new type version). Since D2 the pin covers the alert types alone:
+            // the action request types are the agents module's, and the moved keys they carry are pinned by Moved_keys_and_their_constants_are_pinned.
             Assert.True(BaseHash == Hash(rest), Hash(rest));
-            Assert.Equal(CoreMovedNotificationTypes.All.Order(), ObservabilityTypes.ActionRequests().Select(t => t.Key).Order());
             Assert.Equal(["observability.alert.firing", "observability.alert.resolved"], ObservabilityTypes.Core().Select(t => t.Key));
         }
 
-        // The SHA-256 of ObservabilityTypes.All() as base 5eb6188 serialized it, one declaration a line.
-        private const string BaseHash = "AE36995A7DE0D6099CC23650A01A55EEECC33BC00F1853AD3407ABF57738E2CD";
+        /// <summary>
+        /// The moved keys and the constants that name them are public contract (D2): the agents module declares exactly these, and the core refuses any other module
+        /// the same keys. Written out here so a change to either is a decision.
+        /// </summary>
+        [Fact]
+        public void Moved_keys_and_their_constants_are_pinned()
+        {
+            Assert.Equal(
+            [
+                "observability.action.approval", "observability.action.request.approved", "observability.action.request.cancelled", "observability.action.request.created",
+                "observability.action.request.expired", "observability.action.request.not_verified", "observability.action.request.rejected", "observability.action.request.verified",
+            ], CoreMovedNotificationTypes.All.Order(StringComparer.Ordinal));
+            Assert.Equal("observability.action.approval", ObservabilityTypes.ActionApproval);
+            Assert.Equal(("approve", "reject"), (ObservabilityTypes.ApproveAction, ObservabilityTypes.RejectAction));
+            Assert.Equal("observability.action.request.not_verified", ObservabilityTypes.ForPlatformEvent("action.request.not_verified"));
+            Assert.Equal("escalationPolicy", ObservabilityTypes.EscalationPolicyLabel);
+        }
+
+        // The SHA-256 of ObservabilityTypes.Core() serialized one declaration a line.
+        private const string BaseHash = "85738FA952A6DADB20DDDA841C1B564E66EFDBCCC5AF90147BD46A3423725612";
 
         // ─── Channels ──────────────────────────────────────────────────────────
 

@@ -1,4 +1,3 @@
-using Juice.Observability.Agents;
 using Juice.Observability.Api;
 using Juice.Observability.Api.Modules.Listeners;
 using Juice.Observability.Extensibility;
@@ -10,14 +9,6 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Configuration.AddJuiceObservabilityFiles();
 builder.Services.AddJuiceObservability(builder.Configuration);
 builder.AddObservabilityModule<SampleModule>();
-// Only while the core carries the agents itself (Modules:agents:Internal, default true): the module that takes them over has a listener of its own.
-builder.WebHost.ConfigureKestrel((context, kestrel) =>
-{
-    if (context.Configuration.GetValue(Juice.Observability.Data.CoreMovedFeatures.SwitchKey("agents"), true))
-    {
-        kestrel.ListenForAgents(context.Configuration);
-    }
-});
 
 var app = builder.Build();
 
@@ -35,7 +26,6 @@ if (app.Configuration.GetValue<bool>("SampleJobs:E2eFixture"))
     };
 }
 
-app.UseAgentListener();
 app.UseObservabilityModuleListeners();
 app.UseCorrelationId();
 app.UseExceptionHandler();

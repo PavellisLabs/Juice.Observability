@@ -11,7 +11,7 @@ using Microsoft.Extensions.Hosting;
 namespace Juice.Observability.Tests.M5Seams
 {
     /// <summary>
-    /// The switches <c>Modules:{escalation|agents}:Internal</c> (core 2.0 M5, W-29; correlation and capacity left the core in D1 and have none): with one off, the core
+    /// The switches <c>Modules:{escalation}:Internal</c> (core 2.0 M5, W-29; correlation and capacity left the core in D1 and have none): with one off, the core
     /// composes none of that feature, and its name is free for the module that took it over. No database.
     /// </summary>
     [Trait("Milestone", "C2-M5")]
@@ -23,13 +23,11 @@ namespace Juice.Observability.Tests.M5Seams
         private static readonly Dictionary<string, Func<string, bool>> RouteLines = new()
         {
             [CoreMovedFeatures.Escalation] = r => r.Contains(" " + Tenant + "escalation-policies"),
-            [CoreMovedFeatures.Agents] = r => r.Contains(" /agent/v1/") || r.Contains(Tenant + "agents") || r.Contains(Tenant + "action-requests"),
         };
 
         private static readonly Dictionary<string, Func<string, bool>> ServiceLines = new()
         {
             [CoreMovedFeatures.Escalation] = _ => false,
-            [CoreMovedFeatures.Agents] = s => s.EndsWith(".ActionRequestSweeper", StringComparison.Ordinal),
         };
 
         private static string Snapshot(string file, [System.Runtime.CompilerServices.CallerFilePath] string here = "")
@@ -53,7 +51,7 @@ namespace Juice.Observability.Tests.M5Seams
             var expected = Lines(Snapshot("core-routes.snapshot.txt")).Where(l => !RouteLines[feature](l)).ToList();
             Assert.NotEmpty(expected);
             Assert.Equal(expected, CoreHost.Routes(app).Where(r => !r.Contains(" /api/v1/modules |")));
-            // The base has the feature's lines at all: the snapshot is the proof the filter takes something out (escalation and agents have routes).
+            // The base has the feature's lines at all: the snapshot is the proof the filter takes something out (escalation has routes).
             Assert.Contains(Lines(Snapshot("core-routes.snapshot.txt")), l => RouteLines[feature](l));
 
             // The hosted services, in order.
@@ -71,8 +69,9 @@ namespace Juice.Observability.Tests.M5Seams
             };
             Assert.Equal(all.Routes.Select(r => r.Path).Where(p => !gone.Contains(p)), core.Routes.Select(r => r.Path));
             Assert.Equal(all.Menu.Select(m => m.Key).Where(k => !gone.Contains(k)), core.Menu.Select(m => m.Key));
-            Assert.Equal(feature != CoreMovedFeatures.Agents, registry.Has("agents"));
-            Assert.Equal(feature != CoreMovedFeatures.Agents ? 3 : 2, registry.Entries.Count);
+            // The core carries no agents any more (D2): its modules are the core and integrations, with any feature on or off.
+            Assert.False(registry.Has("agents"));
+            Assert.Equal(2, registry.Entries.Count);
             // Its reserved segments are free, and the others still the core's.
             foreach (var other in CoreMovedFeatures.Switched.Where(f => f != feature))
             {
@@ -95,7 +94,7 @@ namespace Juice.Observability.Tests.M5Seams
         [Fact]
         public void Switched_off_segments_are_free_and_the_tenant_roots_still_match()
         {
-            using var app = CoreHost.Build(settings: M5.Off(CoreMovedFeatures.Agents, CoreMovedFeatures.Escalation));
+            using var app = CoreHost.Build(settings: M5.Off(CoreMovedFeatures.Escalation));
             var registry = app.Services.GetRequiredService<ModuleRegistry>();
             Assert.Equal(CoreHost.TenantRootSegments(app).Order(), registry.CoreSegments.Order());
             Assert.DoesNotContain("agents", registry.CoreSegments);
@@ -188,7 +187,7 @@ namespace Juice.Observability.Tests.M5Seams
         [Fact]
         public void Agents_enabled_without_module_refuses_start_names_fix()
         {
-            var settings = new Dictionary<string, string?>(M5.Off(CoreMovedFeatures.Agents)) { ["Agents:Enabled"] = "true" };
+            var settings = new Dictionary<string, string?> { ["Agents:Enabled"] = "true" };
             var builder = CoreHost.CreateBuilder(settings);
             builder.Services.AddJuiceObservability(builder.Configuration);
             using var app = builder.Build();
@@ -198,7 +197,7 @@ namespace Juice.Observability.Tests.M5Seams
             Assert.Contains("set Agents:Enabled to false", refused.Message);
 
             // Off, or with the module, it starts.
-            var quiet = CoreHost.CreateBuilder(M5.Off(CoreMovedFeatures.Agents));
+            var quiet = CoreHost.CreateBuilder();
             quiet.Services.AddJuiceObservability(quiet.Configuration);
             using var started = quiet.Build();
             started.MapJuiceObservability();

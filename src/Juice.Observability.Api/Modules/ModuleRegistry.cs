@@ -9,7 +9,7 @@ namespace Juice.Observability.Api.Modules
 
         public ModuleInfo Info => Module.Info;
 
-        /// <summary>Compiled into the platform (core, agents): may map at the tenant root.</summary>
+        /// <summary>Compiled into the platform (core, integrations): may map at the tenant root.</summary>
         public bool IsInternal { get; } = isInternal;
 
         public ConsoleManifest? Manifest { get; } = manifest;
@@ -21,7 +21,7 @@ namespace Juice.Observability.Api.Modules
     }
 
     /// <summary>
-    /// The modules a host runs, in composition order (core, agents, then external). Created by <c>AddJuiceObservability</c>, so its absence
+    /// The modules a host runs, in composition order (core, integrations, then external). Created by <c>AddJuiceObservability</c>, so its absence
     /// means a module was added too early. Read after the host is built; never changed once it runs.
     /// </summary>
     internal sealed class ModuleRegistry
@@ -43,8 +43,8 @@ namespace Juice.Observability.Api.Modules
         public Task? Probed { get; set; }
 
         /// <summary>
-        /// The moved features the core still carries itself (<c>Modules:&lt;feature&gt;:Internal</c>, default true; temporary, core 2.0 M5): <c>escalation</c> and
-        /// <c>agents</c> (<c>correlation</c> and <c>capacity</c> left the core in D1, and have no switch). Off, the core composes none of that feature's routes, workers, manifest entries, types, templates,
+        /// The moved features the core still carries itself (<c>Modules:&lt;feature&gt;:Internal</c>, default true; temporary, core 2.0 M5): <c>escalation</c> (<c>correlation</c> and
+        /// <c>capacity</c> left the core in D1 and <c>agents</c> in D2, and have no switch). Off, the core composes none of that feature's routes, workers, manifest entries, types, templates,
         /// listener or reserved names, and the name is free for the module that takes it over.
         /// </summary>
         public IReadOnlySet<string> InternalFeatures { get; init; } = new HashSet<string>(Juice.Observability.Data.CoreMovedFeatures.Switched, StringComparer.Ordinal);
@@ -81,7 +81,7 @@ namespace Juice.Observability.Api.Modules
         // Pinned to the real routes by CoreRouteSegments_matches_real_tenant_root_segments.
         public static readonly IReadOnlySet<string> All = new HashSet<string>(StringComparer.Ordinal)
         {
-            "action-requests", "agents", "alerts", "applications", "changes", "environments", "escalation-policies", "health", "incidents", "integrations",
+            "alerts", "applications", "changes", "environments", "escalation-policies", "health", "incidents", "integrations",
             "resources", "rules", "search", "silences", "telemetry", "timeline", "topology",
         };
 
@@ -89,7 +89,6 @@ namespace Juice.Observability.Api.Modules
         private static readonly IReadOnlyDictionary<string, string[]> OfFeature = new Dictionary<string, string[]>(StringComparer.Ordinal)
         {
             [Juice.Observability.Data.CoreMovedFeatures.Escalation] = ["escalation-policies"],
-            [Juice.Observability.Data.CoreMovedFeatures.Agents] = ["agents", "action-requests"],
         };
 
         /// <summary>The core's segments with the features not in <paramref name="on"/> left out.</summary>

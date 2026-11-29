@@ -15,9 +15,9 @@ namespace Juice.Observability.Data
 
         /// <summary>
         /// The features whose code is still in the core behind a switch (M5). Each is a module name, reserved for the core while its switch is on. Correlation and
-        /// capacity left it in D1 (no code, no switch, no reserved name): their rows are kept and reported as unclaimed until a module adopts them.
+        /// capacity left it in D1, agents in D2 (no code, no switch, no reserved name): their rows are kept and reported as unclaimed until a module adopts them.
         /// </summary>
-        public static IReadOnlyList<string> Switched { get; } = [Escalation, Agents];
+        public static IReadOnlyList<string> Switched { get; } = [Escalation];
 
         /// <summary>The configuration key of a feature's switch: <c>Modules:&lt;feature&gt;:Internal</c>, true by default. Off, the core composes none of the feature.</summary>
         public static string SwitchKey(string feature) => $"Modules:{feature}:Internal";

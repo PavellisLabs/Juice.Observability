@@ -145,15 +145,6 @@ namespace Juice.Observability.Data
     public sealed record AlertAcknowledged(Guid PlatformTenantId, Guid AlertId, string By) : MessageBase, ISequenceNotification;
 
     /// <summary>
-    /// What happened to an action request, told to the notification pipeline in the transaction that made it
-    /// happen. Registered by the pipeline's adapter; absent, nothing is told.
-    /// </summary>
-    public interface IActionRequestNotifications
-    {
-        Task NotifyAsync(ActionRequest request, string hostname, string type, DateTimeOffset now, CancellationToken cancellationToken);
-    }
-
-    /// <summary>
     /// A notification a silence held (phase-5-plan I65): the request is kept here, not sent, and the release pass decides it once no silence
     /// covers the alert (<c>HeldNotification.Decide</c>): sent, or dropped with nothing to say after the silence.
     /// </summary>

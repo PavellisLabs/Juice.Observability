@@ -28,7 +28,7 @@ namespace Juice.Observability.Tests.Listeners
 
         private const int Port = 8443;
 
-        private static Dictionary<string, string?> Settings(bool enabled = true) => new(M5.Off(CoreMovedFeatures.Agents))
+        private static Dictionary<string, string?> Settings(bool enabled = true) => new()
         {
             ["Agents:Enabled"] = enabled ? "true" : "false", ["Agents:Port"] = Port.ToString(),
         };
@@ -109,22 +109,6 @@ namespace Juice.Observability.Tests.Listeners
             public override string ListenerName => "stray";
 
             public override string Prefix => "/other/";
-        }
-
-        [Fact]
-        public void A_moved_prefix_is_not_free_while_the_core_serves_it()
-        {
-            var builder = CoreHost.CreateBuilder(new Dictionary<string, string?> { ["Agents:Enabled"] = "false" });
-            builder.Services.AddJuiceObservability(builder.Configuration);
-            // The module is named for the prefix it wants and the core carries agents itself: the name is reserved first, and the prefix would be too.
-            Assert.Throws<ModuleCompositionException>(() => builder.AddObservabilityModule<Pager>());
-        }
-
-        public sealed class Pager : ListenerModule
-        {
-            public override ModuleInfo Info { get; } = new("pager", "Pager", "2.0.0", "[2.0.0,3.0.0)");
-
-            public override string ListenerName => "pager";
         }
 
         [Fact]
@@ -285,21 +269,6 @@ namespace Juice.Observability.Tests.Listeners
         }
 
         [Fact]
-        public void The_core_names_no_agent_listener_while_its_agents_are_a_modules()
-        {
-            var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                ["Agents:Enabled"] = "true", ["Agents:Port"] = Port.ToString(), [CoreMovedFeatures.SwitchKey(CoreMovedFeatures.Agents)] = "false",
-            }).Build();
-            using var probe = TlsProbe.Create();
-
-            // A host that calls it whatever the switch says: with no certificate files configured, naming a listener would fail, and nothing may be named at all.
-            Juice.Observability.Agents.AgentListener.ListenForAgents(probe.Options, configuration);
-
-            Assert.Empty(probe.Options.CodeBackedListenOptions());
-        }
-
-        [Fact]
         public async Task Disabled_listener_leaves_the_prefix_unserved_everywhere()
         {
             ListenerModule.Tls = true;
@@ -318,6 +287,35 @@ namespace Juice.Observability.Tests.Listeners
             Assert.Equal(HttpStatusCode.NotFound, (await client.SendAsync(Request("/agent/v1/ping", 5180), Ct)).StatusCode);
             Assert.Empty(app.Services.GetServices<ModuleListenerRegistration>());
             Assert.Single(app.Services.GetServices<ModuleListenerClaim>());
+        }
+
+        // The host's own addresses, as Kestrel would have chosen them: what the core's agent listener did for itself until D2, now done once for every module listener.
+        private static IReadOnlyList<string> Endpoints(params (string Key, string Value)[] settings)
+            => [.. HostAddresses.Of(new ConfigurationBuilder().AddInMemoryCollection(settings.Select(s => new KeyValuePair<string, string?>(s.Key, s.Value))).Build())
+                .Select(e => $"{(e.Https ? "https" : "http")} {e.Host ?? "*"}:{e.Port}")];
+
+        [Fact]
+        public void The_host_keeps_its_URLS_as_it_would_without_a_listener()
+        {
+            Assert.Equal(["http *:5000", "https localhost:5001", "http 10.0.0.5:80", "http *:8081"],
+                Endpoints(("URLS", "http://+:5000;https://localhost:5001;http://10.0.0.5;http://*:8081/")));
+            // URLS wins over the port settings, as in ASP.NET Core.
+            Assert.Equal(["http *:5000"], Endpoints(("URLS", "http://+:5000"), ("HTTP_PORTS", "9000")));
+        }
+
+        [Fact]
+        public void A_host_name_in_URLS_listens_everywhere_as_Kestrel_would_instead_of_failing()
+            => Assert.Equal(["http *:8080", "http *:5000"], Endpoints(("URLS", "http://api.internal:8080;http://[::]:5000")));
+
+        [Fact]
+        public void A_host_with_Kestrel_endpoints_keeps_them_and_gets_only_the_module_listener()
+            => Assert.Empty(Endpoints(("Kestrel:Endpoints:Http:Url", "http://*:8080"), ("HTTP_PORTS", "8080")));
+
+        [Fact]
+        public void Without_URLS_the_host_keeps_its_HTTP_and_HTTPS_ports_or_8080()
+        {
+            Assert.Equal(["http *:8080", "http *:8081", "https *:8443"], Endpoints(("HTTP_PORTS", "8080;8081"), ("HTTPS_PORTS", "8443")));
+            Assert.Equal(["http *:8080"], Endpoints());
         }
 
         [Fact]

@@ -24,7 +24,7 @@ namespace Juice.Observability.Tests.ConsoleManifests
         private static ConsoleManifest External(IEnumerable<ConsoleRoute>? routes = null, IEnumerable<ConsoleMenuEntry>? menu = null, string package = OwnPackage)
             => new(package, (routes ?? [new ConsoleRoute("things", null)]).ToList(), (menu ?? [new ConsoleMenuEntry("things", "Things", "things", "list", null, 10)]).ToList());
 
-        private static readonly ConsoleManifest[] Internal = [InternalConsoleManifests.Core, InternalConsoleManifests.Agents, InternalConsoleManifests.Integrations];
+        private static readonly ConsoleManifest[] Internal = [InternalConsoleManifests.Core, InternalConsoleManifests.Integrations];
 
         // ─── packages ─────────────────────────────────────────────────────────
 
@@ -36,7 +36,6 @@ namespace Juice.Observability.Tests.ConsoleManifests
                 Assert.Equal("@juice-js/observability", manifest.Package);
             }
             Assert.Null(ModuleValidation.Manifest(InternalConsoleManifests.Core, new ModuleInfo("core", "Core", "2.0.0", "[2.0.0]"), NoPolicies, isInternal: true));
-            Assert.Null(ModuleValidation.Manifest(InternalConsoleManifests.Agents, new ModuleInfo("agents", "Agents", "2.0.0", "[2.0.0]"), NoPolicies, isInternal: true));
         }
 
         [Fact]
@@ -139,7 +138,7 @@ namespace Juice.Observability.Tests.ConsoleManifests
             var response = await client.GetAsync("/api/v1/modules", TestContext.Current.CancellationToken);
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
             var items = (await response.Content.ReadFromJsonAsync<ModulesDto>(TestContext.Current.CancellationToken))!.Items;
-            Assert.Equal(["core", "agents", "integrations"], items.Select(i => i.Name));
+            Assert.Equal(["core", "integrations"], items.Select(i => i.Name));
             Assert.Equal(Internal.Select(m => m.Package), items.Select(i => i.Console!.Package));
         }
 
@@ -191,7 +190,6 @@ namespace Juice.Observability.Tests.ConsoleManifests
 
         [Theory]
         [InlineData("alerts")]
-        [InlineData("approvals")]
         [InlineData("overview")]
         [InlineData("rules")]
         [InlineData("observability-explore")]

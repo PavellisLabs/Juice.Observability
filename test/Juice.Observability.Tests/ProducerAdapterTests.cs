@@ -2,7 +2,6 @@ using Juice.Observability.Tests.Legacy;
 using System.Text.Json;
 using Juice.MediatR;
 using Juice.Notifications;
-using Juice.Observability.Agents;
 using Juice.Observability.Api.Endpoints;
 using Juice.Observability.Data;
 using Juice.Observability.Rules.Notifications;
@@ -16,7 +15,7 @@ using Npgsql;
 namespace Juice.Observability.Tests
 {
     /// <summary>
-    /// The producer adapter (phase-5-plan I64, M45 QA plan): what a transition, an acknowledgement and an action request become in the pipeline,
+    /// The producer adapter (phase-5-plan I64, M45 QA plan): what a transition and an acknowledgement become in the pipeline,
     /// written in the platform transaction that made them. The pipeline's stages don't run here; the platform
     /// produces requests as in <c>new</c>.
     /// </summary>
@@ -210,60 +209,10 @@ namespace Juice.Observability.Tests
         }
 
         [Fact]
-        public async Task An_action_request_is_correlated_while_open_and_its_end_resolves_it_Async()
-        {
-            LocalStack.RequireAvailable();
-            await using var database = await LocalStack.CreateDatabaseAsync();
-            await using var factory = Factory(database);
-            _ = factory.Server;
-            var tenant = await TenantAsync(database);
-            var request = new ActionRequest
-            {
-                TenantId = tenant, AgentId = Guid.NewGuid(), Action = "restart-service", Parameters = """{"service":"orders"}""", Risk = "medium", Policy = "admin",
-                Reason = "stuck", RequestedBy = "erin", RequestedAt = DateTimeOffset.UtcNow, ExpiresAt = DateTimeOffset.UtcNow.AddHours(1), State = ActionRequestState.Pending,
-            };
-
-            await InTransactionAsync(factory, (services, db) => ActionRequestNotices.AddAsync(services, request, "web-1",
-                ActionRequestEvents.Created, DateTimeOffset.UtcNow, Ct));
-            request.State = ActionRequestState.Expired;
-            await InTransactionAsync(factory, (services, db) => ActionRequestNotices.AddAsync(services, request, "web-1",
-                ActionRequestEvents.Expired, DateTimeOffset.UtcNow, Ct));
-
-            var requests = await RequestsAsync(database);
-            var created = requests.Single(r => r.Key == $"action:{request.Id}:created");
-            Assert.Equal(("observability.action.request.created", $"action:{request.Id}"), (created.Type, created.Correlation));
-            Assert.Equal(("restart-service", "web-1", "https://console.example/approvals"), (created.Labels["action"], created.Labels["hostname"], created.Links["self"]));
-            Assert.Equal("restart-service", created.Data.GetProperty("request").GetProperty("action").GetString());
-            var expired = requests.Single(r => r.Key == $"action:{request.Id}:expired");
-            Assert.Equal(("observability.action.request.expired", (string?)null), (expired.Type, expired.Correlation));
-            Assert.Equal("Resolved", await CorrelationStateAsync(database, $"action:{request.Id}"));
-        }
-
-        [Theory]
-        [InlineData(ActionRequestEvents.Created, ActionVerification.None, false)]
-        [InlineData(ActionRequestEvents.Approved, ActionVerification.Verifying, false)]
-        [InlineData(ActionRequestEvents.Approved, ActionVerification.None, true)]
-        [InlineData(ActionRequestEvents.Rejected, ActionVerification.None, true)]
-        [InlineData(ActionRequestEvents.Cancelled, ActionVerification.None, true)]
-        [InlineData(ActionRequestEvents.Expired, ActionVerification.None, true)]
-        [InlineData(ActionRequestEvents.Verified, ActionVerification.Verified, true)]
-        [InlineData(ActionRequestEvents.NotVerified, ActionVerification.NotVerified, true)]
-        public void An_action_request_ends_when_decided_against_lapsed_or_done(string type, ActionVerification verification, bool ends)
-            => Assert.Equal(ends, ProducerAdapter.Ends(new ActionRequest
-            {
-                Action = "a", Parameters = "{}", Risk = "low", Policy = "none", Reason = "r", RequestedBy = "u", Verification = verification,
-            }, type));
-
-        [Fact]
         public void Every_platform_event_has_a_declared_type()
         {
-            var declared = ObservabilityTypes.All().Select(t => t.Key).ToList();
-            Assert.Contains(ObservabilityTypes.AlertFiring, declared);
-            Assert.Contains(ObservabilityTypes.AlertResolved, declared);
-            foreach (var type in typeof(ActionRequestEvents).GetFields().Where(f => f.IsLiteral).Select(f => (string)f.GetRawConstantValue()!))
-            {
-                Assert.Contains(ObservabilityTypes.ForPlatformEvent(type), declared);
-            }
+            // The core declares the alert types only: the action request types are the agents module's (core 2.0 M5 D2).
+            Assert.Equal([ObservabilityTypes.AlertFiring, ObservabilityTypes.AlertResolved], ObservabilityTypes.Core().Select(t => t.Key));
         }
 
         // ─── Helpers ──────────────────────────────────────────────────────────

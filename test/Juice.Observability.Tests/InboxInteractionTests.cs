@@ -2,13 +2,9 @@ using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
-using Juice.Observability.Agent.Contracts;
-using Juice.Observability.Agents;
 using Juice.Observability.Api;
 using Juice.Observability.Data;
 using Juice.Observability.Notifications;
-using Microsoft.AspNetCore.Http.Connections;
-using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -19,31 +15,29 @@ using ApiFactory = Juice.Observability.Tests.ApiTests.ApiFactory;
 namespace Juice.Observability.Tests
 {
     /// <summary>
-    /// The bell decides (M56, slice C): Approve, Reject and Acknowledge on an inbox item run the Approvals and Alert pages' own methods in-process,
-    /// with the current token's authority, and every refusal is the page's refusal. Needs the local stack.
+    /// The bell acknowledges (M56, slice C): Acknowledge on an inbox item runs the Alert page's own method in-process, with the current token's authority,
+    /// and every refusal is the page's refusal. Needs the local stack. The approval's Approve and Reject moved with the agents to the agents module (core 2.0 M5
+    /// D2, W-29): the core answers an approval item <c>interaction_unhandled</c> when no module claimed the type.
     /// </summary>
     [Trait("Milestone", "M56")]
     public sealed class InboxInteractionTests
     {
         private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-        /// <summary>A host with the inbox on, the pipeline's stages running, agents on (commands are signed) and one active agent.</summary>
+        /// <summary>A host with the inbox on and the pipeline's stages running.</summary>
         private sealed class Rig : IAsyncDisposable
         {
-            public required AgentPki Pki { get; init; }
             public required ScratchDatabase Database { get; init; }
             public required ApiFactory Factory { get; init; }
             public required HttpClient Client { get; init; }
             public required Guid Tenant { get; init; }
-            public required Guid Agent { get; init; }
             public required LogCapture Logs { get; init; }
 
             public static async Task<Rig> StartAsync(Dictionary<string, string>? extra = null, bool claimsHeader = false, Action<IServiceCollection>? services = null)
             {
                 LocalStack.RequireAvailable();
                 var database = await LocalStack.CreateDatabaseAsync();
-                var pki = new AgentPki();
-                var settings = new Dictionary<string, string>(pki.Settings(AgentPki.FreePort(), AgentPki.FreePort()))
+                var settings = new Dictionary<string, string>
                 {
                     ["Notifications:Inbox:Enabled"] = "true", ["Notifications:ConsoleUrl"] = "https://console.example.com",
                     ["Notifications:ReleasePassInterval"] = "00:00:01", ["Notifications:HoldPassInterval"] = "01:00:00",
@@ -64,19 +58,7 @@ namespace Juice.Observability.Tests
                 });
                 var client = factory.CreateClient();
                 var tenant = await TenantAsync(database);
-                Guid agent;
-                await using (var db = database.Context())
-                {
-                    var row = new EnrolledAgent
-                    {
-                        TenantId = tenant, Hostname = "web-1", CertificateSerial = "01", CertificateNotAfter = DateTimeOffset.UtcNow.AddYears(1), EnrolledBy = "test",
-                        EnrolledAt = DateTimeOffset.UtcNow, LastSeenAt = DateTimeOffset.UtcNow,
-                    };
-                    db.Agents.Add(row);
-                    await db.SaveChangesAsync(Ct);
-                    agent = row.Id;
-                }
-                return new Rig { Database = database, Factory = factory, Client = client, Tenant = tenant, Agent = agent, Pki = pki, Logs = logs };
+                return new Rig { Database = database, Factory = factory, Client = client, Tenant = tenant, Logs = logs };
             }
 
             public async ValueTask DisposeAsync()
@@ -84,22 +66,9 @@ namespace Juice.Observability.Tests
                 Client.Dispose();
                 await Factory.DisposeAsync();
                 await Database.DisposeAsync();
-                Pki.Dispose();
             }
 
             public static async Task<Caller> CallerAsync(Rig rig, string user) => new(rig.Client, await LocalStack.TokenAsync(user));
-
-            /// <summary>The request of <paramref name="service"/>'s restart (High risk: a second person must approve it), as <paramref name="by"/>.</summary>
-            public async Task<Guid> RequestAsync(Caller by, string service = "nginx", Guid? alert = null)
-            {
-                var response = await by.PostAsync($"/api/v1/tenants/{Tenant}/agents/{Agent}/action-requests",
-                    new { action = AgentActions.ServiceRestart, parameters = new { service }, reason = "stuck", alertId = alert });
-                var body = await response.Content.ReadAsStringAsync(Ct);
-                Assert.True(response.StatusCode == HttpStatusCode.Created, body);
-                var json = JsonDocument.Parse(body).RootElement;
-                Assert.Equal("Pending", json.GetProperty("state").GetString());
-                return json.GetProperty("id").GetGuid();
-            }
 
             public async Task<JsonElement[]> ItemsAsync(Caller caller, string? type = null)
                 => [.. (await Caller.JsonAsync(await caller.GetAsync(Me()))).EnumerateArray().Where(i => type is null || i.GetProperty("type").GetString() == type)];
@@ -128,18 +97,6 @@ namespace Juice.Observability.Tests
 
             public Task<HttpResponseMessage> BellAcknowledgeAsync(Caller caller, Guid item) => caller.PostAsync(Me($"/{item}/acknowledge"), new { });
 
-            public async Task<ActionRequest> RequestRowAsync(Guid id)
-            {
-                await using var db = Database.Context();
-                return await db.ActionRequests.AsNoTracking().SingleAsync(r => r.Id == id, Ct);
-            }
-
-            public async Task<int> CommandsAsync()
-            {
-                await using var db = Database.Context();
-                return await db.AgentCommands.CountAsync(Ct);
-            }
-
             public async Task<List<AuditRecord>> AuditAsync(string operation)
             {
                 await using var db = Database.Context();
@@ -148,272 +105,6 @@ namespace Juice.Observability.Tests
 
             public async Task<long> InteractionsAsync()
                 => (long)(await ScalarAsync(Database, "SELECT count(*) FROM notifications.interactions WHERE kind IN ('action', 'acknowledged')") ?? 0L);
-        }
-
-        // ─── The decision ─────────────────────────────────────────────────────
-
-        [Fact]
-        public async Task Inbox_Approval_TwoAdmins_ApproveFromBell_CommandSigned_ItemResolvedForBoth_RequesterGetsNone()
-        {
-            await using var rig = await Rig.StartAsync();
-            var (alice, adam, erin) = (await Rig.CallerAsync(rig, "alice"), await Rig.CallerAsync(rig, "adam"), await Rig.CallerAsync(rig, "erin"));
-            // The people sign in (a call to their inbox), as they do when the Console opens.
-            foreach (var caller in new[] { alice, adam, erin })
-            {
-                Assert.Empty(await rig.ItemsAsync(caller));
-            }
-            var heard = new ConcurrentQueue<string>();
-            await using var hub = Hub(rig.Factory, await LocalStack.TokenAsync("adam"), heard);
-            await hub.StartAsync(Ct);
-
-            var request = await rig.RequestAsync(erin);
-
-            var (aliceItem, adamItem) = (await rig.WaitItemAsync(alice, ObservabilityTypes.ActionApproval), await rig.WaitItemAsync(adam, ObservabilityTypes.ActionApproval));
-            Assert.Equal("Approve service.restart on web-1?", aliceItem.GetProperty("title").GetString());
-            Assert.Equal("https://console.example.com/approvals", aliceItem.GetProperty("url").GetString());
-            Assert.Equal(["approve", "reject"], aliceItem.GetProperty("actions").EnumerateArray().Select(a => a.GetProperty("id").GetString()));
-            Assert.Equal("approval", aliceItem.GetProperty("group").GetString());
-            // The requester is no admin: no item; and nobody's route got the approval.
-            Assert.Empty(await rig.ItemsAsync(erin, ObservabilityTypes.ActionApproval));
-            Assert.DoesNotContain(await RequestsAsync(rig.Database), r => r.Type == ObservabilityTypes.ActionApproval && (r.Key != $"approval:{request}"));
-
-            var approved = await rig.BellAsync(alice, aliceItem.GetProperty("id").GetGuid(), "approve");
-
-            Assert.True(approved.StatusCode == HttpStatusCode.OK, await approved.Content.ReadAsStringAsync(Ct));
-            var row = await rig.RequestRowAsync(request);
-            Assert.Equal((ActionRequestState.Issued, "alice"), (row.State, row.DecidedBy));
-            Assert.Equal(1, await rig.CommandsAsync());
-            var resolved = await rig.WaitItemAsync(adam, ObservabilityTypes.ActionApproval, state: "resolved");
-            Assert.Equal("Approved by alice", resolved.GetProperty("correlation").GetProperty("outcome").GetString());
-            await ProvisionedHost.WaitAsync(() => !heard.IsEmpty, "the hub to tell the other admin");
-            // The other admin's later approve finds it closed, and nothing more is signed.
-            var late = await rig.BellAsync(adam, adamItem.GetProperty("id").GetGuid(), "approve");
-            Assert.Equal(HttpStatusCode.Conflict, late.StatusCode);
-            Assert.Contains("correlation_closed", await late.Content.ReadAsStringAsync(Ct));
-            Assert.Equal(1, await rig.CommandsAsync());
-            Assert.Empty(await rig.ItemsAsync(erin, ObservabilityTypes.ActionApproval));
-        }
-
-        private static HubConnection Hub(ApiFactory factory, string token, ConcurrentQueue<string> heard)
-        {
-            var server = factory.Server;
-            var hub = new HubConnectionBuilder().WithUrl(new Uri(server.BaseAddress, $"notifications/hubs/inbox?tenant={Tenant}"), options =>
-            {
-                options.Transports = HttpTransportType.WebSockets;
-                options.AccessTokenProvider = () => Task.FromResult<string?>(token);
-                options.HttpMessageHandlerFactory = _ => server.CreateHandler();
-                options.WebSocketFactory = async (context, ct) =>
-                    await server.CreateWebSocketClient().ConnectAsync(new Uri($"{context.Uri}&access_token={Uri.EscapeDataString(token)}"), ct);
-            }).Build();
-            hub.On<JsonElement>("inboxChanged", message => heard.Enqueue(message.GetProperty("kind").GetString()!));
-            return hub;
-        }
-
-        /// <summary>Everything an audit record says of a decision but the ids and the time, so the page's and the bell's can be compared row by row.</summary>
-        private static string Shape(AuditRecord a, Guid request, Guid command)
-            => string.Join("|", a.Actor, a.Operation, a.TargetType, a.Outcome, string.Join(",", a.Metadata.Where(m => m.Key != "via")
-                .OrderBy(m => m.Key).Select(m => $"{m.Key}={m.Value.Replace(request.ToString(), "<request>").Replace(command.ToString(), "<command>")}")));
-
-        [Fact]
-        public async Task BellApprove_SameAuditOperation_ViaInbox_CommandReferenceAsPage()
-        {
-            await using var rig = await Rig.StartAsync();
-            var (alice, adam, erin) = (await Rig.CallerAsync(rig, "alice"), await Rig.CallerAsync(rig, "adam"), await Rig.CallerAsync(rig, "erin"));
-            Assert.Empty(await rig.ItemsAsync(alice));
-            var byPage = await rig.RequestAsync(erin, "nginx");
-            await rig.WaitItemAsync(alice, ObservabilityTypes.ActionApproval);
-            var byBell = await rig.RequestAsync(erin, "sshd");
-            // The second item is the one that isn't the first (two requests, one agent: the items differ by when they came).
-            var first = (await rig.ItemsAsync(alice, ObservabilityTypes.ActionApproval)).Select(i => i.GetProperty("id").GetGuid()).ToHashSet();
-            var item = await rig.WaitItemAsync(alice, ObservabilityTypes.ActionApproval, except: first);
-
-            Assert.Equal(HttpStatusCode.OK, (await alice.PostAsync($"/api/v1/tenants/{rig.Tenant}/action-requests/{byPage}/approval", new { comment = (string?)null })).StatusCode);
-            Assert.Equal(HttpStatusCode.OK, (await rig.BellAsync(alice, item.GetProperty("id").GetGuid(), "approve")).StatusCode);
-
-            var (page, bell) = (await rig.RequestRowAsync(byPage), await rig.RequestRowAsync(byBell));
-            Assert.Equal((page.State, page.DecidedBy, page.Comment, page.Verification), (bell.State, bell.DecidedBy, bell.Comment, bell.Verification));
-            await using var db = rig.Database.Context();
-            var (pageCommand, bellCommand) = (await db.AgentCommands.SingleAsync(c => c.Id == page.CommandId, Ct), await db.AgentCommands.SingleAsync(c => c.Id == bell.CommandId, Ct));
-            Assert.Equal($"action-request:{byPage};approved-by:alice", ActionRequestEndpointsReference(page));
-            Assert.Equal($"action-request:{byBell};approved-by:alice", ActionRequestEndpointsReference(bell));
-            Assert.Equal((pageCommand.Action, pageCommand.IssuedBy), (bellCommand.Action, bellCommand.IssuedBy));
-            var audits = await rig.AuditAsync("action.request.approve");
-            Assert.Equal(2, audits.Count);
-            Assert.Equal(Shape(audits[0], byPage, pageCommand.Id), Shape(audits[1], byBell, bellCommand.Id));
-            Assert.False(audits[0].Metadata.ContainsKey("via"));
-            Assert.Equal("inbox", audits[1].Metadata["via"]);
-        }
-
-        private static string ActionRequestEndpointsReference(ActionRequest request) => $"action-request:{request.Id};approved-by:{request.DecidedBy ?? "policy"}";
-
-        [Fact]
-        public async Task BellApprove_SecondPerson_OwnRequest_403_AuditedDenied_NothingRecorded()
-        {
-            await using var rig = await Rig.StartAsync();
-            var (alice, adam) = (await Rig.CallerAsync(rig, "alice"), await Rig.CallerAsync(rig, "adam"));
-            Assert.Empty(await rig.ItemsAsync(adam));
-            Assert.Empty(await rig.ItemsAsync(alice));
-            var request = await rig.RequestAsync(alice);
-            var mine = await rig.WaitItemAsync(alice, ObservabilityTypes.ActionApproval);
-            await rig.WaitItemAsync(adam, ObservabilityTypes.ActionApproval);
-
-            var refused = await rig.BellAsync(alice, mine.GetProperty("id").GetGuid(), "approve");
-
-            Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
-            Assert.Contains("second person", await refused.Content.ReadAsStringAsync(Ct), StringComparison.OrdinalIgnoreCase);
-            Assert.Equal(ActionRequestState.Pending, (await rig.RequestRowAsync(request)).State);
-            Assert.Equal(0, await rig.CommandsAsync());
-            Assert.Equal(0L, await rig.InteractionsAsync());
-            var denied = Assert.Single(await rig.AuditAsync("action.request.approve"));
-            Assert.Equal((AuditOutcome.Denied, "own_request", "inbox"), (denied.Outcome, denied.Metadata["reason"], denied.Metadata["via"]));
-            // The item is still there to decide, for the other admin.
-            Assert.Equal("open", (await rig.ItemsAsync(adam, ObservabilityTypes.ActionApproval)).Single().GetProperty("correlation").GetProperty("state").GetString(), ignoreCase: true);
-        }
-
-        [Fact]
-        public async Task BellApprove_DemotedAdminTokenNowOperator_403Role_EvenWithRecordedAdminRole()
-        {
-            await using var rig = await Rig.StartAsync(claimsHeader: true);
-            string Claims(string name, string roles) => $"sub=s-{name};preferred_username={name};roles={roles};platform_tenant={LocalStack.TenantKey}";
-            async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, string claims, object? body = null)
-            {
-                using var message = new HttpRequestMessage(method, path) { Content = body is null ? null : System.Net.Http.Json.JsonContent.Create(body) };
-                message.Headers.Add("X-Test-Claims", claims);
-                return await rig.Client.SendAsync(message, Ct);
-            }
-            // The admin signs in (their roles are recorded), and an operator asks.
-            Assert.Equal(HttpStatusCode.OK, (await SendAsync(HttpMethod.Get, Me("/counts"), Claims("sam", "admin"))).StatusCode);
-            Assert.Equal(HttpStatusCode.Created, (await SendAsync(HttpMethod.Post, $"/api/v1/tenants/{rig.Tenant}/agents/{rig.Agent}/action-requests", Claims("erin", "operator"),
-                new { action = AgentActions.ServiceRestart, parameters = new { service = "nginx" }, reason = "stuck" })).StatusCode);
-            JsonElement item = default;
-            await ProvisionedHost.WaitAsync(() =>
-            {
-                var items = Caller.JsonAsync(SendAsync(HttpMethod.Get, Me(), Claims("sam", "admin")).GetAwaiter().GetResult()).GetAwaiter().GetResult();
-                if (items.GetArrayLength() == 0) return false;
-                item = items[0];
-                return true;
-            }, "sam's item");
-
-            // The token now says operator: the recorded admin role and the item don't matter.
-            var refused = await SendAsync(HttpMethod.Post, Me($"/{item.GetProperty("id").GetGuid()}/actions/approve"), Claims("sam", "operator"), new { });
-
-            Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
-            Assert.Equal(0, await rig.CommandsAsync());
-            Assert.Equal(0L, await rig.InteractionsAsync());
-            var denied = Assert.Single(await rig.AuditAsync("action.request.approve"));
-            Assert.Equal((AuditOutcome.Denied, "role", "inbox"), (denied.Outcome, denied.Metadata["reason"], denied.Metadata["via"]));
-        }
-
-        [Fact]
-        public async Task BellApprove_InactiveTenantRow_403_NothingSigned()
-        {
-            await using var rig = await Rig.StartAsync();
-            var (alice, erin) = (await Rig.CallerAsync(rig, "alice"), await Rig.CallerAsync(rig, "erin"));
-            Assert.Empty(await rig.ItemsAsync(alice));
-            var request = await rig.RequestAsync(erin);
-            var item = await rig.WaitItemAsync(alice, ObservabilityTypes.ActionApproval);
-            await using (var db = rig.Database.Context())
-            {
-                await db.Tenants.Where(t => t.Id == rig.Tenant).ExecuteUpdateAsync(t => t.SetProperty(x => x.Status, TenantStatus.Suspended), Ct);
-            }
-
-            var refused = await rig.BellAsync(alice, item.GetProperty("id").GetGuid(), "approve");
-
-            Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
-            Assert.Equal(0, await rig.CommandsAsync());
-            Assert.Equal(ActionRequestState.Pending, (await rig.RequestRowAsync(request)).State);
-            Assert.Equal(0L, await rig.InteractionsAsync());
-        }
-
-        [Fact]
-        public async Task BellApprove_ExpiredNotYetSwept_409NotWaiting_RequestExpired_ItemsResolved()
-        {
-            await using var rig = await Rig.StartAsync(new() { ["Actions:SweepInterval"] = "00:10:00" });
-            var (alice, adam, erin) = (await Rig.CallerAsync(rig, "alice"), await Rig.CallerAsync(rig, "adam"), await Rig.CallerAsync(rig, "erin"));
-            Assert.Empty(await rig.ItemsAsync(alice));
-            Assert.Empty(await rig.ItemsAsync(adam));
-            var request = await rig.RequestAsync(erin);
-            var item = await rig.WaitItemAsync(alice, ObservabilityTypes.ActionApproval);
-            await rig.WaitItemAsync(adam, ObservabilityTypes.ActionApproval);
-            await using (var db = rig.Database.Context())
-            {
-                await db.ActionRequests.Where(r => r.Id == request).ExecuteUpdateAsync(r => r.SetProperty(x => x.ExpiresAt, DateTimeOffset.UtcNow.AddMinutes(-1)), Ct);
-            }
-
-            var refused = await rig.BellAsync(alice, item.GetProperty("id").GetGuid(), "approve");
-
-            Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
-            Assert.Contains("Not waiting", await refused.Content.ReadAsStringAsync(Ct));
-            Assert.Equal((ActionRequestState.Expired, 0), ((await rig.RequestRowAsync(request)).State, await rig.CommandsAsync()));
-            Assert.Equal(0L, await rig.InteractionsAsync());
-            // Closed for everyone, with the platform as who ended it.
-            var resolved = await rig.WaitItemAsync(adam, ObservabilityTypes.ActionApproval, state: "resolved");
-            Assert.Equal("Expired by platform", resolved.GetProperty("correlation").GetProperty("outcome").GetString());
-        }
-
-        [Fact]
-        public async Task BellApprove_AgentRevoked_409()
-        {
-            await using var rig = await Rig.StartAsync();
-            var (alice, erin) = (await Rig.CallerAsync(rig, "alice"), await Rig.CallerAsync(rig, "erin"));
-            Assert.Empty(await rig.ItemsAsync(alice));
-            var request = await rig.RequestAsync(erin);
-            var item = await rig.WaitItemAsync(alice, ObservabilityTypes.ActionApproval);
-            await using (var db = rig.Database.Context())
-            {
-                await db.Agents.Where(a => a.Id == rig.Agent).ExecuteUpdateAsync(a => a.SetProperty(x => x.Status, AgentStatus.Revoked), Ct);
-            }
-
-            var refused = await rig.BellAsync(alice, item.GetProperty("id").GetGuid(), "approve");
-
-            Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
-            Assert.Contains("Agent revoked", await refused.Content.ReadAsStringAsync(Ct));
-            Assert.Equal((ActionRequestState.Pending, 0, 0L), ((await rig.RequestRowAsync(request)).State, await rig.CommandsAsync(), await rig.InteractionsAsync()));
-        }
-
-        [Fact]
-        public async Task BellApprove_StaleEvidence_409_FinalCancels()
-        {
-            await using var rig = await Rig.StartAsync();
-            var (alice, adam, erin) = (await Rig.CallerAsync(rig, "alice"), await Rig.CallerAsync(rig, "adam"), await Rig.CallerAsync(rig, "erin"));
-            Assert.Empty(await rig.ItemsAsync(alice));
-            Assert.Empty(await rig.ItemsAsync(adam));
-            var (alert, _) = await FireAsync(rig.Database);
-            var request = await rig.RequestAsync(erin, alert: alert);
-            var item = await rig.WaitItemAsync(alice, ObservabilityTypes.ActionApproval);
-            await rig.WaitItemAsync(adam, ObservabilityTypes.ActionApproval);
-            // The alert recovered while the request waited.
-            await ResolveAsync(rig.Database, alert);
-
-            var refused = await rig.BellAsync(alice, item.GetProperty("id").GetGuid(), "approve");
-
-            Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
-            // The page's own refusal for evidence that no longer holds (a recovered alert: precondition failed; one too old: stale evidence).
-            Assert.Matches("Precondition failed|Stale evidence", await refused.Content.ReadAsStringAsync(Ct));
-            Assert.Equal((ActionRequestState.Cancelled, 0, 0L), ((await rig.RequestRowAsync(request)).State, await rig.CommandsAsync(), await rig.InteractionsAsync()));
-            var resolved = await rig.WaitItemAsync(adam, ObservabilityTypes.ActionApproval, state: "resolved");
-            Assert.Equal("Cancelled by platform", resolved.GetProperty("correlation").GetProperty("outcome").GetString());
-        }
-
-        [Fact]
-        public async Task BellReject_FixedComment_AuditViaInbox()
-        {
-            await using var rig = await Rig.StartAsync();
-            var (alice, erin) = (await Rig.CallerAsync(rig, "alice"), await Rig.CallerAsync(rig, "erin"));
-            Assert.Empty(await rig.ItemsAsync(alice));
-            var request = await rig.RequestAsync(erin);
-            var item = await rig.WaitItemAsync(alice, ObservabilityTypes.ActionApproval);
-
-            var rejected = await rig.BellAsync(alice, item.GetProperty("id").GetGuid(), "reject");
-
-            Assert.Equal(HttpStatusCode.OK, rejected.StatusCode);
-            var row = await rig.RequestRowAsync(request);
-            Assert.Equal((ActionRequestState.Rejected, "alice", "Rejected from the inbox."), (row.State, row.DecidedBy, row.Comment));
-            Assert.Equal(0, await rig.CommandsAsync());
-            var audit = Assert.Single(await rig.AuditAsync("action.request.reject"));
-            Assert.Equal((AuditOutcome.Succeeded, "inbox"), (audit.Outcome, audit.Metadata["via"]));
-            var resolved = await rig.WaitItemAsync(alice, ObservabilityTypes.ActionApproval, state: "resolved");
-            Assert.Equal("Rejected by alice", resolved.GetProperty("correlation").GetProperty("outcome").GetString());
         }
 
         // ─── Acknowledge ──────────────────────────────────────────────────────
@@ -501,58 +192,23 @@ namespace Juice.Observability.Tests
             Assert.Empty(await db.IdempotencyRecords.Where(r => r.Key == "bell-key-1").ToListAsync(Ct));
         }
 
-        /// <summary>Wraps what tells the pipeline of an action request's events, and records the message context's source each is told in.</summary>
-        private sealed class RequestSourceSpy(IActionRequestNotifications inner) : IActionRequestNotifications
-        {
-            public static readonly ConcurrentQueue<(string Type, string? Source)> Told = new();
-
-            public Task NotifyAsync(ActionRequest request, string hostname, string type, DateTimeOffset now, CancellationToken cancellationToken)
-            {
-                Told.Enqueue((type, Juice.Messaging.MessageContext.IsInitialized ? Juice.Messaging.MessageContext.Current.Source : null));
-                return inner.NotifyAsync(request, hostname, type, now, cancellationToken);
-            }
-        }
-
-        private static void SpyOnRequests(IServiceCollection services)
-        {
-            var original = services.Last(d => d.ServiceType == typeof(IActionRequestNotifications));
-            services.Add(ServiceDescriptor.Describe(typeof(IActionRequestNotifications),
-                sp => new RequestSourceSpy((IActionRequestNotifications)ActivatorUtilities.CreateInstance(sp, original.ImplementationType!)), original.Lifetime));
-        }
-
-        [Theory]
-        [InlineData("approve", ActionRequestEvents.Approved)]
-        [InlineData("reject", ActionRequestEvents.Rejected)]
-        public async Task BellDecision_RunsInTheInboxContext_NotTheApisOrNone(string action, string expectedEvent)
-        {
-            await using var rig = await Rig.StartAsync(services: SpyOnRequests);
-            var (alice, erin) = (await Rig.CallerAsync(rig, "alice"), await Rig.CallerAsync(rig, "erin"));
-            Assert.Empty(await rig.ItemsAsync(alice));
-            await rig.RequestAsync(erin);
-            var item = await rig.WaitItemAsync(alice, ObservabilityTypes.ActionApproval);
-            RequestSourceSpy.Told.Clear();
-
-            Assert.Equal(HttpStatusCode.OK, (await rig.BellAsync(alice, item.GetProperty("id").GetGuid(), action)).StatusCode);
-
-            // The event the decision tells the pipeline of, handled in the bell's context.
-            Assert.Equal((expectedEvent, "inbox"), Assert.Single(RequestSourceSpy.Told));
-        }
-
         // ─── The handler's own gates ──────────────────────────────────────────
 
+        // The approval is the agents module's (W-29): the core parses only an alert's key, so any approval key is unparsed here.
         [Theory]
-        [InlineData(ObservabilityTypes.ActionApproval, "approval:0193f0aa-0000-7000-8000-0000000000a1", true)]
         [InlineData(ObservabilityTypes.AlertFiring, "alert:0193f0aa-0000-7000-8000-0000000000a1", true)]
+        [InlineData(ObservabilityTypes.ActionApproval, "approval:0193f0aa-0000-7000-8000-0000000000a1", false)]
         [InlineData(ObservabilityTypes.ActionApproval, "APPROVAL:0193f0aa-0000-7000-8000-0000000000a1", false)]
-        [InlineData(ObservabilityTypes.ActionApproval, "approval:0193F0AA-0000-7000-8000-0000000000A1", false)]
-        [InlineData(ObservabilityTypes.ActionApproval, "approval: 0193f0aa-0000-7000-8000-0000000000a1", false)]
-        [InlineData(ObservabilityTypes.ActionApproval, "approval:0193f0aa-0000-7000-8000-0000000000a1\n", false)]
-        [InlineData(ObservabilityTypes.ActionApproval, "approval:0193f0aa00007000800000000000a1", false)]
-        [InlineData(ObservabilityTypes.ActionApproval, "approval:{0193f0aa-0000-7000-8000-0000000000a1}", false)]
+        [InlineData(ObservabilityTypes.AlertFiring, "ALERT:0193f0aa-0000-7000-8000-0000000000a1", false)]
+        [InlineData(ObservabilityTypes.AlertFiring, "alert:0193F0AA-0000-7000-8000-0000000000A1", false)]
+        [InlineData(ObservabilityTypes.AlertFiring, "alert: 0193f0aa-0000-7000-8000-0000000000a1", false)]
+        [InlineData(ObservabilityTypes.AlertFiring, "alert:0193f0aa-0000-7000-8000-0000000000a1\n", false)]
+        [InlineData(ObservabilityTypes.AlertFiring, "alert:0193f0aa00007000800000000000a1", false)]
+        [InlineData(ObservabilityTypes.AlertFiring, "alert:{0193f0aa-0000-7000-8000-0000000000a1}", false)]
         [InlineData(ObservabilityTypes.ActionApproval, "alert:0193f0aa-0000-7000-8000-0000000000a1", false)]
         [InlineData(ObservabilityTypes.AlertFiring, "approval:0193f0aa-0000-7000-8000-0000000000a1", false)]
         [InlineData("observability.alert.resolved", "alert:0193f0aa-0000-7000-8000-0000000000a1", false)]
-        [InlineData(ObservabilityTypes.ActionApproval, null, false)]
+        [InlineData(ObservabilityTypes.AlertFiring, null, false)]
         public void Handler_CorrelationKeyNonCanonical_NotParsed_409Unhandled(string type, string? key, bool parsed)
             => Assert.Equal(parsed, ObservabilityInboxInteractions.TryParse(type, key, out _));
 
@@ -560,21 +216,42 @@ namespace Juice.Observability.Tests
         public async Task Handler_NonCanonicalKey_AnswersInteractionUnhandled_409()
         {
             await using var rig = await Rig.StartAsync();
+            var result = await DecideAsync(rig, ObservabilityTypes.AlertFiring, "ALERT:" + Guid.NewGuid(), Juice.Notifications.Inbox.InteractionKinds.Acknowledged, null);
+
+            Assert.IsAssignableFrom<Microsoft.AspNetCore.Http.IStatusCodeHttpResult>(result);
+            Assert.Equal(409, ((Microsoft.AspNetCore.Http.IStatusCodeHttpResult)result!).StatusCode);
+            Assert.Equal(0L, await rig.InteractionsAsync());
+        }
+
+        /// <summary>Core-only (D2): an approval item, whatever its key, is answered <c>interaction_unhandled</c> and decided by nothing.</summary>
+        [Fact]
+        public async Task Approval_item_with_no_agents_module_answers_interaction_unhandled_409()
+        {
+            await using var rig = await Rig.StartAsync();
+            foreach (var action in new[] { ObservabilityTypes.ApproveAction, ObservabilityTypes.RejectAction })
+            {
+                var result = await DecideAsync(rig, ObservabilityTypes.ActionApproval, $"approval:{Guid.NewGuid():D}", Juice.Notifications.Inbox.InteractionKinds.Action, action);
+
+                var problem = Assert.IsType<Microsoft.AspNetCore.Http.HttpResults.ProblemHttpResult>(result);
+                Assert.Equal(409, problem.StatusCode);
+                Assert.Equal(Juice.Notifications.ErrorCodes.InteractionUnhandled, problem.ProblemDetails.Extensions["code"]);
+            }
+            Assert.Equal(0L, await rig.InteractionsAsync());
+            // The handler claims the alert only: the approval isn't among its types.
+            await using var scope = rig.Factory.Services.CreateAsyncScope();
+            var handler = scope.ServiceProvider.GetServices<Juice.Notifications.Inbox.IInboxInteractionHandler>().OfType<ObservabilityInboxInteractions>().Single();
+            Assert.Equal([ObservabilityTypes.AlertFiring], handler.Types);
+        }
+
+        private static async Task<Microsoft.AspNetCore.Http.IResult?> DecideAsync(Rig rig, string type, string key, string kind, string? action)
+        {
             await using var scope = rig.Factory.Services.CreateAsyncScope();
             var handler = scope.ServiceProvider.GetServices<Juice.Notifications.Inbox.IInboxInteractionHandler>().OfType<ObservabilityInboxInteractions>().Single();
             var http = new Microsoft.AspNetCore.Http.DefaultHttpContext { RequestServices = scope.ServiceProvider };
             http.User = new System.Security.Claims.ClaimsPrincipal(new System.Security.Claims.ClaimsIdentity(
                 [new(scope.ServiceProvider.GetRequiredService<Microsoft.Extensions.Options.IOptions<AuthOptions>>().Value.TenantClaim, LocalStack.TenantKey),
                     new("roles", "admin"), new("preferred_username", "alice")], "test", "preferred_username", "roles"));
-
-            var interaction = new Juice.Notifications.Inbox.InboxInteraction(Tenant, Guid.NewGuid(), Guid.NewGuid(), ObservabilityTypes.ActionApproval, "APPROVAL:" + Guid.NewGuid(),
-                Juice.Notifications.Inbox.InteractionKinds.Action, "approve");
-            var result = await handler.DecideAsync(interaction, http, Ct);
-
-            Assert.IsAssignableFrom<Microsoft.AspNetCore.Http.IStatusCodeHttpResult>(result);
-            Assert.Equal(409, ((Microsoft.AspNetCore.Http.IStatusCodeHttpResult)result!).StatusCode);
-            Assert.Equal(0L, await rig.InteractionsAsync());
-            Assert.Equal(0, await rig.CommandsAsync());
+            return await handler.DecideAsync(new Juice.Notifications.Inbox.InboxInteraction(Tenant, Guid.NewGuid(), Guid.NewGuid(), type, key, kind, action), http, Ct);
         }
 
         [Fact]
@@ -589,20 +266,21 @@ namespace Juice.Observability.Tests
             Assert.Contains((await rig.BellAsync(alice, item, "approve")).StatusCode, expected);
             Assert.Contains((await rig.BellAcknowledgeAsync(alice, item)).StatusCode, expected);
             Assert.Equal(HttpStatusCode.NotFound, (await alice.GetAsync(Me($"/{item}"))).StatusCode);
-            Assert.Equal((0, 0L), (await rig.CommandsAsync(), await rig.InteractionsAsync()));
+            Assert.Equal(0L, await rig.InteractionsAsync());
         }
 
         [Fact]
         public async Task InboxAction_Logs_NoAuthorizationHeaderOrAccessToken()
         {
             await using var rig = await Rig.StartAsync();
-            var (alice, erin) = (await Rig.CallerAsync(rig, "alice"), await Rig.CallerAsync(rig, "erin"));
-            var token = await LocalStack.TokenAsync("alice");
-            Assert.Empty(await rig.ItemsAsync(alice));
-            await rig.RequestAsync(erin);
-            var item = await rig.WaitItemAsync(alice, ObservabilityTypes.ActionApproval);
+            var erin = await Rig.CallerAsync(rig, "erin");
+            var token = await LocalStack.TokenAsync("erin");
+            Assert.Empty(await rig.ItemsAsync(erin));
+            var (_, firing) = await FireAsync(rig.Database);
+            await PlanAsync(rig.Factory, rig.Database, firing);
+            var item = await rig.WaitItemAsync(erin, ObservabilityTypes.AlertFiring);
 
-            using var request = new HttpRequestMessage(HttpMethod.Post, Me($"/{item.GetProperty("id").GetGuid()}/actions/approve?access_token={Uri.EscapeDataString(token)}"));
+            using var request = new HttpRequestMessage(HttpMethod.Post, Me($"/{item.GetProperty("id").GetGuid()}/acknowledge?access_token={Uri.EscapeDataString(token)}"));
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
             request.Content = System.Net.Http.Json.JsonContent.Create(new { });
             using var response = await rig.Client.SendAsync(request, Ct);
@@ -613,47 +291,6 @@ namespace Juice.Observability.Tests
         }
 
         // ─── Races ────────────────────────────────────────────────────────────
-
-        [Fact]
-        public async Task Inbox_TwoBellsAndAPage_AtOnce_OneDecision_OneCommand_OneAuditRow_LosersRefused()
-        {
-            // Three different admins (X's bell, Y's bell, and the page's caller) and an operator who asks: each is a person by their claims.
-            await using var rig = await Rig.StartAsync(claimsHeader: true);
-            Caller Person(string name, string role)
-            {
-                var client = rig.Factory.CreateClient();
-                client.DefaultRequestHeaders.Add("X-Test-Claims", $"sub=s-{name};preferred_username={name};roles={role};platform_tenant={LocalStack.TenantKey}");
-                return new Caller(client, "unused");
-            }
-            var (alice, adam, erin, carol) = (Person("alice", "admin"), Person("adam", "admin"), Person("erin", "operator"), Person("carol", "admin"));
-            Assert.Empty(await rig.ItemsAsync(alice));
-            Assert.Empty(await rig.ItemsAsync(adam));
-            HashSet<Guid> seenA = [], seenB = [];
-            for (var i = 0; i < 10; i++)
-            {
-                var request = await rig.RequestAsync(erin, $"race-{i}");
-                var (a, b) = (await rig.WaitItemAsync(alice, ObservabilityTypes.ActionApproval, except: seenA), await rig.WaitItemAsync(adam, ObservabilityTypes.ActionApproval, except: seenB));
-                seenA.Add(a.GetProperty("id").GetGuid());
-                seenB.Add(b.GetProperty("id").GetGuid());
-                var (commands, audits) = (await rig.CommandsAsync(), (await rig.AuditAsync("action.request.approve")).Count + (await rig.AuditAsync("action.request.reject")).Count);
-                var recorded = await rig.InteractionsAsync();
-
-                // Admin X's bell approves, admin Y's bell rejects, and a third admin's page approves, all at once.
-                var results = await Task.WhenAll(rig.BellAsync(alice, a.GetProperty("id").GetGuid(), "approve"), rig.BellAsync(adam, b.GetProperty("id").GetGuid(), "reject"),
-                    carol.PostAsync($"/api/v1/tenants/{rig.Tenant}/action-requests/{request}/approval", new { comment = "page" }));
-
-                Assert.Single(results, r => r.StatusCode == HttpStatusCode.OK);
-                // At most one interaction is recorded, and only when a bell won.
-                Assert.Equal(recorded + (results[0].StatusCode == HttpStatusCode.OK || results[1].StatusCode == HttpStatusCode.OK ? 1 : 0), await rig.InteractionsAsync());
-                Assert.All(results.Where(r => r.StatusCode != HttpStatusCode.OK), r => Assert.Contains(r.StatusCode, new[] { HttpStatusCode.Conflict }));
-                var state = (await rig.RequestRowAsync(request)).State;
-                Assert.Contains(state, new[] { ActionRequestState.Issued, ActionRequestState.Rejected });
-                Assert.Equal(commands + (state == ActionRequestState.Issued ? 1 : 0), await rig.CommandsAsync());
-                // One decision, one audit row: the losers find the request decided and write none.
-                var after = (await rig.AuditAsync("action.request.approve")).Count + (await rig.AuditAsync("action.request.reject")).Count;
-                Assert.Equal(audits + 1, after);
-            }
-        }
 
         [Fact]
         public async Task BellAck_AlreadyAcknowledgedAlert_WritesNoSecondAuditRow()
@@ -675,59 +312,6 @@ namespace Juice.Observability.Tests
             Assert.True(again.StatusCode is HttpStatusCode.OK or HttpStatusCode.Conflict);
             Assert.Equal((1, first), (first, (await rig.AuditAsync("alert.acknowledge")).Count));
             _ = alert;
-        }
-
-        [Fact]
-        public async Task Inbox_BellAndPage_ApproveSameMoment_OneCommand_LoserGets409()
-        {
-            await using var rig = await Rig.StartAsync();
-            var (alice, adam, erin) = (await Rig.CallerAsync(rig, "alice"), await Rig.CallerAsync(rig, "adam"), await Rig.CallerAsync(rig, "erin"));
-            Assert.Empty(await rig.ItemsAsync(alice));
-            var seen = new HashSet<Guid>();
-            for (var i = 0; i < 20; i++)
-            {
-                var request = await rig.RequestAsync(erin, $"svc-{i}");
-                var item = (await rig.WaitItemAsync(alice, ObservabilityTypes.ActionApproval, except: seen)).GetProperty("id").GetGuid();
-                seen.Add(item);
-                var before = await rig.CommandsAsync();
-                var recorded = await rig.InteractionsAsync();
-
-                var bell = rig.BellAsync(alice, item, "approve");
-                var page = adam.PostAsync($"/api/v1/tenants/{rig.Tenant}/action-requests/{request}/approval", new { comment = "page" });
-                var answers = await Task.WhenAll(bell, page);
-                var statuses = answers.Select(r => r.StatusCode).Order().ToList();
-
-                Assert.Equal([HttpStatusCode.OK, HttpStatusCode.Conflict], statuses);
-                // A bell that lost records no interaction; one that won records exactly one.
-                Assert.Equal(recorded + (answers[0].StatusCode == HttpStatusCode.OK ? 1 : 0), await rig.InteractionsAsync());
-                Assert.Equal(before + 1, await rig.CommandsAsync());
-                Assert.Equal(ActionRequestState.Issued, (await rig.RequestRowAsync(request)).State);
-            }
-        }
-
-        // ─── The catalogue ────────────────────────────────────────────────────
-
-        [Fact]
-        public async Task ActionDto_DryRunApproval_FollowsOverrides()
-        {
-            await using var rig = await Rig.StartAsync(new() { ["Actions:Overrides:files.cleanup"] = "SecondPerson" });
-            await using var plain = await Rig.StartAsync();
-            async Task<Dictionary<string, JsonElement>> CatalogueAsync(Rig r)
-            {
-                var caller = await Rig.CallerAsync(r, "victor");
-                var list = await Caller.JsonAsync(await caller.GetAsync($"/api/v1/tenants/{r.Tenant}/agents/{r.Agent}/actions"));
-                return list.GetProperty("items").EnumerateArray().ToDictionary(a => a.GetProperty("name").GetString()!);
-            }
-
-            var defaults = await CatalogueAsync(plain);
-            // A dry run changes nothing, so it is Low (no approval) while a real run is Medium (an admin); an action with no dryRun says nothing of it.
-            Assert.Equal(("Medium", "Admin", "None"), (defaults["files.cleanup"].GetProperty("risk").GetString(), defaults["files.cleanup"].GetProperty("approval").GetString(),
-                defaults["files.cleanup"].GetProperty("dryRunApproval").GetString()));
-            Assert.False(defaults["service.restart"].TryGetProperty("dryRunApproval", out var none) && none.ValueKind != JsonValueKind.Null);
-
-            // An override names the action: it governs the dry run as it does the real one.
-            var overridden = await CatalogueAsync(rig);
-            Assert.Equal(("SecondPerson", "SecondPerson"), (overridden["files.cleanup"].GetProperty("approval").GetString(), overridden["files.cleanup"].GetProperty("dryRunApproval").GetString()));
         }
     }
 }

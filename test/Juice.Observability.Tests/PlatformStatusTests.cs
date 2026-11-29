@@ -118,14 +118,14 @@ namespace Juice.Observability.Tests
             var report = Evaluate([.. Base(),
                 Row("health", "worker-replica", held: true, endedAgo: TimeSpan.FromMinutes(10), seenAgo: TimeSpan.FromMinutes(10)),
                 Row("health", Self, enabled: false),
-                Row("action-requests", Self, enabled: false),
+                Row("retention", Self, enabled: false),
             ]);
             Assert.Equal("gone", Worker(report, "health").State);
-            Assert.Equal("off", Worker(report, "action-requests").State);
+            Assert.Equal("off", Worker(report, "retention").State);
             Assert.Equal(PlatformStatus.Degraded, report.Status);
             Assert.Equal([Self], report.Replicas.Select(r => r.Name));
 
-            var off = Evaluate([.. Base(), Row("action-requests", Self, enabled: false)]);
+            var off = Evaluate([.. Base(), Row("retention", Self, enabled: false)]);
             Assert.Equal(PlatformStatus.Ok, off.Status);
         }
 
@@ -236,17 +236,17 @@ namespace Juice.Observability.Tests
         {
             var redeploy = Evaluate([
                 Row("sampler", Self, leased: false, interval: 15, endedAgo: TimeSpan.FromSeconds(3), startedAgo: TimeSpan.FromMinutes(2)),
-                Row("action-requests", Self, enabled: false, startedAgo: TimeSpan.FromMinutes(2)),
-                Row("action-requests", "old", held: true, endedAgo: TimeSpan.FromMinutes(4), seenAgo: TimeSpan.FromMinutes(3)),
+                Row("retention", Self, enabled: false, startedAgo: TimeSpan.FromMinutes(2)),
+                Row("retention", "old", held: true, endedAgo: TimeSpan.FromMinutes(4), seenAgo: TimeSpan.FromMinutes(3)),
             ]);
-            Assert.Equal("off", Worker(redeploy, "action-requests").State);
+            Assert.Equal("off", Worker(redeploy, "retention").State);
 
             var vanished = Evaluate([
                 Row("sampler", Self, leased: false, interval: 15, endedAgo: TimeSpan.FromSeconds(3), startedAgo: TimeSpan.FromHours(2)),
-                Row("action-requests", Self, enabled: false, startedAgo: TimeSpan.FromHours(2)),
-                Row("action-requests", "worker-replica", held: true, endedAgo: TimeSpan.FromMinutes(4), seenAgo: TimeSpan.FromMinutes(3)),
+                Row("retention", Self, enabled: false, startedAgo: TimeSpan.FromHours(2)),
+                Row("retention", "worker-replica", held: true, endedAgo: TimeSpan.FromMinutes(4), seenAgo: TimeSpan.FromMinutes(3)),
             ]);
-            Assert.Equal("gone", Worker(vanished, "action-requests").State);
+            Assert.Equal("gone", Worker(vanished, "retention").State);
             Assert.Equal(PlatformStatus.Degraded, vanished.Status);
         }
 
@@ -256,10 +256,10 @@ namespace Juice.Observability.Tests
         {
             var report = Evaluate([
                 Row("sampler", Self, leased: false, interval: 15, endedAgo: TimeSpan.FromSeconds(3), startedAgo: TimeSpan.FromMinutes(5)),
-                Row("action-requests", Self, enabled: false, startedAgo: TimeSpan.FromMinutes(5)),
-                Row("action-requests", "old", held: true, endedAgo: TimeSpan.FromMinutes(4), seenAgo: TimeSpan.FromMinutes(3), startedAgo: TimeSpan.FromDays(2)),
+                Row("retention", Self, enabled: false, startedAgo: TimeSpan.FromMinutes(5)),
+                Row("retention", "old", held: true, endedAgo: TimeSpan.FromMinutes(4), seenAgo: TimeSpan.FromMinutes(3), startedAgo: TimeSpan.FromDays(2)),
             ]);
-            Assert.Equal("off", Worker(report, "action-requests").State);
+            Assert.Equal("off", Worker(report, "retention").State);
             Assert.Equal(PlatformStatus.Ok, report.Status);
         }
 
@@ -342,9 +342,11 @@ namespace Juice.Observability.Tests
         [Fact]
         public void The_known_workers_are_exactly_the_running_ones()
         {
-            string[] running = ["action-requests", "discovery", "health", "incident-notices", Notifications.NotificationsReleasePass.Worker, Notifications.SilenceHoldPass.Worker, "retention", "rules", "sampler"];
+            string[] running = ["discovery", "health", "incident-notices", Notifications.NotificationsReleasePass.Worker, Notifications.SilenceHoldPass.Worker, "retention", "rules", "sampler"];
             Assert.Equal(running.Order(), WorkerPulse.KnownWorkers.Order());
             Assert.DoesNotContain("notifications", WorkerPulse.KnownWorkers);
+            // The action request sweeper is the agents module's (D2): its worker is named by the module and leases as "action-requests", never a core worker name.
+            Assert.DoesNotContain("action-requests", WorkerPulse.KnownWorkers);
         }
 
         /// <summary>The writer upserts one row per worker for its replica (enabled or not), in the database's time, and prunes replicas gone an hour.</summary>

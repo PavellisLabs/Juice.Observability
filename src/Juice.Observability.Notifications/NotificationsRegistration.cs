@@ -53,7 +53,7 @@ namespace Juice.Observability.Notifications
                 embedded.TenantId = tenantId;
                 embedded.ApplicationKey = ApplicationKey;
                 embedded.ApplicationName = ApplicationName;
-                // The core's own types; the action requests' are the agents module's (it declares them as it composes, after these, so the order is All()'s).
+                // The core's own types; the action requests' are the agents module's (it declares them as it composes, after these).
                 // With escalation (and the chat that goes with it) a module's now, the alert types hold no chat template: that module adds its own.
                 embedded.Types.AddRange(ObservabilityTypes.Core(chat: chatInCore));
                 // The incident notices (hardening H1): core, send-only, with no escalation and no actions.
@@ -82,11 +82,10 @@ namespace Juice.Observability.Notifications
             services.AddScoped<INotificationsAuditSink, PlatformAuditSink>();
             // The schema migrated by the platform, and the pipeline's start failing readiness, not the host.
             var guarded = PipelineStart.Guard(services, MigratesSchema(section, configuration), settings["Provisioning:Path"], tenantId);
-            // The producer adapter (I64): the platform's domain events and action request notices, in their own transactions.
+            // The producer adapter (I64): the platform's domain events, in their own transactions.
             services.AddScoped<PipelinePolicies>();
             services.AddScoped<IPipelineEscalationPolicies>(sp => sp.GetRequiredService<PipelinePolicies>());
             services.AddScoped<ProducerAdapter>();
-            services.AddScoped<IActionRequestNotifications, ActionRequestNotifications>();
             services.AddScoped<SilenceHolds>();
             services.AddTransient<Juice.MediatR.INotificationHandler<AlertNotificationsPlanned>, OnNotificationsPlanned>();
             services.AddTransient<Juice.MediatR.INotificationHandler<AlertAcknowledged>, OnAlertAcknowledged>();

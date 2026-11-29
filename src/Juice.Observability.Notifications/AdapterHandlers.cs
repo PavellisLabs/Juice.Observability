@@ -17,11 +17,4 @@ namespace Juice.Observability.Notifications
         public async ValueTask Handle(AlertAcknowledged notification, CancellationToken cancellationToken)
             => await adapter.AcknowledgeAsync(notification.PlatformTenantId, notification.AlertId, notification.By, cancellationToken);
     }
-
-    /// <summary>An action request's events, told by <c>ActionRequestNotices</c> in the transaction that made them.</summary>
-    internal sealed class ActionRequestNotifications(ProducerAdapter adapter) : IActionRequestNotifications
-    {
-        public Task NotifyAsync(ActionRequest request, string hostname, string type, DateTimeOffset now, CancellationToken cancellationToken)
-            => adapter.ActionRequestAsync(request, hostname, type, now, cancellationToken);
-    }
 }

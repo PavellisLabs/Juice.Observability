@@ -13,24 +13,10 @@ DELETE /notifications/api/v1/tenants/{tenantId:guid}/integrations/{key}/targets/
 DELETE /notifications/api/v1/tenants/{tenantId:guid}/mutes/{id:guid} | (authenticated) | -
 DELETE /notifications/api/v1/tenants/{tenantId:guid}/routes/{key} | (authenticated) | -
 DELETE /notifications/api/v1/tenants/{tenantId:guid}/types/{key}/templates/{channel} | (authenticated) | -
-GET /agent/v1/commands |  | anonymous
-GET /agent/v1/packages/{version} |  | anonymous
 GET /api/v1/platform/overview | platform.operate | -
 GET /api/v1/platform/status | platform.operate | -
 GET /api/v1/signal-packs | platform.read | -
 GET /api/v1/tenants | platform.read | -
-GET /api/v1/tenants/{tenantId:guid}/action-requests | platform.read | -
-GET /api/v1/tenants/{tenantId:guid}/action-requests/waiting | platform.read | -
-GET /api/v1/tenants/{tenantId:guid}/action-requests/{requestId:guid} | platform.read | -
-GET /api/v1/tenants/{tenantId:guid}/agents | platform.read | -
-GET /api/v1/tenants/{tenantId:guid}/agents/actions | platform.read | -
-GET /api/v1/tenants/{tenantId:guid}/agents/packages | platform.read | -
-GET /api/v1/tenants/{tenantId:guid}/agents/{agentId:guid} | platform.read | -
-GET /api/v1/tenants/{tenantId:guid}/agents/{agentId:guid}/actions | platform.read | -
-GET /api/v1/tenants/{tenantId:guid}/agents/{agentId:guid}/bundles | platform.read | -
-GET /api/v1/tenants/{tenantId:guid}/agents/{agentId:guid}/bundles/{bundleId:guid} | platform.read | -
-GET /api/v1/tenants/{tenantId:guid}/agents/{agentId:guid}/commands | platform.read | -
-GET /api/v1/tenants/{tenantId:guid}/agents/{agentId:guid}/commands/{commandId:guid} | platform.read | -
 GET /api/v1/tenants/{tenantId:guid}/alerts | platform.read | -
 GET /api/v1/tenants/{tenantId:guid}/alerts/{alertId:guid} | platform.read | -
 GET /api/v1/tenants/{tenantId:guid}/alerts/{alertId:guid}/evidence-sections | platform.read | -
@@ -88,18 +74,6 @@ GET /notifications/api/v1/tenants/{tenantId:guid}/storms | (authenticated) | -
 GET /notifications/api/v1/tenants/{tenantId:guid}/types | (authenticated) | -
 GET /notifications/api/v1/tenants/{tenantId:guid}/types/{key} | (authenticated) | -
 GET /notifications/api/v1/tenants/{tenantId:guid}/types/{key}/templates/{channel} | (authenticated) | -
-POST /agent/v1/actions |  | anonymous
-POST /agent/v1/certificate |  | anonymous
-POST /agent/v1/commands/{commandId:guid}/bundle |  | anonymous
-POST /agent/v1/commands/{commandId:guid}/result |  | anonymous
-POST /agent/v1/enrollment |  | anonymous
-POST /api/v1/tenants/{tenantId:guid}/action-requests/{requestId:guid}/approval | platform.read | -
-POST /api/v1/tenants/{tenantId:guid}/action-requests/{requestId:guid}/cancellation | platform.read | -
-POST /api/v1/tenants/{tenantId:guid}/action-requests/{requestId:guid}/rejection | platform.read | -
-POST /api/v1/tenants/{tenantId:guid}/agents/enrollment-tokens | platform.read | -
-POST /api/v1/tenants/{tenantId:guid}/agents/{agentId:guid}/action-requests | platform.read | -
-POST /api/v1/tenants/{tenantId:guid}/agents/{agentId:guid}/commands | platform.read | -
-POST /api/v1/tenants/{tenantId:guid}/agents/{agentId:guid}/revocation | platform.read | -
 POST /api/v1/tenants/{tenantId:guid}/alerts/{alertId:guid}/acknowledgement | platform.read | -
 POST /api/v1/tenants/{tenantId:guid}/changes | platform.read | -
 POST /api/v1/tenants/{tenantId:guid}/escalation-policies | platform.read | -

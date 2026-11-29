@@ -53,10 +53,10 @@ namespace Juice.Observability.Tests.CoreServices
         }
     }
 
-    /// <summary>A reserved name (the core's own agents module).</summary>
-    public sealed class ReservedAgents : IObservabilityModule
+    /// <summary>A reserved name (the prefix the agents module's listener moved from the core).</summary>
+    public sealed class ReservedAgent : IObservabilityModule
     {
-        public ModuleInfo Info { get; } = new("agents", "Agents", "1.0.0", "[2.0.0,3.0.0)");
+        public ModuleInfo Info { get; } = new("agent", "Agent", "1.0.0", "[2.0.0,3.0.0)");
 
         public void ConfigureServices(IModuleServicesBuilder module)
         {

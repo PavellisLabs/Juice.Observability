@@ -55,37 +55,29 @@ namespace Juice.Observability.Api.Modules
             return new ConsoleManifest(Package, [.. routes], [.. menu]);
         }
 
-        /// <summary>Agents and the approvals of their action requests.</summary>
-        public static ConsoleManifest Agents { get; } = new(Package,
-            [Route("agents"), Route("agents/:id"), Route("approvals")],
-            [
-                Entry("agents", "Agents", "agents", "smart_toy", 200, ConsoleMenuGroups.Automation),
-                Entry("approvals", "Approvals", "approvals", "approval", 210, ConsoleMenuGroups.Automation),
-            ]);
-
         /// <summary>Integration instances (integration core I1): the list and an instance's page, under Configure.</summary>
         public static ConsoleManifest Integrations { get; } = new(Package,
             [Route("integrations"), Route("integrations/:id"), Route("integrations/:id/refs/:ref")],
             [Entry("integrations", "Integrations", "integrations", "extension", 330, ConsoleMenuGroups.Configure)]);
 
         /// <summary>
-        /// First segments of Console routes that belong to the platform: every segment the three manifests use, the sign-in callback (<c>auth</c>) and the
+        /// First segments of Console routes that belong to the platform: every segment the two manifests use, the sign-in callback (<c>auth</c>) and the
         /// old notification pages' redirect (<c>notifications</c>). An external module's route can't start with one: the Console would otherwise hand the
         /// page to the module.
         /// </summary>
         public static IReadOnlySet<string> ReservedFirstSegments { get; } = new HashSet<string>(
-            new[] { Core, Agents, Integrations }.SelectMany(m => m.Routes).Select(r => FirstSegment(r.Path)).Where(s => s.Length > 0).Concat(["auth", "notifications"]),
+            new[] { Core, Integrations }.SelectMany(m => m.Routes).Select(r => FirstSegment(r.Path)).Where(s => s.Length > 0).Concat(["auth", "notifications"]),
             StringComparer.Ordinal);
 
         /// <summary>
-        /// Menu keys an external module can't use: the platform's own menu ids (the keys of the three manifests) and, by prefix, the Console's group ids
+        /// Menu keys an external module can't use: the platform's own menu ids (the keys of the two manifests) and, by prefix, the Console's group ids
         /// (<c>observability-explore</c>, ...) and the notification pages' entries (<c>notifications-admin-*</c>), which the Console builds outside the manifests.
         /// </summary>
         public static bool IsReservedMenuKey(string key)
             => ReservedMenuKeys.Contains(key) || key.StartsWith("observability-", StringComparison.Ordinal) || key.StartsWith("notifications-admin-", StringComparison.Ordinal);
 
         private static readonly IReadOnlySet<string> ReservedMenuKeys = new HashSet<string>(
-            new[] { Core, Agents, Integrations }.SelectMany(m => m.Menu).Select(e => e.Key), StringComparer.Ordinal);
+            new[] { Core, Integrations }.SelectMany(m => m.Menu).Select(e => e.Key), StringComparer.Ordinal);
 
         /// <summary>The text before the first <c>/</c>: <c>alerts</c> for <c>alerts/:id</c>, empty for the Overview.</summary>
         public static string FirstSegment(string path)

@@ -137,19 +137,9 @@ namespace Juice.Observability.Api
                 await db.Database.MigrateAsync(cancellationToken);
             }
             var tenants = await db.Tenants.AsNoTracking().ToListAsync(cancellationToken);
-            if (tenants.SingleOrDefault(t => t.Key == key) is { } current)
+            if (tenants.SingleOrDefault(t => t.Key == key) is not null)
             {
-                // Agents still holding an old name, or not saying, get commands they refuse once the old name is no longer set.
-                if (previous is null)
-                {
-                    var behind = await db.Agents.AsNoTracking().CountAsync(a => a.TenantId == current.Id && a.Status == AgentStatus.Active
-                        && (a.ReportedTenant == null || a.ReportedTenant != key), cancellationToken);
-                    if (behind > 0)
-                    {
-                        logger.LogWarning("{Count} active agents haven't adopted tenant {Tenant}: until they do, set Platform:PreviousTenantKey to the old name " +
-                            "(the tenant.rekey audit record has it), and upgrade agents that don't report their tenant", behind, key);
-                    }
-                }
+                // The warning for agents that haven't adopted the new tenant name is the agents module's now (core 2.0 M5 D2): the core doesn't read their table.
                 return;
             }
             // The deployment moves from its old name to its Id: the one tenant is renamed, recorded, and kept (every row refers to it by its own id).

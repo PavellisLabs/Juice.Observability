@@ -19,7 +19,7 @@ namespace Juice.Observability.Tests.M5Seams
         {
             LocalStack.RequireAvailable();
             await using var database = await LocalStack.CreateDatabaseAsync();
-            await using var host = await ModuleTestHost.StartAsync(b => b.AddObservabilityModule<AgentsWorkerStub>(), database, settings: M5.Off(CoreMovedFeatures.Agents));
+            await using var host = await ModuleTestHost.StartAsync(b => b.AddObservabilityModule<AgentsWorkerStub>(), database);
             var lease = LeasedWorkerStatus.LeaseNameOf("agents", AgentsWorkerStub.Worker);
             Assert.Equal("action-requests", lease);
             Assert.Equal(WorkerLease.KeyOf("action-requests"), WorkerLease.KeyOf(lease));

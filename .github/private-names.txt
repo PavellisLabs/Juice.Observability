@@ -2,3 +2,6 @@ Juice.Observability.Pro
 @juice-js/observability-slos
 @juice-js/observability-correlation
 @juice-js/observability-capacity
+Juice.Observability.Agent
+Juice.Observability.Agents
+@juice-js/observability-agents
