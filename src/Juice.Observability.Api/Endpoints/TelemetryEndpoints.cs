@@ -94,7 +94,10 @@ namespace Juice.Observability.Api.Endpoints
         private const string Host = "JuiceHostName";
         private const string DbSystem = "lowerUTF8(if(SpanAttributes['db.system.name'] != '', SpanAttributes['db.system.name'], SpanAttributes['db.system']))";
 
-        public static RouteGroupBuilder MapTelemetryEndpoints(this RouteGroupBuilder tenant, bool capacity = true)
+        public static RouteGroupBuilder MapTelemetryEndpoints(this RouteGroupBuilder tenant) => tenant.MapTelemetryEndpoints(capacity: true);
+
+        /// <summary>The telemetry routes; <paramref name="capacity"/> false (the capacity feature is a module's, core 2.0 M5) leaves out <c>/telemetry/capacity</c> and a load run's results.</summary>
+        public static RouteGroupBuilder MapTelemetryEndpoints(this RouteGroupBuilder tenant, bool capacity)
         {
             var telemetry = tenant.MapGroup("/telemetry");
             telemetry.MapGet("/traces", SearchTracesAsync);
