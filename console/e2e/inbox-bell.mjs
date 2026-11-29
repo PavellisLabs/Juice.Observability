@@ -1,8 +1,8 @@
 // M56: acknowledge from the bell. With the embedded inbox on (deploy/local: Notifications:Inbox:Enabled=true, config.json "inbox": true), a firing
 // alert becomes an inbox item for the operators and admins, and the item offers Acknowledge:
 //   - a firing alert: erin's (operator) item offers Acknowledge and no type action, and clicking it acknowledges the alert through the Alert page's own path.
-// The approval items (Approve and Reject on an action request) are the agents module's since core 2.0 M5 D2 (W-29): its journey is the agents library's own
-// e2e/approvals.mjs, in the agents repository.
+// The approval items (Approve and Reject on an action request) are the agents module's since core 2.0 M5 D2 (W-29): their bell journey is not covered here;
+// the agents repository is to add it (a separate PR there).
 // Needs the stack to run the merged release/2.0 (platform-api rebuilt); each run uses its own rule.
 //
 //   node e2e/inbox-bell.mjs        (CONSOLE_DIST=<ng build output>/browser to try a console build first; see e2e/lib.mjs)
