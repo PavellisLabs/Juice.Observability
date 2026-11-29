@@ -14,9 +14,9 @@ public sealed class MyWorker : ILeasedWorker
 }
 ```
 
-- **One replica at a time.** The worker runs on the same loop as discovery, health and SLO counting (`LeasedWorkerService`): it takes a PostgreSQL
+- **One replica at a time.** The worker runs on the same loop as discovery and health (`LeasedWorkerService`): it takes a PostgreSQL
   advisory lease, runs a pass every `Interval`, and when the replica holding the lease stops, another takes it on its next tick.
-- **Names.** The module's name, or `<module>-<x>`. A core worker's name (`discovery`, `health`, `rules`, `slos`, `sampler`, `action-requests`,
+- **Names.** The module's name, or `<module>-<x>`. A core worker's name (`discovery`, `health`, `rules`, `sampler`, `action-requests`,
   `notifications-holds`, `notifications-release`), a name that is another module's, or a name without the prefix is refused at composition with a
   `ModuleCompositionException`. The name is the lease, so a module can't take a core lease.
 - **Switch.** `Modules:<module>:Workers:<name>:Enabled` (default true), read at composition. Off means not registered.
@@ -53,7 +53,7 @@ public sealed class MyHandler : IObservabilityEventHandler<AlertTransitionedEven
 - **Nothing without a handler.** With no module handling an event type, no row is written: a core-only host's outbox is what it was.
 - **Platform tenant only.** `TenantId` is the deployment's tenant; an event never carries another.
 - **Not covered.** Incidents opened or joined through correlation suggestions, a service forgotten (`DELETE .../resources/{id}`), and alerts opened
-  outside the rules' and SLO burn's commands, raise no event yet.
+  outside the rules' commands, raise no event yet.
 - **Stopping.** Handlers get the host's stopping token.
 
 Only the four events above can be handled. The registration, publisher and host-factory types are internal to the core: a module can't name them,

@@ -10,7 +10,6 @@
   },
   "mix": {
     "rules": 50,
-    "slos": 50,
     "services": 10,
     "searchesPerSecond": 2
   },

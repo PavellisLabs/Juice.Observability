@@ -3,7 +3,7 @@ export MSYS_NO_PATHCONV=1
 source .env
 SCALE_PROJECT=${SCALE_PROJECT:-juice-scale}
 # CEILING=ingest|search|workers adds that ceiling's overlay (scale/compose.ceiling-<name>.yml: which workers are off, or for workers the
-# rule and SLO files), for docs/phase-11-plan.md R19.
+# rule files), for docs/phase-11-plan.md R19.
 SCALE_FILES=(-f docker-compose.yml -f scale/compose.scale.yml)
 [[ -n "${CEILING:-}" ]] && SCALE_FILES+=(-f "scale/compose.ceiling-$CEILING.yml")
 # SCALE_OVERRIDE=<file> adds one more compose file last, for a one-off (crash dumps, a setting tried before it's committed).

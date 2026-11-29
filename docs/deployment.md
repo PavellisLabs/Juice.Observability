@@ -170,8 +170,6 @@ What the platform would have sent is kept and sent once a restart brings the pip
 | Integration instances | `secrets/integration-otlp-tokens`, one `jit_<plugin>_<instance>_<secret>` per line (`scripts/integration-token.sh`) | the Collector reads the instance and kind from the token on port 4320; restart after a change (runbook, `integrations-ingest.md`) |
 | Rules | `rules.json` (`Rules:File`), or the API and Console | validated at start; an invalid rule stops the API; every change audited |
 | Endpoints, routes and allowlist | the provisioning file (`Notifications:Provisioning:Path`), or the Notifications admin pages | secrets as `env:NAME` or `file:/path`, never in the file; the file's rows are read-only on the pages |
-| SLOs | `slos.json` (`Slos:File`) only; the API and Console show them | validated at start; an invalid SLO stops the API; a changed one is a new version, audited (see below) |
-| SLO counting | `Slos:Interval` (30 s), `Slos:Lateness` (5 min), `Slos:MaxMinutesPerPass` (720), `Slos:Retention` (35 days), `Slos:QueryTimeout` (30 s), `Slos:MinimumEvents` (1,000 in 30 days), `Slos:MinimumBurnEvents` (10 per burn window), `Slos:UnknownTolerance` (0.10), `Slos:Enabled` | at most 200 SLOs; `Interval` at most 1 minute; `MaxMinutesPerPass` at least `Lateness` plus 5 minutes; the newest minutes are counted again until they're `Lateness` behind the service's newest telemetry, then sealed; a new SLO counts its 30 days `MaxMinutesPerPass` at a time, half that after a pass that runs out of `QueryTimeout` |
 | Secrets for integrations set on the admin pages | environment variables named `Notifications:Delivery:ApiSecretEnvPrefix` (default `NOTIFICATIONS_SECRET_`) + a name, or files directly in `Notifications:Delivery:ApiSecretDirectory` | the pages refuse any other reference, so an admin can't name other secrets on the host; the file may name any |
 | Email channels | `Notifications:Delivery:SmtpServers:<name>`: `Host`, `Port` (587), `Security` (`StartTls`, `SslOnConnect`, `None`), `Username`, `PasswordRef` | an email integration names the server; without it, email is refused |
 | Slack and Teams | The integration's URL behind a secret reference | they post only to Slack and Teams hosts, plus what the allowlist lists |
@@ -189,82 +187,22 @@ What the platform would have sent is kept and sent once a restart brings the pip
 | Health liveness reads | `Health:LivenessOverlap` (1 min) | the health worker remembers each resource's last-seen time across passes and reads only from the previous pass's end less this, instead of its whole 5-minute window every 30 s. When ingestion runs late, the read reaches back further by as much as the newest row remembered trails the previous end, so a backlog widens the read instead of losing rows; a runner without memory (a restart or a change of leader) reads the whole window, and so does a pass at least every `Health:LivenessFullRead` (2 min), so one service whose rows are all stored late (long spans: a span is written when it ends) is still seen if it is less late than `FreshnessGrace` less this, less `Lag` and a pass (about 2.5 min). The whole reads raise health's liveness reads from about 3 to about 5 a row (10 before Phase 11) |
 | Collector export concurrency | `sending_queue.num_consumers` (16 per exporter) and the ClickHouse driver's pool, `connection_params: max_open_conns` and `max_idle_conns` (32), in `collector/config.yaml` | an exporter sends about min(pool, consumers × the tables an export inserts at once) × batch ÷ the insert's wait: the pool caps the inserts in flight. At the driver's default of 10 the metrics export stopped near 110,000 points/s at the ingest ceiling, with 32 consumers as with 16; at 32 connections it stored 99.6 % at 20× (about 200,000/s), at the new cap. Raise the pool with the consumers. Each exporter has its own pool: up to 96 connections, against ClickHouse's `max_concurrent_queries` (1000 in the image's config; the inserts, searches and workers together stay far below it). The insert's wait: each returns only after ClickHouse's async insert flushes it, about 200 ms (its busy timeout). At 4 the metrics exporter stopped near 85,000 points/s at 10× load and refused the rest; at 16 it took all 100,000/s, the queue at a sixth of its bound. Async insert gathers concurrent inserts into one part, so more consumers don't make more parts |
 | Platform database connection | `ConnectionStrings:Platform` (Npgsql) | GSS encryption is turned off unless the string sets `GSS Encryption Mode`: Npgsql's default probes Kerberos through the native GSSAPI library on every new connection, and that probe crashed the API in a burst of new connections. Set it only if the database really uses Kerberos encryption |
-| Notification planning at once | `Messaging:Local:MaxConcurrency` (8) | how many alert transitions a replica plans notifications for at once, each with a PostgreSQL connection; a burst (many SLOs added together, an incident opening many alerts) waits its turn. Keep this, `Rules:MaxConcurrency`, the pipeline stages' `Notifications:Stages:<stage>:MaxParallel` and the API's requests within the connection pool (Npgsql's `Maximum Pool Size`, 100 by default), and the pools of every replica, plus one connection per leased worker, within PostgreSQL's `max_connections` (100 by default) |
+| Notification planning at once | `Messaging:Local:MaxConcurrency` (8) | how many alert transitions a replica plans notifications for at once, each with a PostgreSQL connection; a burst (an incident opening many alerts) waits its turn. Keep this, `Rules:MaxConcurrency`, the pipeline stages' `Notifications:Stages:<stage>:MaxParallel` and the API's requests within the connection pool (Npgsql's `Maximum Pool Size`, 100 by default), and the pools of every replica, plus one connection per leased worker, within PostgreSQL's `max_connections` (100 by default) |
 | Restarting the API | the container's restart policy (`restart: unless-stopped` in the compose file) or the service manager's | a crashed API is started again; without one every worker stays down until someone notices |
 | Grafana's data | ClickHouse user `grafana_reader` with the row policy `grafana_tenant` (`clickhouse/init-users.sh`, applied by the `clickhouse-access` service, which the Collectors, the API and Grafana wait for; needs `JUICE_PLATFORM_TENANT_ID`) | Grafana sees only this deployment's tenant, even when one ClickHouse holds more than one; except on the trace-ID index (`otel_traces_trace_id_ts`), which Grafana's trace view needs and which has no tenant: from it a Grafana user can list every tenant's trace IDs and times (no span content), so share one ClickHouse between deployments only if that is acceptable; `tests/verify.sh` checks every table with the tenant stamp has the policy |
 
 Every one of these files lives in version control (requirements §6.1). Changes take effect on the next API start, with
 an audit record for each. What the API creates lives in the platform database instead, also audited: the [runbook](runbook.md#change-rules-endpoints-or-the-allowlist) says which side owns what.
 
-### An SLO
+### Upgrading and rolling back
 
-```json
-{
-  "Slos": {
-    "Definitions": [
-      { "Key": "checkout-availability", "Name": "Checkout availability", "Sli": "Availability",
-        "Service": "shop/checkout", "Environment": "production", "Target": 99.5 },
-      { "Key": "checkout-latency", "Name": "Checkout latency", "Sli": "Latency",
-        "Service": "shop/checkout", "Environment": "production", "Target": 99, "ThresholdMs": 300,
-        "Operations": [ "/checkout*" ], "EffectiveFrom": "2026-12-01T00:00:00Z" }
-    ]
-  }
-}
-```
+SLOs are the `slos` module's now, not the core's: the core keeps their tables and their burn rules' keys, and a site with no module for them leaves both as they are (`GET /api/v1/modules` lists `slos` under `unclaimed` while it holds rows).
 
-- **What it measures:** `Sli` is `Availability` (requests that didn't fail) or `Latency` (successful requests at or under `ThresholdMs`,
-  one of 1, 2, 5, 10, 25, 50, 75, 100, 150, 200, 250, 300, 400, 500, 750, 1000, 1500, 2000, 2500, 3000, 5000, 7500, 10000, 15000, 30000 or
-  60000). Both are technical SLOs. `BusinessSuccess`, `MessageProcessing`, `QueueLatency` and `DataFreshness` are reserved for business
-  and other measures and refused for now. The budget window is 30 days, rolling.
-- **What counts as a request:** the service's server and consumer spans in that environment (`Operations` narrows them to routes or span
-  names, `*` as a wildcard). Each SLO can change these defaults:
-
-  | Request | Default | Setting |
-  |---|---|---|
-  | Health checks: `/health`, `/healthz`, `/ready`, `/live`, `/metrics` and the paths under them (not `/livestream`) | not counted | `ExcludeHealthChecks`, `ExcludeOperations` |
-  | 5xx, 429, a failed span without an HTTP code, a message Juice failed to dispatch | bad | none |
-  | Other 4xx (the client's mistake) | good | `ClientErrors`: `Good`, `Bad` or `Exclude` |
-  | 408 and 499 (the client gave up) | not counted | `Cancellations`: `Exclude` or `Bad` |
-  | A retry | each attempt the service received counts on its own | none |
-
-  `ExcludeOperations` adds patterns to the health checks. To count the health checks as requests, set `ExcludeHealthChecks` to `false`.
-
-- **Versions:** a changed definition becomes the next version from `EffectiveFrom` (when the API starts, by default; never in the past).
-  Each minute is counted under the version in effect then, so a new target doesn't rewrite the past. A version still waiting for its date
-  is withdrawn by any newer one, such as the file put back or only its date moved (earlier or later): it never applies, and the SLO's
-  page lists it as `Withdrawn`. `EffectiveFrom` may carry any offset; it's stored as UTC. A version moving the SLO to another service
-  changes nothing until its date. Changing `Sli` needs a new `Key`. A
-  key removed from the file is retired, and comes back if it's listed again. Each step is audited (`slo.create`, `slo.version`,
-  `slo.retire`, `slo.restore`) and shown on the timeline.
-- **Missing telemetry is never success.** Each SLO looks at its own service: minutes after the service's newest telemetry (spans or
-  metrics or logs) aren't counted, and neither are minutes it sent nothing in at all, so a service that stops shows even while the rest of the
-  tenant carries on. Those minutes stay unknown. A running service exports metrics every minute, so a quiet one isn't taken for a
-  stopped one; a service that sends only spans reads as unknown while it has no traffic. An SLO with more
-  than `UnknownTolerance` of its minutes unknown reads `Unknown`, and one with fewer than `MinimumEvents` requests `InsufficientData`.
-  Neither has a budget or a burn rate.
-- **Burn alerts.** Every SLO gets three, judged after each counting pass. They belong to three rules the platform creates with the first
-  SLO and keeps itself (`managedBy: platform`): the rules file and API can't change them or use their keys.
-
-  | Rule | Fires when both windows reach | Long | Short | Severity |
-  |---|---|---|---|---|
-  | `slo-fast-burn` | 14.4× | 1 h | 5 min | Critical |
-  | `slo-slow-burn` | 6× | 6 h | 30 min | Warning |
-  | `slo-slow-burn-3d` | 1× | 3 days | 6 h | Warning |
-
-  An alert resolves when its short window is under the rate: the burn has stopped, though the long window remembers it. A window
-  without a rate (`Unknown` or `InsufficientData`) holds it as it is, neither firing nor resolving. After a move to another service, only
-  the new service's minutes count. Its subject is the SLO's service in its environment (`service:shop/orders@production`), so
-  endpoints, silences and escalation policies match it as any alert: by rule key (`slo-fast-burn` pages on every SLO's fast burn),
-  service, environment or severity. Its evidence names the SLO, version, category and both windows' numbers. An SLO that's retired, or
-  moved to another service, resolves its open alerts with that reason. After resolving, a burn alert waits out a cooldown (10 minutes,
-  or its short window if longer) before firing again. With `Slos:Enabled` false, the API resolves any open burn alert at startup, since
-  nothing would judge it again, unless another replica is counting (holds the `slos` worker lease). The cooldown follows only a burn
-  that cooled, not an alert closed for another reason.
 - **Rolling back to a build without burn alerts** (before Phase 9 milestone 2): that build can't read the `SloBurn` template, and its
   rule scheduler would fail on every tick; nothing in it would resolve an open burn alert either. Before rolling back:
-  1. Set `Slos:Enabled` to `false` on every replica and restart them. With no replica counting, the API resolves the open burn alerts
-     at startup (`slo_counting_disabled`), and says so in its log; resolves are notified as usual. While any replica still counts, it
-     leaves them, since they're still being judged.
+  1. Stop counting on every replica of the module that raises burn alerts, and restart them. With no replica counting, the module resolves
+     the open burn alerts at startup and says so in its log; resolves are notified as usual. While any replica still counts, it leaves them,
+     since they're still being judged.
   2. Set the three rules aside:
      `UPDATE rules SET template = 'ErrorRate', enabled = false, definition = jsonb_set(definition, '{Template}', '"ErrorRate"') WHERE managed_by = 'platform';`
   3. Roll back. Upgrading again puts the rules back as they were (the module that raises burn alerts restores a rule only in exactly this shape: platform-managed,
@@ -539,7 +477,7 @@ Agents are off unless `Agents:Enabled` is `true`, with:
 
 What to give each part of the platform, and what to do when the Overview's platform panel turns amber or red (Phase 11 R18).
 The figures are measured on the reference host (24 cores, a Docker VM with 24 vCPU and 31 GiB, everything on one machine) with
-the reference mix: 10 services of 10 instances, 50 rules, 50 SLOs and 2 searches a second. 1× is §9's reference load: 1,000
+the reference mix: 10 services of 10 instances, 50 rules and 2 searches a second. 1× is §9's reference load: 1,000
 spans, 10,000 metric points and 1,000 logs a second. Raw data and method: [scale tests](scale-tests.md), the rerun of 17 November
 with the Collector's ClickHouse pool at 32 connections, on a ClickHouse already holding 36 GB (2 billion rows) when it began.
 
@@ -574,9 +512,9 @@ with the Collector's ClickHouse pool at 32 connections, on a ClickHouse already 
 
 - **More API replicas** carry more of the Console and the API: searches (each replica runs at most `ClickHouse:Api:MaxConcurrent`
   at once), reads and the notification pipeline's stages and the outbox delivery, which every replica runs, claiming each delivery so none is sent twice.
-- **Six workers run in one replica at a time:** discovery, health, rules, SLOs, notification planning and agent action requests.
+- **Five workers run in one replica at a time:** discovery, health, rules, notification planning and agent action requests.
   The replica that holds a worker's PostgreSQL advisory lock runs it; the others skip their passes. When it stops or loses its
-  database connection, another takes over within a pass (30 s for discovery, health, SLOs and action requests; seconds for rules and
+  database connection, another takes over within a pass (30 s for discovery, health and action requests; seconds for rules and
   notifications); the log says `This replica now runs {worker}`. A worker doesn't get faster with more replicas: its levers are its
   own settings.
 - **Workers on their own replicas:** to keep the workers off the API replicas, turn them off there, and on in one or two worker
@@ -587,7 +525,6 @@ with the Collector's ClickHouse pool at 32 connections, on a ClickHouse already 
   | Discovery | `Discovery:Enabled` | – |
   | Health | `Health:Enabled` | – |
   | Rules | `Rules:Enabled` | – |
-  | SLOs | `Slos:Enabled` | – |
   | Notification pipeline stages | `Notifications:Stages:Run` | the pipeline's stages in that replica |
   | Agent action requests | `Agents:Enabled` | the agent listener in that replica |
 
@@ -605,7 +542,6 @@ with the Collector's ClickHouse pool at 32 connections, on a ClickHouse already 
 | Worker | Levers | What they trade |
 |---|---|---|
 | Rules | `Rules:MaxConcurrency`, `Rules:EvaluationTimeout`; the number of rules | more at once, more ClickHouse at once |
-| SLOs | `Slos:Interval`, `Slos:MaxMinutesPerPass`; the number of SLOs (at most 200) | a longer interval, a later burn alert |
 | Discovery | `Discovery:Interval`, `Discovery:MetricsInterval` (5 min) | a resource seen only in metrics found later |
 | Health | `Health:Interval`, `Health:LivenessOverlap`, `Health:LivenessFullRead` | fresher health against more reads |
 | Searches | `ClickHouse:Api:MaxConcurrent`, `MaxExecutionSeconds`, `MaxThreads` (per replica) | more searches at once, less ClickHouse for the workers and inserts |
@@ -614,7 +550,7 @@ with the Collector's ClickHouse pool at 32 connections, on a ClickHouse already 
 
 | Figure | What it means | What to do |
 |---|---|---|
-| A worker's "busy" | its passes take most of its interval | its levers above; a replica of its own; fewer rules or SLOs |
+| A worker's "busy" | its passes take most of its interval | its levers above; a replica of its own; fewer rules |
 | A worker stale, stuck, unheld or gone | its replica stopped, or its passes do | the runbook's worker entries; `/api/v1/platform/status` names the replica |
 | A backlog behind | delivery or discovery is late | notifications: the receiving end (the admin pages show each delivery), or more replicas; discovery: its levers, ClickHouse's CPU |
 | Refused or dropped | the Collector's limit is reached: refused is what the receivers turned back (the memory limiter, or an export queue full), dropped is what an exporter's sends lost for good | less load per Collector; the ClickHouse driver's pool (`max_open_conns`, which caps the inserts in flight) with the export's consumers, and the batch size (measure first); ClickHouse's insert p95 |

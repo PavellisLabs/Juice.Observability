@@ -2,7 +2,7 @@
 // (gzip) to a Collector at a multiple of the requirements §9 reference rates: 1,000 spans/s, 10,000 metric points/s, 1,000 logs/s.
 //   node scale/generate.mjs --multiplier 1 --duration 1800 [--endpoint https://localhost:4318] [--out dir] [--workers n] [--stop-file path]
 // It stops at --duration, or when --stop-file appears (a signal from Git Bash would kill it without its summary).
-// What it models, so discovery, health, rules, SLOs and topology all have work:
+// What it models, so discovery, health, rules and topology all have work:
 // - traces that cross services (client span → server span, parent and child), with database and messaging spans, so dependencies
 //   and resource edges are found; one log record per span, on the span's instance, with its trace and span IDs;
 // - every instance exports 996 metric points per cycle (HTTP server/client and DB histograms, runtime gauges and sums, feature-flag

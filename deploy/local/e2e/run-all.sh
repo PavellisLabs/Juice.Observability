@@ -77,7 +77,7 @@ trap teardown EXIT
 # ── 1. The stack's own folder, secrets and ports ───────────────────────────────────────────────────────────────────────────────────────────────────
 
 echo "== stack folder $run"
-(cd "$repo/deploy/local" && tar cf - docker-compose.yml agent.json rules.json slos.json notifications-provisioning.json capacity clickhouse collector grafana scripts \
+(cd "$repo/deploy/local" && tar cf - docker-compose.yml agent.json rules.json notifications-provisioning.json capacity clickhouse collector grafana scripts \
   tests/sample-service) | (cd "$run" && tar xf -)
 cp "$here/compose.e2e.yml" "$run/docker-compose.override.yml"
 cp -r "$repo/deploy/host-collector" "$run/host-collector"
@@ -178,7 +178,7 @@ node "$(native "$here")/wait-for-demo.mjs" >"$logs/wait-for-demo.log" 2>&1 && sa
 # Order matters: agent-custom installs the agent build with the remediations and leaves the signed packages that agents-console, approvals and remediation
 # need on offer, and agent-update (a good package, a broken one that rolls back) runs after it. What revokes the agent (agent-reenroll) is last.
 journeys=(agent agent-custom agent-update agents-console approvals-badge approvals bundle remediation correlation forms-layout inventory modules paging-check
-  platform rule-editor slos tenant traceparent-check integrations integration-refs journey ip-signin agent-reenroll)
+  platform rule-editor tenant traceparent-check integrations integration-refs journey ip-signin agent-reenroll)
 # Any journey added to console/e2e later still runs: appended after the ordered ones.
 for f in e2e/*.mjs; do
   n="$(basename "$f" .mjs)"

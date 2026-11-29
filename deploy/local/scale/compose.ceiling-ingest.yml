@@ -7,4 +7,3 @@ services:
       Discovery__Enabled: "false"
       Health__Enabled: "false"
       Rules__Enabled: "false"
-      Slos__Enabled: "false"

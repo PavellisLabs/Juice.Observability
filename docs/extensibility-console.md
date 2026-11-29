@@ -37,7 +37,7 @@ export const ORDERS_CONSOLE_MODULE: ObservabilityConsoleModule = {
 
 ## The build
 
-`console/src/app/console-modules.ts` exports `CONSOLE_MODULES`, which in the core is `CORE_CONSOLE_MODULES` (core, slos, agents). A distribution's
+`console/src/app/console-modules.ts` exports `CONSOLE_MODULES`, which in the core is `CORE_CONSOLE_MODULES` (core, agents, integrations). A distribution's
 Console build (M6) overwrites that one file and adds its npm packages:
 
 ```ts

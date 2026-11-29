@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The scale stack (scale/compose.scale.yml): the local stack under its own compose project, with the scale rules, SLOs and a webhook sink.
+# The scale stack (scale/compose.scale.yml): the local stack under its own compose project, with the scale rules and a webhook sink.
 #   scale/stack.sh up        build and start it (refuses, exit 3, while the working stack holds the ports: stop that one first, its data stays)
 #   scale/stack.sh down      stop and remove its containers; its volumes stay for the next run
 #   scale/stack.sh destroy   also remove its volumes: the next up starts from empty, as on a new host

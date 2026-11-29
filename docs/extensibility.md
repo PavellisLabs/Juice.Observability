@@ -12,7 +12,7 @@ builder.AddObservabilityModule<SampleModule>();   // after AddJuiceObservability
 
 - `ModuleInfo(Name, DisplayName, Version, SupportedCore)`
   - `Name`: `^[a-z][a-z0-9-]{0,30}[a-z0-9]$`, lower case ASCII. It is the route segment, the policy and audit prefix and the configuration key
-    (`Modules:<Name>:*`). It may not equal a core tenant-root segment (`alerts`, `telemetry`, ...) or an internal module's name (`core`, `slos`, `agents`).
+    (`Modules:<Name>:*`). It may not equal a core tenant-root segment (`alerts`, `telemetry`, ...) or an internal module's name (`core`, `agents`, `integrations`).
   - `Version`: SemVer 2.0.
   - `SupportedCore`: a NuGet interval over the core version, for example `[2.0.0,3.0.0)`, `(1.9,2.1]`, `[2.0.0,)` or `[2.0.0]`.
     The core version is Major.Minor.Patch of the Extensibility assembly's informational version: prerelease and build metadata are ignored, so
@@ -27,7 +27,7 @@ builder.AddObservabilityModule<SampleModule>();   // after AddJuiceObservability
 - `Paging`, `PageCursor` and `Page<T>`: the same cursor encoding and the same 400 problems as the core lists.
 - `ConsoleManifest`: data only (package, routes, menu), validated at composition and returned by `GET /api/v1/modules`.
 
-`GET /api/v1/modules` lists what a site runs (core, slos, agents, then external modules in registration order). Any platform role may read it; it
+`GET /api/v1/modules` lists what a site runs (core, agents, integrations, then external modules in registration order). Any platform role may read it; it
 makes no database access.
 
 ## Limits in 2.0 M1
@@ -39,7 +39,7 @@ makes no database access.
 - **Audit and idempotency** are written to the core store. A module's own state and its audit record are therefore **not** atomic in M1; a mutation
   must tolerate a retry (use the idempotency key) until E4 enlists the module context in the core transaction.
 - Modules are trusted compiled code. The contract bounds the honest path; code review bounds the rest.
-- **The core's Console manifest is null in M1.** The internal modules (`core`, `slos`, `agents`) declare none, because a manifest needs a
+- **The core's Console manifest is null in M1.** The internal modules (`core`, `agents`) declare none, because a manifest needs a
   `@juice-js/observability-<name>` package and the core's own package has no such name. M3 answers this; see below.
 
 ## Limits in 2.0 M2
@@ -77,9 +77,9 @@ domain events are in [extensibility-workers-events.md](extensibility-workers-eve
 
 - A source acts only on the platform-managed rules of its template, in the platform tenant. A signal naming another rule, a subject or environment of
   another tenant, or a fire without a subject refuses the whole call with `ArgumentException`, and nothing is written.
-- `ApplyAsync` joins the command it is called in (the handler of a command, which is how the SLO burn evaluation calls it; call it last in the handler). In a transaction no command manages it throws, since the alert would commit without its notification. Outside any transaction it commits the
+- `ApplyAsync` joins the command it is called in (the handler of a command, which is how a module's evaluation of its own alerts calls it; call it last in the handler). In a transaction no command manages it throws, since the alert would commit without its notification. Outside any transaction it commits the
   alerts, their transitions and the outbox rows together, and takes `pg_advisory_xact_lock('alert-source:<template>')` either way.
-- A template is declared once per host and is never a registry template. The core's `SloBurn` is the slos module's. Storing a rule of a module's own
+- A template is declared once per host and is never a registry template. The core's moved key `SloBurn` is claimed by whichever module took SLOs over. Storing a rule of a module's own
   template (and `IAlertSource.EnsureRules`) comes with the first module that moves a feature, so until then a module's source has no rules to act on.
 - A module's alert source key follows the same rules as a module's rule template key (`RuleTemplateKeys`): `<module>.<name>`, at most 40 characters in all, and the name part is lower case letters, digits and `-`. Uppercase, `.` and `_` in the name part, which earlier builds accepted, are now refused. The built-in names, such as `SloBurn`, keep their casing. A key a rule template of the registry has (a module's too) is refused, whichever is declared first and however the template is built: at composition when it can be read, and when the registry is built at startup when it needs the container.
 - The composition calls (`AddModuleData`, `AddAlertSource`) reach the host's implementation through internal interfaces that only the host registers, so they work only in a Juice Observability host and no module assembly can name them.
@@ -90,7 +90,7 @@ M3 puts modules in the Console, in the embedded notifications and on the evidenc
 is in [extensibility-console.md](extensibility-console.md) (Console slots, routes and the build), [extensibility-notifications.md](extensibility-notifications.md)
 (notification types and channels) and [extensibility-evidence.md](extensibility-evidence.md) (evidence contributors).
 
-- **The internal modules declare real manifests** (`core`, `slos`, `agents`), served by `GET /api/v1/modules` like any module's. They declare the package
+- **The internal modules declare real manifests** (`core`, `agents`, `integrations`), served by `GET /api/v1/modules` like any module's. They declare the package
   `@juice-js/observability`, the library that holds their pages; an external module keeps `@juice-js/observability-<name>`, and the check that a
   package belongs to one module applies to external modules only. Only an internal module may declare the empty route (the Overview).
 - **`ConsoleMenuEntry.Group`** is an init-only property: null (the top level of the menu) or a core group, `explore`, `automation` or `configure`

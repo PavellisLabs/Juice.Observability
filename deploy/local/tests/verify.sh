@@ -225,10 +225,10 @@ if docker compose ps --status running --services 2>/dev/null | grep -qx platform
     juice.observability.clickhouse.cpu juice.observability.clickhouse.memory juice.observability.clickhouse.running_queries
     juice.observability.clickhouse.server.queries juice.observability.clickhouse.disk.free juice.observability.clickhouse.disk.total
     juice.observability.clickhouse.table.size juice.observability.clickhouse.table.rows juice.observability.clickhouse.query.duration
-    juice.observability.discovery.runs juice.observability.health.evaluations juice.observability.slos.counted
+    juice.observability.discovery.runs juice.observability.health.evaluations
     juice.observability.clickhouse.server.query.p95 juice.observability.clickhouse.query.read_rows juice.observability.clickhouse.query.read_bytes
     juice.observability.discovery.duration juice.observability.discovery.created juice.observability.health.duration
-    juice.observability.health.evidence_age juice.observability.slos.duration juice.observability.rules.duration
+    juice.observability.health.evidence_age juice.observability.rules.duration
     juice.observability.rules.lag juice.observability.rules.evaluations
     http.server.request.duration dotnet.process.cpu.time db.client.connection.count"
   seen=$(ch "SELECT arrayStringConcat(groupUniqArray(MetricName), ' ') FROM merge('otel', '^otel_metrics_') WHERE $platform AND ServiceName = 'juice-observability-platform' AND TimeUnix > now() - INTERVAL 60 SECOND")
@@ -247,7 +247,7 @@ if docker compose ps --status running --services 2>/dev/null | grep -qx platform
   check "/health/platform answers the status alone, ok" "$(curl -s -m 30 http://localhost:5180/health/platform)" '{"status":"ok"}'
   check "/api/v1/platform/status needs a sign-in" "$(curl -s -m 30 -o /dev/null -w '%{http_code}' http://localhost:5180/api/v1/platform/status)" "401"
   check "every worker is enabled on a live replica" \
-    "$(docker compose exec -T postgres psql -U juice -d juice_observability -tAc "SELECT string_agg(w, ' ' ORDER BY w) FROM unnest(ARRAY['action-requests','discovery','health','notifications-holds','notifications-release','rules','sampler','slos']) w WHERE NOT EXISTS (SELECT 1 FROM worker_heartbeats h WHERE h.worker = w AND h.enabled AND h.seen_at > now() - interval '30 seconds')" </dev/null)" ""
+    "$(docker compose exec -T postgres psql -U juice -d juice_observability -tAc "SELECT string_agg(w, ' ' ORDER BY w) FROM unnest(ARRAY['action-requests','discovery','health','notifications-holds','notifications-release','rules','sampler']) w WHERE NOT EXISTS (SELECT 1 FROM worker_heartbeats h WHERE h.worker = w AND h.enabled AND h.seen_at > now() - interval '30 seconds')" </dev/null)" ""
 fi
 check "grafana_reader sees none of the platform's telemetry" "$(gr "SELECT count() FROM otel.otel_metrics_gauge WHERE $platform AND $recent")" "0"
 

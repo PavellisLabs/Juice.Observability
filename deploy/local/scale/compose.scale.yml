@@ -1,5 +1,5 @@
 # The scale stack (docs/phase-10-plan.md P3, P8): the local stack under its own compose project (juice-scale: own volumes and network),
-# with the scale rules, SLOs and a webhook sink. Used through scale/stack.sh, never on its own:
+# with the scale rules and a webhook sink. Used through scale/stack.sh, never on its own:
 #   docker compose -p juice-scale -f docker-compose.yml -f scale/compose.scale.yml --profile platform ...
 # It uses the same host ports as the working stack, so only one of the two runs at a time.
 services:
@@ -12,7 +12,6 @@ services:
     volumes:
       - ./scale/rules.json:/config/rules.json:ro
       - ./scale/notifications-provisioning.json:/config/notifications-provisioning.json:ro
-      - ./scale/slos.json:/config/slos.json:ro
     depends_on:
       webhook-sink:
         condition: service_healthy
