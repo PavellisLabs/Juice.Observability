@@ -35,6 +35,8 @@ namespace Juice.Observability.Data
         public string? Service { get; init; }
         public string? Environment { get; init; }
         public string? Host { get; init; }
+        /// <summary>Only alerts with one of these subject keys (exact match, ANDed with the rest); at most 20, each at most 300 characters.</summary>
+        public string[] SubjectKeys { get; init; } = [];
         /// <summary>Only alerts of this severity or lower, so a silence on warnings still lets a critical alert through.</summary>
         public AlertSeverity? MaximumSeverity { get; init; }
         /// <summary>Set explicitly: a silence with no scope is otherwise refused, since it would hide everything.</summary>

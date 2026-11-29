@@ -19,6 +19,10 @@ namespace Juice.Observability.Data
         public DateTimeOffset CreatedAt { get; init; }
         public DateTimeOffset UpdatedAt { get; set; }
         public DateTimeOffset? ResolvedAt { get; set; }
+        /// <summary>Who the incident is assigned to (a sign-in subject) and the name to show; no contact data.</summary>
+        public string? AssigneeSubject { get; set; }
+        public string? AssigneeName { get; set; }
+        public DateTimeOffset? AssignedAt { get; set; }
     }
 
     /// <summary>An alert in an incident. An alert is in one unresolved incident at most.</summary>
@@ -38,6 +42,8 @@ namespace Juice.Observability.Data
         public const string Note = "note";
         public const string AlertAdded = "alert_added";
         public const string AlertRemoved = "alert_removed";
+        /// <summary>Text is the assignee name; null when unassigned.</summary>
+        public const string Assigned = "assigned";
     }
 
     /// <summary>The incident's own record of what happened and who did it. Append only.</summary>
@@ -53,5 +59,8 @@ namespace Juice.Observability.Data
         public IncidentState? ToState { get; init; }
         public string? Text { get; init; }
         public Guid? AlertId { get; init; }
+        public string? AssigneeSubject { get; init; }
+        /// <summary>When the incident notice for this event was sent or given up; null while it waits.</summary>
+        public DateTimeOffset? NoticedAt { get; set; }
     }
 }

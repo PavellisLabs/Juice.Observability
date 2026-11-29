@@ -705,6 +705,9 @@ namespace Juice.Observability.Data.Migrations
                     b.HasIndex("AlertId")
                         .HasDatabaseName("ix_alert_holds_alert_id");
 
+                    b.HasIndex("TenantId", "SilenceId")
+                        .HasDatabaseName("ix_alert_holds_silence");
+
                     b.ToTable("alert_holds", (string)null);
                 });
 
@@ -1553,6 +1556,20 @@ namespace Juice.Observability.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<DateTimeOffset?>("AssignedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("assigned_at");
+
+                    b.Property<string>("AssigneeName")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("assignee_name");
+
+                    b.Property<string>("AssigneeSubject")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("assignee_subject");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
@@ -1595,6 +1612,14 @@ namespace Juice.Observability.Data.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_incidents");
+
+                    b.HasIndex("TenantId", "AssigneeSubject")
+                        .HasDatabaseName("ix_incidents_assignee_open")
+                        .HasFilter("state <> 'Resolved'");
+
+                    b.HasIndex("TenantId", "ResolvedAt")
+                        .HasDatabaseName("ix_incidents_resolved")
+                        .HasFilter("state = 'Resolved'");
 
                     b.HasIndex("TenantId", "State")
                         .HasDatabaseName("ix_incidents_tenant_id_state");
@@ -1655,6 +1680,11 @@ namespace Juice.Observability.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("alert_id");
 
+                    b.Property<string>("AssigneeSubject")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("assignee_subject");
+
                     b.Property<DateTimeOffset>("At")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("at");
@@ -1667,6 +1697,10 @@ namespace Juice.Observability.Data.Migrations
                     b.Property<Guid>("IncidentId")
                         .HasColumnType("uuid")
                         .HasColumnName("incident_id");
+
+                    b.Property<DateTimeOffset?>("NoticedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("noticed_at");
 
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid")
@@ -1690,6 +1724,10 @@ namespace Juice.Observability.Data.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_incident_events");
+
+                    b.HasIndex("At")
+                        .HasDatabaseName("ix_incident_events_unnoticed")
+                        .HasFilter("noticed_at IS NULL AND type IN ('created','state','assigned')");
 
                     b.HasIndex("TenantId")
                         .HasDatabaseName("ix_incident_events_tenant_id");
@@ -1822,6 +1860,10 @@ namespace Juice.Observability.Data.Migrations
                     b.HasIndex("AlertId")
                         .HasDatabaseName("ix_notification_holds_alert_id");
 
+                    b.HasIndex("DecidedAt")
+                        .HasDatabaseName("ix_notification_holds_decided")
+                        .HasFilter("decided_at IS NOT NULL");
+
                     b.HasIndex("TenantId", "SilenceId")
                         .HasDatabaseName("ix_notification_holds_undecided")
                         .HasFilter("decided_at IS NULL");
@@ -1829,6 +1871,9 @@ namespace Juice.Observability.Data.Migrations
                     b.HasIndex("TenantId", "TransitionId")
                         .IsUnique()
                         .HasDatabaseName("ix_notification_holds_tenant_id_transition_id");
+
+                    b.HasIndex(new[] { "TenantId", "SilenceId" }, "ix_notification_holds_silence")
+                        .HasDatabaseName("ix_notification_holds_silence");
 
                     b.ToTable("notification_holds", (string)null);
                 });
@@ -1892,6 +1937,10 @@ namespace Juice.Observability.Data.Migrations
                     b.HasIndex("Id")
                         .HasDatabaseName("ix_notification_parked_calls_pending")
                         .HasFilter("replayed_at IS NULL");
+
+                    b.HasIndex("ReplayedAt")
+                        .HasDatabaseName("ix_notification_parked_calls_replayed")
+                        .HasFilter("replayed_at IS NOT NULL");
 
                     b.HasIndex("TenantId")
                         .HasDatabaseName("ix_notification_parked_calls_tenant_id");
@@ -2340,6 +2389,13 @@ namespace Juice.Observability.Data.Migrations
                     b.Property<DateTimeOffset>("StartsAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("starts_at");
+
+                    b.PrimitiveCollection<string[]>("SubjectKeys")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text[]")
+                        .HasColumnName("subject_keys")
+                        .HasDefaultValueSql("'{}'");
 
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid")

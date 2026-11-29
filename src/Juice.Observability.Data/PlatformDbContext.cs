@@ -257,6 +257,7 @@ namespace Juice.Observability.Data
                 e.Property(x => x.MaximumSeverity).HasConversion<string>().HasMaxLength(20);
                 e.Property(x => x.CreatedBy).HasMaxLength(256);
                 e.Property(x => x.CancelledBy).HasMaxLength(256);
+                e.Property(x => x.SubjectKeys).HasColumnType("text[]").HasDefaultValueSql("'{}'");
                 e.HasIndex(x => new { x.TenantId, x.EndsAt });
             });
 
@@ -283,6 +284,9 @@ namespace Juice.Observability.Data
                 e.Property(x => x.Outcome).HasMaxLength(20);
                 e.HasIndex(x => new { x.TenantId, x.TransitionId }).IsUnique();
                 e.HasIndex(x => new { x.TenantId, x.SilenceId }).HasFilter("decided_at IS NULL").HasDatabaseName("ix_notification_holds_undecided");
+                // Named, so it is a second index beside the filtered one on the same columns.
+                e.HasIndex(x => new { x.TenantId, x.SilenceId }, "ix_notification_holds_silence").HasDatabaseName("ix_notification_holds_silence");
+                e.HasIndex(x => x.DecidedAt).HasFilter("decided_at IS NOT NULL").HasDatabaseName("ix_notification_holds_decided");
                 e.HasOne<Alert>().WithMany().HasForeignKey(x => x.AlertId).OnDelete(DeleteBehavior.Cascade);
             });
 
@@ -291,6 +295,7 @@ namespace Juice.Observability.Data
                 e.ToTable("alert_holds");
                 e.HasKey(x => new { x.TenantId, x.AlertId });
                 Tenant(e);
+                e.HasIndex(x => new { x.TenantId, x.SilenceId }).HasDatabaseName("ix_alert_holds_silence");
                 e.HasOne<Alert>().WithMany().HasForeignKey(x => x.AlertId).OnDelete(DeleteBehavior.Cascade);
             });
 
@@ -305,6 +310,7 @@ namespace Juice.Observability.Data
                 e.Property(x => x.By).HasMaxLength(256);
                 e.Property(x => x.Request).HasColumnType("jsonb");
                 e.HasIndex(x => x.Id).HasFilter("replayed_at IS NULL").HasDatabaseName("ix_notification_parked_calls_pending");
+                e.HasIndex(x => x.ReplayedAt).HasFilter("replayed_at IS NOT NULL").HasDatabaseName("ix_notification_parked_calls_replayed");
             });
         }
 
@@ -318,7 +324,11 @@ namespace Juice.Observability.Data
                 e.Property(x => x.Severity).HasConversion<string>().HasMaxLength(20);
                 e.Property(x => x.State).HasConversion<string>().HasMaxLength(20);
                 e.Property(x => x.CreatedBy).HasMaxLength(256);
+                e.Property(x => x.AssigneeSubject).HasMaxLength(256);
+                e.Property(x => x.AssigneeName).HasMaxLength(200);
                 e.HasIndex(x => new { x.TenantId, x.State });
+                e.HasIndex(x => new { x.TenantId, x.AssigneeSubject }).HasFilter("state <> 'Resolved'").HasDatabaseName("ix_incidents_assignee_open");
+                e.HasIndex(x => new { x.TenantId, x.ResolvedAt }).HasFilter("state = 'Resolved'").HasDatabaseName("ix_incidents_resolved");
             });
 
             model.Entity<IncidentAlert>(e =>
@@ -341,7 +351,9 @@ namespace Juice.Observability.Data
                 e.Property(x => x.FromState).HasConversion<string>().HasMaxLength(20);
                 e.Property(x => x.ToState).HasConversion<string>().HasMaxLength(20);
                 e.Property(x => x.Text).HasMaxLength(2000);
+                e.Property(x => x.AssigneeSubject).HasMaxLength(256);
                 e.HasIndex(x => new { x.IncidentId, x.At });
+                e.HasIndex(x => x.At).HasFilter("noticed_at IS NULL AND type IN ('created','state','assigned')").HasDatabaseName("ix_incident_events_unnoticed");
                 e.HasOne<Incident>().WithMany().HasForeignKey(x => x.IncidentId).OnDelete(DeleteBehavior.Cascade);
             });
 
