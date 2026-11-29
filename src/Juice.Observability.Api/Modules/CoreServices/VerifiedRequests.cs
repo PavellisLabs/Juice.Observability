@@ -10,7 +10,7 @@ namespace Juice.Observability.Api.Modules.CoreServices
     /// </summary>
     internal sealed class VerifiedRequests
     {
-        private readonly List<(HttpContext Http, string Module, string Actor, string? Via)> _requests = [];
+        private readonly List<(HttpContext Http, IServiceProvider Scope, string Module, string Actor, string? Via)> _requests = [];
 
         /// <summary>The actor of a token as the core's audit names it; null when the caller isn't authenticated or has no name.</summary>
         internal static string? ActorOf(ClaimsPrincipal? user)
@@ -21,7 +21,7 @@ namespace Juice.Observability.Api.Modules.CoreServices
         {
             if (ActorOf(http.User) is { } actor)
             {
-                _requests.Add((http, module, actor, via));
+                _requests.Add((http, http.RequestServices, module, actor, via));
             }
         }
 
@@ -29,7 +29,8 @@ namespace Juice.Observability.Api.Modules.CoreServices
         {
             foreach (var request in _requests)
             {
-                if (ReferenceEquals(request.Http, http) && request.Module == module)
+                // Kestrel reuses HttpContext objects: the same object in another request scope is not the request that was vouched for.
+                if (ReferenceEquals(request.Http, http) && ReferenceEquals(request.Scope, http.RequestServices) && request.Module == module)
                 {
                     return (request.Actor, request.Via);
                 }
