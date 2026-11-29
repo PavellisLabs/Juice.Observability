@@ -5,6 +5,8 @@ A guide for teams that want to know how much traffic their services can take and
 
 ## The idea in one paragraph
 
+Load runs are the capacity module's feature (core 2.0): without it a site has no Load runs page and no `/capacity/load-runs` API, and this guide does not apply.
+
 The platform generates no load. You run a load test (k6, or any tool that can make HTTP calls) against your services, and the test
 tells the platform when it started and when it stopped. That window is a **load run**. The Console's **Load runs** page then reads the
 telemetry every service sent during the window and shows, step by step, how each one behaved and where it started to struggle.
@@ -16,7 +18,7 @@ Everyday traffic rarely pushes a service that far, so this is the only place tho
 |---|---|---|
 | **Load test** | Drives traffic at an entry point, and marks the run's start and end through the API | A load-test repo or the owning team's test folder, not the service's code |
 | **Services under test** | Handle the traffic as usual and send telemetry, as every onboarded service already does | Nothing to add |
-| **Platform** | Reads the window's telemetry, compares runs and finds each service's limit | `/load-runs` API and the Console's Load runs page |
+| **Platform** | Reads the window's telemetry, compares runs and finds each service's limit | the capacity module's `/capacity/load-runs` API and Load runs page |
 
 A service doesn't implement anything for load testing. If it is instrumented, it shows up in the results of any run that sends it
 traffic, including runs that only call it indirectly.
@@ -65,7 +67,7 @@ Starting and ending a run needs a token with the **operator** or **admin** role.
 ```javascript
 import http from 'k6/http';
 
-const runs = `${__ENV.PLATFORM_URL}/api/v1/tenants/${__ENV.TENANT_ID}/load-runs`;
+const runs = `${__ENV.PLATFORM_URL}/api/v1/tenants/${__ENV.TENANT_ID}/capacity/load-runs`;
 const headers = { Authorization: `Bearer ${__ENV.PLATFORM_TOKEN}`, 'Content-Type': 'application/json' };
 
 export const options = {

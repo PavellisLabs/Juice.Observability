@@ -123,12 +123,9 @@ page's `nextCursor`).
 | `GET /api/v1/tenants/{tenantId}/telemetry/dependencies?environment=&from=&to=` | calls and error rate of the newest 200 edges in the window, for colouring the graph |
 | `GET /api/v1/tenants/{tenantId}/telemetry/dependencies/{dependencyId}` | an edge's evidence: calls, error rate, p95, last seen, representative traces |
 | `GET /api/v1/tenants/{tenantId}/telemetry/metrics`, `…/metrics/series?name=&stepSeconds=`, `…/service-stats?serviceId=` | metric names, one metric as a series (counter → rate), a service's requests, errors and p95; empty buckets have no point |
-| `GET /api/v1/tenants/{tenantId}/telemetry/capacity?serviceId=&environment=&from=&to=` | what a service was measured to need per instance, for the Console's capacity calculator: CPU per request or message, idle CPU and memory, memory growth, highest load, whether the data supported separating them, and whether its outbox delivery keeps up (from Juice's `create` and `deliver` spans) |
 | `POST /api/v1/tenants/{tenantId}/changes`, `GET …/changes?serviceId=&resourceId=&environment=&kind=` | report a change (operator or admin) and list them, newest first |
 | `GET /api/v1/tenants/{tenantId}/timeline?serviceId=&environment=&from=&to=` | changes, health transitions and alert transitions in one order |
 | `GET /api/v1/tenants/{tenantId}/alerts/{alertId}/related` | what happened around an alert, ranked with the reason for every point, labelled as correlation |
-| `POST /api/v1/tenants/{tenantId}/load-runs`, `POST …/load-runs/{id}/end` | mark a load test's window (operator or admin; `Idempotency-Key` on start); the platform generates no load |
-| `GET /api/v1/tenants/{tenantId}/load-runs?environment=`, `…/load-runs/{id}/results` | the runs; each service's load, p95, errors, thread pool queue, consumer busy and outbox backlog per time step, and where it started to struggle |
 | `GET /api/v1/tenants/{tenantId}/search?q=` | a trace id or W3C `traceparent`, a span id (last 24 h) or services by name |
 | `POST /api/v1/tenants/{tenantId}/alerts/{alertId}/acknowledgement` | acknowledge an open alert: `operator` or `admin`; send `Idempotency-Key` to retry safely |
 | `POST …/agents/enrollment-tokens` | a one-time token to enroll one agent (admin), shown once, valid 5 minutes to 24 hours |
@@ -313,6 +310,10 @@ This is a reading order, not a diagnosis. Being close in time is correlation, an
 
 ## Load test runs
 
+Load runs, with the capacity calculator and the capacity panel, are the capacity module's (core 2.0): `GET /api/v1/modules` lists whether this site has it. A core-only
+site has no `/capacity/…` routes and no Load runs page, and keeps its `load_runs` rows untouched, listed as unclaimed. With the module, the API lives under
+`/api/v1/tenants/{tenantId}/capacity/` (`load-runs`, `load-runs/{id}/end`, `load-runs/{id}/results`, `services/{serviceId}`, and `platform`).
+
 The platform generates no load. A load test marks its window, and the Console's Load runs page reads each service's telemetry from it,
 compares runs, and shows where a service started to struggle, which everyday traffic can't reveal. Marking needs a token with the
 operator or admin role. The [load testing guide](docs/load-testing.md) explains how to scope and write tests. With k6:
@@ -320,7 +321,7 @@ operator or admin role. The [load testing guide](docs/load-testing.md) explains 
 ```javascript
 import http from 'k6/http';
 
-const runs = `${__ENV.PLATFORM_URL}/api/v1/tenants/${__ENV.TENANT_ID}/load-runs`;
+const runs = `${__ENV.PLATFORM_URL}/api/v1/tenants/${__ENV.TENANT_ID}/capacity/load-runs`;
 const headers = { Authorization: `Bearer ${__ENV.PLATFORM_TOKEN}`, 'Content-Type': 'application/json' };
 
 export const options = { stages: [{ duration: '5m', target: 50 }, { duration: '5m', target: 200 }] };

@@ -1,5 +1,5 @@
 // run-all.sh, after the demo traffic and the agent: waits (up to WAIT_MS, default 20 min) until the isolated stack has what the journeys read:
-// the service-error-rate alerts of the demo shop (the failing payments-2 of e2e/demo-traffic.mjs: several alerts firing together, which correlation.mjs pairs), the agent linked to its host, the host Collector's memory metric and the sample service's metrics.
+// the service-error-rate alerts of the demo shop (the failing payments-2 of e2e/demo-traffic.mjs: several alerts firing together, which a correlation module pairs), the agent linked to its host, the host Collector's memory metric and the sample service's metrics.
 // Prints one line at the end; exits 1 when something is still missing (the journeys then run anyway and say what they lack).
 import { readFileSync } from 'node:fs';
 import { localDir, keycloakUrl } from '../../../console/e2e/stack.mjs';

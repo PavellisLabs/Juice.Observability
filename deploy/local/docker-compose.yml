@@ -294,10 +294,9 @@ services:
       Telemetry__Otlp__CaFile: /secrets/ca.crt
       # The Collector's health check, for the platform's status (/health/platform, /api/v1/platform/status).
       Telemetry__CollectorHealthUrl: http://otel-collector:13133/
-      # The Collector's own metrics, for the Overview's ingestion figures (Phase 11 R8), and the capacity view's calibration (R9: the
-      # scale steps on the reference host, scale/calibration.mjs).
+      # The Collector's own metrics, for the Overview's ingestion figures (Phase 11 R8). The capacity view and its calibration file are the
+      # capacity module's (Capacity__CalibrationFile, with that module).
       Telemetry__CollectorMetricsUrl: http://otel-collector:8888/metrics
-      Capacity__CalibrationFile: /config/capacity/calibration.json
       Platform__TenantKey: ${JUICE_PLATFORM_TENANT_ID}
       # Set while the deployment moves from its old tenant name to its Id (scripts/rekey-tenant.sh); empty otherwise.
       Platform__PreviousTenantKey: ${JUICE_PLATFORM_PREVIOUS_TENANT_ID:-}
@@ -326,7 +325,6 @@ services:
     volumes:
       - ./rules.json:/config/rules.json:ro
       - ./notifications-provisioning.json:/config/notifications-provisioning.json:ro
-      - ./capacity:/config/capacity:ro
       - ./secrets/agents:/secrets/agents:ro
       - ./secrets/release/release.pub:/secrets/release.pub:ro
       - ./secrets/platform-otlp-token:/secrets/platform-otlp-token:ro

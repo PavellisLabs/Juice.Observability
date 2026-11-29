@@ -10,8 +10,9 @@
 #                                              steps are searches per second, for workers copies of the rules. A 1× miss
 #                                              doesn't stop a ceiling.
 #   HELD_OUT=4,6 scale/steps.sh ...   steps kept out of the capacity view's calibration, to check its knee (docs/phase-11-plan.md R10)
-# After the steps (not for a ceiling), it writes the capacity view's calibration (scale/components.mjs, then scale/calibration.mjs) to
-# build/scale/calibration-<time>.json; copy it to capacity/calibration.json for the stack to use (docs/deployment.md, Capacity view).
+#   CALIBRATION_MJS=<the capacity module's scale/calibration.mjs> scale/steps.sh ...   also writes the calibration (see below)
+# After the steps (not for a ceiling), it analyses their components (scale/components.mjs). The capacity view's calibration is the capacity module's (core 2.0 M5):
+# with CALIBRATION_MJS set it writes build/scale/calibration-<time>.json, which the module's Capacity:CalibrationFile reads; without it, it prints the command.
 # Needs the working stack stopped (scale/stack.sh up refuses otherwise). Each step is about 35 minutes.
 # Exit 0: every step held, or a limit was found. 1: a 1× miss, a harness problem, or the stacks not brought back as asked.
 # 2: a wrong option. 130: interrupted (INT, TERM or HUP; the running step is stopped first).
@@ -88,12 +89,19 @@ for m in "${steps[@]}"; do
   fi
 done
 
-# The capacity view's calibration (Phase 11 R9), from the steps run, while the scale stack's ClickHouse is still up.
+# The components analysis of the steps run (Phase 11 R9), while the scale stack's ClickHouse is still up: what the capacity module's calibration is made from. The
+# calibration itself (the capacity module's scale/calibration.mjs, core 2.0 M5) is run from CALIBRATION_MJS when that is set, or by hand over the step folders listed.
 if [[ -z "${CEILING:-}" ]] && (( ${#dirs[@]} )); then
   calibration="$root/build/scale/calibration-$stamp.json"
-  if node scale/components.mjs "${dirs[@]}" >> "$log" 2>&1     && node scale/calibration.mjs ${HELD_OUT:+--held-out "$HELD_OUT"} --out "$calibration" "${dirs[@]}" >> "$log" 2>&1; then
-    say "calibration: $calibration"
+  if ! node scale/components.mjs "${dirs[@]}" >> "$log" 2>&1; then
+    say "the components analysis wasn't written: see $log"; (( status )) || status=1
+  elif [[ -n "${CALIBRATION_MJS:-}" ]]; then
+    if node "$CALIBRATION_MJS" ${HELD_OUT:+--held-out "$HELD_OUT"} --out "$calibration" "${dirs[@]}" >> "$log" 2>&1; then
+      say "calibration: $calibration"
+    else
+      say "the calibration wasn't written: see $log"; (( status )) || status=1
+    fi
   else
-    say "the calibration wasn't written: see $log"; (( status )) || status=1
+    say "components analysed; the calibration is the capacity module's: node <its scale/calibration.mjs> ${HELD_OUT:+--held-out $HELD_OUT }--out $calibration ${dirs[*]}"
   fi
 fi

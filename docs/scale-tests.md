@@ -1179,3 +1179,5 @@ Where the knee moved with the export's cap raised (the pool, above), the full mi
   the data, like 16 November's (then 4× and 6× held out); with both held out the lower bound would be 5×, −29 %, outside.
 - **What the guide advises:** plan at 5× on this host. 6× held here, but it crossed with one burst on 16 November, and the knee is
   burst headroom, which one 30-minute step samples only a few times ([deployment](deployment.md#what-one-machine-carries)).
+
+- **Where the calibration lives now (core 2.0 M5, W-29):** `deploy/local/capacity/calibration.json` and `scale/calibration.mjs` moved, byte for byte, with the capacity view to the capacity module. The record above is unchanged: it is what was measured. `scale/steps.sh` still runs the steps and `scale/components.mjs` still analyses them.
