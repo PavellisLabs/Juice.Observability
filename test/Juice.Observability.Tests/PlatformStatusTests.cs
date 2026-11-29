@@ -342,7 +342,7 @@ namespace Juice.Observability.Tests
         [Fact]
         public void The_known_workers_are_exactly_the_running_ones()
         {
-            string[] running = ["action-requests", "discovery", "health", Notifications.NotificationsReleasePass.Worker, Notifications.SilenceHoldPass.Worker, "rules", "sampler"];
+            string[] running = ["action-requests", "discovery", "health", Notifications.NotificationsReleasePass.Worker, Notifications.SilenceHoldPass.Worker, "retention", "rules", "sampler"];
             Assert.Equal(running.Order(), WorkerPulse.KnownWorkers.Order());
             Assert.DoesNotContain("notifications", WorkerPulse.KnownWorkers);
         }

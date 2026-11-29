@@ -49,6 +49,7 @@ namespace Juice.Observability.Tests.Workers
             // a core worker's name, whichever module asks
             Assert.Contains("worker of the core", Refused("rules").Message);
             Assert.Contains("worker of the core", Refused("discovery").Message);
+            Assert.Contains("worker of the core", Refused("retention").Message);
             // no prefix, a prefix without its dash, an empty part, and a name that isn't a name
             Assert.Contains("'wrk' or 'wrk-<x>'", Refused("other").Message);
             Assert.Contains("'wrk' or 'wrk-<x>'", Refused("wrkx").Message);

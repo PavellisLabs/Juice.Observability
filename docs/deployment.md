@@ -223,7 +223,7 @@ worker, `retention` (one replica at a time), deletes only what is finished and u
 
 - **Hardening H1** (migration `H1Hardening`, additive): incidents gain an assignee (`assignee_subject`, `assignee_name`, `assigned_at`), incident events gain `assignee_subject`
   and `noticed_at` (set to the event's time for every existing event, so the first start sends no notices for history), and silences gain `subject_keys`. Retention is off after the upgrade:
-  nothing is deleted until you set `Retention:Enabled=true`. **Rolling back:** an older build ignores the new columns, which can stay. A silence that names only subject keys has no
+  nothing is deleted until you set `Retention:Enabled=true`. The migration backfills `incident_events.noticed_at` while holding the table's lock, so on a very large table readers on old-build replicas wait during the upgrade. **Rolling back:** an older build ignores the new columns, which can stay. A silence that names only subject keys has no
   other scope there, so it matches nothing and its notifications are sent (it fails open); cancel or re-create such silences by service before rolling back if you rely on them.
 
 SLOs are the `slos` module's now, not the core's: the core keeps their tables and their burn rules' keys, and a site with no module for them leaves both as they are (`GET /api/v1/modules` lists `slos` under `unclaimed` while it holds rows).
