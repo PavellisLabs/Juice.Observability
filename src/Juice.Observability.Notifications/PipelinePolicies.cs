@@ -9,7 +9,7 @@ namespace Juice.Observability.Notifications
     /// Reads the embedded tenant's escalation policies in the notification pipeline (a read in the same process, never another tenant's). The
     /// platform keeps which policy an alert escalates by; the pipeline keeps what it does, under the same key.
     /// </summary>
-    public sealed class PipelinePolicies(NotificationsDbContext db, IOptions<PlatformOptions> platform)
+    public sealed class PipelinePolicies(NotificationsDbContext db, IOptions<PlatformOptions> platform) : IPipelineEscalationPolicies
     {
         /// <summary>Whether the embedded tenant has a pipeline escalation policy with this key.</summary>
         public async Task<bool> ExistsAsync(string key, CancellationToken cancellationToken)

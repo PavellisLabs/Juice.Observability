@@ -6,6 +6,7 @@ using Juice.Observability.Discovery;
 using Juice.Observability.Signals;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using Scope = Juice.Observability.Api.Modules.CoreServices.QueryScope;
 using static Juice.Observability.Discovery.ClickHouseTelemetrySource;
 
 namespace Juice.Observability.Api.Endpoints
@@ -93,7 +94,7 @@ namespace Juice.Observability.Api.Endpoints
         private const string Host = "JuiceHostName";
         private const string DbSystem = "lowerUTF8(if(SpanAttributes['db.system.name'] != '', SpanAttributes['db.system.name'], SpanAttributes['db.system']))";
 
-        public static RouteGroupBuilder MapTelemetryEndpoints(this RouteGroupBuilder tenant)
+        public static RouteGroupBuilder MapTelemetryEndpoints(this RouteGroupBuilder tenant, bool capacity = true)
         {
             var telemetry = tenant.MapGroup("/telemetry");
             telemetry.MapGet("/traces", SearchTracesAsync);
@@ -103,8 +104,11 @@ namespace Juice.Observability.Api.Endpoints
             telemetry.MapGet("/metrics", ListMetricsAsync);
             telemetry.MapGet("/metrics/series", GetSeriesAsync);
             telemetry.MapGet("/service-stats", GetServiceStatsAsync);
-            telemetry.MapGet("/capacity", GetCapacityAsync);
-            tenant.MapGet("/load-runs/{runId:guid}/results", GetLoadRunResultsAsync);
+            if (capacity)
+            {
+                telemetry.MapGet("/capacity", GetCapacityAsync);
+                tenant.MapGet("/load-runs/{runId:guid}/results", GetLoadRunResultsAsync);
+            }
             telemetry.MapGet("/dependencies", ListDependencyStatsAsync);
             telemetry.MapGet("/dependencies/{dependencyId:guid}", GetDependencyEvidenceAsync);
             tenant.MapGet("/search", SearchAsync);
@@ -127,27 +131,6 @@ namespace Juice.Observability.Api.Endpoints
             public string[]? Attribute { get; init; }
             public DateTimeOffset? From { get; init; }
             public DateTimeOffset? To { get; init; }
-        }
-
-        /// <summary>A validated query scope: the window and the span-level and resource-level conditions.</summary>
-        private sealed class Scope(TelemetryWindow window)
-        {
-            public TelemetryWindow Window { get; } = window;
-            public Dictionary<string, object> Parameters { get; } = [];
-            /// <summary>Conditions with <c>{time}</c> for the table's time column.</summary>
-            public List<string> Conditions { get; } = [$"{Tenant}", $"{{time}} >= {From}", $"{{time}} < {To}"];
-            /// <summary>Conditions only spans can meet (span attributes, names, ids); empty for logs and metrics.</summary>
-            public List<string> SpanConditions { get; } = [];
-
-            public string Where(string time, bool spans = false)
-                => string.Join(" AND ", (spans ? Conditions.Concat(SpanConditions) : Conditions).Select(c => c.Replace("{time}", time)));
-
-            public string Add(string name, object value)
-            {
-                var key = $"p{Parameters.Count}";
-                Parameters[key] = value;
-                return $"{{{key}:{name}}}";
-            }
         }
 
         /// <summary>
@@ -219,7 +202,7 @@ namespace Juice.Observability.Api.Endpoints
             {
                 var key = environment.Trim().ToLowerInvariant();
                 if (key.Length > 128) throw Invalid("Invalid environment", "environment is at most 128 characters.");
-                scope.Conditions.Add($"lowerUTF8(trimBoth({Environment})) = {scope.Add("String", key == Normalizer.UnspecifiedEnvironment ? "" : key)}");
+                scope.Conditions.Add(scope.EnvironmentCondition(key));
             }
             if (filter.InstanceId is { } instanceId)
             {
@@ -280,7 +263,7 @@ namespace Juice.Observability.Api.Endpoints
         }
 
         private static string ServiceCondition(Scope scope, Service service)
-            => $"ServiceName = {scope.Add("String", service.Name)} AND JuiceServiceNamespace = {scope.Add("String", service.Namespace)}";
+            => scope.ServiceCondition(service);
 
         /// <summary>The attributes discovery derived the instance key from (D1): the instance id, or host and process id.</summary>
         private static string InstanceCondition(Scope scope, ServiceInstance instance)

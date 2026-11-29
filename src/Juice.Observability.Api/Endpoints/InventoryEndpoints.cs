@@ -103,16 +103,24 @@ namespace Juice.Observability.Api.Endpoints
             tenant.MapGet("/topology", GetTopologyAsync);
             tenant.MapHealthEndpoints();
             tenant.MapAlertEndpoints();
-            tenant.MapLoadRunEndpoints();
+            // The moved features' routes (core 2.0 M5) are mapped only while the core carries the feature (Modules:<feature>:Internal): the module that took one over maps its own.
+            var registry = app.ServiceProvider.GetRequiredService<Modules.ModuleRegistry>();
+            if (registry.On(Data.CoreMovedFeatures.Capacity))
+            {
+                tenant.MapLoadRunEndpoints();
+            }
             tenant.MapChangeEndpoints();
             tenant.MapEvidenceEndpoints();
             tenant.MapRuleAdminEndpoints();
-            tenant.MapSilenceEndpoints();
+            tenant.MapSilenceEndpoints(escalationPolicies: registry.On(Data.CoreMovedFeatures.Escalation));
             tenant.MapIncidentEndpoints();
-            tenant.MapSuggestionEndpoints();
+            if (registry.On(Data.CoreMovedFeatures.Correlation))
+            {
+                tenant.MapSuggestionEndpoints();
+            }
             // The agents module (tenant root), and every external module under {tenant}/{name}; /modules.
             Modules.ModuleEndpoints.Map(api, tenant);
-            tenant.MapTelemetryEndpoints();
+            tenant.MapTelemetryEndpoints(capacity: registry.On(Data.CoreMovedFeatures.Capacity));
             return app;
         }
 

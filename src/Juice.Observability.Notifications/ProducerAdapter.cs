@@ -6,6 +6,7 @@ using Juice.Observability.Agents;
 using Juice.Observability.Data;
 using Juice.Observability.Rules.Notifications;
 using Juice.Observability.Discovery;
+using Juice.Observability.Extensibility;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -27,6 +28,19 @@ namespace Juice.Observability.Notifications
     public sealed class ProducerAdapter(INotificationClient client, PlatformDbContext db, IOptions<PlatformOptions> platform, PipelinePolicies policies,
         TimeProvider clock, ILogger<ProducerAdapter> logger, IOptions<PlatformNotificationsOptions> console, PipelineStart? start = null)
     {
+        private readonly IAlertEscalationSelector? _selector;
+
+        /// <summary>
+        /// With the host's escalation selector (core 2.0 M5), which the container supplies: the policy is the selector's key, checked against the pipeline. The
+        /// constructor above, with no selector, keeps the core's own selection, as before.
+        /// </summary>
+        public ProducerAdapter(INotificationClient client, PlatformDbContext db, IOptions<PlatformOptions> platform, PipelinePolicies policies, TimeProvider clock,
+            ILogger<ProducerAdapter> logger, IOptions<PlatformNotificationsOptions> console, PipelineStart? start = null, IAlertEscalationSelector? selector = null)
+            : this(client, db, platform, policies, clock, logger, console, start)
+        {
+            _selector = selector;
+        }
+
         /// <summary>
         /// The silence of a hold kept because the pipeline didn't start (<see cref="PipelineStart.Failure"/>): none. Once a restart brings the
         /// pipeline up, the release pass decides it as any other hold whose silence is over.
@@ -80,7 +94,7 @@ namespace Juice.Observability.Notifications
                     logger.LogInformation("Alert {Alert} resolved before its firing was planned; no firing request", alert.Id);
                     return;
                 }
-                request = Firing(rule, alert, transition, context, await PolicyAsync(alert, context, cancellationToken));
+                request = Firing(rule, alert, transition, context, await PolicyAsync(rule, alert, context, cancellationToken));
             }
             else
             {
@@ -439,8 +453,35 @@ namespace Juice.Observability.Notifications
         /// matches (<see cref="EscalationSelection"/>), the first by key (ordinal). More than one is logged. A selected policy the pipeline no longer
         /// has (deleted since) is logged too, and the notification goes out without escalating.
         /// </summary>
-        private async Task<string?> PolicyAsync(Alert alert, AlertContext context, CancellationToken cancellationToken)
+        private async Task<string?> PolicyAsync(Rule rule, Alert alert, AlertContext context, CancellationToken cancellationToken)
         {
+            // The host's selector (core 2.0 M5): the core's own while it carries escalation, a module's once that took it over, none otherwise. It returns a key and
+            // nothing else: the pipeline's having a policy of that key, and the label, are this adapter's.
+            if (_selector is not null)
+            {
+                string? picked;
+                try
+                {
+                    picked = await _selector.SelectAsync(new AlertEscalationContext(alert.Id, rule.Key, alert.Severity.ToString(), context.Environment, alert.SubjectKey,
+                        Labels(rule, alert, context, NotificationPlan.Firing)), cancellationToken);
+                }
+                catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+                {
+                    // An alert is never held back by its selector: it goes out without escalating.
+                    logger.LogError(ex, "The escalation selector failed for alert {Alert}; it is sent without escalating", alert.Id);
+                    return null;
+                }
+                if (string.IsNullOrEmpty(picked))
+                {
+                    return null;
+                }
+                if (picked.Length > MaxLabel || !await policies.ExistsAsync(picked, cancellationToken))
+                {
+                    logger.LogWarning("Alert {Alert} is selected for escalation policy {Policy}, which the notification pipeline doesn't have; it is sent without escalating", alert.Id, Bounded(picked, 100));
+                    return null;
+                }
+                return picked;
+            }
             var enabled = await db.EscalationPolicies.AsNoTracking().Where(p => p.TenantId == alert.TenantId && p.Enabled).ToListAsync(cancellationToken);
             var matching = EscalationSelection.Match(enabled, context, alert.Severity);
             if (matching.Count == 0)

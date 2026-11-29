@@ -1,3 +1,4 @@
+using Juice.Observability.Data;
 using Juice.Observability.Extensibility;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
@@ -13,15 +14,22 @@ namespace Juice.Observability.Api.Modules
         /// <summary>Creates the registry with <c>core</c>, then composes <c>agents</c> and <c>integrations</c> in the slot the platform always gave them.</summary>
         public static IServiceCollection AddInternalModules(this IServiceCollection services, IConfiguration configuration)
         {
-            var registry = new ModuleRegistry();
+            // Modules:<feature>:Internal (default true; temporary, core 2.0 M5): off, the core composes none of that feature and its name is free for the module that takes it over.
+            var on = CoreMovedFeatures.Switched.Where(f => configuration.GetValue(CoreMovedFeatures.SwitchKey(f), true)).ToHashSet(StringComparer.Ordinal);
+            var registry = new ModuleRegistry { InternalFeatures = on };
             services.AddSingleton(registry);
-            services.AddScoped<IModuleMutations, ModuleMutations>();
+            services.AddScoped<ModuleMutations>();
+            services.AddScoped<IModuleMutations>(sp => sp.GetRequiredService<ModuleMutations>());
             CoreServices.CoreServicesComposition.Add(services);
-            ComposeInternal(services, configuration, registry, new CoreModule(), InternalConsoleManifests.Core);
+            ComposeInternal(services, configuration, registry, new CoreModule(), InternalConsoleManifests.CoreFor(on));
             // The host's composers for module data and alert sources, before any module composes.
             services.AddSingleton<IModuleDataComposer>(new Modules.ModuleData.ModuleDataComposerService());
             services.AddSingleton<IAlertSourceComposer>(new Modules.AlertSources.AlertSourceComposerService());
-            ComposeInternal(services, configuration, registry, new AgentsModule(), InternalConsoleManifests.Agents);
+            services.AddSingleton<IListenerComposer>(new Modules.Listeners.ListenerComposerService());
+            if (on.Contains(CoreMovedFeatures.Agents))
+            {
+                ComposeInternal(services, configuration, registry, new AgentsModule(), InternalConsoleManifests.Agents);
+            }
             ComposeInternal(services, configuration, registry, new IntegrationsModule(), InternalConsoleManifests.Integrations);
             return services;
         }
@@ -43,7 +51,8 @@ namespace Juice.Observability.Api.Modules
             var info = module.Info ?? throw new ModuleCompositionException($"Module {typeof(T).FullName} has no Info.");
             var name = info.Name ?? "";
 
-            if (ModuleValidation.Info(info) is { } invalid)
+            // Reserved names stay refused but those of a moved feature the core has switched off (Modules:<feature>:Internal=false): that module is the one that took it over.
+            if (ModuleValidation.Info(info, allowReserved: CoreMovedFeatures.Switched.Contains(name) && !registry.On(name)) is { } invalid)
             {
                 throw new ModuleCompositionException($"Module '{name}' is refused: {invalid}");
             }
@@ -59,7 +68,7 @@ namespace Juice.Observability.Api.Modules
             {
                 throw new ModuleCompositionException($"Module '{name}' is refused: a module of that name is already composed.");
             }
-            if (CoreRouteSegments.All.Contains(name))
+            if (registry.CoreSegments.Contains(name))
             {
                 throw new ModuleCompositionException($"Module '{name}' is refused: '{name}' is a route of the core under /api/v1/tenants/{{tenantId}}.");
             }
@@ -169,7 +178,7 @@ namespace Juice.Observability.Api.Modules
         {
             foreach (var key in manifest.Menu.Select(m => m.Key))
             {
-                if (InternalConsoleManifests.IsReservedMenuKey(key))
+                if (registry.IsReservedMenuKey(key))
                 {
                     return $"the menu key '{key}' is one of the core's";
                 }
@@ -191,7 +200,7 @@ namespace Juice.Observability.Api.Modules
             foreach (var path in manifest.Routes.Select(r => r.Path).Concat(manifest.Menu.Select(m => m.Route)))
             {
                 var segment = InternalConsoleManifests.FirstSegment(path);
-                if (InternalConsoleManifests.ReservedFirstSegments.Contains(segment))
+                if (registry.IsReservedSegment(segment))
                 {
                     return $"the route '{path}' starts with '{segment}', which a core page uses";
                 }
