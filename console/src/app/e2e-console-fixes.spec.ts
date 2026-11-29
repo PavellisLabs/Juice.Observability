@@ -44,4 +44,42 @@ describe('e2e console fixes', () => {
     await flush(fixture);
     expect(fixture.nativeElement.textContent.trim()).toBe('');
   });
+
+  it('the platform panel still surfaces a failure that is not a 403', async () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: ApiService, useValue: { tenant$: throwError(() => ({ status: 500 })), platformOverview: () => of() } }],
+    });
+    const fixture = TestBed.createComponent(PlatformPanel);
+    await expect((async () => { await flush(fixture); })()).rejects.toMatchObject({ status: 500 });
+  });
+
+  it('a platform user (operator) still sees the panel', async () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: ApiService, useValue: { tenant$: of({ id: 't1', canOperate: true }), platformOverview: () => of() } }],
+    });
+    const fixture = TestBed.createComponent(PlatformPanel);
+    // The operator's 15 s read timer keeps the fixture unstable, so wait a tick rather than for stability.
+    fixture.detectChanges(); await new Promise(r => setTimeout(r, 50)); fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('#jc-platform-title')).not.toBeNull();
+    fixture.destroy();
+  });
+
+  it('a dependency edge from ?edge= loads its details once the topology arrives', async () => {
+    const topology$ = new Subject<Topology>();
+    const dependency = vi.fn(() => of({ count: 7, errorRate: 0, p95Ms: 10, errorTraces: [], slowestTraces: [], lastSeen: null }));
+    TestBed.configureTestingModule({
+      providers: [provideRouter([]), provideNoopAnimations(), { provide: OBSERVABILITY_OPTIONS, useValue: { apiBase: '', basePath: '/', notificationsLink: null } },
+        { provide: ApiService, useValue: { topology: () => topology$, dependencyStats: () => of({ items: [], truncated: false }), dependency, environments: () => of([]), tenant$: of({ id: 't1' }) } }],
+    });
+    const fixture = TestBed.createComponent(TopologyPage);
+    fixture.componentRef.setInput('edge', 'trace-1');
+    fixture.detectChanges(); await new Promise(r => setTimeout(r, 50)); fixture.detectChanges();
+    expect(dependency).not.toHaveBeenCalled();
+    topology$.next({ environment: null, truncated: false, nodes: [{ id: 'a', type: 'service', displayName: 'a', health: 'Healthy' }, { id: 'b', type: 'service', displayName: 'b', health: 'Healthy' }],
+      edges: [{ id: 'trace-1', source: 'a', target: 'b', relation: 'calls', confidence: 'Observed', evidenceSource: 'traces', spanCount: 5,
+        firstSeen: '2026-11-28T00:00:00Z', lastSeen: '2026-11-29T10:00:00Z' }] });
+    await flush(fixture);
+    expect(dependency).toHaveBeenCalledWith('trace-1', expect.anything());
+    expect(fixture.nativeElement.textContent).toContain('7');
+  });
 });

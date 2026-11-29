@@ -1,7 +1,7 @@
 import { DecimalPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { EMPTY, catchError, interval, map, of, switchMap, takeWhile, tap, timer } from 'rxjs';
+import { EMPTY, catchError, interval, map, of, throwError, switchMap, takeWhile, tap, timer } from 'rxjs';
 import { ApiService } from '../core/api.service';
 import { PlatformLevel } from '../core/models';
 import { formatAgo, formatBytes, formatDuration, formatPercent } from './format';
@@ -179,7 +179,7 @@ export class PlatformPanel {
   });
   protected readonly o = computed(() => this.overview.value());
   /** Whether the user is an operator or admin, from the tenant (false until it is known). */
-  private readonly canOperate = toSignal(this.api.tenant$.pipe(map(t => !!t.canOperate), catchError(() => of(false))), { initialValue: false });
+  private readonly canOperate = toSignal(this.api.tenant$.pipe(map(t => !!t.canOperate), catchError(e => (e as { status?: number })?.status === 403 ? of(false) : throwError(() => e))), { initialValue: false });
   /** A viewer isn't an operator: no panel (and a 403 from a role changed since sign-in hides it too, without an error). */
   protected readonly hidden = computed(() => !this.canOperate() || (this.failed() as { status?: number } | undefined)?.status === 403);
   protected readonly error = computed(() => this.failed() && !this.hidden() ? problemText(this.failed()) : '');

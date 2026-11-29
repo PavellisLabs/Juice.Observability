@@ -100,7 +100,7 @@ export class RulesPage {
 
   constructor() {
     // A different tenant starts afresh: nothing drafted, previewed or refused for the last one stays on screen.
-    this.api.tenant$.pipe(map(t => t.id), distinctUntilChanged(), skip(1), takeUntilDestroyed()).subscribe({ next: () => { this.close(); this.data.reload(); }, error: () => { /* no tenant for this user (403): the page's own read shows the refusal */ } });
+    this.api.tenant$.pipe(map(t => t.id), distinctUntilChanged(), skip(1), takeUntilDestroyed()).subscribe({ next: () => { this.close(); this.data.reload(); }, error: e => { if ((e as { status?: number })?.status !== 403) throw e; /* no role (403): the page's own read shows the refusal */ } });
   }
 
   protected startNew() { if (this.admin()) this.show(null); }
