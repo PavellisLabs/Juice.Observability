@@ -71,8 +71,8 @@ async function pick(page, parameter, value) {
   await page.click(`mat-option:has-text("${value}")`);
 }
 /** The newest command of an action, once it has an outcome. */
-async function outcome(page, action) {
-  const row = page.locator('[data-testid=commands] tbody tr', { hasText: action }).first();
+async function outcome(page, action, within = action) {
+  const row = page.locator('[data-testid=commands] tbody tr', { hasText: action }).filter({ hasText: within }).first();
   await row.locator('[data-testid=command-state]').filter({ hasText: /Succeeded|Failed|Rejected/ }).waitFor({ timeout: 60000 });
   return row.textContent();
 }
@@ -95,7 +95,7 @@ await step(operator, 'dry-run-needs-no-approval', async () => {
   const requestsBefore = await operator.locator('[data-testid=requests] tbody tr').count();
   await operator.click('[data-testid=command-issue]');
   // A dry run needs no approval: the Console issues the command at once (no "waits for an admin" notice, and no request is made).
-  const text = await outcome(operator, 'files.cleanup');
+  const text = await outcome(operator, 'files.cleanup', 'dryRun=true');
   expect(!(await operator.locator('[data-testid=command-issued]').innerText().catch(() => '')).includes('runs once approved'), 'the dry run was sent for approval');
   expect(await operator.locator('[data-testid=requests] tbody tr').count() === requestsBefore, 'the dry run made an approval request');
   expect(/filesRemoved\s*1/.test(text) && /dryRun\s*true/.test(text), `the dry run's answer: ${text}`);
