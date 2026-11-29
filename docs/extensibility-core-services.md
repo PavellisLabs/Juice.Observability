@@ -73,6 +73,13 @@ so.
 
 - `ICoreDirectory` gains `AlertAsync`, `OpenAlertsAsync` (firing or acknowledged, at most 500), `OpenIncidentAlertsAsync`, `HostAsync` and `DependenciesAsync`.
   Another tenant's id answers as an unknown one (null, empty).
+- `ICoreCorrelationReads` (scoped; a separate interface, so `ICoreDirectory` keeps its shape for any implementer) is what correlation needs beyond that. Every member is the platform
+  tenant's, read-only and bounded (at most 500 ids, pairs or rows; `ArgumentException` or `ArgumentOutOfRangeException` beyond), and another tenant's id answers as an unknown one:
+  - `PlacementsAsync(pairs)`: the host resources the active instances of each (service, environment) pair run on (`CorePlacement`); instances with no host and retired ones are left out.
+  - `RecentChangesAsync(serviceIds, resourceIds, from, to, limit)`: change events on those services or resources in the window (at most 31 days), newest first, at most `limit`
+    (1 to 500), as `CoreChange` (kind, summary, at, source, service and/or resource id, environment key).
+  - `ServiceNamesAsync(serviceIds)` (the name, without the namespace) and `ResourceNamesAsync(resourceIds)` (the display name): by id, unknown ids left out.
+  - `ResourceHealthAsync(resourceIds)`: the host snapshots (`CoreResourceHealth`), the counterpart of `ServiceHealthAsync`. Other resources have none.
 - `ICoreIncidents` (keyed): `MergeAsync` opens an incident for two alerts or joins the unresolved one either is in, under the page's locks (the alerts'
   membership advisory locks in key order, then the incident's row) and limits (100 alerts). It needs the module's own request (`IModuleMutations.Begin`: the
   incident's actor is that request's caller) and its open transaction (`BeginTransactionAsync`), stages everything on the core's context and leaves the
