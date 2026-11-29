@@ -13,11 +13,15 @@ namespace Juice.Observability.Tests.Integrations.Outbound
         private readonly MeterListener _listener = new();
         private readonly ConcurrentQueue<(string Instance, string Plugin, string Destination, string Result)> _seen = new();
 
-        public MetricCapture()
+        /// <summary>
+        /// The tests count on a meter of their own, not the platform's: an instrument of the platform's meter that lives while the platform-wide metrics test
+        /// enumerates them would be found there, and gone by the time it is exported.
+        /// </summary>
+        public MetricCapture(string meterName)
         {
             _listener.InstrumentPublished = (instrument, listener) =>
             {
-                if (instrument.Meter.Name == WorkerPulse.MeterName && instrument.Name == "juice.integration.http.requests")
+                if (instrument.Meter.Name == meterName && instrument.Name == "juice.integration.http.requests")
                 {
                     listener.EnableMeasurementEvents(instrument);
                 }
@@ -67,8 +71,9 @@ namespace Juice.Observability.Tests.Integrations.Outbound
             var instance = Guid.NewGuid();
             var logs = new LogCapture();
             var asked = new List<string>();
-            var meter = new IntegrationHttpMetrics();
-            var metrics = new MetricCapture();
+            var meterName = $"Juice.Tests.Outbound.{Guid.NewGuid():N}";
+            var meter = new IntegrationHttpMetrics(meterName);
+            var metrics = new MetricCapture(meterName);
             var client = new IntegrationHttpClient(instance, "sample.jobs", list ?? [], new HashSet<string>(declared ?? [], StringComparer.Ordinal),
                 new FakeSecrets(secrets ?? new Dictionary<string, string>(), asked), options, meter, logs.CreateLogger("Juice.Integration.sample.jobs"));
             return new ClientRig { Client = client, Instance = instance, Metrics = metrics, Logs = logs, SecretsAsked = asked, Meter = meter };

@@ -11,7 +11,7 @@ namespace Juice.Observability.Api.Integrations.Outbound
         public static void Add(IModuleServicesBuilder module)
         {
             module.Services.Configure<IntegrationsHttpOptions>(module.Configuration.GetSection(IntegrationsHttpOptions.Section));
-            module.Services.TryAddSingleton<IntegrationHttpMetrics>();
+            module.Services.TryAddSingleton(_ => new IntegrationHttpMetrics());
             module.Services.AddSingleton<IIntegrationHttpFactory, IntegrationHttpFactory>();
         }
     }
