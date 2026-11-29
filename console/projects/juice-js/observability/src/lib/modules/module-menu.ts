@@ -8,6 +8,7 @@ import { alertNotificationsGroup } from '../observability.routes';
 import { ObservabilityConsoleModule } from './console-module';
 import { InstalledModules, OBSERVABILITY_MODULES, OBSERVABILITY_MODULES_OPTIONS } from './installed-modules';
 import { composeModules } from './module-compose';
+import { ModuleMenuBadges } from './module-badges';
 
 /** The core's groups: the server names one by id, the Console owns its label and icon. Their menu ids carry an `observability-` prefix. */
 const GROUPS: readonly { id: string; label: string; icon: string }[] = [
@@ -101,6 +102,8 @@ export class ModuleMenuService extends MenuService {
 
   constructor() {
     super(inject(Injector), inject(TenantService));
+    // The modules' count badges follow the installed modules (core 2.0 M5).
+    inject(ModuleMenuBadges);
   }
 
   override getMenu() {
