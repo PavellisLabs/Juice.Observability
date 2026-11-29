@@ -52,8 +52,24 @@ namespace Juice.Observability.Tests
         /// <summary>The stack's ClickHouse reader, on a port nothing listens on: a ClickHouse that is down.</summary>
         public static string ClickHouseDown => ClickHouseReader.Replace($"Port={ClickHousePort}", "Port=9");
 
-        private static string Setting(string name, string fallback)
-            => Environment.GetEnvironmentVariable(name) is { Length: > 0 } value ? value : fallback;
+        private static string Setting(string name, string fallback) => Resolve(name, fallback, Environment.GetEnvironmentVariable);
+
+        /// <summary>
+        /// A setting from the environment, or its default. With <c>JUICE_STACK_DEPLOY</c> set (an isolated stack) a missing port or address is an error, never the
+        /// shared stack's default: that would mix the isolated stack's secrets with the shared stack's services. Only the host keeps its default.
+        /// </summary>
+        public static string Resolve(string name, string fallback, Func<string, string?> environment)
+        {
+            if (environment(name) is { Length: > 0 } value)
+            {
+                return value;
+            }
+            if (name != "JUICE_STACK_HOST" && !string.IsNullOrWhiteSpace(environment("JUICE_STACK_DEPLOY")))
+            {
+                throw new InvalidOperationException($"JUICE_STACK_DEPLOY is set (an isolated stack) but {name} is not: set every JUICE_STACK_* port and JUICE_STACK_KEYCLOAK for it (deploy/local/e2e/run-all.sh does), or unset JUICE_STACK_DEPLOY.");
+            }
+            return fallback;
+        }
 
         private static int Port(string name, int fallback) => int.Parse(Setting(name, fallback.ToString()));
 
