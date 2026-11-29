@@ -214,89 +214,9 @@ These are the `correlation` and `capacity` modules', not the core's (core 2.0 M5
 
 ## Juice Agents
 
-Everything below can be done on the Console's **Agents** page, with the same roles. The list shows each agent's state, version and
-certificate expiry. An agent's page runs diagnostics, custom actions and updates, shows each command's answer, and revokes. The API calls
-are given for scripts.
+Agents, action requests, approvals, remediation and diagnostic bundles are the `agents` module's, not the core's: enrolling a host, running a diagnostic, requesting and approving an action, rotating the command key and the agent CA, updating and revoking an agent are in that module's own guide (`docs/agents.md` in its repository), and the Agents and Approvals pages are its Console library's.
 
-**What an agent can be asked** comes from the agent itself. Each time it starts, it reports its actions, custom ones included, and what
-its host's allowlist permits (`GET …/agents/{id}/actions`). The page:
-- greys out what the host doesn't permit;
-- fills lists with the allowed values;
-- shows the host's other limits under the form.
-
-An agent older than the reports shows the built-in actions with a note. A custom action is refused with `400` until the agent has reported
-it. The agent's log says `The platform refused this agent's action report` when its build's custom actions don't hold: the reason follows.
-`agent.actions.report` in `audit_records` records each change in what an agent reports.
-
-- **Approvals.** Every action has a risk, and the platform's `Actions:Approval` says what each risk needs (see the deployment guide).
-  - **Needing no one else:** the action runs when asked.
-  - **Needing approval:** it becomes a request, with a reason, and waits on the **Approvals** page for 30 minutes. Admins approve or reject
-    it there. A rejection needs a reason, and a request needing a second person can't be approved by whoever asked.
-  - **Once approved,** the command is signed and the agent runs it at its next poll.
-  - **The same request again** while one is open is refused as a duplicate. Wait for it, or cancel it from the agent's page.
-  - **A host's allowlist** can add `"RequireApproval": true` to an action. The host then refuses any command for it that didn't come from an
-    approved request (`approval_required`).
-  - **Finding out:** the **Approvals** menu entry shows how many requests wait for you (an admin's own second-person requests don't count;
-    operators see none). The pipeline routes for the `observability.action.request.*` types (the provisioning file; `Actions:NotifyEndpoints` is refused since 2.0) get a message when a request waits, and when it's approved, rejected,
-    cancelled or expires. A webhook delivery of a request has `actionRequestId` set instead of `alertId`, and shows in that channel's
-    deliveries like any other.
-  - **Expiry:** a request nobody decided is closed as `Expired` within `Actions:SweepInterval` (30 seconds) of its deadline, recorded as
-    `action.request.expire` by `platform`.
-  - **Audit:** `action.request.*` records who asked, who decided, and every refusal.
-- **Remediation.** `service.restart` (High risk) and `files.cleanup` (Medium; a dry run is Low) act only on what the host's allowlist lists.
-  - **Aim it.** A request can name the alert that prompted it (`alertId`) or a health target (`target`; the Console offers the agent's
-    own host). It's refused, when asked and again when approved, if the alert isn't firing or the target is healthy
-    (`precondition_failed`), or their evidence is older than `Actions:StaleEvidence` (`stale_evidence`). A request whose target recovered
-    before approval is closed as `Cancelled` by `platform`.
-  - **Recovery.** Once it ran, an aimed request reads `Verifying` until health from telemetry newer than the action says the target is
-    healthy (`Verified`). If the action fails, or the target isn't seen healthy within `Actions:VerificationWindow`, it's `NotVerified`
-    with the reason. The agent reporting success is never taken as recovery. `action.request.verify` records each outcome, and the
-    notify endpoints get `action.request.verified` or `.not_verified`.
-  - **A diagnostic bundle** runs on request from the agent's page and answers with its size, what's in it, how many values were redacted,
-    and which listed logs were left out and why (missing, a link, unreadable, no room). **Download** saves the zip (operators and admins).
-    It's deleted after `Actions:BundleRetention` (14 days); a download after that says it's gone. `agent.bundle.upload` and
-    `agent.bundle.download` are audited.
-  - **A restart that fails** says why in the command's answer: `systemctl not found` (no systemd here), `systemctl restart failed (…)`
-    (the unit, or the agent's rights), or a timeout after 90 seconds.
-- **Enroll a host.** An admin creates a token with `POST …/agents/enrollment-tokens`. It is valid for an hour by default, works once,
-  and is shown once. Put it in the agent's `Agent:EnrollmentTokenFile` and start the agent. It appears in `GET …/agents`, linked to
-  the discovered host of the same name.
-- **Run a diagnostic.** `POST …/agents/{id}/commands` with `host.summary`, `disk.usage` (`pathPrefix`) or `tcp.reachability`
-  (`host`, `port`, `timeoutMs`), as an operator or admin. The command shows `Pending`, `Delivered`, then `Succeeded` with its data,
-  `Failed`, or `Rejected` with the agent's reason. One not answered before it expires, 2 minutes by default, shows `Expired`.
-- **`Rejected`** comes from the agent. `action_not_allowed` and `outside_local_bounds` mean this host's allowlist doesn't permit it,
-  and only the host's owner can change that. `invalid_signature`, `unknown_key`, `wrong_target`, `expired` and `replayed` mean the
-  command was altered, sent to the wrong agent, or the clocks are more than 2 minutes apart.
-- **`Failed` with `interrupted`** means the agent stopped while running it: it isn't run again, so issue it again if it's still needed.
-- **`Failed` with `timeout`, then `busy`,** on `disk.usage` or `host.summary`: a read on the host hung, often a network mount that stopped
-  answering. The agent keeps working; those two fail `busy` until the read returns or the agent restarts.
-- **Enrollment answers `429`:** more than 10 enrollments from that address failed in the last minute, usually a wrong or used token. Wait a
-  minute, and check the token.
-- **An agent offline.** `online` is false when it hasn't polled for 2 minutes. Its log says why: the platform is unreachable, or
-  `The platform refused this agent`, which means it was revoked or its certificate expired while it was down. To bring it back, use
-  **Bring this host back** on its page (admin): it creates a token for the host. Replace the token in the agent's token file with it.
-  - The agent notices within seconds and moves its old identity to `revoked/{agent}-{time}` in its data directory.
-  - It enrolls again with a new key, as a new agent. The revoked page then links to it.
-  - The token it last used changes nothing, so a token left in the file can't bring a revoked agent back.
-  - An agent from before 9 November doesn't do this. For one of those, delete `agent.pem` (or `agent.key` and `agent.crt`),
-    `identity.json`, `keys.json` and `commands.json` from its data directory, then restart it with the new token. Keep the rest of the
-    directory: the launcher's home may be in it.
-- **Update an agent.** `GET …/agents/packages` lists the versions offered. As an admin, `POST …/agents/{id}/commands` with
-  `agent.update` and `{ "version": "…" }`; the platform adds the package's hash. The command stays `Delivered` while the new version is
-  on trial, up to about 2 minutes. It ends `Succeeded` (`{ from, to }`) once the new version has reached the platform, and the agent's
-  `version` changes. It ends `Failed` with `rolled_back: …` when the new version exited or stayed silent, and the version before runs
-  again. Other `Failed` reasons are refusals before anything was replaced:
-  - `updates_unavailable`: no launcher, as in a plain container.
-  - `no_release_key`: the host trusts no release key.
-  - `package_mismatch`: the bytes aren't the ones the command names.
-  - `invalid_package_signature`: no release key this host trusts signed it.
-  - `invalid_package`: the zip, its manifest or its paths don't hold.
-  - `package_not_found`.
-- **After a rollback,** the launcher's log in the agent's output says why (`rolled back to version …`). The failed version is removed;
-  the version before and the one before it are kept.
-- **Revoke.** `POST …/agents/{id}/revocation` with a reason (admin). The platform refuses the agent from its next call, and its waiting
-  commands are cancelled. It's for good: the same key never gets back in. The host can return only as a new agent, with a new token (see
-  above). Enrollment, renewal, revocation and every command and result are in `audit_records` (`agent.*`).
+A site without the module keeps the six agent tables (`agents`, `agent_enrollment_tokens`, `agent_enrollment_failures`, `agent_commands`, `agent_bundles`, `action_requests`) and their rows as they are: `GET /api/v1/modules` lists `agents` under `unclaimed` while they hold any, and the core reads, expires and signs nothing from them. Pending action requests stay **Pending**: when the module returns, its sweeper expires the ones past their time, once. Approval items already in the inbox answer `interaction_unhandled`. Agents that were enrolled get no answer from the platform (the agent API is the module's): a host that sets `Agents:Enabled=true` without the module refuses to start, so this is a choice made by taking the module away, not a half-installed state.
 
 ## Backup and restore
 

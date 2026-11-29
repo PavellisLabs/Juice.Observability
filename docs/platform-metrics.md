@@ -92,7 +92,7 @@ exporter.
 
 ### Workers
 
-Each pass of discovery, health, notifications, action requests and the sampler is reported. Its outcome is
+Each pass of discovery, health, notifications and the sampler is reported. Its outcome is
 one of:
 - `success`;
 - `partial`: done, but part failed, such as some integrations of many, or one store of the sampler's two;
@@ -144,6 +144,8 @@ The rule scheduler has no single pass: it shows as busy slots instead.
 | `juice.observability.process.uptime` | gauge, s | – | Resets: the process restarted |
 
 The `slos` worker and its lease come from the SLOs module, not the core, and keep the legacy lease name `slos` so a rolling upgrade has one counter. A core-only site has neither: the worker is not in the known list and `juice.observability.worker.lease` has no `slos` series.
+
+The action request sweeper is the agents module's too (core 2.0 M5 D2): its worker, `agents-action-requests`, keeps the legacy lease and lock key `action-requests`, so a rolling upgrade runs one sweeper. A core-only site has no `action-requests` worker in the known list and no `action-requests` series.
 
 ### ClickHouse queries the platform makes
 
@@ -212,7 +214,7 @@ Every 15 s, every replica samples the platform database and ClickHouse. Pages an
 Milestone 2 (plan R6, R7) builds the status from PostgreSQL, so it never waits on ClickHouse.
 
 **Heartbeats.** Every 5 s each replica writes, in one statement, a row for every worker the platform has to `worker_heartbeats`. The
-workers are action-requests, discovery, health, notifications, rules, sampler. A row says:
+workers are discovery, health, notifications, rules, sampler. A row says:
 - whether the worker is enabled in that replica (`*:Enabled`), and its interval;
 - whether it runs under a lease, holds it, and since when;
 - when the pass in progress started;

@@ -279,7 +279,7 @@ services:
       context: ../..
       # The Juice.Notifications alphas come from GitHub Packages: the credentials nuget.config names, from the environment (secrets below).
       secrets: [github_package_username, github_package_token]
-    # The host user that owns secrets/agents (scripts/init.sh writes JUICE_UID), so keys readable by their owner only can be read here.
+    # The host user that owns the secrets (scripts/init.sh writes JUICE_UID), so keys readable by their owner only can be read here.
     user: "${JUICE_UID:-1654}"
     # A crashed API is started again: without it every worker stays down until someone notices (docs/scale-tests.md, the workers ceiling).
     restart: unless-stopped
@@ -312,30 +312,16 @@ services:
       Notifications__Inbox__Enabled: "true"
       Notifications__ConsoleUrl: http://${PUBLIC_HOST:-localhost}:5180
       Integrations__Grafana__BaseUrl: http://${PUBLIC_HOST:-localhost}:3000
-      # Juice Agent: the agent listener on 8443 (mTLS), with the keys scripts/init.sh writes.
-      Agents__Enabled: "true"
-      Agents__CaCertificateFile: /secrets/agents/ca.crt
-      Agents__CaKeyFile: /secrets/agents/ca.key
-      Agents__CommandKeyFile: /secrets/agents/command.key
-      Agents__ServerCertificateFile: /secrets/agents/listener.crt
-      Agents__ServerKeyFile: /secrets/agents/listener.key
-      # agent.update: packages dropped into ./packages are offered once release.pub verifies their signature (console/e2e/agent-update.mjs).
-      Agents__PackageDirectory: /packages
-      Agents__ReleaseKeyFiles__0: /secrets/release.pub
     volumes:
       - ./rules.json:/config/rules.json:ro
       - ./notifications-provisioning.json:/config/notifications-provisioning.json:ro
-      - ./secrets/agents:/secrets/agents:ro
-      - ./secrets/release/release.pub:/secrets/release.pub:ro
       - ./secrets/platform-otlp-token:/secrets/platform-otlp-token:ro
       - ./secrets/tls/ca.crt:/secrets/ca.crt:ro
-      - ./packages:/packages:ro
     configs:
       - source: console-config
         target: /app/wwwroot/config.json
     ports:
       - "5180:8080"
-      - "5181:8443"
     depends_on:
       postgres:
         condition: service_healthy
@@ -350,39 +336,6 @@ services:
     # Keycloak is the shared one (dev-infra), reached as keycloak:8080 on the juice-dev network.
     networks: [default, juice-dev]
 
-  # A Juice Agent on this machine, to try Phase 7. console/e2e/agent.mjs creates its enrollment token and starts it:
-  #   docker compose --profile platform --profile agent up -d agent
-  agent:
-    profiles: ["agent"]
-    build:
-      context: ../..
-      dockerfile: Dockerfile.agent
-    # The host's name, as the Collector names it in host metrics: the platform links the agent to the host it discovered by that name.
-    hostname: ${JUICE_HOST_NAME:-local-docker-host}
-    # Under its launcher, so agent.update can be tried here: the image's agent is installed into /data/home once, and updates and rollbacks
-    # happen there. The image alone runs the agent without the launcher, and a new image is how a container is normally updated.
-    entrypoint: ["dotnet", "/launcher/juice-agent-launcher.dll", "--home", "/data/home", "--seed", "/app"]
-    # The launcher exits when the agent does (other than to update): restarted, as a service manager would.
-    restart: unless-stopped
-    environment:
-      JUICE_AGENT_CONFIG: /config/agent.json
-      Agent__PlatformUrl: https://platform-api:8443
-      Agent__PlatformCaFile: /secrets/ca.crt
-      Agent__DataDirectory: /data
-      Agent__EnrollmentTokenFile: /secrets/enrollment-token
-      Agent__HostRoot: /hostfs
-      Agent__ReleaseKeyFiles__0: /secrets/release.pub
-    volumes:
-      - ./agent.json:/config/agent.json:ro
-      - ./secrets/tls/ca.crt:/secrets/ca.crt:ro
-      - ./secrets/agent-enrollment-token:/secrets/enrollment-token:ro
-      - ./secrets/release/release.pub:/secrets/release.pub:ro
-      - agent-data:/data
-      - /:/hostfs:ro
-    depends_on:
-      platform-api:
-        condition: service_healthy
-
 networks:
   # The shared dev infrastructure's network (../../../dev-infra: docker compose up -d there first), for its Keycloak.
   juice-dev:
@@ -396,7 +349,6 @@ secrets:
     environment: GITHUB_PACKAGE_TOKEN
 
 volumes:
-  agent-data:
   clickhouse-data:
   grafana-data:
   postgres-data:

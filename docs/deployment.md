@@ -37,7 +37,7 @@ The API applies database migrations on start (`Database:Migrate`). It creates th
 
 The Juice.Notifications pipeline is embedded in the API, and it is the only way the platform sends (2.0): its tables are the platform
 database's `notifications` schema, migrated right after the platform's when `Database:Migrate` is on (`Notifications:Database:Migrate`
-overrides it). Alert transitions, acknowledgements and action requests become its requests, in the same transaction; silences hold
+overrides it). Alert transitions and acknowledgements become its requests, in the same transaction (an action request's notices are the agents module's); silences hold
 escalations (`Notifications:HoldPassInterval`, 15 s, for silences that start or end by time; what a silence held is decided every
 `Notifications:ReleasePassInterval`, 2 s).
 
@@ -63,7 +63,7 @@ configuration is ignored: each of these refuses the start, with a message that n
 | Refused | Use instead |
 |---|---|
 | any `Webhooks:*` key (`Webhooks:File` included, and an empty value too) | endpoints, routes and the allowlist in the provisioning file (`Notifications:Provisioning:Path`, below); the other keys in the table that follows |
-| `Actions:NotifyEndpoints` | a route in the provisioning file for the `observability.action.request.*` types |
+| `Actions:NotifyEndpoints` | a route in the provisioning file for the `observability.action.request.*` types (the agents module's) |
 | `Notifications:Pipeline` other than `new` (`legacy`, `shadow`, empty) | remove it; `new` only logs that the key is obsolete |
 
 | 1.x key | 2.0 |
@@ -90,7 +90,7 @@ shadow run kept is settled first: an undecided hold kept for a pipeline that had
 `ManagedBy=config`, so the admin pages show them read-only; what it no longer lists is handed back to the admin pages (disabled). A file
 that names any other tenant stops the pipeline's start (readiness `notifications` is unhealthy) and writes nothing; the platform runs on.
 Secrets are `env:NAME` or `file:/path`, never in the file. A route's `match` uses the producer's labels: `type`
-(`observability.alert.firing`, `observability.alert.resolved`, `observability.action.request.*`), `rule`, `environment` and `severity`
+(`observability.alert.firing`, `observability.alert.resolved`, and the agents module's `observability.action.request.*`), `rule`, `environment` and `severity`
 (`info`, `warning` or `critical`).
 
 ```json
@@ -261,11 +261,7 @@ above), or the same on the Notifications admin pages.
   - deduplicate on `webhook-id`, since delivery is at least once.
 - **The body** is the one 1.x sent, byte for byte (proved by `BodyParityTests`, against a frozen copy of the 1.x formatter): `id`, `type`
   (`alert.firing`, `alert.resolved`), `occurredAt`, `tenant`, `escalation`, `alert` and `links`.
-- **Action requests.** A route for `observability.action.request.*` gets `action.request.created` (waiting for approval), `.approved`,
-  `.rejected`, `.cancelled` and `.expired`, signed the same way. The body has `type`, `occurredAt`, `tenant`, and `request`: `id`, `agent`
-  (`id`, `hostname`), `action`, `parameters`, `risk`, `policy`, `reason`, `requestedBy`, `requestedAt`, `expiresAt`, `state`, `decidedBy`,
-  `decidedAt` and `comment`. Slack, Teams and email get it written for people, with a link to the Console's Approvals page when
-  `Notifications:ConsoleUrl` is set.
+- **Action requests** are the agents module's (core 2.0 M5, W-29): a route for `observability.action.request.*` gets their notices from the module, signed the same way; the module's guide has the bodies.
 
 ### Escalation
 
@@ -334,17 +330,9 @@ deployment:
    - Until it has run, the workers (rules, health, discovery) see no history under the Id: rules may fire on missing data, and services
      may look silent. On a large deployment, turn the workers off until it's done.
    - A second run finds nothing to do.
-6. **Agents:**
-   - An agent that says it holds the old tenant is told the new one on its next poll. The message is signed for that agent by a command key
-     it trusts, and the agent checks that signature. An agent adopts a new tenant only from a name, so an Id never moves again.
-   - Until an agent has adopted the new tenant, its commands are signed with the old name, and so are the commands of agents too old to
-     say which tenant they hold. A command signed before the change still runs after it.
-   - Adopting the Id is one-way: an agent older than this version can't read its identity afterwards.
-   - **Before removing `JUICE_PLATFORM_PREVIOUS_TENANT_ID`**, every active agent must report the Id. Upgrade the ones that report nothing,
-     and wait for any that are offline:
-     `SELECT hostname, reported_tenant FROM agents WHERE status = 'Active' AND reported_tenant IS DISTINCT FROM '<Id>';` lists the ones left.
-     Then remove it and restart. The API warns at start while any are left; set the old name again (the `tenant.rekey` audit record has
-     it) until they catch up.
+6. **Agents:** an agent that holds the old tenant is told the new one by the agents module (the private Agent repository), which also says when
+   `JUICE_PLATFORM_PREVIOUS_TENANT_ID` can go: its guide has the check. The core no longer reads the agent tables, so it no longer warns at start
+   while agents are left; with the module on, keep the old name set until its guide says every active agent reports the Id.
 7. **Backups taken before the move:** these still carry the old name. Restore one, then run `rekey-tenant.sh` again.
 
 ## Connecting a Juice service
@@ -392,116 +380,29 @@ The local profile cuts these corners on purpose. Each one changes for a producti
 | Keycloak dev mode, demo users, password grant client | the customer's IdP; no `juice-platform-cli` client |
 | secrets in `.env` | the platform's secret store |
 | backups on the host disk | scheduled `scripts/backup.sh` and `scripts/backup-telemetry.sh` copied off the host |
-| the agent CA and command key as files from `init.sh` | kept in the secret store, the CA key offline where the deployment allows it |
 | the platform receiver (4319) published on loopback for `tests/verify.sh` | not published: the API reaches it on the internal network |
 
 The pinned versions, the rules and the provisioning file (`Notifications:Provisioning:Path`) stay the same.
 
 ## Juice Agents
 
-Agents are off unless `Agents:Enabled` is `true`, with:
+Agents, action requests, approvals, remediation and diagnostic bundles are the `agents` module (core 2.0 M5, W-29), in a separate private repository: its server package,
+the `juice-agent` binary and launcher, the agent API's listener, its Console
+library and its guide (`docs/agents.md`) hold what this section held. The `Agents:*`, `Actions:*` and `Agent:*` settings keep their names, and a
+host that adds the module reads them as before.
 
-| Setting | What |
-|---|---|
-| `Agents:CaCertificateFile`, `Agents:CaKeyFile` | the agent CA, PEM. It issues agent client certificates and nothing else: don't reuse another CA |
-| `Agents:CommandKeyFile` | an ECDSA P-256 key, PEM, that signs commands. Separate from the CA |
-| `Agents:ServerCertificateFile`, `Agents:ServerKeyFile` | the agent listener's server certificate, for the name agents use. When an intermediate issued it, put the intermediates after it in the same file: they're sent with it. Agents trust only the CA they're configured with |
-| `Agents:Port` | the agent listener, 8443 by default |
-| `Agents:CertificateLifetime` | agent certificates, 7 days by default. An agent renews when a third is left |
-| `Agents:PackageDirectory`, `Agents:ReleaseKeyFiles` | for `agent.update`: where signed agent packages are, and the release public keys, PEM, that must have signed them. Without a directory there are no updates |
-| `Agents:PreviousCaCertificateFiles`, `Agents:PreviousCommandKeyFiles` | for rotation: CAs and command keys the current ones replaced (see below) |
-| `Actions:Approval:{Low,Medium,High}` | what each risk needs before a command is signed: `None`, `Admin` or `SecondPerson`. Defaults: `None`, `Admin`, `SecondPerson` |
-| `Actions:Overrides:{action}` | the same, for one action over its risk's policy, e.g. `Actions__Overrides__agent.update=SecondPerson` |
-| `Actions:ApprovalLifetime` | how long a request waits for a decision, 30 minutes by default |
-| `Actions:SweepInterval` | how often requests past their deadline are closed as expired, and issued remediations checked for recovery, 30 seconds by default |
-| `Actions:StaleEvidence` | a request's alert or target health older than this is stale, and it's neither created nor approved on it (`stale_evidence`), 10 minutes by default |
-| `Actions:BundleRetention` | how long diagnostic bundles are kept in PostgreSQL before they're deleted, 14 days by default (each is at most 5 MB) |
-| `Actions:VerificationWindow` | how long after a remediation succeeds its target may take to be seen healthy, from telemetry newer than the action, before it's `NotVerified`, 10 minutes by default |
-
-- **The listener** serves only the agent API, and the agent API is on no other port. With agents on, Kestrel listens only on the
-  endpoints code names, so the host's own are named too, as Kestrel would have chosen them: `URLS` (or `ASPNETCORE_URLS`), otherwise
-  `HTTP_PORTS` and `HTTPS_PORTS`, otherwise 8080. Endpoints in `Kestrel:Endpoints` are left to Kestrel. A customer's own host calls
-  `ListenForAgents` and `UseAgentListener` as `Juice.Observability.Host` does.
-- **On the local stack** the agent CA and command keys are readable by their owner only, and the platform container runs as that
-  user (`JUICE_UID` in `.env`, written by `init.sh`).
-- **Behind a proxy or load balancer,** pass this port through as TCP: the client certificate is the agent's identity, and a proxy that
-  ends TLS takes it away. Every replica can serve agents.
-- **Run an agent as a service** under its launcher:
-  - systemd: `deploy/agent/juice-agent.service`, which has the install steps at its top.
-  - Windows: `deploy/agent/install-windows-service.ps1` (Administrator). It creates the `JuiceAgent` service with its own virtual account and restart on failure.
-
-  Either way, an agent that can't start exits with a failure code, 78 for invalid configuration, so the service manager sees it.
-- **Run an agent** with `Dockerfile.agent` or `dotnet juice-agent.dll`. It reads `Agent:PlatformUrl`, `Agent:PlatformCaFile`,
-  `Agent:DataDirectory` (its key and state: keep it private and persistent), `Agent:EnrollmentTokenFile`, `Agent:HostRoot` (`/hostfs`
-  in a container with the host mounted) and its allowlist, `Allowlist:Actions` (see `deploy/local/agent.json`). An empty allowlist
-  permits nothing.
-- **Remediation on a host.** Two built-in actions change the host, each only within what its allowlist lists:
-
-  ```json
-  "Allowlist": { "Actions": {
-    "service.restart": { "Services": [ "orders.service" ], "RequireApproval": true },
-    "files.cleanup": { "Folders": [ { "Path": "/var/log/legacy-app", "Pattern": "*.log", "KeepHours": 72, "Recursive": false } ] }
-  } }
-  ```
-
-  - `service.restart` restarts one service the host lists, by exact name. On Linux the agent runs `/usr/bin/systemctl` (or `/bin/systemctl`)
-    with the unit as its own argument after `--`, never through a shell or `PATH`. The agent's account needs the right to restart that
-    unit, and only that: a polkit rule allowing `org.freedesktop.systemd1.manage-units` for that unit and that account. On Windows it uses the Service Control Manager, so the
-    agent's account needs start and stop rights on that service. A host without systemd (such as a container) fails the command with
-    `systemctl not found`.
-  - `files.cleanup` deletes regular files matching `Pattern` and last written more than `KeepHours` ago, in `Path` (and below it with
-    `Recursive`). It never follows or deletes a link, never leaves the folder, and stops at 10,000 files per run. A command may ask to
-    keep files longer, never shorter. `dryRun: true` only reports what would go.
-  - An invalid entry (a root folder, a pattern with a folder in it, no keep time, a service name with anything but letters, digits and
-    `@ . _ : -`) stops the agent with exit code 78.
-- **Diagnostic bundles.** `diagnostics.bundle` (read-only, Low risk) zips the host summary and disk usage (each only if the host allows
-  `host.summary`, and `disk.usage` within its `PathPrefixes`), the agent's version and allowlist, and the last lines (200 by default, at
-  most 5,000) of each log the host lists:
-  `"diagnostics.bundle": { "LogFiles": [ "/var/log/orders/app.log" ] }`, up to 20 files, each by exact path. A log is read from at most its
-  last 512 KB, never through a link. Values that look like credentials (`password=`, `token:`, `api_key=`, `AccountKey=`,
-  `SharedAccessKey=`, a `Bearer` token, the password in `scheme://user:password@host`) are replaced with `[redacted]`. That's a safety net, not a guarantee: list only logs you'd hand to an operator. The zip is at most 5 MB; a
-  log that doesn't fit is left out and named in the answer. The agent uploads it to the platform, which keeps it for
-  `Actions:BundleRetention`. Anyone who sees the agent sees it exists; only operators and admins download it, audited as
-  `agent.bundle.download`.
-- **Updating agents.** An agent updates itself only when it runs under its launcher, `juice-agent-launcher --home DIR --seed DIR`,
-  started by a service manager that restarts it (systemd, a container restart policy). `--seed` installs the published agent it
-  names when that version isn't installed yet. The host must also list `agent.update` in its allowlist and trust a release key in
-  `Agent:ReleaseKeyFiles`. That key is set on the host, never by the platform. A container started from `Dockerfile.agent` runs the
-  agent without the launcher and is updated by its image; `deploy/local` runs the launcher, to try updates.
-- **Releasing a package.** Make a release key pair once and keep the private key offline:
-  `dotnet run deploy/agent/pack.cs -- --new-key release.key`. For each release, publish the agent and sign it with
-  `dotnet run deploy/agent/pack.cs -- --publish DIR --key release.key --out PACKAGES`. Copy the zip and its `.sig` into
-  `Agents:PackageDirectory`. The signature is the one `openssl dgst -sha256 -sign` makes, so either tool can sign or check it. The
-  platform offers only packages that `Agents:ReleaseKeyFiles` verifies, and whose manifest names the version in the file name.
-- **Custom actions.** A customer can add actions of their own to the agent, as code in their own agent build. There are no scripts or commands:
-  requirements §8 rules them out.
-  - Reference the `Juice.Observability.Agent` package from a console program and derive from `AgentAction<TParameters>`:
-    - a name with your own prefix (`acme.queue_depth`);
-    - a description;
-    - `Changing` if it alters the host (then admins only);
-    - a `Timeout`, 10 seconds by default and at most 5 minutes;
-    - a parameter record of `string`, `int`, `long` and `bool`, bounded with `[MaxLength]` (required on strings), `[Range]`,
-      `[RegularExpression]` and `[AllowedValues]`.
-
-    Start it with `return await JuiceAgent.RunAsync(args, a => a.Add<QueueDepth>());`. The package writes the `manifest.json` the
-    launcher needs. `samples/Juice.Observability.Agent.Sample` is a complete example.
-  - Ship it like any agent release: publish it, sign it with `pack.cs`, and install it with `agent.update`.
-  - List the action in the host's `Allowlist:Actions`. `"Values": { "param": ["a", "b"] }` limits a parameter to those values.
-  - An action with an invalid name or schema, or a name used twice or taken from a built-in, stops the agent with exit code 78.
-  - Each time it starts, the agent reports its actions and what the host permits (`POST /agent/v1/actions`). The platform:
-    - signs a custom action only as the agent described it, and checks its parameters against that description narrowed to the host's
-      bounds;
-    - issues it under the approval policy for its risk: a changing one is Medium unless it declares more, so it needs an admin.
-
-    The agent checks everything again before running.
-- **Rotating the command key.** Generate a new key and set it as `Agents:CommandKeyFile`. Put the old one in
-  `Agents:PreviousCommandKeyFiles`. The old key signs an announcement of the new one, and each agent takes it at its next poll; it then
-  trusts the new key and the one that announced it, and no older ones. Remove the old key once every agent has polled. An agent offline
-  through two rotations has to enroll again.
-- **Rotating the agent CA.** Set the new CA as `Agents:CaCertificateFile` and `Agents:CaKeyFile`. Put the old certificate (not its key)
-  in `Agents:PreviousCaCertificateFiles`. Certificates the old CA issued still get in, and each agent gets one from the new CA at its
-  next renewal. Remove the old certificate after one `Agents:CertificateLifetime`. The listener's server certificate is separate:
-  agents trust it through their own `Agent:PlatformCaFile`.
+- **Without the module** the core has no agent listener, API or page. A host with `Agents:Enabled=true` and no `agents` module refuses to start and
+  says so: install and add the module, or set `Agents:Enabled` to `false`. An enrolled agent is never half-trusted.
+- **Upgrading a host that runs agents.** Add the `agents` module to the host in the same release (its package pins the core version it was built for), or
+  take `Agents:Enabled` out of its configuration and accept that enrolled agents get no answer. The local stack (`deploy/local`) no longer sets the
+  `Agents__*` keys, mounts the agent keys or builds an agent image, and `scripts/init.sh` no longer writes the agent CA, command key or release key;
+  a stack that carries the module brings those with it.
+- **The data stays.** The six tables (`agents`, `agent_enrollment_tokens`, `agent_enrollment_failures`, `agent_commands`, `agent_bundles` and
+  `action_requests`) keep their rows, which no core code reads. `GET /api/v1/modules` lists `agents` under `unclaimed` while they hold any.
+  Pending action requests stay Pending: nothing expires them until the module returns, when its sweeper expires them once.
+- **Approval items** in the Console's inbox answer `interaction_unhandled` until the module is back.
+- **The wire protocol `/agent/v1/*` and its port** are the module's, unchanged: enrolled agents keep working against a host with the module, with no
+  re-enrolment.
 
 ## Sizing and scaling
 
@@ -542,9 +443,9 @@ with the Collector's ClickHouse pool at 32 connections, on a ClickHouse already 
 
 - **More API replicas** carry more of the Console and the API: searches (each replica runs at most `ClickHouse:Api:MaxConcurrent`
   at once), reads and the notification pipeline's stages and the outbox delivery, which every replica runs, claiming each delivery so none is sent twice.
-- **Five workers run in one replica at a time:** discovery, health, rules, notification planning and agent action requests.
+- **Four workers run in one replica at a time:** discovery, health, rules and notification planning (a module's workers, such as the agents' action request sweeper, are leased the same way).
   The replica that holds a worker's PostgreSQL advisory lock runs it; the others skip their passes. When it stops or loses its
-  database connection, another takes over within a pass (30 s for discovery, health and action requests; seconds for rules and
+  database connection, another takes over within a pass (30 s for discovery and health; seconds for rules and
   notifications); the log says `This replica now runs {worker}`. A worker doesn't get faster with more replicas: its levers are its
   own settings.
 - **Workers on their own replicas:** to keep the workers off the API replicas, turn them off there, and on in one or two worker
@@ -556,7 +457,6 @@ with the Collector's ClickHouse pool at 32 connections, on a ClickHouse already 
   | Health | `Health:Enabled` | – |
   | Rules | `Rules:Enabled` | – |
   | Notification pipeline stages | `Notifications:Stages:Run` | the pipeline's stages in that replica |
-  | Agent action requests | `Agents:Enabled` | the agent listener in that replica |
 
 - **ClickHouse is one node, and scales up:** more cores for the bursts, more memory for the merges. A second node (a replica for
   searches, or shards) is new infrastructure: the roadmap's trigger table applies, with an ADR first.

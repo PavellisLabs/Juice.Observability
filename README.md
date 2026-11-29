@@ -11,12 +11,9 @@ Turns telemetry from Juice services into a resource model, health, rules, alerts
 | `src/Juice.Observability.Discovery` | Discovery: reads Collector-stamped telemetry from ClickHouse and reconciles services, instances, environments, resources and dependencies |
 | `src/Juice.Observability.Health` | Health evaluation: instances, services and applications per environment, and hosts, from ClickHouse evidence |
 | `src/Juice.Observability.Rules` | Typed scheduled rules over ClickHouse templates and the alert lifecycle |
-| `src/Juice.Observability.Notifications` | The platform as a producer of the embedded Juice.Notifications pipeline: alert transitions, acknowledgements and action requests become its requests in the same transaction; silences hold them; the default templates reproduce the 1.x webhook, Slack, Teams and email bodies |
+| `src/Juice.Observability.Notifications` | The platform as a producer of the embedded Juice.Notifications pipeline: alert transitions and acknowledgements become its requests in the same transaction; silences hold them; the default templates reproduce the 1.x webhook, Slack, Teams and email bodies |
 | `src/Juice.Observability.Api` | `/api/v1` (OIDC, tenant-scoped) and the background workers, as a library (`AddJuiceObservability`, `MapJuiceObservability`) |
 | `src/Juice.Observability.Host` | The reference host (the image): the API library and the Console on one origin |
-| `src/Juice.Observability.Agents` | Juice Agent control plane: the agent CA, enrollment and revocation, the mTLS agent listener, signed read-only commands |
-| `src/Juice.Observability.Agent.Contracts` | What the platform and the agent agree on: the signed command envelope, the typed actions and their bounds |
-| `src/Juice.Observability.Agent` | Juice Agent (`juice-agent`, `Dockerfile.agent`): runs on a host, connects only outbound, and runs only what its local allowlist permits |
 | `test/Juice.Observability.Tests` | Unit tests, and integration tests against the running local stack |
 
 ## Build and test
@@ -128,9 +125,6 @@ page's `nextCursor`).
 | `GET /api/v1/tenants/{tenantId}/alerts/{alertId}/related` | what happened around an alert, ranked with the reason for every point, labelled as correlation |
 | `GET /api/v1/tenants/{tenantId}/search?q=` | a trace id or W3C `traceparent`, a span id (last 24 h) or services by name |
 | `POST /api/v1/tenants/{tenantId}/alerts/{alertId}/acknowledgement` | acknowledge an open alert: `operator` or `admin`; send `Idempotency-Key` to retry safely |
-| `POST …/agents/enrollment-tokens` | a one-time token to enroll one agent (admin), shown once, valid 5 minutes to 24 hours |
-| `GET …/agents?all=`, `GET …/agents/{id}`, `POST …/agents/{id}/revocation` | enrolled agents and whether they are online; revoking (admin, with a reason) refuses the agent from its next call |
-| `POST …/agents/{id}/commands`, `GET …/agents/{id}/commands`, `…/commands/{commandId}` | issue a read-only diagnostic (operator or admin) and read what the agent reported, refusals included |
 
 A resource's detail also carries its health per environment and each instance's state. With
 `Integrations:Grafana:BaseUrl` set, a service and an alert also carry a link to the optional Grafana overview; without
@@ -366,11 +360,7 @@ Configuration, secrets and receiver guidance are in [docs/deployment.md](docs/de
 
 ## Juice Agent
 
-A Juice Agent runs on a host and answers read-only diagnostics: `host.summary`, `disk.usage` and `tcp.reachability`. It connects only outbound, to the platform's agent listener (`Agents:Port`, 8443; 5181 on the local stack), over mTLS. It enrolls once with a one-time token from an admin, sending a CSR for a key it generates and keeps, and renews its 7-day certificate itself.
-
-Every command is signed by the platform's command key and checked again by the agent before it runs: the signature, that it names this agent and tenant, its time window and lifetime, its nonce (a replay is refused), the action and its parameter bounds, and this host's own allowlist, which wins over a valid signature. There is no action that runs a command, a script or an executable.
-
-An admin can update an agent with `agent.update` to a package signed by a release key, kept offline. The host must trust that key in its own configuration, and the platform can't supply one. The agent's launcher runs the new version on trial: it keeps the version if it reaches the platform within 2 minutes, and goes back to the version before otherwise. The platform's command key and agent CA can be rotated without enrolling agents again. See [Phase 7 acceptance](docs/phase-7-acceptance.md), the [runbook](docs/runbook.md#juice-agents) and [deployment](docs/deployment.md#juice-agents).
+Agents, action requests, approvals, remediation and diagnostic bundles are the `agents` module (core 2.0), in a separate private repository: the agent API's listener, the `juice-agent` binary and its Console pages are not in this one. A host with `Agents:Enabled=true` and no `agents` module refuses to start. The tables keep their rows ([docs/deployment.md](docs/deployment.md#juice-agents)).
 
 ## License
 

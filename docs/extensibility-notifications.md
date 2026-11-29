@@ -24,13 +24,14 @@ public void ConfigureServices(IModuleServicesBuilder module)
 
 - **Key.** `observability.<module>.<name>`, or a *moved key* no module has claimed yet. The moved keys are `CoreMovedNotificationTypes.All`: the action
   approval (`observability.action.approval`) and the action request events (`observability.action.request.*`). The agents module claims them, with
-  `AddNotificationTypes(ObservabilityTypes.ActionRequests())`, exactly as the core declared them before, so no new type version is written.
+  `AddNotificationTypes`, declaring them exactly as the core did before D2 (the keys, schema, workflow, templates and actions), so no new type version is written.
+  The core keeps the keys as public contract (`CoreMovedNotificationTypes.All`, `ObservabilityTypes.ActionApproval`, `ApproveAction`, `RejectAction`, `ForPlatformEvent`), pinned by a test; it holds no declaration of its own.
 - **Refused** with a `ModuleCompositionException`, and nothing declared: a key outside the module's prefix that isn't an unclaimed moved key; a core type
   (`ObservabilityTypes.Core()`: `observability.alert.firing` and `observability.alert.resolved`), even for a module whose name makes the prefix fit; a key
   another module declared; a moved key claimed twice; the same key twice; more than 50 types in one module.
 - **Declared at start.** Valid types are appended to the embedded options' `Types`, after the core's, in composition order, and declared with the
   platform's application when the pipeline starts, like the core's. The embedded `Types` of a host with no external module equal
-  `ObservabilityTypes.All()` in order and content. A declaration that is unchanged is not a new version.
+  `ObservabilityTypes.Core()` and the incident notices, in order and content (the action request types are the agents module's). A declaration that is unchanged is not a new version.
 - **A bad type** (a schema or workflow the pipeline refuses) is not checked at composition: Juice.Notifications has no public pre-check yet. The
   pipeline's start fails instead, loudly: readiness reports `notifications`, the host stays up, and the dead-man alarm reports `not-started` when it is
   configured. Fix the declaration and restart.

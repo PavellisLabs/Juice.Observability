@@ -63,13 +63,13 @@ private modules are green; the switches are temporary.
 
 ## The switches
 
-`Modules:{escalation|agents}:Internal` (default `true`). Correlation and capacity have no switch since core 2.0 M5 D1: their code, routes, Console pages, calibration
-file and reserved names are gone from the core, `correlation` and `capacity` are module names anyone may take, and their rows are reported in `unclaimed` until a module
+`Modules:escalation:Internal` (default `true`). Correlation and capacity (D1) and agents (D2) have no switch: their code, routes, Console pages, calibration
+file and reserved names are gone from the core, `correlation`, `capacity` and `agents` are module names anyone may take, and their rows are reported in `unclaimed` until a module
 adopts them. For the others, off, the core composes none of that feature: its routes, hosted services, Console
 pages and menu entries, notification types, chat providers and templates, and listener are gone, its tenant-root route segments and its reserved module name are
 free, and the module that took it over registers them. Rows stay: with a feature off and no module for it, `/api/v1/modules` lists it in `unclaimed`. While a
-feature is on the core carries it and nothing is unclaimed. `Agents:Enabled=true` with no `agents` module (the core's own off) refuses the host's start and says
-so.
+feature is on the core carries it and nothing is unclaimed. The `agents` switch is gone with its code (D2): the core carries no agents, so `agents` has no switch and is
+unclaimed whenever its tables hold rows and no `agents` module is added. `Agents:Enabled=true` with no `agents` module refuses the host's start and says so.
 
 ## Reads, merges and telemetry
 
@@ -127,7 +127,7 @@ so.
   recipients (`recipient_not_allowed`: the inbox is off, or the `signed-in` resolver is disabled, on this replica): it is logged and counted as
   `juice.observability.notifications.refused{call=send,code=inbox_off}`, and the module's other sends and rows still commit. Every other refusal of it, and every refusal of `Enqueue`, still fails the save.
 - `AddInboxDecisions<T>()`: the core keeps the one inbox handler and its check of the token and the tenant (403 before any module is called); it passes a decision
-  only to the module that declared the type. A type nobody decides (the approval with agents off) answers `interaction_unhandled`.
+  only to the module that declared the type. A type nobody decides (the approval with no agents module) answers `interaction_unhandled`.
 
 ## Listeners
 

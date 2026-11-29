@@ -39,7 +39,7 @@ require_free_ports() {
 
 # The drill's project and its volumes gone (an earlier run's, interrupted or kept): every profile's containers, then any volume left.
 remove_project() {
-  docker compose -p "$1" --profile platform --profile test --profile grafana --profile agent down -v --remove-orphans >> "$log" 2>&1
+  docker compose -p "$1" --profile platform --profile test --profile grafana down -v --remove-orphans >> "$log" 2>&1
   docker volume ls -q --filter "label=com.docker.compose.project=$1" | xargs -r docker volume rm >> "$log" 2>&1
 }
 
