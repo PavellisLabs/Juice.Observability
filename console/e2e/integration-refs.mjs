@@ -64,7 +64,7 @@ try {
   await as('setup', async () => {
     const plugin = plugins.find(p => p.key === PLUGIN_KEY);
     const secret = plugin.secrets?.[0]?.name ?? 'token';
-    const made = await api('alice', 'POST', `${root}/instances`, { pluginKey: PLUGIN_KEY, name, config: { outcome: 'Succeeded' }, secretRefs: { [secret]: SECRET_REF } },
+    const made = await api('alice', 'POST', `${root}/instances`, { pluginKey: PLUGIN_KEY, name, config: { outcome: 'Succeeded', baseUrl: 'https://jobs.example.test' }, secretRefs: { [secret]: SECRET_REF } },
       { 'Idempotency-Key': randomBytes(8).toString('hex') });
     expect(made.status === 201 || made.status === 200, `create: ${made.status} ${made.text.slice(0, 200)}`);
     created = made.body;

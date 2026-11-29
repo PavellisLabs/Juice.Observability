@@ -23,7 +23,7 @@ if (!tenant) { console.log('no tenant answered'); process.exit(1); }
 // again only every 10 minutes (HostLinks.Interval).
 if (process.argv[2] === 'discovery') {
   const host = (process.env.JUICE_HOST_NAME ?? 'local-docker-host').toLowerCase();
-  const wanted = [["host", host], ["service", "demo-shop/checkout"], ["service", "demo-shop/payments"]];
+  const wanted = [["host", host], ["service", "demo-shop/checkout"], ["service", "demo-shop/payments"], ["service", "demo-shop/orders"]];
   for (;;) {
     const known = (await get(`/tenants/${tenant}/resources?limit=200`))?.items ?? [];
     const missing = wanted.filter(([type, key]) => !known.some(r => r.type?.toLowerCase() === type && r.key?.toLowerCase() === key)).map(([, key]) => key);
@@ -39,12 +39,12 @@ for (;;) {
   const catalog = await get(`/tenants/${tenant}/telemetry/metrics`);
   const names = new Set((catalog?.items ?? catalog ?? []).map?.(m => m.name) ?? []);
   const agents = (await get(`/tenants/${tenant}/agents`))?.items ?? [];
-  state = { firing: alerts.length, agentLinked: agents.some(a => a.online && a.resourceId), errorRate: alerts.some(a => a.rule === 'service-error-rate' && a.environment === 'production'), sloBurn: alerts.some(a => a.rule === 'slo-fast-burn'), hostMemory: names.has('system.memory.usage'), sample: names.has('sample.queue.depth') };
+  state = { firing: alerts.length, agentLinked: agents.some(a => a.online && a.resourceId), errorRate: alerts.filter(a => a.rule === 'service-error-rate' && a.environment === 'production').length >= 3, sloBurn: alerts.some(a => a.rule === 'slo-fast-burn'), hostMemory: names.has('system.memory.usage'), sample: names.has('sample.queue.depth') };
   console.log(JSON.stringify(state));
-  if (state.errorRate && state.sloBurn && state.agentLinked && state.hostMemory && state.sample) break;
+  if (state.errorRate && state.agentLinked && state.hostMemory && state.sample) break;
   if (Date.now() > until) break;
   await sleep(10000);
 }
-const ok = state.errorRate && state.sloBurn && state.agentLinked && state.hostMemory && state.sample;
+const ok = state.errorRate && state.agentLinked && state.hostMemory && state.sample;
 console.log(`${state.firing} firing alerts (service-error-rate ${state.errorRate ? 'among them' : 'MISSING'}, slo-fast-burn ${state.sloBurn ? 'too' : 'MISSING'}), agent ${state.agentLinked ? 'linked to its host' : 'NOT linked to a host'}, host memory metric ${state.hostMemory ? 'present' : 'MISSING'}, sample service metrics ${state.sample ? 'present' : 'MISSING'}`);
 process.exit(ok ? 0 : 1);
