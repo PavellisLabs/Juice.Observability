@@ -68,7 +68,7 @@ namespace Juice.Observability.Tests.Integrations.Outbound
             await using var host = await IntegrationHealthHost.StartAsync();
             var id = await host.AddAsync();
             using var admin = host.Host.As("admin");
-            var url = $"/api/v1/tenants/{host.Host.TenantId}/integrations/{id}/destinations";
+            var url = $"/api/v1/tenants/{host.Host.TenantId}/integrations/instances/{id}/destinations";
             using var read = await admin.GetAsync(url, Ct);
             host.Control.CollectDelay = TimeSpan.FromSeconds(4);
 

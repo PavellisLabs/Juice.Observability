@@ -15,7 +15,7 @@ namespace Juice.Observability.Tests.Integrations.Outbound
     {
         private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-        private static string Url(IntegrationHealthHost host, Guid id) => $"/api/v1/tenants/{host.Host.TenantId}/integrations/{id}/destinations";
+        private static string Url(IntegrationHealthHost host, Guid id) => $"/api/v1/tenants/{host.Host.TenantId}/integrations/instances/{id}/destinations";
 
         private static object Body(params object[] destinations) => new { destinations };
 
@@ -169,7 +169,7 @@ namespace Juice.Observability.Tests.Integrations.Outbound
             var key = (await platform.Tenants.AsNoTracking().SingleAsync(t => t.Id == other, Ct)).Key;
             var id = await host.AddAsync();
             using var client = host.Host.As("admin", key);
-            var (response, _) = await SendAsync(client, HttpMethod.Put, $"/api/v1/tenants/{other}/integrations/{id}/destinations", Body(Entry("a.example.com")), ifMatch: "\"1\"");
+            var (response, _) = await SendAsync(client, HttpMethod.Put, $"/api/v1/tenants/{other}/integrations/instances/{id}/destinations", Body(Entry("a.example.com")), ifMatch: "\"1\"");
             Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
             Assert.Equal("[]", (await host.GetAsync(id)).Destinations);
             Assert.Equal(1, await platform.AuditRecords.CountAsync(a => a.Operation == "integrations.destinations.update" && a.Outcome == AuditOutcome.Denied && a.TenantId == other, Ct));
@@ -185,7 +185,7 @@ namespace Juice.Observability.Tests.Integrations.Outbound
             var id = await host.AddAsync();
             // The other tenant's own admin, naming the deployment tenant's instance on its own route: not found, for a read and for a write.
             using var client = host.Host.As("admin", key);
-            var route = $"/api/v1/tenants/{other}/integrations/{id}/destinations";
+            var route = $"/api/v1/tenants/{other}/integrations/instances/{id}/destinations";
             Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(client, HttpMethod.Get, route)).Response.StatusCode);
             // The write is refused earlier still (the deployment's own tenant only), so it can't even probe for the id.
             Assert.Equal(HttpStatusCode.Forbidden, (await SendAsync(client, HttpMethod.Put, route, Body(Entry("a.example.com")), ifMatch: "\"1\"")).Response.StatusCode);

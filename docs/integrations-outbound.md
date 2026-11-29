@@ -21,7 +21,7 @@ An entry is `host`, `port` (default 443), `internal` (default false) and `allowH
 
 ### API
 
-`GET` and `PUT /api/v1/tenants/{tenantId}/integrations/{id}/destinations`, body `{ "destinations": [ { "host", "port", "internal", "allowHttp" } ] }`.
+`GET` and `PUT /api/v1/tenants/{tenantId}/integrations/instances/{id}/destinations`, body `{ "destinations": [ { "host", "port", "internal", "allowHttp" } ] }`.
 
 - `GET` is for anyone who can read the instance. The response carries the list and the instance's `etag`. The instance DTO has `destinations` too.
 - `PUT` replaces the whole list. It is **Admin only, in the deployment's own tenant**, and needs `If-Match` with the instance's etag (428 without,
