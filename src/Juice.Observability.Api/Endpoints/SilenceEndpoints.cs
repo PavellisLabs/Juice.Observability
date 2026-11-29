@@ -44,7 +44,10 @@ namespace Juice.Observability.Api.Endpoints
         public static readonly TimeSpan MaxWeeklyLength = TimeSpan.FromHours(72);
         public static readonly TimeSpan MaxAhead = TimeSpan.FromDays(90);
 
-        public static RouteGroupBuilder MapSilenceEndpoints(this RouteGroupBuilder tenant, bool escalationPolicies = true)
+        public static RouteGroupBuilder MapSilenceEndpoints(this RouteGroupBuilder tenant) => tenant.MapSilenceEndpoints(escalationPolicies: true);
+
+        /// <summary>Silences and, while the core carries escalation (<paramref name="escalationPolicies"/>, core 2.0 M5), the escalation policies.</summary>
+        public static RouteGroupBuilder MapSilenceEndpoints(this RouteGroupBuilder tenant, bool escalationPolicies)
         {
             tenant.MapGet("/silences", ListAsync);
             tenant.MapPost("/silences", CreateAsync);
