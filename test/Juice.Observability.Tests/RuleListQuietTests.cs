@@ -213,6 +213,40 @@ namespace Juice.Observability.Tests
         }
 
         [Fact]
+        public async Task List_up_down_counter_reported_as_delta_and_cumulative_is_not_quiet_Async()
+        {
+            // One cumulative series is a level the rule can read, so a delta series beside it doesn't make the rule quiet.
+            LocalStack.RequireAvailable();
+            var (metric, service) = ($"rq.{_run}.both", $"rq-{_run}-both");
+            var at = DateTimeOffset.UtcNow.AddMinutes(-1);
+            await LocalStack.SendAsync("metrics", OtlpMetrics.Sum([("service.name", service)], metric, OtlpMetrics.Delta, false, at.AddMinutes(-10), [("p", "d")], (at, 3)));
+            await LocalStack.SendAsync("metrics", OtlpMetrics.Sum([("service.name", service)], metric, OtlpMetrics.Cumulative, false, at.AddMinutes(-10), [("p", "c")], (at, 3)));
+            for (var i = 0; i < 100 && int.Parse(await LocalStack.ClickHouseAsync(
+                $"SELECT count() FROM otel.otel_metrics_sum WHERE MetricName = '{metric}' AND JuiceTenant = '{LocalStack.TenantKey}'")) < 2; i++)
+                await Task.Delay(200, Ct);
+            await using var database = await LocalStack.CreateDatabaseAsync();
+            var definition = new RuleDefinition
+            {
+                Key = "both-rule", Name = "both-rule", Template = RuleTemplate.MetricThreshold, Threshold = 10, Window = TimeSpan.FromMinutes(5),
+                Metric = new MetricSpec { Name = metric, Kind = MetricKind.UpDownCounter, Aggregation = MetricAggregation.Last },
+            };
+            await using (var db = database.Context())
+            {
+                db.Rules.Add(new Rule
+                {
+                    TenantId = (await db.Tenants.SingleAsync(Ct)).Id, Key = definition.Key, Name = definition.Name, Template = definition.Template, Severity = definition.Severity,
+                    Definition = definition.ToJson(), DefinitionHash = definition.Hash(), Enabled = true, LoadedAt = DateTimeOffset.UtcNow, ManagedBy = ManagedBy.Api,
+                });
+                await db.SaveChangesAsync(Ct);
+            }
+            await using var factory = new ApiFactory(database);
+            using var client = factory.CreateClient();
+            var (viewer, _, _, tenant) = await Caller.AllAsync(client, database);
+
+            Assert.Equal(JsonValueKind.Null, (await ListAsync(viewer, tenant))["both-rule"].GetProperty("quiet").ValueKind);
+        }
+
+        [Fact]
         public async Task List_request_cancel_still_cancels_Async()
         {
             using var cancel = new CancellationTokenSource();
