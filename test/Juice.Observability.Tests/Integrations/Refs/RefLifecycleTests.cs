@@ -3,6 +3,7 @@ using Juice.Observability.Data;
 using Juice.Observability.Extensibility;
 using Juice.Observability.Tests.Integrations.Health;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using static Juice.Observability.Tests.Integrations.Refs.RefData;
 
@@ -193,6 +194,70 @@ namespace Juice.Observability.Tests.Integrations.Refs
             await host.OnePassAsync();
 
             Assert.Single(await host.RefsAsync(instance));
+        }
+
+        [Fact]
+        public async Task Sweep_of_deleted_subjects_skips_rows_a_commit_holds()
+        {
+            await using var host = await IntegrationHealthHost.StartAsync(EveryPass);
+            var (_, service, _) = await ReportAsync(host);
+            await using var db = host.Platform();
+            await using var side = new Npgsql.NpgsqlConnection(db.Database.GetConnectionString());
+            await side.OpenAsync(Ct);
+            await using var held = await side.BeginTransactionAsync(Ct);
+            await using (var lockRows = new Npgsql.NpgsqlCommand("SELECT id FROM integrations.entity_mappings FOR UPDATE; SELECT id FROM integrations.relationship_evidence FOR UPDATE", side, held))
+            {
+                await lockRows.ExecuteNonQueryAsync(Ct);
+            }
+            await SqlAsync(host, $"DELETE FROM services WHERE id = '{service}'");
+
+            // The service is gone, so its mapping and evidence are due; a commit holds both rows, so the sweep leaves them and doesn't wait.
+            var pass = host.OnePassAsync();
+            await Task.WhenAny(pass, Task.Delay(3000, Ct));
+            Assert.True(pass.IsCompleted, "the sweep waited for a locked row");
+            Assert.Equal((1L, 1L), (await CountAsync(host, "entity_mappings"), await CountAsync(host, "relationship_evidence")));
+            await held.CommitAsync(Ct);
+            await pass;
+            await host.OnePassAsync();
+            Assert.Equal((0L, 0L), (await CountAsync(host, "entity_mappings"), await CountAsync(host, "relationship_evidence")));
+        }
+
+        /// <summary>Runs the purge once the commit has read its rows and is about to save: the moment the commit would otherwise lose a row to it.</summary>
+        private sealed class SweepBeforeSave(IServiceProvider services) : SaveChangesInterceptor
+        {
+            public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(DbContextEventData eventData, InterceptionResult<int> result,
+                CancellationToken cancellationToken = default)
+            {
+                await using var scope = services.CreateAsyncScope();
+                await scope.ServiceProvider.GetRequiredService<IntegrationRefSweeper>().SweepIfDueAsync(cancellationToken);
+                return result;
+            }
+        }
+
+        [Fact]
+        public async Task Commit_keeps_long_superseded_mapping_and_stale_evidence_the_purge_comes_for_meanwhile()
+        {
+            await using var host = await IntegrationHealthHost.StartAsync(EveryPass);
+            var (instanceId, service, resource) = await ReportAsync(host);
+            await SqlAsync(host, "UPDATE integrations.entity_mappings SET superseded_at = now() - interval '31 days'; UPDATE integrations.relationship_evidence SET stale_at = now() - interval '31 days'");
+
+            await using var scope = host.Services.CreateAsyncScope();
+            var connection = scope.ServiceProvider.GetRequiredService<IntegrationsDbContext>().Database.GetConnectionString();
+            var options = new DbContextOptionsBuilder<IntegrationsDbContext>().UseNpgsql(connection).AddInterceptors(new SweepBeforeSave(host.Services)).Options;
+            await using var db = new IntegrationsDbContext(options);
+            var instance = await db.Instances.SingleAsync(i => i.Id == instanceId, Ct);
+            var shop = CoreEntityRef.Service("shop", "checkout");
+            var orders = CoreEntityRef.Resource(CoreResourceType.Database, "orders-db");
+            var batch = new SinkBatch([], [new BufferedMapping("sample.job", "j1", shop, MappingBasis.Identifier, "same name, again", 1f)],
+                [new BufferedRelationship(shop, IntegrationRelation.UsesDatabase, orders, "conn, again", null)]);
+            var resolved = new ResolvedEntities(new Dictionary<CoreEntityRef, Guid> { [shop] = service, [orders] = resource }, new Dictionary<string, Guid>());
+
+            await using var transaction = await db.Database.BeginTransactionAsync(Ct);
+            await RefCommit.WriteAsync(db, instance, batch, resolved, new IntegrationsOptions(), DateTimeOffset.UtcNow, Ct);
+            await transaction.CommitAsync(Ct);
+
+            Assert.Equal("same name, again", Assert.Single(await host.MappingsAsync()).Evidence);
+            Assert.Equal("conn, again", Assert.Single(await host.EdgesAsync()).Evidence);
         }
 
         [Fact]

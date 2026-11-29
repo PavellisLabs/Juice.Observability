@@ -72,7 +72,12 @@ namespace Juice.Observability.Api.Integrations
             }
             if (gone.Count > 0)
             {
-                await db.Mappings.Where(m => gone.Contains(m.Id)).ExecuteDeleteAsync(ct);
+                // Locked rows (a commit is refreshing them) are skipped, as in the purge above; the next window pass finds them again.
+                var ids = gone.ToArray();
+                await db.Database.ExecuteSqlAsync($"""
+                    WITH doomed AS (SELECT id FROM integrations.entity_mappings WHERE id = ANY({ids}) ORDER BY id FOR UPDATE SKIP LOCKED)
+                    DELETE FROM integrations.entity_mappings m USING doomed WHERE m.id = doomed.id
+                    """, ct);
             }
         }
 
@@ -94,7 +99,11 @@ namespace Juice.Observability.Api.Integrations
                 || (r.TargetResourceId is { } t && !resources.Contains((t, r.TenantId)))).Select(r => r.Id).ToList();
             if (gone.Count > 0)
             {
-                await db.Relationships.Where(r => gone.Contains(r.Id)).ExecuteDeleteAsync(ct);
+                var ids = gone.ToArray();
+                await db.Database.ExecuteSqlAsync($"""
+                    WITH doomed AS (SELECT id FROM integrations.relationship_evidence WHERE id = ANY({ids}) ORDER BY id FOR UPDATE SKIP LOCKED)
+                    DELETE FROM integrations.relationship_evidence r USING doomed WHERE r.id = doomed.id
+                    """, ct);
             }
         }
 

@@ -36,6 +36,19 @@ export function capValues(values: Record<string, string>): Record<string, string
   return Object.fromEntries(Object.entries(values).map(([k, v]) => [k, typeof v === 'string' && v.length > MAX_ATTRIBUTE_VALUE ? `${v.slice(0, MAX_ATTRIBUTE_VALUE)}…` : v]));
 }
 
+/**
+ * A 400 from the declare call, as a line: the tenant message only for the "subject isn't there" answer (a `subjectId` error that says so), otherwise
+ * the server's own field errors ("note: too long"), falling back to its title.
+ */
+export function badRequestText(error: unknown): string {
+  const errors = (error as { error?: { errors?: Record<string, unknown> } } | undefined)?.error?.errors;
+  const fields = errors && typeof errors === 'object' ? Object.entries(errors) : [];
+  const lines = fields.flatMap(([field, messages]) => (Array.isArray(messages) ? messages : [messages]).filter(m => typeof m === 'string').map(m => `${field}: ${m}`));
+  const notFound = fields.some(([field, messages]) => field === 'subjectId' && Array.isArray(messages) && messages.some(m => typeof m === 'string' && m.includes('of this tenant')));
+  if (notFound) return 'That subject isn’t in this tenant.';
+  return lines.length ? lines.join('; ') : problemText(error);
+}
+
 const sameType =(a: string, b: DeclarableSubject) => a.toLowerCase() === b;
 const SUBJECT_TYPES: { type: DeclarableSubject; label: string }[] = [{ type: 'service', label: 'Service' }, { type: 'resource', label: 'Resource' }];
 
@@ -272,7 +285,7 @@ export class ExternalRefPage {
     if (status === 412) { this.stale.set(true); return; }
     this.actionError.set(status === 403 ? 'Declaring a mapping needs the admin role in this deployment’s tenant.'
       : status === 428 ? 'Reload the reference before changing it.'
-      : status === 400 ? 'That subject isn’t in this tenant.' : problemText(e));
+      : status === 400 ? badRequestText(e) : problemText(e));
   }
 
   private done() {

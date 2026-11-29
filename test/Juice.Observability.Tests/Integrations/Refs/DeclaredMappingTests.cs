@@ -378,6 +378,30 @@ namespace Juice.Observability.Tests.Integrations.Refs
         }
 
         [Fact]
+        public async Task List_is_newest_first_across_pages()
+        {
+            await using var host = await IntegrationHealthHost.StartAsync();
+            var s = await SetupAsync(host);
+            foreach (var id in new[] { "j2", "j3" })
+            {
+                await Task.Delay(5, Ct);
+                await host.RunAsync(s.Instance, sinks => sinks.ExternalRefs.Upsert(new("sample.job", id, id)));
+            }
+
+            var seen = new List<string>();
+            string? cursor = null;
+            do
+            {
+                var page = await s.Admin.GetFromJsonAsync<JsonElement>(s.Base + "?limit=1" + (cursor is null ? "" : "&cursor=" + Uri.EscapeDataString(cursor)), Ct);
+                seen.AddRange(page.GetProperty("items").EnumerateArray().Select(i => i.GetProperty("externalId").GetString()!));
+                cursor = page.GetProperty("nextCursor").GetString();
+            }
+            while (cursor is not null);
+
+            Assert.Equal(["j3", "j2", "j1"], seen);
+        }
+
+        [Fact]
         public async Task List_and_detail_shapes_filters_and_paging()
         {
             await using var host = await IntegrationHealthHost.StartAsync();

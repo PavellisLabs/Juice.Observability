@@ -54,9 +54,10 @@ namespace Juice.Observability.Api.Integrations
             if (after is not null)
             {
                 var last = after.After;
-                query = query.Where(r => r.Id.CompareTo(last) > 0);
+                query = query.Where(r => r.Id.CompareTo(last) < 0);
             }
-            var rows = await query.OrderBy(r => r.Id).Take(take + 1).ToListAsync(ct);
+            // Newest first: the id is a version 7 uuid, which sorts by creation time.
+            var rows = await query.OrderByDescending(r => r.Id).Take(take + 1).ToListAsync(ct);
             var page = rows.Take(take).ToList();
             var items = await BuildAsync(page, includeHistory: false, tenantId, db, platform, now, ct);
             return Results.Ok(new Page<ExternalRefDto>(items, rows.Count > take ? new PageCursor("r", page[^1].Id).Encode() : null));

@@ -193,6 +193,47 @@ namespace Juice.Observability.Tests.Integrations.Refs
             Assert.Equal("5 writes refused: invalid 2, not declared 1, over limit 2", new RefusedWrites(2, 1, 2).Detail);
         }
 
+        /// <summary>A dictionary that is clean the first time it is enumerated and holds markup and a control character after that.</summary>
+        private sealed class ChangingAttributes : IReadOnlyDictionary<string, string>
+        {
+            public int Enumerations;
+
+            private IEnumerable<KeyValuePair<string, string>> Current()
+                => Enumerations++ == 0 ? [new("owner", "team")] : [new("owner", "bad\nvalue"), new("Bad Key", "x")];
+
+            public IEnumerator<KeyValuePair<string, string>> GetEnumerator() => Current().GetEnumerator();
+
+            System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+
+            public int Count => 1;
+
+            public IEnumerable<string> Keys => Current().Select(p => p.Key);
+
+            public IEnumerable<string> Values => Current().Select(p => p.Value);
+
+            public string this[string key] => Current().First(p => p.Key == key).Value;
+
+            public bool ContainsKey(string key) => Current().Any(p => p.Key == key);
+
+            public bool TryGetValue(string key, out string value)
+            {
+                value = Current().FirstOrDefault(p => p.Key == key).Value;
+                return value is not null;
+            }
+        }
+
+        [Fact]
+        public void Attributes_are_read_once_what_is_checked_is_what_is_stored()
+        {
+            var sinks = Make();
+            var attributes = new ChangingAttributes();
+            Assert.Equal(SinkWrite.Accepted, sinks.ExternalRefs.Upsert(Ref(attributes: attributes)));
+            sinks.Seal();
+            var stored = Assert.Single(sinks.Batch().Refs).Attributes;
+            Assert.Equal(new Dictionary<string, string> { ["owner"] = "team" }, stored);
+            Assert.Equal(1, attributes.Enumerations);
+        }
+
         [Fact]
         public void Writes_are_counted_by_sink_and_result()
         {

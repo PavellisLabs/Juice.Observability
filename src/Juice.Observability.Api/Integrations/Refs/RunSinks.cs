@@ -164,12 +164,13 @@ namespace Juice.Observability.Api.Integrations
             public SinkWrite Upsert(ExternalRefInput reference)
             {
                 var key = reference is null ? default : (reference.Kind, reference.ExternalId);
+                // The plugin's dictionary is read once; what is checked is what is stored.
+                var copied = SinkChecks.TrySnapshot(reference?.Attributes, out var attributes);
                 return owner.Write(RefsSink, owner._canRef,
-                    () => reference is not null && SinkChecks.Kind(reference.Kind, owner._module) && SinkChecks.Text(reference.ExternalId) && SinkChecks.Text(reference.DisplayName)
-                        && SinkChecks.Attributes(reference.Attributes),
+                    () => reference is not null && copied && SinkChecks.Kind(reference.Kind, owner._module) && SinkChecks.Text(reference.ExternalId) && SinkChecks.Text(reference.DisplayName)
+                        && SinkChecks.Attributes(attributes),
                     () => owner._refs.ContainsKey(key) || owner._refs.Count < owner._options.MaxRefsPerRun,
-                    () => owner._refs[key] = new BufferedRef(reference!.Kind, reference.ExternalId, reference.DisplayName,
-                        new Dictionary<string, string>(reference.Attributes ?? new Dictionary<string, string>(), StringComparer.Ordinal)));
+                    () => owner._refs[key] = new BufferedRef(reference!.Kind, reference.ExternalId, reference.DisplayName, attributes));
             }
         }
 
