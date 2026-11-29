@@ -59,7 +59,7 @@ namespace Juice.Observability.Tests.Integrations.Sample
         public static IntegrationDescriptor Descriptor(int configVersion = 1) => new(
             Key, "Sample jobs", "1.0.0", new HashSet<IntegrationCapability>
             {
-                IntegrationCapability.Discovery, IntegrationCapability.Health, IntegrationCapability.Metadata, IntegrationCapability.Correlation, IntegrationCapability.Relationship,
+                IntegrationCapability.Discovery, IntegrationCapability.Health, IntegrationCapability.Metadata, IntegrationCapability.Correlation, IntegrationCapability.Relationship, IntegrationCapability.Events,
             },
             new IntegrationConfigSchema(configVersion,
             [
@@ -72,7 +72,7 @@ namespace Juice.Observability.Tests.Integrations.Sample
                 new("timeout", IntegrationFieldKind.Duration, "Timeout", Min: 1, Max: 600),
             ]),
             new IntegrationConfigSchema(1, [new("projects", IntegrationFieldKind.StringList, "Projects", MaxItems: 10, MaxLength: 40)]),
-            [new IntegrationSecretSpec("token", "API token")],
+            [new IntegrationSecretSpec("token", "API token"), new IntegrationSecretSpec("apiToken", "Outbound API token", Required: false)],
             ["jobs.read"], TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(1));
 
         public async Task<ValidationReport> ValidateAsync(IntegrationRunContext context, CancellationToken ct)

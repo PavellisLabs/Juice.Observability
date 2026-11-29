@@ -10,15 +10,24 @@ namespace Juice.Observability.Api.Integrations
         {
             var registry = services.GetRequiredService<IIntegrationPluginRegistry>();
             var options = services.GetRequiredService<IOptions<IntegrationsOptions>>().Value;
-            var declared = registry.TryGet(instance.PluginKey, out var descriptor)
-                ? descriptor.Secrets.Select(s => s.Name).ToHashSet(StringComparer.Ordinal)
+            var known = registry.TryGet(instance.PluginKey, out var descriptor);
+            var declared = known
+                ? descriptor!.Secrets.Select(s => s.Name).ToHashSet(StringComparer.Ordinal)
                 : [];
             var references = JsonSerializer.Deserialize<Dictionary<string, string>>(instance.SecretRefs) ?? [];
             var secrets = new InstanceSecrets(references, declared, options);
             var logger = new ScrubbingLogger(services.GetRequiredService<ILoggerFactory>().CreateLogger($"Juice.Integration.{instance.PluginKey}"), () => secrets.Values);
+            // The client and the telemetry are the run's own: tracked in the scope, so they are closed when the runner disposes them, or at the scope's end.
+            var resources = services.GetRequiredService<RunResources>();
+            var http = resources.Track(services.GetRequiredService<IIntegrationHttpFactory>().Create(instance, descriptor ?? Unknown(instance.PluginKey), secrets));
+            var telemetry = resources.Track(services.GetRequiredService<IIntegrationTelemetryFactory>().Create(instance, secrets));
             return new IntegrationRunContext(instance.Id, instance.TenantId, instance.PluginKey, Parse(instance.Config), instance.ConfigVersion, Parse(instance.Scope),
-                secrets, checkpoints, services.GetRequiredService<TimeProvider>(), logger);
+                secrets, checkpoints, services.GetRequiredService<TimeProvider>(), logger, http, telemetry);
         }
+
+        /// <summary>A plugin that is no longer installed: it declares nothing, so nothing is allowed for it.</summary>
+        private static IntegrationDescriptor Unknown(string key) => new(key, key, "0", new HashSet<IntegrationCapability>(), new IntegrationConfigSchema(0, []),
+            new IntegrationConfigSchema(0, []), [], [], TimeSpan.Zero, TimeSpan.Zero);
 
         /// <summary>The secret values this context handed out so far: what its plugin's text is scrubbed of.</summary>
         public static IReadOnlyCollection<string> ResolvedValues(IntegrationRunContext context) => (context.Secrets as InstanceSecrets)?.Values ?? [];

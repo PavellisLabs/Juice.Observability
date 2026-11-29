@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The Roslyn analyzer packed into Juice.Observability.Extensibility (analyzers/dotnet/cs): JOI0001 fails the build of an integration plugin that uses raw
+       HTTP or sockets instead of IntegrationRunContext.Http (I3). It is not a package of its own and is never referenced as an analyzer by this repository. -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <IncludeSymbols>false</IncludeSymbols>
+    <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
+    <!-- One rule: no release-tracking files. -->
+    <NoWarn>$(NoWarn);RS2008</NoWarn>
+    <Description>Roslyn analyzer for Juice Observability integration plugins.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- No PrivateAssets: the analyzer's tests (a project reference) need Roslyn too. -->
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
+  </ItemGroup>
+
+</Project>
