@@ -65,8 +65,14 @@ try {
     await alice.locator('[data-testid=integration-new]').waitFor({ timeout: 20000 });
     await alice.click('[data-testid=integration-new]');
     await alice.locator('[data-testid=integration-form]').waitFor();
-    await alice.fill('[data-testid=if-name]', name);
-    await alice.fill('[data-testid="if-config.outcome"]', 'Succeeded').catch(async () => alice.selectOption('[data-testid="if-config.outcome"]', 'Succeeded'));
+    // A person has to be able to click into the Name field. (On release/2.0 the field is laid out 0 px wide on this form: invisible and unclickable. The
+    // check records that as its own problem, and the fill is forced so the rest of the journey still runs.)
+    const nameBox = await alice.locator('[data-testid=if-name]').boundingBox();
+    if (!nameBox || nameBox.width < 40) problems.push(`create: the Name input is ${nameBox?.width ?? 0} px wide, so it can't be clicked or seen (Console bug: the integration form's layout)`);
+    await alice.fill('[data-testid=if-name]', name, { force: true });
+    // Required by the plugin's schema (sample.jobs: baseUrl, a string matching ^https?://).
+    await alice.fill('[data-testid="if-config.baseUrl"]', 'https://jobs.example.test');
+    await alice.selectOption('[data-testid="if-config.outcome"]', 'Succeeded');
     const secret = alice.locator('[data-testid^="if-secret."]').first();
     expect(await secret.getAttribute('type') === 'text', 'the secret is asked for as a reference in a text input');
     await secret.fill(SECRET_REF);
@@ -96,7 +102,7 @@ try {
   await as('force-failure', async () => {
     await alice.click('[data-testid=integration-edit]');
     await alice.locator('[data-testid=integration-form]').waitFor();
-    await alice.fill('[data-testid="if-config.outcome"]', 'Failed').catch(async () => alice.selectOption('[data-testid="if-config.outcome"]', 'Failed'));
+    await alice.selectOption('[data-testid="if-config.outcome"]', 'Failed');
     await alice.click('[data-testid=integration-save]');
     await alice.locator('[data-testid=integration-state]').filter({ hasText: 'Configured' }).waitFor({ timeout: 20000 });
     await alice.click('[data-testid=integration-validate]');

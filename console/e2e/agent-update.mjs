@@ -79,7 +79,11 @@ for (const version of [good, broken]) if (!offered.includes(version)) problems.p
 
 step('operators-cant');
 const byOperator = await api('operator', 'POST', `${agentsPath}/${agent.id}/commands`, { action: 'agent.update', parameters: { version: good } });
-if (byOperator.status !== 403) problems.push(`an operator issued an update: ${byOperator.status}`);
+// An update is Medium risk (Phase 8): an operator may not issue it directly. The platform answers 409 "Approval required" and points to the action requests,
+// which an admin approves (e2e/approvals.mjs); a viewer is refused outright (403). Either way nothing is issued.
+if (byOperator.status !== 409 || byOperator.body?.title !== 'Approval required') problems.push(`an operator issued an update: ${byOperator.status} ${JSON.stringify(byOperator.body)}`);
+const byViewer = await api('viewer', 'POST', `${agentsPath}/${agent.id}/commands`, { action: 'agent.update', parameters: { version: good } });
+if (byViewer.status !== 403) problems.push(`a viewer issued an update: ${byViewer.status}`);
 
 async function update(version, expected) {
   const issued = await api('admin', 'POST', `${agentsPath}/${agent.id}/commands`, { action: 'agent.update', parameters: { version } });

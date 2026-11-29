@@ -21,12 +21,12 @@ for (;;) {
   const alerts = (await get(`/tenants/${tenant}/alerts?state=firing&limit=200`))?.items ?? [];
   const catalog = await get(`/tenants/${tenant}/telemetry/metrics`);
   const names = new Set((catalog?.items ?? catalog ?? []).map?.(m => m.name) ?? []);
-  state = { firing: alerts.length, hostMemory: names.has('system.memory.usage'), sample: names.has('sample.queue.depth') };
+  state = { firing: alerts.length, errorRate: alerts.some(a => a.rule === 'service-error-rate'), hostMemory: names.has('system.memory.usage'), sample: names.has('sample.queue.depth') };
   console.log(JSON.stringify(state));
-  if (state.firing > 0 && state.hostMemory && state.sample) break;
+  if (state.errorRate && state.hostMemory && state.sample) break;
   if (Date.now() > until) break;
   await sleep(10000);
 }
-const ok = state.firing > 0 && state.hostMemory && state.sample;
-console.log(`${state.firing} firing alerts, host memory metric ${state.hostMemory ? 'present' : 'MISSING'}, sample service metrics ${state.sample ? 'present' : 'MISSING'}`);
+const ok = state.errorRate && state.hostMemory && state.sample;
+console.log(`${state.firing} firing alerts (service-error-rate ${state.errorRate ? 'among them' : 'MISSING'}), host memory metric ${state.hostMemory ? 'present' : 'MISSING'}, sample service metrics ${state.sample ? 'present' : 'MISSING'}`);
 process.exit(ok ? 0 : 1);

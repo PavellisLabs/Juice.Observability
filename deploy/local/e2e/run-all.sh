@@ -160,14 +160,18 @@ traffic_pid=$!
 echo "== enroll the agent"
 node e2e/agent.mjs >"$logs/agent-enroll.log" 2>&1 && say "agent enrolled" || say "agent enrollment FAILED (see $logs/agent-enroll.log)"
 
+echo "== seed (environment local: logs and error traces for paging-check)"
+node "$(native "$here")/seed.mjs" >"$logs/seed.log" 2>&1 && say "seeded: $(tail -1 "$logs/seed.log")" || say "seed FAILED (see $logs/seed.log)"
+
 echo "== wait for the demo alerts and the host and sample data"
 node "$(native "$here")/wait-for-demo.mjs" >"$logs/wait-for-demo.log" 2>&1 && say "demo data ready: $(tail -1 "$logs/wait-for-demo.log")" || say "demo data NOT ready: $(tail -1 "$logs/wait-for-demo.log")"
 
 # ── 4. Journeys and tests ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-# Order: the agent first; what revokes, updates or re-enrolls it last.
-journeys=(agent agents-console approvals-badge approvals bundle remediation correlation forms-layout inventory modules paging-check platform rule-editor slos
-  tenant traceparent-check integrations journey ip-signin agent-custom agent-update agent-reenroll)
+# Order matters: agent-custom installs the agent build with the remediations and leaves the signed packages that agents-console, approvals and remediation
+# need on offer, and agent-update (a good package, a broken one that rolls back) runs after it; what revokes the agent (agent-reenroll) is last.
+journeys=(agent agent-custom agent-update agents-console approvals-badge approvals bundle remediation correlation forms-layout inventory modules paging-check platform
+  rule-editor slos tenant traceparent-check integrations journey ip-signin agent-reenroll)
 # Any journey added to console/e2e later still runs: appended after the ordered ones.
 for f in e2e/*.mjs; do
   n="$(basename "$f" .mjs)"

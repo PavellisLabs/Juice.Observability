@@ -229,6 +229,12 @@ index (above).
 | `tests/restore-drill.sh` | Backs up the platform database and the telemetry database, restores each into a scratch database, compares tables, reports the time. |
 | `tests/load.sh [duration]` | telemetrygen v0.163.0 at the §9 reference rates (1,000 spans/s, 10,000 metric points/s, 1,000 logs/s) over authenticated TLS, with a freshness probe every 10 s. Reports p50/p95 freshness, stored counts, and Collector refused/dropped counts. Fails if p95 > 30 s. |
 
+### Every browser journey and gated stack test, on a stack of its own
+
+`e2e/run-all.sh` brings up an isolated stack (own compose project, free ports, own Keycloak, own secrets; the API with the test plugin `sample.jobs`),
+runs every `console/e2e/*.mjs` journey and the `HostCollector_*` and `SampleService_*` tests against it, writes a summary and tears it down with
+`down -v`. The shared stack is never touched. See [e2e/README.md](e2e/README.md).
+
 ### Measured (2026-10-30)
 
 Hardware: Windows 11 developer workstation, Docker Desktop 29.9.1.

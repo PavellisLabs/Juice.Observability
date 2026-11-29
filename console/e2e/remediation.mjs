@@ -92,9 +92,12 @@ await step(operator, 'dry-run-needs-no-approval', async () => {
   await pick(operator, 'folder', '/tmp');
   await operator.click('[data-testid=command-param-dryRun]');
   await operator.fill('[data-testid=request-reason]', 'remediation e2e: what would go');
+  const requestsBefore = await operator.locator('[data-testid=requests] tbody tr').count();
   await operator.click('[data-testid=command-issue]');
-  await operator.waitForSelector('[data-testid=command-issued] >> text=Needs no approval');
+  // A dry run needs no approval: the Console issues the command at once (no "waits for an admin" notice, and no request is made).
   const text = await outcome(operator, 'files.cleanup');
+  expect(!(await operator.locator('[data-testid=command-issued]').innerText().catch(() => '')).includes('runs once approved'), 'the dry run was sent for approval');
+  expect(await operator.locator('[data-testid=requests] tbody tr').count() === requestsBefore, 'the dry run made an approval request');
   expect(/filesRemoved\s*1/.test(text) && /dryRun\s*true/.test(text), `the dry run's answer: ${text}`);
   expect(inAgent(`test -f ${old}`).ok, 'the dry run deleted the old file');
 });
