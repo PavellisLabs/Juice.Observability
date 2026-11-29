@@ -93,12 +93,12 @@ grep -q "^COMPOSE_PROJECT_NAME=$project\$" "$run/.env" || { echo "init.sh did no
 echo "== free ports"
 read -r -a ports < <(node -e '
 const net = require("net");
-const want = 13, got = [], servers = [];
+const want = 15, got = [], servers = [];
 (function next() {
   if (got.length === want) { console.log(got.join(" ")); servers.forEach(s => s.close()); return; }
   const s = net.createServer().listen(0, "127.0.0.1", () => { got.push(s.address().port); servers.push(s); next(); });
 })();')
-names=(CLICKHOUSE OTLP_GRPC OTLP_HTTP PLATFORM_OTLP COLLECTOR_METRICS COLLECTOR_HEALTH TEST_COLLECTOR TEST_COLLECTOR_METRICS POSTGRES API AGENT GRAFANA KEYCLOAK)
+names=(CLICKHOUSE OTLP_GRPC OTLP_HTTP PLATFORM_OTLP COLLECTOR_METRICS COLLECTOR_HEALTH TEST_COLLECTOR TEST_COLLECTOR_METRICS POSTGRES API AGENT GRAFANA KEYCLOAK INTEGRATIONS_OTLP TEST_INTEGRATIONS)
 {
   echo ""
   echo "# The isolated e2e stack (deploy/local/e2e/run-all.sh): free ports, the repository the images are built from."
@@ -143,6 +143,7 @@ export JUICE_STACK_DEPLOY="$run_native"
 export JUICE_STACK_HOST=127.0.0.1
 export JUICE_STACK_POSTGRES_PORT=$E2E_POSTGRES_PORT JUICE_STACK_CLICKHOUSE_PORT=$E2E_CLICKHOUSE_PORT
 export JUICE_STACK_TEST_COLLECTOR_PORT=$E2E_TEST_COLLECTOR_PORT JUICE_STACK_COLLECTOR_PORT=$E2E_OTLP_HTTP_PORT
+export JUICE_STACK_INTEGRATIONS_PORT=$E2E_INTEGRATIONS_OTLP_PORT JUICE_STACK_TEST_INTEGRATIONS_PORT=$E2E_TEST_INTEGRATIONS_PORT
 export JUICE_STACK_API_PORT=$E2E_API_PORT JUICE_STACK_GRAFANA_PORT=$E2E_GRAFANA_PORT
 export JUICE_STACK_KEYCLOAK="http://localhost:$E2E_KEYCLOAK_PORT" KEYCLOAK="http://localhost:$E2E_KEYCLOAK_PORT"
 export BASE="http://localhost:$E2E_API_PORT"

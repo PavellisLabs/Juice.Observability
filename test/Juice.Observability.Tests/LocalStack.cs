@@ -41,6 +41,12 @@ namespace Juice.Observability.Tests
         /// <summary>The deployment's own Collector, OTLP HTTP (<c>JUICE_STACK_COLLECTOR_PORT</c>, default 4318).</summary>
         public static int CollectorPort => Port("JUICE_STACK_COLLECTOR_PORT", 4318);
 
+        /// <summary>The test Collector's integration receiver, OTLP HTTP (<c>JUICE_STACK_TEST_INTEGRATIONS_PORT</c>, default 14320).</summary>
+        public static int TestIntegrationsPort => Port("JUICE_STACK_TEST_INTEGRATIONS_PORT", 14320);
+
+        /// <summary>The deployment's own Collector, integration receiver (<c>JUICE_STACK_INTEGRATIONS_PORT</c>, default 4320).</summary>
+        public static int IntegrationsPort => Port("JUICE_STACK_INTEGRATIONS_PORT", 4320);
+
         /// <summary>The platform API and Console (<c>JUICE_STACK_API_PORT</c>, default 5180).</summary>
         public static int ApiPort => Port("JUICE_STACK_API_PORT", 5180);
 
@@ -140,6 +146,9 @@ namespace Juice.Observability.Tests
                 return null;
             }
         }
+
+        /// <summary>The stack folder the tests use (see <see cref="ResolveDeployDirectory"/>), or null when there is none.</summary>
+        public static string? DeployDirectory => Directory.Value;
 
         private static readonly Lazy<Dictionary<string, string>> Env = new(() => Directory.Value is null ? [] :
             File.ReadAllLines(Path.Combine(Directory.Value, ".env"))
