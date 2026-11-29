@@ -231,7 +231,8 @@ namespace Juice.Observability.Tests
             {
                 Assert.Empty(await db.Database.GetPendingMigrationsAsync(Ct));
                 Assert.Equal(db.Database.GetMigrations(), await db.Database.GetAppliedMigrationsAsync(Ct));
-                Assert.EndsWith("_RemoveLegacyNotifications", db.Database.GetMigrations().Last(), StringComparison.Ordinal);
+                // The head moves with every migration, so it isn't pinned: the one that removes the legacy tables is applied, and the check below says they are gone.
+                Assert.Contains(db.Database.GetMigrations(), m => m.EndsWith("_RemoveLegacyNotifications", StringComparison.Ordinal));
             }
             await AssertLegacyGoneAsync(database);
         }
