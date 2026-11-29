@@ -8,6 +8,7 @@ using Juice.Observability.Api;
 using Juice.Observability.Api.Modules;
 using Juice.Observability.Extensibility;
 using Juice.Observability.Notifications;
+using Juice.Observability.Notifications.Incidents;
 using Juice.Observability.Tests.Modules;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
@@ -37,6 +38,13 @@ namespace Juice.Observability.Tests.ModuleNotifications
 
         private static string Hash(IEnumerable<TypeDeclaration> types)
             => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join("\n", types.Select(t => JsonSerializer.Serialize(t))))));
+
+        /// <summary>What the host declares: the core's alert types, the incident notices (hardening H1), then the action requests the agents module claims.</summary>
+        private static IEnumerable<TypeDeclaration> WithIncidents(IEnumerable<TypeDeclaration> baseTypes)
+        {
+            var all = baseTypes.ToList();
+            return [.. all.Take(2), .. IncidentTypes.All(), .. all.Skip(2)];
+        }
 
         private static TypeDeclaration Declare(string key) => NotifySampleModule.Declare(key);
 
@@ -86,7 +94,7 @@ namespace Juice.Observability.Tests.ModuleNotifications
             {
                 Assert.Contains("core type", Refused<NotifySampleModule>(builder).Message);
             }
-            Assert.Equal(ObservabilityTypes.All().Select(t => t.Key), Keys(builder.Services));
+            Assert.Equal(WithIncidents(ObservabilityTypes.All()).Select(t => t.Key), Keys(builder.Services));
         }
 
         [Fact]
@@ -108,7 +116,7 @@ namespace Juice.Observability.Tests.ModuleNotifications
         {
             var builder = Core();
             // The agents module claimed the action request types as it composed.
-            Assert.Equal(ObservabilityTypes.ActionRequests().Select(t => t.Key), Keys(builder.Services).Skip(2));
+            Assert.Equal(ObservabilityTypes.ActionRequests().Select(t => t.Key), Keys(builder.Services).Skip(2 + IncidentTypes.All().Count()));
             using (NotifySampleModule.Use(() => [Declare(ObservabilityTypes.ActionApproval)]))
             {
                 var e = Refused<NotifySampleModule>(builder);
@@ -151,7 +159,7 @@ namespace Juice.Observability.Tests.ModuleNotifications
             {
                 builder.AddObservabilityModule<NotifySampleModule>();
             }
-            Assert.Equal(2 + 8 + 50, Keys(builder.Services).Length);
+            Assert.Equal(2 + IncidentTypes.All().Count() + 8 + 50, Keys(builder.Services).Length);
         }
 
         [Fact]
@@ -191,10 +199,14 @@ namespace Juice.Observability.Tests.ModuleNotifications
             var builder = Core();
             var embedded = Embedded(builder.Services).Types;
             var all = ObservabilityTypes.All().ToList();
-            Assert.Equal(all.Select(t => t.Key), embedded.Select(t => t.Key));
-            Assert.Equal(Hash(all), Hash(embedded));
+            // The incident notices (H1) are the core's too, after the alert types; the rest is exactly what the core declared before them.
+            Assert.Equal(WithIncidents(all).Select(t => t.Key), embedded.Select(t => t.Key));
+            var incidentKeys = IncidentTypes.All().Select(t => t.Key).ToHashSet();
+            var rest = embedded.Where(t => !incidentKeys.Contains(t.Key)).ToList();
+            Assert.Equal(Hash(all), Hash(rest));
+            Assert.Equal(Hash(IncidentTypes.All()), Hash(embedded.Where(t => incidentKeys.Contains(t.Key))));
             // Pinned from base (the declarations as the core made them, before the agents module declared the action requests): a change here is a new type version.
-            Assert.True(BaseHash == Hash(embedded), Hash(embedded));
+            Assert.True(BaseHash == Hash(rest), Hash(rest));
             Assert.Equal(CoreMovedNotificationTypes.All.Order(), ObservabilityTypes.ActionRequests().Select(t => t.Key).Order());
             Assert.Equal(["observability.alert.firing", "observability.alert.resolved"], ObservabilityTypes.Core().Select(t => t.Key));
         }

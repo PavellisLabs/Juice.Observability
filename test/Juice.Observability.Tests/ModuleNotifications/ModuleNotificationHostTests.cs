@@ -6,6 +6,7 @@ using Juice.Notifications.Types;
 using Juice.Observability.Api;
 using Juice.Observability.Data;
 using Juice.Observability.Notifications;
+using Juice.Observability.Notifications.Incidents;
 using Juice.Observability.Tests.Modules;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
@@ -71,7 +72,11 @@ namespace Juice.Observability.Tests.ModuleNotifications
             {
             }
 
-            Assert.Equal(before, await RowsAsync(database));
+            // The core's own types are the same rows; the incident notices (hardening H1) are new types at version 1, not new versions of any.
+            var after = await RowsAsync(database);
+            Assert.Equal(before, after.Where(row => !row.StartsWith("observability.incident.", StringComparison.Ordinal)).ToList());
+            Assert.Equal(IncidentTypes.All().Count(), after.Count(row => row.StartsWith("observability.incident.", StringComparison.Ordinal)));
+            Assert.All(after, row => Assert.Contains("@1#", row));
             Assert.All(before, row => Assert.Contains("@1#", row));
         }
 
@@ -84,7 +89,7 @@ namespace Juice.Observability.Tests.ModuleNotifications
             await using var second = await ModuleTestHost.StartAsync(b => b.AddObservabilityModule<NotifySampleModule>(), database, hostedServices: true);
 
             Assert.Equal(1, await CountAsync(database, $"SELECT count(*) FROM notifications.notification_types WHERE key = '{NotifySampleModule.Ping}'"));
-            Assert.Equal(ObservabilityTypes.All().Count() + 1, await CountAsync(database, "SELECT count(*) FROM notifications.notification_types"));
+            Assert.Equal(ObservabilityTypes.All().Count() + IncidentTypes.All().Count() + 1, await CountAsync(database, "SELECT count(*) FROM notifications.notification_types"));
         }
 
         [Fact]
