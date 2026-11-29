@@ -10,9 +10,10 @@ const base = process.env.BASE;
 const until = Date.now() + Number(process.env.WAIT_MS ?? 1200000);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-const token = (await (await fetch(`${keycloakUrl}/realms/juice/protocol/openid-connect/token`, { method: 'POST',
-  body: new URLSearchParams({ grant_type: 'password', client_id: 'juice-platform-cli', username: 'alice', password: env.KEYCLOAK_DEMO_PASSWORD }) })).json()).access_token;
-const get = async path => { try { const r = await fetch(`${base}/api/v1${path}`, { headers: { Authorization: `Bearer ${token}` } }); return r.ok ? await r.json() : null; } catch { return null; } };
+let token = null, tokenAt = 0;
+const freshToken = async () => { if (token && Date.now() - tokenAt < 120000) return token; token = (await (await fetch(`${keycloakUrl}/realms/juice/protocol/openid-connect/token`, { method: 'POST',
+  body: new URLSearchParams({ grant_type: 'password', client_id: 'juice-platform-cli', username: 'alice', password: env.KEYCLOAK_DEMO_PASSWORD }) })).json()).access_token; tokenAt = Date.now(); return token; };
+const get = async path => { try { const r = await fetch(`${base}/api/v1${path}`, { headers: { Authorization: `Bearer ${await freshToken()}` } }); return r.ok ? await r.json() : null; } catch { return null; } };
 const tenant = (await get('/tenants'))?.items?.[0]?.id;
 if (!tenant) { console.log('no tenant answered'); process.exit(1); }
 
