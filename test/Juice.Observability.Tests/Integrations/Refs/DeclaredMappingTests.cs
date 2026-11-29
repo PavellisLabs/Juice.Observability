@@ -316,13 +316,32 @@ namespace Juice.Observability.Tests.Integrations.Refs
             }
 
             // Both start while another transaction holds the row: neither can get past the lock.
+            // The declare is started first and waited for until Postgres says it is blocked on the lock, and only then the run: the lock is granted in the order
+            // of arrival, so the declare (whose ETag is still current) goes first, whatever the machine's load.
+            async Task WaitForLockWaitersAsync(int count)
+            {
+                var until = DateTime.UtcNow.AddSeconds(30);
+                while (true)
+                {
+                    await using var probe = new Npgsql.NpgsqlCommand("SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'", side, held);
+                    if (Convert.ToInt32(await probe.ExecuteScalarAsync(Ct)) >= count)
+                    {
+                        return;
+                    }
+                    Assert.True(DateTime.UtcNow < until, $"{count} waiter(s) never blocked on the lock");
+                    await Task.Delay(25, Ct);
+                }
+            }
+
             var declare = PutAsync(s.Admin, s.Declared(), new { subjectId = s.Pay }, etag);
+            await WaitForLockWaitersAsync(1);
             var run = host.RunAsync(s.Instance, sinks =>
             {
                 ReportJob(sinks);
                 sinks.Mappings.Map("sample.job", "j1", CoreEntityRef.Service("shop", "checkout"), MappingBasis.Rule, "rule");
             });
-            await Task.Delay(1500, Ct);
+            await WaitForLockWaitersAsync(2);
+            await Task.Delay(300, Ct);
             Assert.False(declare.IsCompleted, "the declare went on while the reference was locked");
             Assert.False(run.IsCompleted, "the run's commit went on while the reference was locked");
             Assert.DoesNotContain(await host.MappingsAsync(), m => m.Basis is StoredBasis.Declared or StoredBasis.Rule);
