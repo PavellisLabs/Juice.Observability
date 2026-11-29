@@ -127,6 +127,9 @@ $_layout-tokens: (bg: bg, surface: surface, border: border, text: text, muted: m
   .jc-field-sm { width: 150px; }
   .jc-field-md { width: 180px; }
   .jc-field-wide { min-width: 320px; flex: 1; }
+  // Material gives every mat-form-field `min-width: 0`, and its sheet loads after this one: on the class alone a wide field has a zero flex basis
+  // and a zero minimum, so in a flex row that is full it shrinks to nothing (the integration form's Name input was 0 px wide). Element + class wins.
+  mat-form-field.jc-field-wide { min-width: 320px; flex: 1 1 320px; }
   .jc-lookup { display: flex; align-items: center; gap: 4px; border: 1px solid var(--jc-border); border-radius: 6px; padding: 2px 8px; background: var(--jc-surface);
     input { border: 0; outline: 0; background: transparent; color: inherit; width: 240px; font: inherit; padding: 6px 0; }
     mat-icon { color: var(--jc-muted); font-size: 18px; height: 18px; width: 18px; } }
@@ -296,7 +299,7 @@ $_layout-tokens: (bg: bg, surface: surface, border: border, text: text, muted: m
     // Stacked panes: the page scrolls as a whole again.
     mat-sidenav-content > .jc-fill-page { height: auto; display: block; overflow: visible; }
     .jc-fill-page > .jc-trace > .jc-waterfall, .jc-fill-page > .jc-trace > .jc-span-detail { overflow: visible; }
-    .jc-field-wide { min-width: 0; }
+    .jc-field-wide, mat-form-field.jc-field-wide { min-width: 0; }
     // In a form a wide field still wraps to a row of its own before it gets narrower than a label can be read.
     .jc-form:not(.jc-form-grid) > mat-form-field.jc-field-wide { flex: 1 1 240px; min-width: min(100%, 200px); }
   }

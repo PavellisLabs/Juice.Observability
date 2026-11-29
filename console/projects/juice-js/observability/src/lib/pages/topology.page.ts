@@ -147,7 +147,7 @@ export class TopologyPage implements OnDestroy {
   });
   protected readonly evidence = apiResource({
     // No edge selected, or one an integration declared (it has no traces): undefined params leave the resource idle.
-    params: () => this.edge() && !this.selectedIntegrationEdge() ? { edge: this.edge()!, env: this.ctx.environment(), range: this.ctx.range(), abs: this.ctx.absolute() } : undefined,
+    params: () => this.edge() && this.topology.hasValue() && !this.selectedIntegrationEdge() ? { edge: this.edge()!, env: this.ctx.environment(), range: this.ctx.range(), abs: this.ctx.absolute() } : undefined,
     stream: ({ params }) => this.api.dependency(params.edge, { environment: params.env, ...this.ctx.window() }),
   });
 

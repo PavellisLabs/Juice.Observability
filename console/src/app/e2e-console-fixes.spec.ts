@@ -1,0 +1,47 @@
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { provideNoopAnimations } from '@angular/platform-browser/animations';
+import { Subject, of, throwError } from 'rxjs';
+import { ApiService, OBSERVABILITY_OPTIONS } from '@juice-js/observability';
+import { Topology } from '../../projects/juice-js/observability/src/lib/core/models';
+import { TopologyPage } from '../../projects/juice-js/observability/src/lib/pages/topology.page';
+import { PlatformPanel } from '../../projects/juice-js/observability/src/lib/shared/platform-panel';
+
+type Fx = { nativeElement: HTMLElement; whenStable(): Promise<unknown>; detectChanges(): void };
+const flush = async (f: Fx) => { f.detectChanges(); await f.whenStable(); f.detectChanges(); await f.whenStable(); f.detectChanges(); };
+
+// jsdom has no canvas, so the graph library is a stub that accepts any call.
+vi.mock('cytoscape', () => {
+  const stub: unknown = new Proxy(function () { /* callable */ }, { get: (_, k) => (k === 'then' ? undefined : stub), apply: () => stub });
+  return { default: () => stub };
+});
+
+describe('e2e console fixes', () => {
+  it('a plugin edge in the URL never asks the dependency endpoint, even before the topology has loaded', async () => {
+    const topology$ = new Subject<Topology>();
+    const dependency = vi.fn(() => of({ count: 0, errorRate: 0, p95Ms: 0, errorTraces: [], slowestTraces: [], lastSeen: null }));
+    TestBed.configureTestingModule({
+      providers: [provideRouter([]), provideNoopAnimations(), { provide: OBSERVABILITY_OPTIONS, useValue: { apiBase: '', basePath: '/', notificationsLink: null } },
+        { provide: ApiService, useValue: { topology: () => topology$, dependencyStats: () => of({ items: [], truncated: false }), dependency, environments: () => of([]), tenant$: of({ id: 't1' }) } }],
+    });
+    const fixture = TestBed.createComponent(TopologyPage);
+    fixture.componentRef.setInput('edge', 'ie-1');
+    fixture.detectChanges(); await new Promise(r => setTimeout(r, 50)); fixture.detectChanges();
+    expect(dependency).not.toHaveBeenCalled();
+    topology$.next({ environment: null, truncated: false, nodes: [{ id: 'a', type: 'service', displayName: 'a', health: 'Healthy' }, { id: 'b', type: 'service', displayName: 'b', health: 'Healthy' }],
+      edges: [], integration: { truncated: false, edges: [{ id: 'ie-1', source: 'a', target: 'b', relation: 'PublishesTo', confidence: 'declared', evidenceSource: 'integration:x',
+        instanceId: 'i1', integration: 'Jobs', evidence: 'e', firstSeen: '2026-11-28T00:00:00Z', lastSeen: '2026-11-29T10:00:00Z' }] } });
+    await flush(fixture);
+    expect(dependency).not.toHaveBeenCalled();
+    expect(fixture.nativeElement.querySelector('[data-testid="integration-edge"]')).not.toBeNull();
+  });
+
+  it('the platform panel hides, without an error, for a user the API gives no tenant (403)', async () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: ApiService, useValue: { tenant$: throwError(() => ({ status: 403 })), platformOverview: () => of() } }],
+    });
+    const fixture = TestBed.createComponent(PlatformPanel);
+    await flush(fixture);
+    expect(fixture.nativeElement.textContent.trim()).toBe('');
+  });
+});
