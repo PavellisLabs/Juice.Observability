@@ -2,6 +2,5 @@
 # any other skip. One test per line: kind | Namespace.Class.Method | reason. A leading '#' is a comment.
 #   skip      the test reports [SKIP] in the run's log
 #   explicit  the test is [Fact(Explicit = true)]: the summary counts it as "Not Run", never as skipped
-skip     | Juice.Observability.Tests.StreamingBenchmark.Scheduled_evaluation_at_the_reference_load_Async | a 50-minute benchmark (JUICE_BENCHMARK=1); deploy/local/tests/streaming-benchmark.sh runs it
 skip     | Juice.Observability.Tests.LocalStackResolutionTests.Ports_default_to_the_shared_stacks | reads the process environment, and the harness sets JUICE_STACK_* on purpose: it checks the shared stack's defaults
 explicit | Juice.Observability.Tests.DeadManDrill.The_dispatcher_stalls_the_dead_man_arrives_the_dispatcher_recovers_the_dead_man_resolves_Async | an explicit drill that waits out the 2-minute dead-man threshold; run on demand (DeadManDrill.cs)
