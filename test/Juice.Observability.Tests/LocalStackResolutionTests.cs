@@ -90,6 +90,18 @@ namespace Juice.Observability.Tests
         }
 
         [Fact]
+        public void An_isolated_stack_without_its_ports_fails_fast_instead_of_using_the_shared_ones()
+        {
+            Func<string, string?> isolated = k => k == "JUICE_STACK_DEPLOY" ? "/some/stack" : k == "JUICE_STACK_API_PORT" ? "5999" : null;
+            Assert.Equal("5999", LocalStack.Resolve("JUICE_STACK_API_PORT", "5180", isolated));
+            Assert.Equal("127.0.0.1", LocalStack.Resolve("JUICE_STACK_HOST", "127.0.0.1", isolated));
+            var e = Assert.Throws<InvalidOperationException>(() => LocalStack.Resolve("JUICE_STACK_CLICKHOUSE_PORT", "8123", isolated));
+            Assert.Contains("JUICE_STACK_CLICKHOUSE_PORT", e.Message);
+            // Not isolated: today's defaults.
+            Assert.Equal("8123", LocalStack.Resolve("JUICE_STACK_CLICKHOUSE_PORT", "8123", _ => null));
+        }
+
+        [Fact]
         public void Nothing_found_is_null_so_ci_skips()
         {
             var bin = Checkout("wt");

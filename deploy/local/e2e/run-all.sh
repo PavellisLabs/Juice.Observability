@@ -210,6 +210,10 @@ if [[ "${SKIP_DOTNET:-}" != 1 ]]; then
   "$exe" "${filter[@]}" >"$logs/dotnet-test.log" 2>&1
   code=$?
   say "dotnet tests exit=$code: $(grep -E 'Total:' "$logs/dotnet-test.log" | tail -1 | sed 's/^ *//')"
+  # Strict: a skipped test checked nothing (the stack-gated tests skip themselves when their profile isn't up).
+  if [[ $code -eq 0 && "${E2E_STRICT:-1}" == 1 ]] && grep -Eq "Skipped: *[1-9]|\[SKIP\]" "$logs/dotnet-test.log"; then
+    say "dotnet tests SKIPPED some tests under E2E_STRICT=1 (see $logs/dotnet-test.log)"; code=skipped
+  fi
   [[ $code -eq 0 ]] || fails=$((fails+1))
 fi
 
