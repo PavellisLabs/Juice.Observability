@@ -56,7 +56,7 @@ mkdir -p "$logs"
 : > "$summary"
 native() { cygpath -m "$1" 2>/dev/null || echo "$1"; }
 say() { echo "$@" | tee -a "$summary"; }
-stack() { (cd "$run" && docker compose "$@"); }
+stack() { (cd "$run" && docker compose -p "$project" "$@"); }
 
 teardown() {
   local code=$?
@@ -174,7 +174,7 @@ node "$(native "$here")/wait-for-demo.mjs" >"$logs/wait-for-demo.log" 2>&1 && sa
 # Order matters: agent-custom installs the agent build with the remediations and leaves the signed packages that agents-console, approvals and remediation
 # need on offer, and agent-update (a good package, a broken one that rolls back) runs after it. What revokes the agent (agent-reenroll) is last.
 journeys=(agent agent-custom agent-update agents-console approvals-badge approvals bundle remediation correlation forms-layout inventory modules paging-check
-  platform rule-editor slos tenant traceparent-check integrations journey ip-signin agent-reenroll)
+  platform rule-editor slos tenant traceparent-check integrations integration-refs journey ip-signin agent-reenroll)
 # Any journey added to console/e2e later still runs: appended after the ordered ones.
 for f in e2e/*.mjs; do
   n="$(basename "$f" .mjs)"
@@ -191,6 +191,8 @@ for j in "${journeys[@]}"; do
   started=$SECONDS
   timeout 1500 node "e2e/$j.mjs" >"$logs/$j.log" 2>&1
   code=$?
+  # Strict: a journey that "skipped" (exit 0, a line "skipped: ..." in its log) has checked nothing: under the harness that is a failure.
+  if [[ $code -eq 0 && "${E2E_STRICT:-1}" == 1 ]] && grep -q "^skipped" "$logs/$j.log"; then code=skipped; fi
   say "$j exit=$code ($((SECONDS-started)) s)"
   [[ $code -eq 0 ]] || fails=$((fails+1))
 done

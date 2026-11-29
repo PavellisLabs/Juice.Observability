@@ -93,6 +93,8 @@ services:
       JUICE_INTEGRATION_SAMPLE_TOKEN: e2e-sample-token
       Modules__integrations__FailedAfter: "2"
       Modules__integrations__PollInterval: "00:00:05"
+      # The fixture of console/e2e/integration-refs.mjs: sample.jobs reports a reference, a mapping and a relationship (E2EHost only, never the release image).
+      SampleJobs__E2eFixture: "true"
     ports: !override
       - "127.0.0.1:${E2E_API_PORT}:8080"
       - "127.0.0.1:${E2E_AGENT_PORT}:8443"
