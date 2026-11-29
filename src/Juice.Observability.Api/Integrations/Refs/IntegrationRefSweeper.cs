@@ -72,7 +72,8 @@ namespace Juice.Observability.Api.Integrations
             }
             if (gone.Count > 0)
             {
-                // Locked rows (a commit is refreshing them) are skipped, as in the purge above; the next window pass finds them again.
+                // Locked rows (a commit is refreshing them) are skipped, as in the purge above. Unlike the date-based purge, a skipped row is not found by the next pass: the window has moved on, so it is
+                // looked at again when the cursor comes round to it (about rows/Batch intervals later). That is late, not lost: the row is only waiting for a subject that is gone.
                 var ids = gone.ToArray();
                 await db.Database.ExecuteSqlAsync($"""
                     WITH doomed AS (SELECT id FROM integrations.entity_mappings WHERE id = ANY({ids}) ORDER BY id FOR UPDATE SKIP LOCKED)

@@ -164,13 +164,27 @@ namespace Juice.Observability.Api.Integrations
             public SinkWrite Upsert(ExternalRefInput reference)
             {
                 var key = reference is null ? default : (reference.Kind, reference.ExternalId);
-                // The plugin's dictionary is read once; what is checked is what is stored.
-                var copied = SinkChecks.TrySnapshot(reference?.Attributes, out var attributes);
+                // The plugin's dictionary is read once, inside the write's checks (after the sealed and capability ones): what is checked is what is stored. A
+                // dictionary that throws while it is read is an Invalid write, counted like any other.
+                var attributes = new Dictionary<string, string>();
                 return owner.Write(RefsSink, owner._canRef,
-                    () => reference is not null && copied && SinkChecks.Kind(reference.Kind, owner._module) && SinkChecks.Text(reference.ExternalId) && SinkChecks.Text(reference.DisplayName)
+                    () => reference is not null && Snapshot(reference.Attributes, out attributes) && SinkChecks.Kind(reference.Kind, owner._module) && SinkChecks.Text(reference.ExternalId) && SinkChecks.Text(reference.DisplayName)
                         && SinkChecks.Attributes(attributes),
                     () => owner._refs.ContainsKey(key) || owner._refs.Count < owner._options.MaxRefsPerRun,
                     () => owner._refs[key] = new BufferedRef(reference!.Kind, reference.ExternalId, reference.DisplayName, attributes));
+            }
+
+            private static bool Snapshot(IReadOnlyDictionary<string, string>? source, out Dictionary<string, string> copy)
+            {
+                try
+                {
+                    return SinkChecks.TrySnapshot(source, out copy);
+                }
+                catch (Exception e) when (e is not OutOfMemoryException)
+                {
+                    copy = [];
+                    return false;
+                }
             }
         }
 
