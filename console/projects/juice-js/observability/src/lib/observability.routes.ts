@@ -39,7 +39,6 @@ export function observabilityMenus(basePath = '/', order = 1, alertNotifications
     group('observability-explore', 'Explore', 'explore', [
       { id: 'topology', label: 'Dependencies', icon: 'account_tree', routerLink: link('topology') },
       { id: 'resources', label: 'Resources', icon: 'dns', routerLink: link('resources') },
-      { id: 'slos', label: 'SLOs', icon: 'track_changes', routerLink: link('slos') },
       { id: 'timeline', label: 'Timeline', icon: 'history', routerLink: link('timeline') },
       { id: 'load-runs', label: 'Load runs', icon: 'speed', routerLink: link('load-runs') },
     ]),

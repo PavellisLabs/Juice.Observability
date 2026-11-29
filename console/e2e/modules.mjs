@@ -1,7 +1,7 @@
 // Core 2.0 M3 A through the browser: the menu is built from /api/v1/modules and the libraries compiled into the Console.
 //   1. every menu link opens a page of its own, never the not-found page;
-//   2. with /modules stubbed to [core], no SLOs, Agents or Approvals link is left on the Overview, a service page or an alert page, and
-//      their routes are not found.
+//   2. with /modules stubbed to [core], no Agents or Approvals link is left on the Overview, a service page or an alert page, and
+//      their routes are not found, and so is /slos: it is no longer a core page.
 //   node e2e/modules.mjs          (CONSOLE_DIST=dist/juice-console/browser node e2e/modules.mjs to try a build before deploying it)
 // Needs the local stack and the demo traffic (e2e/demo-traffic.mjs) for a service page; an alert page is visited when an alert exists.
 import { readFileSync } from 'node:fs';
@@ -105,7 +105,7 @@ await step('core-only', async () => {
   for (const path of gone) {
     await page.goto(`${base}${path}`);
     await page.waitForTimeout(500);
-    expect(NOT_FOUND.test((await page.locator('body').innerText()).slice(0, 600)), `${path} should not be found when SLOs, Agents and Approvals aren't installed`);
+    expect(NOT_FOUND.test((await page.locator('body').innerText()).slice(0, 600)), `${path} should not be found when Agents and Approvals aren't installed, or at all for SLOs`);
   }
 });
 

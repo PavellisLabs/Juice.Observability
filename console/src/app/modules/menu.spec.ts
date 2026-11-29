@@ -13,8 +13,8 @@ const build = (servers = BUILTIN_MODULES, libraries: readonly ObservabilityConso
   menusFromManifests({ servers, libraries, ...extra });
 
 describe('Console menu from manifests (core 2.0 M3, E7)', () => {
-  it('menu_from_builtin_manifests_equals_base_snapshot', () => {
-    // The snapshot was taken from observabilityMenus before manifests existed: ids, labels, icons, links, order, shortcuts, groups.
+  it('menu_equals_base_snapshot_minus_slos (menu_from_builtin_manifests)', () => {
+    // The snapshot was taken from observabilityMenus before manifests existed, less the SLOs entry that left with the module: ids, labels, icons, links, order, shortcuts, groups.
     expect(plain(build(BUILTIN_MODULES, CORE_CONSOLE_MODULES, { alertNotifications: notifications() }))).toEqual(snapshot.host);
     expect(plain(build())).toEqual(snapshot.plain);
     expect(plain(build(BUILTIN_MODULES, CORE_CONSOLE_MODULES, { basePath: '/observability/', order: 5 }))).toEqual(snapshot.mounted);
@@ -32,7 +32,7 @@ describe('Console menu from manifests (core 2.0 M3, E7)', () => {
   it('core_only_no_dead_links (menu)', () => {
     const menus = build(FALLBACK_MODULES);
     const ids = flat(menus).map(m => m.id);
-    for (const gone of ['slos', 'agents', 'approvals', 'observability-automation']) expect(ids).not.toContain(gone);
+    for (const gone of ['agents', 'approvals', 'observability-automation']) expect(ids).not.toContain(gone);
     expect(ids).toContain('observability-explore');
     expect(ids).toContain('observability-configure');
     // every link is a route the core library defines
@@ -44,7 +44,7 @@ describe('Console menu from manifests (core 2.0 M3, E7)', () => {
     const menus = build([...BUILTIN_MODULES, PING_SERVER], [...CORE_CONSOLE_MODULES, PING_LIBRARY]);
     const explore = menus.find(m => m.id === 'observability-explore')!;
     // the server's order (150) puts it after Load runs (140)
-    expect(explore.children!.map(c => c.id)).toEqual(['topology', 'resources', 'slos', 'timeline', 'load-runs', 'ping']);
+    expect(explore.children!.map(c => c.id)).toEqual(['topology', 'resources', 'timeline', 'load-runs', 'ping']);
     const ping = explore.children!.find(c => c.id === 'ping')!;
     expect(ping).toMatchObject({ label: 'ping', routerLink: '/ping', icon: 'wifi' });
     // the library's go-to shortcut, by key
@@ -73,7 +73,7 @@ describe('Console menu from manifests (core 2.0 M3, E7)', () => {
   it('library_route_colliding_with_core_skipped', () => {
     const rogue: ObservabilityConsoleModule = { name: 'rogue', routes: [
       { path: 'alerts/x', component: StubPage }, { path: 'auth', component: StubPage }, { path: '', component: StubPage }, { path: ':any', component: StubPage },
-      { path: 'slos', component: StubPage }, { path: 'rogue', component: StubPage }] };
+      { path: 'agents', component: StubPage }, { path: 'rogue', component: StubPage }] };
     const { modules, warnings } = composeModules([...CORE_CONSOLE_MODULES, rogue]);
     expect(modules.find(m => m.name === 'rogue')!.routes.map(r => r.path)).toEqual(['rogue']);
     expect(warnings.length).toBe(5);

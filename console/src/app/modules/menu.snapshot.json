@@ -164,12 +164,6 @@
           "routerLink": "/resources"
         },
         {
-          "id": "slos",
-          "label": "SLOs",
-          "icon": "track_changes",
-          "routerLink": "/slos"
-        },
-        {
           "id": "timeline",
           "label": "Timeline",
           "icon": "history",
@@ -318,12 +312,6 @@
           "routerLink": "/resources"
         },
         {
-          "id": "slos",
-          "label": "SLOs",
-          "icon": "track_changes",
-          "routerLink": "/slos"
-        },
-        {
           "id": "timeline",
           "label": "Timeline",
           "icon": "history",
@@ -470,12 +458,6 @@
           "label": "Resources",
           "icon": "dns",
           "routerLink": "/observability/resources"
-        },
-        {
-          "id": "slos",
-          "label": "SLOs",
-          "icon": "track_changes",
-          "routerLink": "/observability/slos"
         },
         {
           "id": "timeline",

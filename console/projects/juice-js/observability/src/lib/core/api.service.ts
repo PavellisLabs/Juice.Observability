@@ -3,7 +3,7 @@ import { Injectable, inject, signal } from '@angular/core';
 import { EMPTY, Observable, expand, map, reduce, shareReplay, switchMap, tap } from 'rxjs';
 import { OBSERVABILITY_OPTIONS } from './options';
 import {
-  ActionRequest, ActionRequestsWaiting, ActionTarget, Agent, SloDetail, SloSummary, AgentActions, AgentCommand, AgentPackage, EnrollmentToken, AlertDetail, AlertNotifications, Alert, Application, EscalationPolicy, IncidentDetail, IncidentEvent, IncidentSummary, Silence, DependencyEvidence, DependencyStatsPage, DeploymentEnvironment, LoadRun, LoadRunResults, Related, Timeline, Health, LogRecord, MetricInfo, Operation,
+  ActionRequest, ActionRequestsWaiting, ActionTarget, Agent, AgentActions, AgentCommand, AgentPackage, EnrollmentToken, AlertDetail, AlertNotifications, Alert, Application, EscalationPolicy, IncidentDetail, IncidentEvent, IncidentSummary, Silence, DependencyEvidence, DependencyStatsPage, DeploymentEnvironment, LoadRun, LoadRunResults, Related, Timeline, Health, LogRecord, MetricInfo, Operation,
   Page, PlatformOverview, ResourceDetail, ResourceSummary, Rule, RulePreview, SearchHit, Series, Capacity, ServiceStats, Tenant, TelemetryPage, Topology, Trace,
   TraceSummary, Suggestions, CorrelationDecision, SignalPack, ModulesResponse, EvidenceSectionsDto
 } from './models';
@@ -46,7 +46,7 @@ export class ApiService {
 
   /**
    * A read under the caller's tenant: `GET /api/v1/tenants/{tenant}{path}`. The one door a Console module library (a separate package) has to its own
-   * endpoints, `/slos` for the slos module: the tenant is the caller's, never passed in. `null`, `undefined` and empty values are left out of the query.
+   * endpoints (`/<module>/...`): the tenant is the caller's, never passed in. `null`, `undefined` and empty values are left out of the query.
    */
   tenantGet<T>(path: string, params?: Query): Observable<T> { return this.get<T>(path, params ?? {}); }
 
@@ -131,9 +131,6 @@ export class ApiService {
   downloadBundle(agentId: string, bundleId: string) {
     return this.tenant$.pipe(switchMap(t => this.http.get(`${this.base}/tenants/${t.id}/agents/${agentId}/bundles/${bundleId}`, { responseType: 'blob', observe: 'response' })));
   }
-  /** SLOs, technical or business apart (category), with their budgets and burn rates. */
-  slos(category?: string) { return this.get<Page<SloSummary>>('/slos', { category }); }
-  slo(key: string) { return this.get<SloDetail>(`/slos/${encodeURIComponent(key)}`); }
   /** How many requests wait, and how many of them the signed-in user can decide. */
   waitingRequests() { return this.get<ActionRequestsWaiting>('/action-requests/waiting'); }
   approveRequest(id: string, comment: string) { return this.send<ActionRequest>('POST', `/action-requests/${id}/approval`, { comment }); }

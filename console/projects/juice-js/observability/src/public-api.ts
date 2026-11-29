@@ -15,7 +15,7 @@ export { problemText } from './lib/shared/telemetry';
 export { ContextBar } from './lib/shared/ui';
 // Console modules (core 2.0 M3): the libraries of a build, the routes and menu they make, the slots they fill.
 export * from './lib/modules/console-module';
-export { CORE_CONSOLE_MODULE, SLOS_CONSOLE_MODULE, AGENTS_CONSOLE_MODULE, INTEGRATIONS_CONSOLE_MODULE, CORE_CONSOLE_MODULES } from './lib/modules/core-modules';
+export { CORE_CONSOLE_MODULE, AGENTS_CONSOLE_MODULE, INTEGRATIONS_CONSOLE_MODULE, CORE_CONSOLE_MODULES } from './lib/modules/core-modules';
 export { InstalledModules, BUILTIN_MODULES, FALLBACK_MODULES, OBSERVABILITY_MODULES, OBSERVABILITY_MODULES_OPTIONS, type ObservabilityModulesOptions } from './lib/modules/installed-modules';
 export { composeModules, firstSegment, type ComposedModules } from './lib/modules/module-compose';
 export { menusFromManifests, ModuleMenuService, type ModuleMenuInput } from './lib/modules/module-menu';

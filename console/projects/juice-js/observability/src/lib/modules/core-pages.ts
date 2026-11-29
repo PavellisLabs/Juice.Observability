@@ -7,7 +7,7 @@ function page(path: string, title: string, load: Routes[number]['loadComponent']
 }
 
 /** The library module a page belongs to: it is shown only when that module is installed (`core` always is). */
-export type PageModule = 'core' | 'slos' | 'agents' | 'integrations';
+export type PageModule = 'core' | 'agents' | 'integrations';
 
 /**
  * Every page of the library in the order {@link OBSERVABILITY_ROUTES} has always had, tagged with the module it belongs to. The order is the
@@ -36,8 +36,6 @@ export const PAGES: readonly { module: PageModule; route: Routes[number] }[] = [
   { module: 'agents', route: page('agents', 'Agents', () => import('../pages/agents.page').then(m => m.AgentsPage)) },
   { module: 'agents', route: page('agents/:id', 'Agent', () => import('../pages/agent.page').then(m => m.AgentPage)) },
   { module: 'agents', route: page('approvals', 'Approvals', () => import('../pages/approvals.page').then(m => m.ApprovalsPage)) },
-  { module: 'slos', route: page('slos', 'SLOs', () => import('../pages/slos.page').then(m => m.SlosPage)) },
-  { module: 'slos', route: page('slos/:key', 'SLO', () => import('../pages/slo.page').then(m => m.SloPage)) },
   { module: 'core', route: page('timeline', 'Timeline', () => import('../pages/timeline.page').then(m => m.TimelinePage)) },
   { module: 'core', route: page('load-runs', 'Load runs', () => import('../pages/load-runs.page').then(m => m.LoadRunsPage)) },
   { module: 'integrations', route: page('integrations', 'Integrations', () => import('../pages/integrations.page').then(m => m.IntegrationsPage)) },
