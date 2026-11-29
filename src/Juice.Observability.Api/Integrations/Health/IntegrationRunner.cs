@@ -1,5 +1,6 @@
 using Juice.Observability.Data;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Options;
 
 namespace Juice.Observability.Api.Integrations.Health
@@ -37,7 +38,7 @@ namespace Juice.Observability.Api.Integrations.Health
         public async Task<bool> RunAsync(IntegrationInstance instance, Guid token, CancellationToken leaseLost)
         {
             var sinks = new RunSinks(instance.PluginKey, registry.TryGet(instance.PluginKey, out var descriptor) ? descriptor.Capabilities : new HashSet<IntegrationCapability>(), Options,
-                (sink, result) => state.SinkWrite(instance.PluginKey, instance.Id, sink, result));
+                (sink, result) => state.SinkWrite(instance.PluginKey, instance.Id, sink, result), clock);
             var (outcome, pending, resolved) = await ExecuteAsync(instance, sinks, leaseLost);
             if (leaseLost.IsCancellationRequested)
             {
@@ -61,7 +62,7 @@ namespace Juice.Observability.Api.Integrations.Health
                 await using var read = scopes.CreateAsyncScope();
                 entities = await RefResolver.ResolveAsync(read.ServiceProvider.GetRequiredService<PlatformDbContext>(), instance.TenantId, batch, leaseLost);
             }
-            var (written, counts) = await WriteAsync(instance, token, decision, detail, pending, batch, entities, now, now + delay, leaseLost);
+            var (written, counts, changes) = await WriteAsync(instance, token, decision, detail, pending, batch, entities, now, now + delay, leaseLost);
             if (written)
             {
                 state.SinkWrite(instance.PluginKey, instance.Id, RunSinks.RefsSink, "committed", counts.Refs);
@@ -71,6 +72,9 @@ namespace Juice.Observability.Api.Integrations.Health
                 state.SinkWrite(instance.PluginKey, instance.Id, RunSinks.MappingsSink, "over_limit", counts.OverLimitMappings);
                 state.SinkWrite(instance.PluginKey, instance.Id, RunSinks.RelationshipsSink, "committed", counts.Relationships);
                 state.SinkWrite(instance.PluginKey, instance.Id, RunSinks.RelationshipsSink, "unresolved", counts.UnresolvedRelationships);
+                state.SinkWrite(instance.PluginKey, instance.Id, RunSinks.ChangesSink, "committed", changes.Committed);
+                state.SinkWrite(instance.PluginKey, instance.Id, RunSinks.ChangesSink, "duplicate", changes.Duplicate);
+                state.SinkWrite(instance.PluginKey, instance.Id, RunSinks.ChangesSink, "unresolved", changes.Unresolved);
                 state.Run(instance.PluginKey, instance.Id, decision.Result.ToString().ToLowerInvariant(), decision.Failure);
                 if (decision.Success)
                 {
@@ -152,10 +156,12 @@ namespace Juice.Observability.Api.Integrations.Health
             {
                 // Whatever ended the collection (a return, a timeout, a throw, a lost lease), a plugin that still holds the sinks gets Closed from here on.
                 sinks.Seal();
+                // The run's own client and telemetry are closed the same way: later calls are refused (Closed) and the telemetry flushes, bounded. Never throws.
+                await services.GetRequiredService<RunResources>().DisposeAsync();
             }
         }
 
-        private async Task<(bool Written, RefCommitCounts Counts)> WriteAsync(IntegrationInstance instance, Guid token, RunDecision decision, string? detail,
+        private async Task<(bool Written, RefCommitCounts Counts, ChangeCommitCounts Changes)> WriteAsync(IntegrationInstance instance, Guid token, RunDecision decision, string? detail,
             IReadOnlyDictionary<string, IntegrationCheckpoint> pending, SinkBatch batch, ResolvedEntities entities, DateTimeOffset now, DateTimeOffset next, CancellationToken ct)
         {
             await using var scope = scopes.CreateAsyncScope();
@@ -171,7 +177,11 @@ namespace Juice.Observability.Api.Integrations.Health
             var succeeded = decision.Success;
             // Only the worker writes it, and only under the claim, so the value read with the instance is current.
             var lastSuccess = succeeded ? now : instance.LastSuccessAt;
-            await using var transaction = await db.Database.BeginTransactionAsync(ct);
+            // One transaction for the core's tables and this module's: opened on the platform's context, which the module's context shares the connection of and joins.
+            // The outcome, the references and the changes with their events commit together, or none does.
+            var platform = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+            await using var transaction = await platform.Database.BeginTransactionAsync(ct);
+            await db.Database.UseTransactionAsync(transaction.GetDbTransaction(), ct);
             // The claim, the version and the state: a disable, a change by an admin or a newer claim since the run began each drop the whole outcome.
             var rows = await db.Instances.Where(i => i.Id == id && i.RunToken == token && i.Version == version && Active.Contains(i.State))
                 .ExecuteUpdateAsync(s => s
@@ -188,7 +198,7 @@ namespace Juice.Observability.Api.Integrations.Health
             if (rows != 1)
             {
                 await transaction.RollbackAsync(CancellationToken.None);
-                return (false, RefCommitCounts.None);
+                return (false, RefCommitCounts.None, ChangeCommitCounts.None);
             }
             // The streams the plugin set commit with an accepted outcome that collected something, or not at all.
             if (succeeded && pending.Count > 0)
@@ -212,8 +222,11 @@ namespace Juice.Observability.Api.Integrations.Health
             }
             // The references, mappings and relationship evidence the sinks hold commit with the outcome, under the same claim: a failure here rolls the outcome back too.
             var counts = succeeded ? await RefCommit.WriteAsync(db, instance, batch, entities, Options, now, ct) : RefCommitCounts.None;
+            // The changes the plugin reported, and their events, under the same claim and in the same transaction.
+            var changeCounts = succeeded ? await ChangeCommit.WriteAsync(platform, scope.ServiceProvider.GetRequiredService<IPlatformEventPublisher>(), instance, batch, entities, now, ct)
+                : ChangeCommitCounts.None;
             await transaction.CommitAsync(ct);
-            return (true, counts);
+            return (true, counts, changeCounts);
         }
     }
 }

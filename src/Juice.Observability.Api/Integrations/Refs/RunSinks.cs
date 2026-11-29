@@ -43,7 +43,10 @@ namespace Juice.Observability.Api.Integrations
     {
         public static SinkBatch Empty { get; } = new([], [], []);
 
-        public bool IsEmpty => Refs.Count == 0 && Mappings.Count == 0 && Relationships.Count == 0;
+        /// <summary>The changes (I3), in the order they were first reported.</summary>
+        public IReadOnlyList<BufferedChange> Changes { get; init; } = [];
+
+        public bool IsEmpty => Refs.Count == 0 && Mappings.Count == 0 && Relationships.Count == 0 && Changes.Count == 0;
     }
 
     /// <summary>
@@ -52,11 +55,14 @@ namespace Juice.Observability.Api.Integrations
     /// </summary>
     internal sealed class RunSinks : ICollectionSinks
     {
-        public const string RefsSink = "refs", MappingsSink = "mappings", RelationshipsSink = "relationships";
+        public const string RefsSink = "refs", MappingsSink = "mappings", RelationshipsSink = "relationships", ChangesSink = "changes";
 
         private readonly string _module;
-        private readonly bool _canRef, _canMap, _canRelate;
+        private readonly bool _canRef, _canMap, _canRelate, _canChange;
         private readonly IntegrationsOptions _options;
+        private readonly TimeProvider _clock;
+        private readonly Dictionary<string, BufferedChange> _changes = new(StringComparer.Ordinal);
+        private readonly List<string> _changeOrder = [];
         private readonly Action<string, string>? _onWrite;
         private readonly object _gate = new();
         private readonly Dictionary<(string, string), BufferedRef> _refs = [];
@@ -69,8 +75,12 @@ namespace Juice.Observability.Api.Integrations
         /// <param name="capabilities">What the plugin declared: they decide which sinks it may write to.</param>
         /// <param name="options">The per-run caps.</param>
         /// <param name="onWrite">Told the sink and the result of every write (the metric): <c>accepted</c>, <c>invalid</c>, <c>not_declared</c>, <c>over_limit</c>, <c>closed</c>.</param>
-        public RunSinks(string pluginKey, IReadOnlySet<IntegrationCapability> capabilities, IntegrationsOptions options, Action<string, string>? onWrite = null)
+        /// <param name="clock">The time a change's <c>OccurredAt</c> is checked against (default: the system's).</param>
+        public RunSinks(string pluginKey, IReadOnlySet<IntegrationCapability> capabilities, IntegrationsOptions options, Action<string, string>? onWrite = null, TimeProvider? clock = null)
         {
+            _clock = clock ?? TimeProvider.System;
+            _canChange = capabilities.Contains(IntegrationCapability.Events);
+            Changes = new ChangeSink(this);
             var dot = pluginKey.IndexOf('.', StringComparison.Ordinal);
             _module = dot < 0 ? pluginKey : pluginKey[..dot];
             _canRef = capabilities.Contains(IntegrationCapability.Discovery) || capabilities.Contains(IntegrationCapability.Metadata);
@@ -89,13 +99,7 @@ namespace Juice.Observability.Api.Integrations
 
         public IRelationshipEvidenceSink Relationships { get; }
 
-        // Contracts commit only: replaced by the real change sink in the next commit.
-        public IChangeSink Changes { get; } = new UnavailableChangeSink();
-
-        private sealed class UnavailableChangeSink : IChangeSink
-        {
-            public SinkWrite Record(IntegrationChange change) => SinkWrite.NotDeclared;
-        }
+        public IChangeSink Changes { get; }
 
         /// <summary>From now on every write is <see cref="SinkWrite.Closed"/>.</summary>
         public void Seal()
@@ -122,7 +126,7 @@ namespace Juice.Observability.Api.Integrations
         {
             lock (_gate)
             {
-                return new SinkBatch([.. _refs.Values], [.. _mappings.Values], [.. _relationships.Values]);
+                return new SinkBatch([.. _refs.Values], [.. _mappings.Values], [.. _relationships.Values]) { Changes = [.. _changeOrder.Select(k => _changes[k])] };
             }
         }
 
@@ -215,6 +219,49 @@ namespace Juice.Observability.Api.Integrations
                     },
                     () => owner._mappings.ContainsKey(key) || owner._mappings.Count < owner._options.MaxMappingsPerRun,
                     () => owner._mappings[key] = new BufferedMapping(kind, externalId, subject, basis, evidence, stored));
+            }
+        }
+
+        private sealed class ChangeSink(RunSinks owner) : IChangeSink
+        {
+            public SinkWrite Record(IntegrationChange change)
+            {
+                // The plugin's attributes are read once, inside the checks, so what is checked is what is stored (as for references).
+                BufferedChange? buffered = null;
+                return owner.Write(ChangesSink, owner._canChange,
+                    () =>
+                    {
+                        if (change is null || !SafeSnapshot(change.Attributes, out var attributes))
+                        {
+                            return false;
+                        }
+                        buffered = ChangeChecks.Normalize(change, owner._clock.GetUtcNow(), attributes);
+                        return buffered is not null;
+                    },
+                    // A key already in the buffer keeps the first change: no room is needed, and the second is ignored (its write was accepted, and does nothing).
+                    () => owner._changes.ContainsKey(buffered!.ExternalKey) || owner._changes.Count < owner._options.MaxChangesPerRun,
+                    () =>
+                    {
+                        if (owner._changes.TryAdd(buffered!.ExternalKey, buffered))
+                        {
+                            owner._changeOrder.Add(buffered.ExternalKey);
+                        }
+                    });
+            }
+
+            private static bool SafeSnapshot(IReadOnlyDictionary<string, string>? source, out IReadOnlyDictionary<string, string>? copy)
+            {
+                try
+                {
+                    var ok = SinkChecks.TrySnapshot(source, out var snapshot);
+                    copy = snapshot;
+                    return ok;
+                }
+                catch (Exception e) when (e is not OutOfMemoryException)
+                {
+                    copy = null;
+                    return false;
+                }
             }
         }
 

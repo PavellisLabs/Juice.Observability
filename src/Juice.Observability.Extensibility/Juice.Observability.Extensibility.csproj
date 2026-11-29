@@ -21,6 +21,11 @@
                       ReferenceOutputAssembly="false" PrivateAssets="all" OutputItemType="PluginAnalyzer" />
   </ItemGroup>
 
+  <!-- Makes the opt-in property visible to the analyzer in the consuming project. -->
+  <ItemGroup>
+    <None Include="build\Juice.Observability.Extensibility.props" Pack="true" PackagePath="build" />
+  </ItemGroup>
+
   <Target Name="PackPluginAnalyzer" BeforeTargets="_GetPackageFiles" DependsOnTargets="ResolveProjectReferences">
     <ItemGroup>
       <None Include="@(PluginAnalyzer)" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />

@@ -27,6 +27,13 @@ namespace Juice.Observability.Api.Integrations
             {
                 wanted.Add(mapping.Subject);
             }
+            foreach (var change in batch.Changes)
+            {
+                if (change.Subject is { } subject)
+                {
+                    wanted.Add(subject);
+                }
+            }
             foreach (var relationship in batch.Relationships)
             {
                 wanted.Add(relationship.Source);

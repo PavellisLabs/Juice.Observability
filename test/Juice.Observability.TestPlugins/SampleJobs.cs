@@ -40,6 +40,9 @@ namespace Juice.Observability.Tests.Integrations.Sample
         /// <summary>Called inside a collection, after its checkpoint, with the run's sinks: what a test makes the plugin report.</summary>
         public Func<IntegrationRunContext, ICollectionSinks, CancellationToken, Task>? OnCollect { get; set; }
 
+        /// <summary>The cancellation token the last validation received.</summary>
+        public CancellationToken ValidateToken { get; set; }
+
         public int Validations { get; set; }
 
         public int Collections { get; set; }
@@ -78,6 +81,7 @@ namespace Juice.Observability.Tests.Integrations.Sample
         public async Task<ValidationReport> ValidateAsync(IntegrationRunContext context, CancellationToken ct)
         {
             control.Validations++;
+            control.ValidateToken = ct;
             if (control.LateReads)
             {
                 var until = DateTime.UtcNow.AddSeconds(3);
