@@ -17,6 +17,10 @@
 # Exit 0: every step held, or a limit was found. 1: a 1× miss, a harness problem, or the stacks not brought back as asked.
 # 2: a wrong option. 130: interrupted (INT, TERM or HUP; the running step is stopped first).
 set -uo pipefail
+# CALIBRATION_MJS may be relative to where this was run: made absolute before the cd below.
+if [[ -n "${CALIBRATION_MJS:-}" ]]; then
+  CALIBRATION_MJS="$(cd "$(dirname "$CALIBRATION_MJS")" && pwd)/$(basename "$CALIBRATION_MJS")"
+fi
 cd "$(dirname "$0")/.."
 restore=false; through=false
 while [[ "${1:-}" == --* ]]; do
