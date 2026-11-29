@@ -46,6 +46,17 @@ namespace Juice.Observability.Tests
         }
 
         [Fact]
+        public void Failed_dispatch_attribute_is_a_stable_contract_for_modules()
+        {
+            // A module (the SLOs one) hard-codes this attribute, its value and the feature name: a rename here must fail in the core first.
+            Assert.Equal("juice.dispatch.result", JuiceSignals.DispatchResult);
+            Assert.Equal("failure", JuiceSignals.DispatchFailure);
+            Assert.Equal("SpanAttributes['juice.dispatch.result'] = 'failure'", JuiceSignals.FailedDispatchSpan);
+            Assert.Equal("slo.failed-dispatch", JuiceSignals.FailedDispatchSloFeature);
+            Assert.Contains("slo.failed-dispatch", JuiceSignals.Describe(true).Features);
+        }
+
+        [Fact]
         public async Task Off_a_pack_s_template_observes_nothing_without_reading_ClickHouse_Async()
         {
             // An unreachable ClickHouse: a query would throw.

@@ -90,7 +90,7 @@ namespace Juice.Observability.Rules
             if (!KeyPattern().IsMatch(Key)) yield return $"{at}: Key must match {KeyPattern()}";
             if (Name.Length is 0 or > 200) yield return $"{at}: Name is required (at most 200 characters)";
             if (!Enum.IsDefined(Template)) yield return $"{at}: unknown Template";
-            if (Template == RuleTemplate.SloBurn) yield return $"{at}: SloBurn rules are the platform's own; define an SLO instead";
+            if (Template == RuleTemplate.SloBurn) yield return $"{at}: SloBurn rules are the platform's own; the SLOs module raises them";
             if (Template == RuleTemplate.IntegrationHealth) yield return $"{at}: IntegrationHealth rules are the platform's own; an integration instance raises them";
             if (Enum.IsDefined(Template) && Template != RuleTemplate.SloBurn && Template != RuleTemplate.IntegrationHealth)
             {

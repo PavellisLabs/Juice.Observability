@@ -141,6 +141,8 @@ The rule scheduler has no single pass: it shows as busy slots instead.
 | `juice.observability.notifications.deadman` | counter | cause, event, outcome | any `firing` sent: the notification pipeline stopped keeping up (`stalled`, `failing`, `no-success`, `stuck-in-retry`, `unreadable`); `failed`: the alarm itself couldn't be posted |
 | `juice.observability.process.uptime` | gauge, s | – | Resets: the process restarted |
 
+The `slos` worker and its lease come from the SLOs module, not the core, and keep the legacy lease name `slos` so a rolling upgrade has one counter. A core-only site has neither: the worker is not in the known list and `juice.observability.worker.lease` has no `slos` series.
+
 ### ClickHouse queries the platform makes
 
 | Instrument | Type, unit | Attributes | A bad value means |

@@ -1,5 +1,10 @@
 # Scale tests
 
+> **From core 2.0, the harness excludes SLO load.** The SLOs left the core (core 2.0 M4): `deploy/local/scale` generates no SLOs, its query mix reads silences and
+> incidents where it read SLOs, and the SLO lag line is no longer measured. Every figure below that mentions SLOs was measured with 50 of them (200 at the workers
+> ceiling) and stays as recorded; a rerun of the core-only harness is not like-for-like with it. A run with the SLOs module needs that module's own scale tooling, a
+> follow-up for the module's repository. SLO generation is not restored in the core.
+
 **Status:** milestone 2 (the harness) done 12 November: two review rounds and a confirmation round, then the 1× smoke run on the final
 harness (below) met every target.
 Milestone 3 (the steps) run 12 November: 1× met every target, 3× crossed the SLO-lag line once (one sample, 64 s against 60 s; cause not measured), so the driver stopped there; 5× and 10× moved to the Phase 11 baseline. Part of the [Phase 10 plan](phase-10-plan.md) (P3–P8, D1–D2). Raw data of every

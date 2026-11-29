@@ -20,6 +20,8 @@ and every host's CPU, memory and disks are covered.
 2. The sample service gets discovery, health, ErrorRate, LatencyP95, a MetricThreshold rule on its own metric and host rules, with no
    change beyond standard OpenTelemetry.
 3. The 1× and 5× scale steps rerun with the new rules added, within the §9 targets.
+
+   **Scale runs from 2.0 on exclude SLO load.** The SLOs left the core (core 2.0 M4), so `deploy/local/scale` generates no SLOs and its query mix reads silences and incidents where it read SLOs. A rerun here is not like-for-like with the recorded baselines, which counted 50 SLOs. A run with the SLOs module needs that module's own scale tooling, a follow-up for the module's repository; it is not restored in the core.
 4. `telemetry-requirements.md`, `deployment.md`, `scale-tests.md` and the roadmap updated.
 5. No new infrastructure without a trigger-table row and an ADR.
 
