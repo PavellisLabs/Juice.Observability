@@ -153,6 +153,36 @@ namespace Juice.Observability.Tests.M5Seams
         }
 
         [Fact]
+        public async Task Merge_by_a_viewer_opens_nothing_whatever_the_module_does_with_the_denial()
+        {
+            LocalStack.RequireAvailable();
+            await using var database = await LocalStack.CreateDatabaseAsync();
+            await using var host = await HostAsync(database);
+            var (mine, _) = await SeedAsync(database, 2);
+            using var viewer = host.As("viewer");
+
+            // The module returns the denial: nothing but the denial's audit record.
+            var denied = await viewer.PostAsync(Merge(host, mine[0], mine[1]), null, Ct);
+            Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
+            // The module asks and carries on: the core still won't merge for a caller its request didn't check as an operator or admin.
+            var ignored = await viewer.PostAsync($"/api/v1/tenants/{host.TenantId}/correlation/merge-ignoring-denial/{mine[0]}/{mine[1]}", null, Ct);
+            Assert.Equal(HttpStatusCode.InternalServerError, ignored.StatusCode);
+
+            Assert.Empty(await IncidentsAsync(database));
+            Assert.Equal(0, await CountAsync(database, "SELECT count(*) FROM incident_alerts"));
+            Assert.Equal(0, await CountAsync(database, "SELECT count(*) FROM incident_events"));
+            await using var db = database.Context();
+            var audit = await db.AuditRecords.AsNoTracking().Where(a => a.Operation == "correlation.accept").ToListAsync(Ct);
+            Assert.NotEmpty(audit);
+            Assert.All(audit, a => Assert.Equal(AuditOutcome.Denied, a.Outcome));
+
+            // An operator through the same endpoint merges.
+            using var @operator = host.As("operator");
+            Assert.Equal(HttpStatusCode.OK, (await @operator.PostAsync($"/api/v1/tenants/{host.TenantId}/correlation/merge-ignoring-denial/{mine[0]}/{mine[1]}", null, Ct)).StatusCode);
+            Assert.Single(await IncidentsAsync(database));
+        }
+
+        [Fact]
         public async Task Merge_concurrent_same_pair_one_incident()
         {
             LocalStack.RequireAvailable();

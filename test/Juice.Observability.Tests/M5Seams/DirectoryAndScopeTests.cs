@@ -33,7 +33,7 @@ namespace Juice.Observability.Tests.M5Seams
             => ModuleTestHost.StartAsync(b => { b.AddObservabilityModule<CapacityStub>(); }, database, hostedServices: false, With(M5.Off(CoreMovedFeatures.Capacity)));
 
         private sealed record Seeded(Guid Alert, Guid Acknowledged, Guid Pending, Guid Resolved, Guid Incident, Guid ResolvedIncident, Guid Service, Guid Other, Guid Host, Guid ServiceOfOther,
-            Guid AlertOfOther, Guid IncidentOfOther, Guid EdgeTarget);
+            Guid AlertOfOther, Guid IncidentOfOther, Guid EdgeTarget, Guid Environment);
 
         /// <summary>The platform tenant's alerts, incidents, service, host and edges, and the same kinds for a second tenant.</summary>
         private static async Task<Seeded> SeedAsync(ScratchDatabase database)
@@ -76,11 +76,14 @@ namespace Juice.Observability.Tests.M5Seams
             db.HealthSnapshots.AddRange(
                 new HealthSnapshot { TenantId = tenant, SubjectType = HealthSubject.Host, SubjectId = hostMine.Id, State = HealthState.Degraded, PolicyVersion = "p", EvaluatedAt = now, Since = now },
                 new HealthSnapshot { TenantId = other.Id, SubjectType = HealthSubject.Host, SubjectId = hostTheirs.Id, State = HealthState.Critical, PolicyVersion = "p", EvaluatedAt = now, Since = now });
+            db.HealthSnapshots.AddRange(
+                new HealthSnapshot { TenantId = tenant, SubjectType = HealthSubject.Service, SubjectId = orders.Id, EnvironmentId = envMine.Id, State = HealthState.Unhealthy, PolicyVersion = "p", EvaluatedAt = now, Since = now },
+                new HealthSnapshot { TenantId = other.Id, SubjectType = HealthSubject.Service, SubjectId = theirs.Id, EnvironmentId = envTheirs.Id, State = HealthState.Critical, PolicyVersion = "p", EvaluatedAt = now, Since = now });
             db.Dependencies.AddRange(
                 new Dependency { TenantId = tenant, EnvironmentId = envMine.Id, SourceServiceId = orders.Id, Relation = DependencyRelation.Calls, TargetServiceId = payments.Id, Confidence = DependencyConfidence.Observed, FirstSeen = now, LastSeen = now },
                 new Dependency { TenantId = other.Id, EnvironmentId = envTheirs.Id, SourceServiceId = theirs.Id, Relation = DependencyRelation.UsesDatabase, TargetResourceId = hostTheirs.Id, Confidence = DependencyConfidence.Inferred, FirstSeen = now, LastSeen = now });
             await db.SaveChangesAsync(Ct);
-            return new Seeded(firing.Id, acknowledged.Id, pending.Id, resolved.Id, open.Id, done.Id, orders.Id, payments.Id, hostMine.Id, theirs.Id, foreign.Id, foreignIncident.Id, hostTheirs.Id);
+            return new Seeded(firing.Id, acknowledged.Id, pending.Id, resolved.Id, open.Id, done.Id, orders.Id, payments.Id, hostMine.Id, theirs.Id, foreign.Id, foreignIncident.Id, hostTheirs.Id, envMine.Id);
         }
 
         [Fact]
@@ -131,6 +134,13 @@ namespace Juice.Observability.Tests.M5Seams
             Assert.Equal((ids.Service, ids.Other, "observed", "service", "calls"), (edge.From, edge.To, edge.Basis, edge.ToKind, edge.Relation));
             Assert.Empty(await directory.DependenciesAsync([ids.ServiceOfOther], Ct));
             Assert.Empty(await directory.DependenciesAsync([], Ct));
+
+            // Service health: the platform's snapshot for its service in its environment; another tenant's service (and an unknown one) has none, even when asked beside ours.
+            var health = Assert.Single(await directory.ServiceHealthAsync([ids.Service, ids.ServiceOfOther, Guid.NewGuid()], Ct));
+            Assert.Equal(new CoreServiceHealth(ids.Service, ids.Environment, "Unhealthy"), health);
+            Assert.Empty(await directory.ServiceHealthAsync([ids.ServiceOfOther], Ct));
+            Assert.Empty(await directory.ServiceHealthAsync([], Ct));
+            await Assert.ThrowsAsync<ArgumentException>(() => directory.ServiceHealthAsync([.. Enumerable.Range(0, 501).Select(_ => Guid.NewGuid())], Ct));
             await Assert.ThrowsAsync<ArgumentException>(() => directory.DependenciesAsync([.. Enumerable.Range(0, 501).Select(_ => Guid.NewGuid())], Ct));
         }
 
@@ -194,7 +204,10 @@ namespace Juice.Observability.Tests.M5Seams
         {
             Assert.Equal(Juice.Observability.Signals.JuiceSignals.OutboxCreatedSpan, TelemetrySql.OutboxCreated);
             Assert.Equal(Juice.Observability.Signals.JuiceSignals.OutboxDeliveredSpan, TelemetrySql.OutboxDelivered);
-            Assert.Equal("concat(JuiceServiceInstance, '|', JuiceHostName, '|', JuiceProcessPid)", TelemetrySql.InstanceOfRow);
+            // The core's own capacity read takes its instance expression from TelemetrySql, not from a copy of the text: compared with the core's constant, never a literal.
+            var core = typeof(TelemetryEndpoints).GetField("InstanceOfRow", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
+            Assert.Equal(TelemetrySql.InstanceOfRow, core.GetRawConstantValue());
+            Assert.Contains("JuiceServiceInstance", TelemetrySql.InstanceOfRow);
         }
 
         /// <summary>

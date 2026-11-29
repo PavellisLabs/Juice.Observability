@@ -119,6 +119,17 @@ namespace Juice.Observability.Tests.M5Seams
                 await mutation.SaveAsync(ct);
                 return Results.Ok(new { merge.IncidentId });
             });
+            // A module that asks the role and carries on whatever the answer: the core's own check of the caller must still hold.
+            endpoints.Tenant.MapPost("/merge-ignoring-denial/{alertId:guid}/{otherId:guid}", async (Guid tenantId, Guid alertId, Guid otherId, HttpContext http, IModuleMutations mutations,
+                [FromKeyedServices("correlation")] ICoreIncidents incidents, CancellationToken ct) =>
+            {
+                var mutation = mutations.Begin(http, tenantId, "correlation.accept", "correlation");
+                _ = await mutation.RequireAsync($"{alertId}:{otherId}", ct, CoreRoles.Operator, CoreRoles.Admin);
+                await mutation.BeginTransactionAsync(ct);
+                var merge = await incidents.MergeAsync(alertId, otherId, "Merged despite the denial", ct);
+                await mutation.SaveAsync(ct);
+                return Results.Ok(new { merge.IncidentId });
+            });
             // The merge outside a transaction of the module's: refused.
             endpoints.Tenant.MapPost("/merge-no-transaction/{alertId:guid}/{otherId:guid}", async (Guid tenantId, Guid alertId, Guid otherId, HttpContext http, IModuleMutations mutations,
                 [FromKeyedServices("correlation")] ICoreIncidents incidents, CancellationToken ct) =>
@@ -127,6 +138,16 @@ namespace Juice.Observability.Tests.M5Seams
                 return Results.Ok(await incidents.MergeAsync(alertId, otherId, null, ct));
             });
         }
+    }
+
+    /// <summary>A module named <c>agents</c> with the sweeper's worker, named as the module's <c>action-requests</c> worker.</summary>
+    public sealed class AgentsWorkerStub : IObservabilityModule
+    {
+        public const string Worker = "agents-action-requests";
+
+        public ModuleInfo Info { get; } = new("agents", "Agents", "2.0.0", "[2.0.0,3.0.0)");
+
+        public void ConfigureServices(IModuleServicesBuilder module) => module.AddLeasedWorker<Juice.Observability.Tests.Workers.ProbeWorker>(Worker);
     }
 
     /// <summary>A module named <c>capacity</c>: a telemetry scope for a service.</summary>

@@ -217,6 +217,89 @@ namespace Juice.Observability.Tests.Listeners
         }
 
         [Fact]
+        public async Task A_host_without_the_listener_middleware_still_serves_nothing_on_the_main_port()
+        {
+            ListenerModule.Tls = true;
+            var builder = Core();
+            builder.WebHost.UseTestServer();
+            builder.AddObservabilityModule<ListenerModule>();
+            builder.Services.RemoveAll<IHostedService>();
+            await using var app = builder.Build();
+            // The port the connection came in on, and no UseObservabilityModuleListeners: the endpoint's own check is all there is.
+            app.Use((context, next) =>
+            {
+                context.Connection.LocalPort = int.Parse(context.Request.Headers["X-Local-Port"]!);
+                return next(context);
+            });
+            app.UseAuthentication();
+            app.UseAuthorization();
+            app.MapJuiceObservability();
+            await app.StartAsync(Ct);
+            using var client = app.GetTestClient();
+
+            // The Host header is the caller's to write: on the main port, claiming the listener's, the endpoint is still not there.
+            Assert.Equal(HttpStatusCode.NotFound, (await client.SendAsync(Request("/agent/v1/ping", 5180, host: $"localhost:{Port}"), Ct)).StatusCode);
+            Assert.Contains((await client.SendAsync(Request("/agent/v1/ping", 5180), Ct)).StatusCode, new[] { HttpStatusCode.NotFound, HttpStatusCode.Unauthorized });
+            Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(Request("/agent/v1/ping", Port), Ct)).StatusCode);
+        }
+
+        public sealed class ApiNamed : ListenerModule
+        {
+            public override ModuleInfo Info { get; } = new("api", "Api", "2.0.0", "[2.0.0,3.0.0)");
+
+            public override string Prefix => "/api/";
+
+            public override string ListenerName => "api";
+        }
+
+        public sealed class ServicesNamed : ListenerModule
+        {
+            public override ModuleInfo Info { get; } = new("services", "Services", "2.0.0", "[2.0.0,3.0.0)");
+
+            public override string Prefix => "/services/";
+
+            public override string ListenerName => "services";
+        }
+
+        public sealed class ApiPrefixOfAnother : ListenerModule
+        {
+            public override ModuleInfo Info { get; } = new("pager", "Pager", "2.0.0", "[2.0.0,3.0.0)");
+
+            public override string Prefix => "/api/";
+
+            public override string ListenerName => "pager";
+        }
+
+        [Fact]
+        public void A_listener_prefix_is_never_a_segment_the_host_uses()
+        {
+            ListenerModule.Tls = true;
+            // /api/ and /auth/: the name is reserved too, so a module can't be named for them.
+            Assert.Contains("reserved", Assert.Throws<ModuleCompositionException>(() => Core().AddObservabilityModule<ApiNamed>()).Message);
+            Assert.NotNull(ModuleValidation.Name("api"));
+            Assert.NotNull(ModuleValidation.Name("auth"));
+            Assert.NotNull(ModuleValidation.Name("agent"));
+            // A Console page's segment, a prefix of another module's name, and the core's own routes.
+            Assert.Contains("which the host uses", Assert.Throws<ModuleCompositionException>(() => Core().AddObservabilityModule<ServicesNamed>()).Message);
+            Assert.Throws<ModuleCompositionException>(() => Core().AddObservabilityModule<ApiPrefixOfAnother>());
+        }
+
+        [Fact]
+        public void The_core_names_no_agent_listener_while_its_agents_are_a_modules()
+        {
+            var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Agents:Enabled"] = "true", ["Agents:Port"] = Port.ToString(), [CoreMovedFeatures.SwitchKey(CoreMovedFeatures.Agents)] = "false",
+            }).Build();
+            using var probe = TlsProbe.Create();
+
+            // A host that calls it whatever the switch says: with no certificate files configured, naming a listener would fail, and nothing may be named at all.
+            Juice.Observability.Agents.AgentListener.ListenForAgents(probe.Options, configuration);
+
+            Assert.Empty(probe.Options.CodeBackedListenOptions());
+        }
+
+        [Fact]
         public async Task Disabled_listener_leaves_the_prefix_unserved_everywhere()
         {
             ListenerModule.Tls = true;
