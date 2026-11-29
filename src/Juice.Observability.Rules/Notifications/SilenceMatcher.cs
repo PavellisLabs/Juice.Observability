@@ -64,13 +64,18 @@ namespace Juice.Observability.Rules.Notifications
             {
                 return false;
             }
+            // Exact and ordinal, ANDed with the rest: a subject key can only narrow a silence. Callers pass only the alert's own tenant's silences.
+            if (silence.SubjectKeys.Length > 0 && !silence.SubjectKeys.Contains(alert.SubjectKey, StringComparer.Ordinal))
+            {
+                return false;
+            }
             // A row with no scope can only come from AllAlerts: the API refuses any other.
             return silence.AllAlerts || HasScope(silence);
         }
 
         public static bool HasScope(Silence silence)
             => silence.RuleKeys.Length > 0 || silence.Service is { Length: > 0 } || silence.Environment is { Length: > 0 } || silence.Host is { Length: > 0 }
-            || silence.MaximumSeverity is not null;
+            || silence.MaximumSeverity is not null || silence.SubjectKeys.Length > 0;
 
         public static Silence? Find(IEnumerable<Silence> silences, AlertContext alert, DateTimeOffset at)
             => silences.FirstOrDefault(s => IsActive(s, at) && Matches(s, alert));
