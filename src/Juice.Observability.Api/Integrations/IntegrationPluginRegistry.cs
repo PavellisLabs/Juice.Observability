@@ -23,7 +23,9 @@ namespace Juice.Observability.Api.Integrations
 
         public IntegrationPluginRegistry(IEnumerable<IntegrationPluginRegistration> registrations)
         {
-            _byKey = registrations.ToDictionary(r => r.Descriptor.Key, StringComparer.Ordinal);
+            // The core adds the optional secret that carries the instance's token for the integration receiver (I3, decision 3); the plugin can't declare it (Check).
+            _byKey = registrations.Select(r => r with { Descriptor = r.Descriptor with { Secrets = [.. r.Descriptor.Secrets, Ingest.IntegrationOtlpToken.Spec] } })
+                .ToDictionary(r => r.Descriptor.Key, StringComparer.Ordinal);
             All = [.. _byKey.Values.Select(r => r.Descriptor).OrderBy(d => d.Key, StringComparer.Ordinal)];
         }
 
@@ -126,6 +128,10 @@ namespace Juice.Observability.Api.Integrations
             if (d.Secrets is null || d.Secrets.Count > MaxSecrets || d.Secrets.Any(s => s is null || !Identifier().IsMatch(s.Name ?? "") || string.IsNullOrWhiteSpace(s.Label)))
             {
                 return $"secrets are at most {MaxSecrets}, each with a name of letters, digits and '_' and a label";
+            }
+            if (d.Secrets.Any(s => s.Name == Ingest.IntegrationOtlpToken.SecretName))
+            {
+                return $"the secret name '{Ingest.IntegrationOtlpToken.SecretName}' is reserved: the core adds it to every plugin";
             }
             if (d.Secrets.Select(s => s.Name).Distinct(StringComparer.Ordinal).Count() != d.Secrets.Count)
             {
