@@ -4,8 +4,8 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 namespace Juice.Observability.Api.Integrations
 {
     /// <summary>
-    /// Makes the outbound client of one run or validation (I3, decision 5). It is built from a snapshot of the instance as it was read: a change to the
-    /// destination list bumps the instance's version, so the run in flight is dropped, and is bounded by <c>RunTimeout</c>. The result is
+    /// Makes the outbound client of one run or validation (I3, decision 5). The destination list is read again for every call (not snapshotted), so a
+    /// change is effective on the plugin's next call; it also bumps the instance's version, so the run in flight is dropped. The run is bounded by <c>RunTimeout</c>. The result is
     /// <see cref="IAsyncDisposable"/>; the runner disposes it when the plugin call returns, after which every call is <c>Closed</c>. Replaced by the outbound
     /// composition (<c>Outbound/IntegrationOutboundComposition</c>); until then the default refuses every call.
     /// </summary>

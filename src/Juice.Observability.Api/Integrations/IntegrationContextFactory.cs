@@ -18,9 +18,11 @@ namespace Juice.Observability.Api.Integrations
             var secrets = new InstanceSecrets(references, declared, options);
             var logger = new ScrubbingLogger(services.GetRequiredService<ILoggerFactory>().CreateLogger($"Juice.Integration.{instance.PluginKey}"), () => secrets.Values);
             // The client and the telemetry are the run's own: tracked in the scope, so they are closed when the runner disposes them, or at the scope's end.
+            // RunResources disposes in reverse: the telemetry is tracked first so the outbound client is closed first (a flush can take seconds, and
+            // the plugin must not keep calling listed hosts meanwhile).
             var resources = services.GetRequiredService<RunResources>();
-            var http = resources.Track(services.GetRequiredService<IIntegrationHttpFactory>().Create(instance, descriptor ?? Unknown(instance.PluginKey), secrets));
             var telemetry = resources.Track(services.GetRequiredService<IIntegrationTelemetryFactory>().Create(instance, secrets));
+            var http = resources.Track(services.GetRequiredService<IIntegrationHttpFactory>().Create(instance, descriptor ?? Unknown(instance.PluginKey), secrets));
             return new IntegrationRunContext(instance.Id, instance.TenantId, instance.PluginKey, Parse(instance.Config), instance.ConfigVersion, Parse(instance.Scope),
                 secrets, checkpoints, services.GetRequiredService<TimeProvider>(), logger, http, telemetry);
         }

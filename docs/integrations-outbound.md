@@ -28,7 +28,7 @@ An entry is `host`, `port` (default 443), `internal` (default false) and `allowH
   412 when the instance changed since it was read). A bad entry is a 400 with `errors["destinations[1].host"]`.
 - It is audited as `integrations.destinations.update` (target: the instance id; metadata: `plugin`, `old` and `new`, each a comma-separated
   `host:port` list, with `(internal)` or `(internal,http)` after an internal entry). A refusal is audited as Denied.
-- A change **bumps the instance's `Version`** and its tag. A run in flight holds the old list: it is cancelled, its outcome is dropped (the version
+- A change **bumps the instance's `Version`** and its tag. A run in flight is cancelled (its calls read the new list anyway), its outcome is dropped (the version
   no longer matches), and the instance runs again at once on the new list. Its state does not change, so an instance that was failing for want of a
   destination recovers without being disabled and validated again. The same list sent again changes nothing.
 
