@@ -11,15 +11,15 @@ namespace Juice.Observability.Api
     /// </summary>
     public sealed class TelemetryStoreExceptionHandler(IProblemDetailsService problems) : IExceptionHandler
     {
-        public const int BusyRetrySeconds = 5;
+        public const int BusyRetrySeconds = ScopedQueryBusyException.DefaultRetryAfterSeconds;
         public const int UnavailableRetrySeconds = 15;
 
         public async ValueTask<bool> TryHandleAsync(HttpContext http, Exception exception, CancellationToken cancellationToken)
         {
             var (title, detail, retry) = exception switch
             {
-                TelemetryBusyException => ("Busy, try again",
-                    "The telemetry store is answering as many queries as it allows. Try again in a few seconds, or narrow the time range.", BusyRetrySeconds),
+                // A module's interactive read that it let through (ScopedQueryBusyException) is answered the same.
+                TelemetryBusyException or ScopedQueryBusyException => (ScopedQueryBusyException.Title, ScopedQueryBusyException.Detail, BusyRetrySeconds),
                 TelemetryUnavailableException => ("Telemetry store unavailable",
                     "The telemetry store can't be reached. Try again shortly; the platform's status shows when it's back.", UnavailableRetrySeconds),
                 _ => (null, null, 0),
