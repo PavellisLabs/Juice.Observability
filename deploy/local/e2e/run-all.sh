@@ -77,7 +77,7 @@ trap teardown EXIT
 # ── 1. The stack's own folder, secrets and ports ───────────────────────────────────────────────────────────────────────────────────────────────────
 
 echo "== stack folder $run"
-(cd "$repo/deploy/local" && tar cf - docker-compose.yml agent.json rules.json slos.json notifications-provisioning.json capacity clickhouse collector grafana scripts/init.sh \
+(cd "$repo/deploy/local" && tar cf - docker-compose.yml agent.json rules.json slos.json notifications-provisioning.json capacity clickhouse collector grafana scripts \
   tests/sample-service) | (cd "$run" && tar xf -)
 cp "$here/compose.e2e.yml" "$run/docker-compose.override.yml"
 cp -r "$repo/deploy/host-collector" "$run/host-collector"
