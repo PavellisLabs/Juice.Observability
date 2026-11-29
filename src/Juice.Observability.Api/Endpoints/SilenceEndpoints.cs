@@ -9,10 +9,10 @@ using Microsoft.EntityFrameworkCore;
 namespace Juice.Observability.Api.Endpoints
 {
     public sealed record SilenceDto(Guid Id, string Kind, string Comment, IReadOnlyList<string> RuleKeys, string? Service, string? Environment, string? Host, string? MaximumSeverity, bool AllAlerts,
-        DateTimeOffset StartsAt, DateTimeOffset EndsAt, bool RepeatWeekly, bool Active, string CreatedBy, DateTimeOffset CreatedAt, DateTimeOffset? CancelledAt, string? CancelledBy, int Held);
+        DateTimeOffset StartsAt, DateTimeOffset EndsAt, bool RepeatWeekly, bool Active, string CreatedBy, DateTimeOffset CreatedAt, DateTimeOffset? CancelledAt, string? CancelledBy, int Held, IReadOnlyList<string> SubjectKeys);
 
     public sealed record SilenceRequest(string? Kind, string? Comment, List<string>? RuleKeys, string? Service, string? Environment, string? Host, string? MaximumSeverity, bool? AllAlerts,
-        DateTimeOffset? StartsAt, DateTimeOffset? EndsAt, bool? RepeatWeekly);
+        DateTimeOffset? StartsAt, DateTimeOffset? EndsAt, bool? RepeatWeekly, List<string>? SubjectKeys = null);
 
     /// <summary>
     /// The selection of an escalation policy: which alerts escalate by the policy of this key in the notification pipeline, which keeps what it does.
@@ -64,7 +64,7 @@ namespace Juice.Observability.Api.Endpoints
         }
 
         private static SilenceDto ToDto(Silence s, DateTimeOffset now, int held = 0) => new(s.Id, s.Kind.ToString(), s.Comment, s.RuleKeys, s.Service, s.Environment, s.Host, s.MaximumSeverity?.ToString(), s.AllAlerts,
-            s.StartsAt, s.EndsAt, s.RepeatWeekly, SilenceMatcher.IsActive(s, now), s.CreatedBy, s.CreatedAt, s.CancelledAt, s.CancelledBy, held);
+            s.StartsAt, s.EndsAt, s.RepeatWeekly, SilenceMatcher.IsActive(s, now), s.CreatedBy, s.CreatedAt, s.CancelledAt, s.CancelledBy, held, s.SubjectKeys);
 
         /// <summary>Silences newest first; by default only those not over, since those are the ones that matter. <c>all=true</c> for the history.</summary>
         private static async Task<IResult> ListAsync(Guid tenantId, bool? all, int? limit, string? cursor, PlatformDbContext db, TimeProvider clock, CancellationToken ct)
@@ -120,13 +120,18 @@ namespace Juice.Observability.Api.Endpoints
             var silence = new Silence
             {
                 TenantId = tenantId, Kind = kind, Comment = comment, RuleKeys = [.. (request.RuleKeys ?? []).Where(r => r.Length > 0).Distinct()],
-                Service = Empty(request.Service), Environment = Empty(environment), Host = Empty(request.Host), MaximumSeverity = maximum, AllAlerts = request.AllAlerts == true,
+                Service = Empty(request.Service), Environment = Empty(environment), Host = Empty(request.Host), MaximumSeverity = maximum, AllAlerts = request.AllAlerts == true, SubjectKeys = [.. (request.SubjectKeys ?? []).OfType<string>().Distinct(StringComparer.Ordinal)],
                 StartsAt = starts, EndsAt = ends, RepeatWeekly = weekly, CreatedBy = mutation.Actor, CreatedAt = now,
             };
             if (!silence.AllAlerts && !SilenceMatcher.HasScope(silence)) errors.Add("Say what to silence: a rule, a service, an environment, a host or a severity. To silence everything, set allAlerts.");
             if (silence.AllAlerts && SilenceMatcher.HasScope(silence)) errors.Add("allAlerts takes no other scope.");
             if (new[] { silence.Service, silence.Environment, silence.Host }.Any(v => v is { Length: > 256 })) errors.Add("Scope values are at most 256 characters.");
             if (silence.RuleKeys.Length > 50) errors.Add("At most 50 rules.");
+            if ((request.SubjectKeys?.Count ?? 0) > MaxSubjectKeys) errors.Add($"At most {MaxSubjectKeys} subject keys.");
+            else if (request.SubjectKeys is { } keys && keys.FindIndex(k => !ValidSubjectKey(k)) is >= 0 and var bad)
+            {
+                errors.Add($"subjectKeys: '{Printable(keys[bad])}' isn't service:<name>, host:<name> or integration:<32 hex digits> (at most {MaxSubjectKeyLength} characters).");
+            }
             if (errors.Count > 0) return Mutation.Invalid(errors);
             if (await db.Silences.CountAsync(s => s.TenantId == tenantId && s.CancelledAt == null && (s.RepeatWeekly || s.EndsAt > now), ct) >= MaxActive)
             {
@@ -160,6 +165,15 @@ namespace Juice.Observability.Api.Endpoints
                 await transaction.CommitAsync(ct);
             }
         }
+
+        public const int MaxSubjectKeys = 20;
+        public const int MaxSubjectKeyLength = 300;
+
+        /// <summary>Format only (the key may name nothing yet): <c>service:…</c>, <c>host:…</c> or <c>integration:</c> and 32 lowercase hex digits; no control characters or edge whitespace.</summary>
+        internal static bool ValidSubjectKey(string? key)
+            => key is { Length: > 0 and <= MaxSubjectKeyLength } && key == key.Trim() && !key.Any(char.IsControl) && SubjectKeyFormat().IsMatch(key);
+
+        private static string Printable(string? key) => new([.. (key ?? "null").Take(40)]);
 
         private static string? Empty(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
@@ -309,6 +323,9 @@ namespace Juice.Observability.Api.Endpoints
                 .Join(db.Incidents.AsNoTracking(), l => l.IncidentId, i => i.Id, (l, i) => i).OrderByDescending(i => i.Id).ToListAsync(ct);
             return Results.Ok(new AlertNotificationsDto(ProducerAdapter.AlertCorrelation(alertId), silences, incidents.Select(IncidentEndpoints.ToSummary).ToList()));
         }
+
+        [GeneratedRegex("^(?:(?:service|host):.+|integration:[0-9a-f]{32})$", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 200)]
+        private static partial Regex SubjectKeyFormat();
 
         [GeneratedRegex("^[a-z0-9][a-z0-9-]{1,62}$")]
         private static partial Regex PolicyKey();

@@ -9,6 +9,7 @@ import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSelectModule } from '@angular/material/select';
 import { ApiService } from '../core/api.service';
 import { Silence } from '../core/models';
+import { parseSubjectKeys, subjectKeysOf } from '../core/silence-subjects';
 import { FieldError, FormMarks, SILENCE_FIELDS, ruleFieldErrors } from '../shared/form-errors';
 import { apiResource } from '../shared/resource';
 import { problemText } from '../shared/telemetry';
@@ -47,6 +48,7 @@ import { ContextBar } from '../shared/ui';
         <div class="jc-field"><mat-form-field subscriptSizing="dynamic"><mat-label>Environment</mat-label><input matInput name="environment" data-field="environment" [(ngModel)]="environmentField" (ngModelChange)="marks.clear('environment')" [disabled]="all" [attr.aria-invalid]="marks.bad('environment')" [attr.aria-describedby]="marks.describedBy('environment')"></mat-form-field><jc-field-error field="environment" [messages]="marks.msgs('environment')" /></div>
         <div class="jc-field"><mat-form-field subscriptSizing="dynamic"><mat-label>Host</mat-label><input matInput name="host" data-field="host" [(ngModel)]="hostField" (ngModelChange)="marks.clear('host')" [disabled]="all" [attr.aria-invalid]="marks.bad('host')" [attr.aria-describedby]="marks.describedBy('host')"></mat-form-field><jc-field-error field="host" [messages]="marks.msgs('host')" /></div>
         <div class="jc-field"><mat-form-field subscriptSizing="dynamic"><mat-label>Rules, comma separated</mat-label><input matInput name="rules" data-field="rules" [(ngModel)]="rules" (ngModelChange)="marks.clear('rules')" [disabled]="all" [attr.aria-invalid]="marks.bad('rules')" [attr.aria-describedby]="marks.describedBy('rules')"></mat-form-field><jc-field-error field="rules" [messages]="marks.msgs('rules')" /></div>
+        <div class="jc-field jc-field-wide"><mat-form-field subscriptSizing="dynamic" class="jc-field-wide"><mat-label>Subjects (service:…, host:…, integration:…)</mat-label><input matInput name="subjects" data-field="subjects" data-testid="silence-subjects" [(ngModel)]="subjects" (ngModelChange)="marks.clear('subjects')" [disabled]="all" [attr.aria-invalid]="marks.bad('subjects')" [attr.aria-describedby]="marks.describedBy('subjects')"></mat-form-field><jc-field-error field="subjects" [messages]="marks.msgs('subjects')" /></div>
         <div class="jc-field"><mat-form-field subscriptSizing="dynamic"><mat-label>Severity up to</mat-label>
           <mat-select name="maximum" data-field="maximum" [(ngModel)]="maximum" (ngModelChange)="marks.clear('maximum')" [disabled]="all" [attr.aria-describedby]="marks.describedBy('maximum')"><mat-option value="">Any</mat-option><mat-option value="Info">Info</mat-option><mat-option value="Warning">Warning</mat-option></mat-select>
         </mat-form-field><jc-field-error field="maximum" [messages]="marks.msgs('maximum')" /></div>
@@ -81,6 +83,9 @@ export class SilencesPage implements OnInit {
   readonly service = input<string>();
   readonly environment = input<string>();
   readonly host = input<string>();
+  /** From an integration instance's "Silence this instance": the rule key and the one subject key. */
+  readonly rule = input<string>();
+  readonly subject = input<string>();
 
   protected readonly showAll = signal(false);
   protected readonly saving = signal(false);
@@ -96,6 +101,7 @@ export class SilencesPage implements OnInit {
   protected environmentField = '';
   protected hostField = '';
   protected rules = '';
+  protected subjects = '';
   protected maximum = '';
   protected all = false;
 
@@ -106,18 +112,20 @@ export class SilencesPage implements OnInit {
     this.serviceField = this.service() ?? '';
     this.environmentField = this.environment() ?? '';
     this.hostField = this.host() ?? '';
+    this.rules = this.rule() ?? '';
+    this.subjects = this.subject() ?? '';
   }
 
   protected scope(s: Silence): string {
     if (s.allAlerts) return 'Everything';
-    return [s.service, s.environment, s.host, s.ruleKeys.join(', '), s.maximumSeverity ? `up to ${s.maximumSeverity}` : ''].filter(Boolean).join(' · ');
+    return [s.service, s.environment, s.host, s.ruleKeys.join(', '), s.maximumSeverity ? `up to ${s.maximumSeverity}` : '', ...subjectKeysOf(s)].filter(Boolean).join(' · ');
   }
 
   protected over(s: Silence): boolean { return !s.repeatWeekly && new Date(s.endsAt).getTime() <= Date.now(); }
 
   /** The fields the open form shows, in the order it shows them. */
   private order(): string[] {
-    return ['kind', 'comment', ...(this.kind === 'Maintenance' ? ['starts', 'weekly'] : []), 'hours', ...(this.all ? [] : ['service', 'environment', 'host', 'rules', 'maximum'])];
+    return ['kind', 'comment', ...(this.kind === 'Maintenance' ? ['starts', 'weekly'] : []), 'hours', ...(this.all ? [] : ['service', 'environment', 'host', 'rules', 'subjects', 'maximum'])];
   }
 
   /** Every required field at once, so the person fixes them in one go. */
@@ -141,6 +149,7 @@ export class SilencesPage implements OnInit {
       kind: this.kind, comment: this.comment, startsAt: this.kind === 'Maintenance' ? start.toISOString() : undefined, endsAt: end.toISOString(), repeatWeekly: this.kind === 'Maintenance' && this.weekly,
       allAlerts: this.all, service: this.all ? undefined : this.serviceField, environment: this.all ? undefined : this.environmentField, host: this.all ? undefined : this.hostField,
       ruleKeys: this.all ? [] : this.rules.split(',').map(r => r.trim()).filter(Boolean), maximumSeverity: this.all ? undefined : this.maximum || undefined,
+      subjectKeys: this.all ? [] : parseSubjectKeys(this.subjects),
     }).subscribe({
       next: () => { this.saving.set(false); this.comment = ''; this.silences.reload(); },
       error: e => {

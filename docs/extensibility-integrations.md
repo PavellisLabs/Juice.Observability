@@ -146,7 +146,13 @@ without integrations has no such rule. The alert resolves when the instance is E
 instance, the failure kind and the failures in a row, and never the plugin's own text. The rule belongs to the platform: it is not offered when making
 a rule, cannot be previewed and cannot be changed through the rules API or file. The service and host health the platform reports never include it.
 
-Silencing one instance isn't possible yet; silence the `integration-health` rule.
+**Silencing one instance.** A silence may name subject keys (`subjectKeys`, at most 20, each at most 300 characters), and an instance's alert has the
+subject key `integration:<instance id, 32 hex digits>`. A silence with the rule `integration-health` and that one key holds that instance's alert and
+no other's; the instance's page has **Silence this instance**, which opens the silences form with both filled in. Keys are matched exactly and
+together with the rest of the silence's scope (every field that is set must match), so a key can only narrow a silence, never widen it, and a key
+alone is a scope. They are checked for format only (`service:<name>`, `host:<name>` or `integration:` and 32 lowercase hex digits), not for
+whether the thing exists. A silence belongs to its tenant, so another tenant's key matches nothing. An older build ignores subject keys: a silence
+holding only keys then matches nothing and notifications are sent (it fails open). Silencing the `integration-health` rule alone still silences every instance.
 
 ## The Console
 

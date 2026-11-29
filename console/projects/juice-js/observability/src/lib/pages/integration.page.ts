@@ -7,7 +7,8 @@ import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { Router, RouterLink } from '@angular/router';
 import { ApiService } from '../core/api.service';
 import { DestinationDto, IntegrationInstanceDto, IntegrationsApi, ValidationCheckDto } from '../core/integrations-api';
-import { LinkPipe, OBSERVABILITY_CAN_ADMIN, ObservabilityLinks } from '../core/options';
+import { silenceInstanceQuery } from '../core/silence-subjects';
+import { LinkPipe,OBSERVABILITY_CAN_ADMIN, ObservabilityLinks } from '../core/options';
 import { AgoPipe } from '../shared/format';
 import { IntegrationForm } from '../shared/integration-form';
 import { apiResource } from '../shared/resource';
@@ -179,6 +180,9 @@ export class InstanceDestinations {
     <jc-context-bar>
       <h1>{{ item()?.name ?? 'Integration' }}</h1>
       <span class="jc-spacer"></span>
+      @if (item(); as i) {
+        <a mat-button data-testid="integration-silence" [routerLink]="['silences'] | jcLink" [queryParams]="silenceQuery(i.id)">Silence this instance</a>
+      }
       <a mat-button [routerLink]="['integrations'] | jcLink">All integrations</a>
     </jc-context-bar>
     @if (data.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
@@ -315,6 +319,7 @@ export class IntegrationPage {
     });
   }
 
+  protected readonly silenceQuery = silenceInstanceQuery;
   protected summary(i: IntegrationInstanceDto) { return integrationHealthText(i); }
   protected canValidate(i: IntegrationInstanceDto) { return VALIDATABLE.includes(i.state) && !!i.pluginName; }
   protected canEnable(i: IntegrationInstanceDto) { return i.state === 'Validated' || i.state === 'Disabled'; }
