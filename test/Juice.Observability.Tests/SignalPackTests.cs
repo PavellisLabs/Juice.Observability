@@ -79,7 +79,7 @@ namespace Juice.Observability.Tests
                 .Where(f => !f.Contains("Juice.Observability.Signals"))
                 // The module contract's TelemetrySql (core 2.0 M5) hands a module the pack's two outbox predicates as text: the contract can't reference the pack,
                 // and TelemetrySql_is_the_text_the_core_reads_capacity_with pins each to the pack's own constant.
-                .Where(f => !f.Contains("Juice.Observability.Extensibility"))
+                .Where(f => !(f.Contains("Juice.Observability.Extensibility") && Path.GetFileName(f) == "TelemetryScopes.cs"))
                 .SelectMany(f => names.Where(n => File.ReadAllText(f).Contains($"\"{n}") || File.ReadAllText(f).Contains($"'{n}'")).Select(n => $"{Path.GetFileName(f)}: {n}"))
                 .ToList();
             Assert.Empty(outside);
