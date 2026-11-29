@@ -48,7 +48,7 @@ namespace Juice.Observability.Notifications.Incidents
     /// <list type="bullet">
     /// <item>disabled (<see cref="IncidentNoticeOptions.Enabled"/> false): marked, nothing sent;</item>
     /// <item>older than <see cref="IncidentNoticeOptions.MaxAge"/>, or refused for good by the pipeline: given up, counted <c>failed</c>;</item>
-    /// <item>its incident moved on (state or assignee changed since, or the incident is gone): dropped, counted <c>stale</c>;</item>
+    /// <item>its incident moved on (state or assignee changed since, or the incident is gone): dropped, counted <c>dropped</c>;</item>
     /// <item>the routes, and (inbox on) the configured roles; a refusal of the roles only is sent again without them.</item>
     /// </list>
     /// </summary>
@@ -57,11 +57,10 @@ namespace Juice.Observability.Notifications.Incidents
     {
         private static readonly Meter Meter = new("Juice.Observability");
         private static readonly Counter<long> Notices = Meter.CreateCounter<long>("juice.incident.notices", "{notice}",
-            "Incident notices, by type (opened, assigned, resolved) and outcome (sent, dropped, stale, failed, disabled)");
+            "Incident notices, by type (opened, assigned, resolved) and outcome (sent, dropped, failed, disabled)");
 
         public const string Sent = "sent";
         public const string Dropped = "dropped";
-        public const string Stale = "stale";
         public const string Failed = "failed";
         public const string Disabled = "disabled";
 
@@ -114,7 +113,7 @@ namespace Juice.Observability.Notifications.Incidents
                 }
                 else if (!incidents.TryGetValue(e.IncidentId, out var incident) || IncidentNotices.IsStale(e, incident))
                 {
-                    outcome = Stale;
+                    outcome = Dropped;
                 }
                 else
                 {
