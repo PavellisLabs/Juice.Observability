@@ -14,6 +14,33 @@ namespace Juice.Observability.Tests
         private readonly string _run = Guid.NewGuid().ToString("N")[..8];
         private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
+        /// <summary>The evaluator and discovery both create an environment they meet first: a concurrent insert of the same one fails neither.</summary>
+        [Fact]
+        public async Task Concurrent_creation_of_the_same_environment_fails_neither_side_Async()
+        {
+            LocalStack.RequireAvailable();
+            await using var database = await LocalStack.CreateDatabaseAsync();
+            Guid tenant;
+            await using (var db = database.Context()) tenant = (await db.Tenants.SingleAsync(Ct)).Id;
+
+            for (var round = 0; round < 20; round++)
+            {
+                var key = $"env-{round}";
+                var start = new TaskCompletionSource();
+                var sides = Enumerable.Range(0, 4).Select(async _ =>
+                {
+                    await using var db = database.Context();
+                    await start.Task;
+                    return (await EnvironmentStore.EnsureAsync(db, tenant, [key], DateTimeOffset.UtcNow, Ct))[key].Id;
+                }).ToList();
+                start.SetResult();
+                var ids = await Task.WhenAll(sides);
+                Assert.Single(ids.Distinct());
+                await using var check = database.Context();
+                Assert.Equal(ids[0], (await check.Environments.SingleAsync(e => e.TenantId == tenant && e.Key == key, Ct)).Id);
+            }
+        }
+
         [Fact]
         public async Task Alert_fired_before_discovery_has_its_environment_and_is_linked_when_the_service_is_found_Async()
         {
