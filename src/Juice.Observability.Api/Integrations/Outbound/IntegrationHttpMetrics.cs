@@ -12,11 +12,17 @@ namespace Juice.Observability.Api.Integrations.Outbound
     {
         public const string Unlisted = "unlisted";
 
-        private readonly Meter _meter = new(WorkerPulse.MeterName);
+        private readonly Meter _meter;
         private readonly Counter<long> _requests;
 
-        public IntegrationHttpMetrics()
+        public IntegrationHttpMetrics() : this(WorkerPulse.MeterName)
         {
+        }
+
+        /// <param name="meterName">The platform's meter; a test names its own, so what it creates is never among the platform's instruments.</param>
+        internal IntegrationHttpMetrics(string meterName)
+        {
+            _meter = new Meter(meterName);
             _requests = _meter.CreateCounter<long>("juice.integration.http.requests", "{request}", "Outbound calls of integration plugins by plugin, instance, destination and result");
         }
 
