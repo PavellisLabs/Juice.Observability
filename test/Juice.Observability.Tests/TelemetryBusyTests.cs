@@ -56,6 +56,17 @@ namespace Juice.Observability.Tests
         }
 
         [Fact]
+        public void A_client_timeout_is_busy_only_after_the_connection_opened()
+        {
+            // The HttpClient timeout as it surfaces: while the open connection was being read, or with the connect never completing (a black hole).
+            var read = new TaskCanceledException("t", new TimeoutException("x", new TaskCanceledException("c", new IOException("read", new System.Net.Sockets.SocketException(995)))));
+            var connect = new TaskCanceledException("t", new TimeoutException("x", new TaskCanceledException("c")));
+
+            Assert.True(ClickHouseTelemetrySource.ConnectionOpened(read));
+            Assert.False(ClickHouseTelemetrySource.ConnectionOpened(connect));
+        }
+
+        [Fact]
         public async Task A_search_while_clickhouse_is_out_of_reach_is_a_503_not_a_500_Async()
         {
             LocalStack.RequireAvailable();
