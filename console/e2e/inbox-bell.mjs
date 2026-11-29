@@ -40,7 +40,8 @@ try {
   // Everyone signs in first: only people who have signed in are recorded with their roles, and so reached.
   const erin = await signIn(browser, 'erin', problems);
   const alice = await signIn(browser, 'alice', problems);
-  const adam = await signIn(browser, 'adam', problems);
+  // adam's stale Approve is refused on purpose (409): that is the point of the journey, not a problem.
+  const adam = await signIn(browser, 'adam', problems, e => { if (!/409|status of 409/.test(e)) problems.push(e); });
   for (const page of [erin, alice, adam]) await bell(page).waitFor({ timeout: 15000 });
 
   // A: approve.
@@ -73,10 +74,13 @@ try {
     expect(await itemOf(adam, reasonA).first().locator('.inbox-item-action').count() === 0, 'adam can no longer decide it');
   });
   await step(alice, 'alice')('approvals-page-reads-approved', async () => {
+    // The request itself (by its reason), then the page: the newest decided row reads "Issued by alice" (the list doesn't show reasons).
+    const asked = (await must('alice', 'GET', await platformPath('action-requests?limit=50'))).items.find(r => r.reason === reasonA);
+    expect(asked && asked.state === 'Issued' && asked.decidedBy === 'alice', `the request is issued by alice (got ${asked?.state} by ${asked?.decidedBy})`);
     await alice.goto(`${base}/approvals`);
-    const row = alice.locator('[data-testid=approvals-decided] tr', { hasText: reasonA });
-    await row.first().waitFor({ timeout: 20000 });
-    expect((await row.first().textContent()).includes('Issued by alice'), 'the Approvals page shows it issued by alice');
+    const recent = alice.locator('[data-testid=approvals-decided] tbody tr', { hasText: 'Issued by alice' });
+    await recent.first().waitFor({ timeout: 20000 });
+    expect(await recent.count() > 0, 'the Approvals page lists a decision issued by alice');
   });
 
   // B: alice rejects from the bell while adam's panel can't refresh: his stale Approve is refused under his item only.
@@ -114,11 +118,12 @@ try {
     await openBell(erin);
     const item = itemOf(erin, `E2E ${run}`).first();
     await item.waitFor({ timeout: 90000 });
-    expect(await item.locator('.inbox-item-action').count() === 0, 'an alert item has no type actions');
+    expect(await item.locator('.inbox-item-action:not(.inbox-item-acknowledge)').count() === 0, 'an alert item has no type actions (Approve, Reject)');
     await item.locator('.inbox-item-acknowledge').click();
-    await until(async () => (await must('alice', 'GET', await platformPath(`alerts/${alertId}`))).acknowledgedBy, by => by, 30);
-    const alert = await must('alice', 'GET', await platformPath(`alerts/${alertId}`));
-    expect(alert.acknowledgedBy === 'erin' || !!alert.acknowledgedBy, `the alert is acknowledged (by ${alert.acknowledgedBy})`);
+    // The alert as the list reads it (the rule's alerts): acknowledged by erin, through the same path as the Alert page.
+    const mine = async () => ((await must('alice', 'GET', await platformPath(`alerts?rule=e2e-${run}`))).items ?? []).find(a => a.id === alertId);
+    const alert = await until(mine, a => a?.acknowledgedBy, 30);
+    expect(alert?.acknowledgedBy === 'erin', `the alert is acknowledged by erin (by ${alert?.acknowledgedBy})`);
     await item.locator('.inbox-item-acknowledge').waitFor({ state: 'detached', timeout: 15000 });
   });
 
