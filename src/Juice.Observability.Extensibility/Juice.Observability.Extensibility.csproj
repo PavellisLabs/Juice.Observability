@@ -23,7 +23,7 @@
 
   <!-- Makes the opt-in property visible to the analyzer in the consuming project. -->
   <ItemGroup>
-    <None Include="build\Juice.Observability.Extensibility.props" Pack="true" PackagePath="build" />
+    <None Include="msbuild\Juice.Observability.Extensibility.props" Pack="true" PackagePath="build" />
   </ItemGroup>
 
   <Target Name="PackPluginAnalyzer" BeforeTargets="_GetPackageFiles" DependsOnTargets="ResolveProjectReferences">

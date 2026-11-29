@@ -59,7 +59,9 @@ namespace Juice.Observability.Tests
             // The queries name the columns in their SQL text (review of milestone 5): a misspelt one would compile and fail only in
             // ClickHouse. JuiceAgent is the agent's entry point and JuiceSignals the Juice signal pack, not columns.
             // JuiceSignalPack is not a column either: it is ICoreDirectory's property (spec-given name) for whether the pack is on.
-            var columns = ResourceColumns.Keys.Keys.Append("JuiceAgent").Append("JuiceSignals").Append("JuiceSignalPack").ToHashSet(StringComparer.Ordinal);
+            var columns = ResourceColumns.Keys.Keys.Append("JuiceAgent").Append("JuiceSignals").Append("JuiceSignalPack")
+                // JuiceIntegrationPlugin is the MSBuild property that opts a plugin's helper project in to the JOI0001 analyzer, not a column.
+                .Append("JuiceIntegrationPlugin").ToHashSet(StringComparer.Ordinal);
             var unknown = Directory.EnumerateFiles(Path.Combine(Repository(), "src"), "*.cs", SearchOption.AllDirectories)
                 .SelectMany(file => Regex.Matches(File.ReadAllText(file), @"\bJuice[A-Z][A-Za-z]*\b")
                     .Where(m => !columns.Contains(m.Value))

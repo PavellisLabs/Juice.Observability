@@ -1,0 +1,9 @@
+<Project>
+
+  <!-- Imported by a project that consumes Juice.Observability.Extensibility. JOI0001 (raw HTTP and sockets in an integration plugin) runs where a type implements
+       IIntegrationPlugin or IIntegrationCollector; a helper project of a plugin opts in with <JuiceIntegrationPlugin>true</JuiceIntegrationPlugin>. -->
+  <ItemGroup>
+    <CompilerVisibleProperty Include="JuiceIntegrationPlugin" />
+  </ItemGroup>
+
+</Project>
