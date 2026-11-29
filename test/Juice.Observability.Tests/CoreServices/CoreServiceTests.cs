@@ -679,6 +679,46 @@ namespace Juice.Observability.Tests.CoreServices
         }
 
         [Fact]
+        public async Task Ensure_restores_the_documented_rollback_shape_and_only_that()
+        {
+            LocalStack.RequireAvailable();
+            await using var database = await LocalStack.CreateDatabaseAsync();
+            Dictionary<string, string> hashes;
+            await using (var db = database.Context())
+            {
+                await SloBurnAlerts.EnsureRulesAsync(db, await TenantAsync(database), DateTimeOffset.UtcNow, [], Ct);
+                await db.SaveChangesAsync(Ct);
+                hashes = await db.Rules.AsNoTracking().ToDictionaryAsync(r => r.Key, r => r.DefinitionHash, Ct);
+                // docs/deployment.md, rolling back: template ErrorRate, disabled, still platform-managed. Two of the three; the third is an enabled ErrorRate rule.
+                foreach (var rule in await db.Rules.Where(r => r.Key != SloBurnRules.SlowBurn3d).ToListAsync(Ct))
+                {
+                    (rule.Template, rule.Enabled) = (RuleTemplate.ErrorRate, false);
+                }
+                (await db.Rules.SingleAsync(r => r.Key == SloBurnRules.SlowBurn3d, Ct)).Template = RuleTemplate.ErrorRate;
+                // A disabled ErrorRate platform rule under a key that isn't a burn key.
+                db.Rules.Add(new Rule { TenantId = await TenantAsync(database), Key = "slo-other", Name = "o", Template = RuleTemplate.ErrorRate, Definition = "{}", DefinitionHash = "o", ManagedBy = ManagedBy.Platform, Enabled = false });
+                await db.SaveChangesAsync(Ct);
+            }
+            await using var host = await HostAsync(database);
+            await using (var scope = host.App.Services.CreateAsyncScope())
+            {
+                var specs = Burns().Append(Burns()[0] with { Key = "slo-other" }).ToList();
+                var result = await Rules(scope, Burn).EnsureAsync(specs, Ct);
+                // The two set aside are put back; the enabled one and the one under another key are conflicts.
+                Assert.Equal((0, 2, 2), (result.Created, result.Updated, result.Conflicts.Count));
+                await Writes(scope).SaveAsync(Ct);
+            }
+            await using var after = database.Context();
+            var rules = await after.Rules.AsNoTracking().ToDictionaryAsync(r => r.Key, Ct);
+            foreach (var key in new[] { SloBurnRules.FastBurn, SloBurnRules.SlowBurn })
+            {
+                Assert.Equal((RuleTemplate.SloBurn, true, hashes[key]), (rules[key].Template, rules[key].Enabled, rules[key].DefinitionHash));
+            }
+            Assert.Equal((RuleTemplate.ErrorRate, true), (rules[SloBurnRules.SlowBurn3d].Template, rules[SloBurnRules.SlowBurn3d].Enabled));
+            Assert.Equal((RuleTemplate.ErrorRate, false, "o"), (rules["slo-other"].Template, rules["slo-other"].Enabled, rules["slo-other"].DefinitionHash));
+        }
+
+        [Fact]
         public async Task Ensure_platform_rule_of_another_template_is_a_conflict_untouched()
         {
             LocalStack.RequireAvailable();

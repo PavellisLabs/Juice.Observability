@@ -83,6 +83,13 @@ namespace Juice.Observability.Rules
 
         private bool Known(out RuleTemplate known) => Enum.TryParse<RuleTemplate>(Template, out known) && Enum.IsDefined(known) && known.ToString() == Template;
 
+        /// <summary>
+        /// Exactly what the rollback steps of docs/deployment.md leave a burn rule as: platform-managed, disabled, template <c>ErrorRate</c>, one of the burn
+        /// keys. Nothing else of another template is restored.
+        /// </summary>
+        private static bool SetAside(Rule rule, RuleTemplate known)
+            => known == RuleTemplate.SloBurn && rule.ManagedBy == ManagedBy.Platform && !rule.Enabled && rule.Template == RuleTemplate.ErrorRate && SloBurnRules.Keys.Contains(rule.Key);
+
         private IQueryable<Rule> Rules(Guid tenantId, RuleTemplate known)
             => db.Rules.Where(r => r.TenantId == tenantId && r.ManagedBy == ManagedBy.Platform && r.Template == known);
 
@@ -197,15 +204,17 @@ namespace Juice.Observability.Rules
                         operation = "rule.create";
                         created++;
                     }
-                    else if (rule.ManagedBy != ManagedBy.Platform || rule.Template != known)
+                    else if (rule.ManagedBy != ManagedBy.Platform || (rule.Template != known && !SetAside(rule, known)))
                     {
                         // A user's rule, or a platform rule of another template (another module's, or the core's own): never taken over or changed.
+                        // The one exception is a burn rule set aside by the documented rollback (docs/deployment.md), restored below.
                         conflicts.Add($"rule '{spec.Key}' ({rule.ManagedBy}, {rule.Template}) holds a key the platform keeps for {Template} alerts, so '{spec.Key}' alerts are not raised");
                         continue;
                     }
-                    else if (rule.DefinitionHash != hash || !rule.Enabled)
+                    else if (rule.DefinitionHash != hash || !rule.Enabled || rule.Template != known)
                     {
                         // Changed here, or set aside for a rollback to a build without these alerts: put back as the platform's.
+                        rule.Template = known;
                         rule.Enabled = true;
                         rule.Name = definition.Name;
                         rule.Severity = definition.Severity;
