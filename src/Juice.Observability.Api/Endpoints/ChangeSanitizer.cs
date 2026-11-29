@@ -30,7 +30,14 @@ namespace Juice.Observability.Api.Endpoints
             text = KnownTokens().Replace(text, Mask);
             text = SecretAssignment().Replace(text, m => $"{m.Groups[1].Value}{m.Groups[2].Value}{Mask}");
             text = SecretFlag().Replace(text, m => $"{m.Groups[1].Value}{m.Groups[2].Value}{Mask}");
-            return text.Length <= maxLength ? text : text[..maxLength];
+            return text.Length <= maxLength ? text : Cut(text, maxLength);
+        }
+
+        /// <summary>Cuts to at most <paramref name="maxLength"/> characters without splitting a surrogate pair: a lone high surrogate is not valid text and the database refuses it.</summary>
+        private static string Cut(string text, int maxLength)
+        {
+            var end = maxLength > 0 && char.IsHighSurrogate(text[maxLength - 1]) && char.IsLowSurrogate(text[maxLength]) ? maxLength - 1 : maxLength;
+            return text[..end];
         }
 
         /// <summary>The allowed attributes with their values masked. <paramref name="dropped"/> counts the rest, whose names aren't kept either.</summary>

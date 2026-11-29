@@ -6,7 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Juice.Observability.Tests.Integrations.Changes
 {
-    /// <summary>A validation that timed out doesn't leave its run objects open while the plugin's call lingers (I3, review of B). Local stack.</summary>
+    /// <summary>A validation that timed out doesn't leave its run objects open while the plugin's call lingers (I3, review of B). Local stack, except the unit test.</summary>
     [Trait("Milestone", "INT-I3")]
     public sealed class ValidationTimeoutTests
     {
@@ -36,6 +36,27 @@ namespace Juice.Observability.Tests.Integrations.Changes
                 Disposed = true;
                 return ValueTask.CompletedTask;
             }
+        }
+
+        [Fact]
+        public async Task Abandoning_a_call_whose_cancel_callback_throws_still_closes_everything()
+        {
+            // The plugin registered a callback on its token that throws: Cancel() raises an AggregateException, which is no failure of the host's.
+            using var token = new CancellationTokenSource();
+            token.Token.Register(() => throw new InvalidOperationException("the plugin's callback threw"));
+            var resources = new RunResources();
+            var client = resources.Track(new TrackedClient());
+            var released = false;
+
+            await IntegrationRunServices.AbandonAsync(token, resources, () => released = true);
+
+            Assert.True(token.IsCancellationRequested, "the token is cancelled");
+            Assert.True(client.Disposed, "the run objects are closed");
+            Assert.True(released, "the rest is handed to the end of the call");
+            // Already cancelled and disposed sources are no failure either.
+            await IntegrationRunServices.AbandonAsync(token, resources, () => { });
+            token.Dispose();
+            await IntegrationRunServices.AbandonAsync(token, resources, () => { });
         }
 
         [Fact]

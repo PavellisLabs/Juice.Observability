@@ -43,7 +43,7 @@ namespace Juice.Observability.Api.Integrations
     {
         public static SinkBatch Empty { get; } = new([], [], []);
 
-        /// <summary>The changes (I3), in the order they were first reported.</summary>
+        /// <summary>The changes (I3), in the order their keys were first reported; a key may have more than one candidate (the commit saves the first that resolves).</summary>
         public IReadOnlyList<BufferedChange> Changes { get; init; } = [];
 
         public bool IsEmpty => Refs.Count == 0 && Mappings.Count == 0 && Relationships.Count == 0 && Changes.Count == 0;
@@ -61,7 +61,8 @@ namespace Juice.Observability.Api.Integrations
         private readonly bool _canRef, _canMap, _canRelate, _canChange;
         private readonly IntegrationsOptions _options;
         private readonly TimeProvider _clock;
-        private readonly Dictionary<string, BufferedChange> _changes = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, List<BufferedChange>> _changes = new(StringComparer.Ordinal);
+        private int _changeEntries;
         private readonly List<string> _changeOrder = [];
         private readonly Action<string, string>? _onWrite;
         private readonly object _gate = new();
@@ -126,7 +127,7 @@ namespace Juice.Observability.Api.Integrations
         {
             lock (_gate)
             {
-                return new SinkBatch([.. _refs.Values], [.. _mappings.Values], [.. _relationships.Values]) { Changes = [.. _changeOrder.Select(k => _changes[k])] };
+                return new SinkBatch([.. _refs.Values], [.. _mappings.Values], [.. _relationships.Values]) { Changes = [.. _changeOrder.SelectMany(k => _changes[k])] };
             }
         }
 
@@ -238,13 +239,22 @@ namespace Juice.Observability.Api.Integrations
                         buffered = ChangeChecks.Normalize(change, owner._clock.GetUtcNow(), attributes);
                         return buffered is not null;
                     },
-                    // A key already in the buffer keeps the first change: no room is needed, and the second is ignored (its write was accepted, and does nothing).
+                    // A key already in the buffer needs no room: the first change that can be saved wins, and which one that is is known only at the commit (a subject
+                    // may not resolve), so a repeat with another subject is kept as a fallback, up to twice the cap in all; one with a subject already held can't
+                    // resolve differently and is ignored (its write was accepted, and does nothing).
                     () => owner._changes.ContainsKey(buffered!.ExternalKey) || owner._changes.Count < owner._options.MaxChangesPerRun,
                     () =>
                     {
-                        if (owner._changes.TryAdd(buffered!.ExternalKey, buffered))
+                        if (!owner._changes.TryGetValue(buffered!.ExternalKey, out var candidates))
                         {
+                            owner._changes[buffered.ExternalKey] = [buffered];
                             owner._changeOrder.Add(buffered.ExternalKey);
+                            owner._changeEntries++;
+                        }
+                        else if (owner._changeEntries < 2 * owner._options.MaxChangesPerRun && candidates.TrueForAll(c => !Equals(c.Subject, buffered.Subject)))
+                        {
+                            candidates.Add(buffered);
+                            owner._changeEntries++;
                         }
                     });
             }

@@ -25,24 +25,37 @@ namespace Juice.Observability.Api.Integrations
             }
             var source = ChangeRecorder.IntegrationSource(instance.Id);
             int committed = 0, duplicate = 0, unresolved = 0;
-            foreach (var change in batch.Changes)
+            // A key may have several candidates (the sink keeps a repeat that names another subject): the first one that can be saved is the change, so an
+            // unresolved first report doesn't hide a later valid one. A key none of whose candidates resolves is one unresolved change.
+            foreach (var group in batch.Changes.GroupBy(c => c.ExternalKey, StringComparer.Ordinal))
             {
                 Guid? serviceId = null, resourceId = null;
-                if (change.Subject is { } subject)
+                BufferedChange? change = null;
+                foreach (var candidate in group)
                 {
-                    if (!resolved.TryGet(subject, out var id))
+                    if (candidate.Subject is not { } subject)
                     {
-                        unresolved++;
-                        continue;
+                        change = candidate;
+                        break;
                     }
-                    if (subject.Kind == CoreEntityKind.Service)
+                    if (resolved.TryGet(subject, out var id))
                     {
-                        serviceId = id;
+                        change = candidate;
+                        if (subject.Kind == CoreEntityKind.Service)
+                        {
+                            serviceId = id;
+                        }
+                        else
+                        {
+                            resourceId = id;
+                        }
+                        break;
                     }
-                    else
-                    {
-                        resourceId = id;
-                    }
+                }
+                if (change is null)
+                {
+                    unresolved++;
+                    continue;
                 }
                 var row = ChangeRecorder.Create(instance.TenantId, change.Kind, source, null, change.Summary, serviceId, resourceId, change.Environment, change.FromVersion,
                     change.ToVersion, new Dictionary<string, string>(change.Attributes), change.OccurredAt, now, change.ExternalKey);

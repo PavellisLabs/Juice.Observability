@@ -101,6 +101,36 @@ namespace Juice.Observability.Tests.Integrations.Changes
         }
 
         [Fact]
+        public void Cutting_long_text_never_leaves_half_a_character()
+        {
+            // 499 plain characters and an emoji (two UTF-16 units): the cut at 500 would keep the emoji's first half.
+            var summary = new string('a', 499) + "😀";
+            var sinks = Make();
+            Assert.Equal(SinkWrite.Accepted, sinks.Changes.Record(Change(summary: summary, attributes: new Dictionary<string, string> { ["ticket"] = new string('t', 255) + "😀" })));
+            sinks.Seal();
+            var stored = Assert.Single(sinks.Batch().Changes);
+            Assert.Equal(499, stored.Summary.Length);
+            Assert.True(Api.Integrations.SinkChecks.Clean(stored.Summary), "the stored summary is well-formed");
+            Assert.Equal(255, stored.Attributes["ticket"].Length);
+            Assert.True(Api.Integrations.SinkChecks.Clean(stored.Attributes["ticket"]));
+            // POST /changes uses the same function: its text is cut the same way.
+            Assert.Equal(499, Api.Endpoints.ChangeSanitizer.Text(summary, Api.Endpoints.ChangeSanitizer.MaxSummary).Length);
+            Assert.Equal(500, Api.Endpoints.ChangeSanitizer.Text(new string('a', 500) + "😀", Api.Endpoints.ChangeSanitizer.MaxSummary).Length);
+        }
+
+        [Fact]
+        public void Same_key_with_another_subject_is_kept_as_a_fallback()
+        {
+            var sinks = Make();
+            var shop = CoreEntityRef.Service("shop", "checkout");
+            Assert.Equal(SinkWrite.Accepted, sinks.Changes.Record(Change(key: "k", summary: "first", subject: shop)));
+            Assert.Equal(SinkWrite.Accepted, sinks.Changes.Record(Change(key: "k", summary: "same subject", subject: shop)));
+            Assert.Equal(SinkWrite.Accepted, sinks.Changes.Record(Change(key: "k", summary: "no subject")));
+            sinks.Seal();
+            Assert.Equal(["first", "no subject"], sinks.Batch().Changes.Select(c => c.Summary));
+        }
+
+        [Fact]
         public void Change_sink_needs_events_capability()
         {
             var results = new List<string>();
