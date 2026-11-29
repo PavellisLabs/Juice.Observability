@@ -49,8 +49,8 @@ GET /api/v1/tenants/{tenantId:guid}/integrations/external-refs | platform.read |
 GET /api/v1/tenants/{tenantId:guid}/integrations/external-refs/{refId:guid} | platform.read | -
 GET /api/v1/tenants/{tenantId:guid}/integrations/instances | platform.read | -
 GET /api/v1/tenants/{tenantId:guid}/integrations/instances/{id:guid} | platform.read | -
+GET /api/v1/tenants/{tenantId:guid}/integrations/instances/{id:guid}/destinations | platform.read | -
 GET /api/v1/tenants/{tenantId:guid}/integrations/plugins | platform.read | -
-GET /api/v1/tenants/{tenantId:guid}/integrations/{id:guid}/destinations | platform.read | -
 GET /api/v1/tenants/{tenantId:guid}/load-runs | platform.read | -
 GET /api/v1/tenants/{tenantId:guid}/load-runs/{runId:guid}/results | platform.read | -
 GET /api/v1/tenants/{tenantId:guid}/resources | platform.read | -
@@ -135,7 +135,7 @@ POST /notifications/api/v1/tenants/{tenantId:guid}/templates/preview | (authenti
 PUT /api/v1/tenants/{tenantId:guid}/escalation-policies/{key} | platform.read | -
 PUT /api/v1/tenants/{tenantId:guid}/integrations/external-refs/{refId:guid}/mappings/declared/{subjectType} | platform.read | -
 PUT /api/v1/tenants/{tenantId:guid}/integrations/instances/{id:guid} | platform.read | -
-PUT /api/v1/tenants/{tenantId:guid}/integrations/{id:guid}/destinations | platform.read | -
+PUT /api/v1/tenants/{tenantId:guid}/integrations/instances/{id:guid}/destinations | platform.read | -
 PUT /api/v1/tenants/{tenantId:guid}/rules/{key} | platform.read | -
 PUT /notifications/api/v1/tenants/{tenantId:guid}/allowlist | (authenticated) | -
 PUT /notifications/api/v1/tenants/{tenantId:guid}/escalation-policies/{key} | (authenticated) | -

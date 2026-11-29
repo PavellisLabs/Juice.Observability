@@ -32,7 +32,7 @@ export interface LastValidationDto { passed: boolean; checks: ValidationCheckDto
 
 /** A place an instance's plugin may call (integration core I3): the host and port an admin listed. `internal` allows private addresses, `allowHttp` plain http (internal only). */
 export interface DestinationDto { host: string; port: number; internal: boolean; allowHttp: boolean; }
-/** What `GET`/`PUT .../integrations/{id}/destinations` return: the list and the tag to send back in `If-Match`. */
+/** What `GET`/`PUT .../integrations/instances/{id}/destinations` return: the list and the tag to send back in `If-Match`. */
 export interface DestinationsDto { destinations: DestinationDto[]; etag: string; }
 
 export interface IntegrationInstanceDto {
@@ -99,11 +99,11 @@ export class IntegrationsApi {
     return this.tenant.pipe(switchMap(t => this.http.delete<void>(this.url(t.id, `/external-refs/${refId}/mappings/declared/${subjectType}`))));
   }
   destinations(id: string): Observable<DestinationsDto> {
-    return this.tenant.pipe(switchMap(t => this.http.get<DestinationsDto>(this.url(t.id, `/${id}/destinations`))));
+    return this.tenant.pipe(switchMap(t => this.http.get<DestinationsDto>(this.url(t.id, `/instances/${id}/destinations`))));
   }
   /** Replaces the list. With the instance's etag (If-Match, required): 428 without it, 412 when the instance changed since it was read. Admin only. */
   putDestinations(id: string, destinations: DestinationDto[], etag: string): Observable<DestinationsDto> {
-    return this.tenant.pipe(switchMap(t => this.http.put<DestinationsDto>(this.url(t.id, `/${id}/destinations`), { destinations }, { headers: this.ifMatch(etag) })));
+    return this.tenant.pipe(switchMap(t => this.http.put<DestinationsDto>(this.url(t.id, `/instances/${id}/destinations`), { destinations }, { headers: this.ifMatch(etag) })));
   }
   create(body: IntegrationInstanceRequest): Observable<IntegrationInstanceDto> {
     return this.tenant.pipe(switchMap(t => this.http.post<IntegrationInstanceDto>(this.url(t.id, '/instances'), body, { headers: { 'Idempotency-Key': idempotencyKey() } })));

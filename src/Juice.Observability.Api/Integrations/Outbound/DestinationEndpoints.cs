@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Juice.Observability.Api.Integrations.Outbound
 {
     /// <summary>
-    /// <c>/integrations/{id}/destinations</c> (W-27): the host and port pairs an instance's plugin may call. Anyone who can read the instance reads the list;
+    /// <c>/integrations/instances/{id}/destinations</c> (W-27): the host and port pairs an instance's plugin may call. Anyone who can read the instance reads the list;
     /// changing it is the admin's, in the deployment's own tenant, needs the instance's <c>If-Match</c>, and is audited with the old and the new list.
     /// </summary>
     internal static class DestinationEndpoints
@@ -14,8 +14,8 @@ namespace Juice.Observability.Api.Integrations.Outbound
 
         public static void Map(RouteGroupBuilder group)
         {
-            group.MapGet("/{id:guid}/destinations", GetAsync);
-            group.MapPut("/{id:guid}/destinations", PutAsync);
+            group.MapGet("/instances/{id:guid}/destinations", GetAsync);
+            group.MapPut("/instances/{id:guid}/destinations", PutAsync);
         }
 
         private static IResult NotFound(Guid id) => IntegrationEndpoints.Problem(StatusCodes.Status404NotFound, "Integration not found", $"No integration instance {id:N}.");
