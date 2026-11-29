@@ -118,7 +118,14 @@ namespace Juice.Observability.Rules
                 .Where(a => a.TenantId == rule.TenantId && dedupKeys.Contains(a.DedupKey) && a.State == AlertState.Resolved && a.FiredAt != null)
                 .GroupBy(a => a.DedupKey).Select(g => new { g.Key, ResolvedAt = g.Max(a => a.ResolvedAt) })
                 .ToDictionaryAsync(x => x.Key, x => x.ResolvedAt, cancellationToken);
-            var subjects = await SubjectsAsync(db, rule.TenantId, observations.Values, cancellationToken);
+            var subjects = await SubjectsAsync(db, rule.TenantId, observations.Values, at, cancellationToken);
+            // An alert that fired before discovery met its subject is linked as soon as the subject is known. Only fills what is empty.
+            foreach (var (openKey, existing) in open)
+            {
+                if (!subjects.TryGetValue(openKey, out var known)) continue;
+                existing.SubjectId ??= known.Item1;
+                existing.EnvironmentId ??= known.Item2;
+            }
             // The thresholds, only through RuleThresholds. A rule with its own numbers asks no one. A provider that throws fails the evaluation here,
             // before anything changed: its alerts stay as they are.
             var provided = definition.ThresholdSource is null ? null : await (thresholds ?? RuleThresholds.Default).ResolveAsync(definition, keys, at, cancellationToken);
@@ -236,13 +243,23 @@ namespace Juice.Observability.Rules
 
         /// <summary>The platform ids of the observed subjects, when discovery knows them.</summary>
         private static async Task<Dictionary<string, (Guid?, Guid?)>> SubjectsAsync(PlatformDbContext db, Guid tenantId,
-            IEnumerable<RuleObservation> observations, CancellationToken cancellationToken)
+            IEnumerable<RuleObservation> observations, DateTimeOffset at, CancellationToken cancellationToken)
         {
             var list = observations.ToList();
             var names = list.Where(o => o.SubjectType == HealthSubject.Service).Select(o => o.ServiceName).Distinct().ToList();
             var hosts = list.Where(o => o.SubjectType == HealthSubject.Host).Select(o => o.Host).Distinct().ToList();
             var services = await db.Services.AsNoTracking().Where(s => s.TenantId == tenantId && names.Contains(s.Name)).ToListAsync(cancellationToken);
-            var environments = await db.Environments.AsNoTracking().Where(e => e.TenantId == tenantId).ToDictionaryAsync(e => e.Key, e => e.Id, cancellationToken);
+            var environments = await db.Environments.Where(e => e.TenantId == tenantId).ToDictionaryAsync(e => e.Key, e => e.Id, cancellationToken);
+            // The telemetry names the environment even when discovery hasn't met the service: record it (discovery finds it by key, so the two agree)
+            // rather than store the alert without one, where no environment filter would ever show it.
+            var normalizer = new Normalizer([]);
+            foreach (var key in list.Where(o => o.SubjectType == HealthSubject.Service).Select(o => normalizer.EnvironmentKey(o.Environment)).Distinct().ToList())
+            {
+                if (environments.ContainsKey(key)) continue;
+                var created = new DeploymentEnvironment { TenantId = tenantId, Key = key, Type = Normalizer.EnvironmentTypeOf(key), FirstSeen = at, LastSeen = at };
+                db.Environments.Add(created);
+                environments[key] = created.Id;
+            }
             var hostIds = await db.Resources.AsNoTracking().Where(r => r.TenantId == tenantId && r.Type == ResourceType.Host && hosts.Contains(r.Key))
                 .ToDictionaryAsync(r => r.Key, r => r.Id, cancellationToken);
             var result = new Dictionary<string, (Guid?, Guid?)>();
@@ -251,7 +268,7 @@ namespace Juice.Observability.Rules
                 result[o.SubjectKey] = o.SubjectType == HealthSubject.Host
                     ? (hostIds.TryGetValue(o.Host, out var h) ? h : null, null)
                     : (services.FirstOrDefault(s => s.Namespace == o.ServiceNamespace && s.Name == o.ServiceName)?.Id,
-                       environments.TryGetValue(o.Environment, out var e) ? e : null);
+                       environments.TryGetValue(normalizer.EnvironmentKey(o.Environment), out var e) ? e : null);
             }
             return result;
         }
