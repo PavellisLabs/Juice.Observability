@@ -50,6 +50,21 @@ export class ApiService {
    */
   tenantGet<T>(path: string, params?: Query): Observable<T> { return this.get<T>(path, params ?? {}); }
 
+  /**
+   * A change under the caller's tenant, for a Console module library: `POST /api/v1/tenants/{tenant}{path}` with the caller's bearer token and the tenant resolved
+   * exactly as the core's own writes do. Carries an `Idempotency-Key` (a fresh one per call, unless `headers` names one), so a repeated click or a lost response
+   * doesn't do it twice; an HTTP error reaches the subscriber as the same `HttpErrorResponse` the core's own writes give (the API's problem details in `error`).
+   */
+  tenantPost<T>(path: string, body?: unknown, headers: Record<string, string> = {}): Observable<T> {
+    return this.send<T>('POST', path, body, { 'Idempotency-Key': idempotencyKey(), ...headers });
+  }
+
+  /** A replacing change under the caller's tenant: `PUT /api/v1/tenants/{tenant}{path}`, as {@link tenantPost} (no idempotency key: a PUT repeats safely; pass `If-Match` in `headers` when the endpoint needs it). */
+  tenantPut<T>(path: string, body?: unknown, headers: Record<string, string> = {}): Observable<T> { return this.send<T>('PUT', path, body, headers); }
+
+  /** A removal under the caller's tenant: `DELETE /api/v1/tenants/{tenant}{path}`, as {@link tenantPut}. */
+  tenantDelete<T = void>(path: string, headers: Record<string, string> = {}): Observable<T> { return this.send<T>('DELETE', path, undefined, headers); }
+
   private get<T>(path: string, query: Query = {}): Observable<T> {
     let params = new HttpParams();
     for (const [key, value] of Object.entries(query)) {

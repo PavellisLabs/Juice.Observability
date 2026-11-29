@@ -99,7 +99,14 @@ namespace Juice.Observability.Api.Modules.Incidents
             }
             var text = ChangeSanitizer.Text(title, IncidentEndpoints.MaxTitle);
             var from = ChangeSanitizer.Text(note, IncidentEndpoints.MaxText) is { Length: > 0 } given ? given : null;
-            return await IncidentMerges.JoinOrOpenAsync(db, tenantId, alerts.Single(a => a.Id == alertId), alerts.Single(a => a.Id == otherId), text, from, current.Actor, clock.GetUtcNow(), ct);
+            var merge = await IncidentMerges.JoinOrOpenAsync(db, tenantId, alerts.Single(a => a.Id == alertId), alerts.Single(a => a.Id == otherId), text, from, current.Actor, clock.GetUtcNow(), ct);
+            if (merge.IncidentId is not null)
+            {
+                // Flushed, not committed: the request's save writes the module's rows before the core's, so a module row that references the incident (a foreign key) needs the incident
+                // to exist in the transaction already. The commit stays the module's SaveAsync, and a failure after this rolls the incident back with everything else.
+                await db.SaveChangesAsync(ct);
+            }
+            return merge;
         }
     }
 }

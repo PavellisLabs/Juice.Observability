@@ -73,6 +73,19 @@ so.
 
 - `ICoreDirectory` gains `AlertAsync`, `OpenAlertsAsync` (firing or acknowledged, at most 500), `OpenIncidentAlertsAsync`, `HostAsync` and `DependenciesAsync`.
   Another tenant's id answers as an unknown one (null, empty).
+  - `IncidentAsync(id)` gives the incident's state (`CoreIncident`: `open`, `investigating`, `mitigated` or `resolved`), or null for an unknown id or another tenant's. Use it
+    when `OpenIncidentAlertsAsync` is empty, which is the answer for a resolved incident and an unknown one alike.
+  - `OpenAlertsAsync` keeps its newest-500 cap. To read further, `OpenAlertsAfterAsync(after, limit, from, to)` pages the same order (fired last first, then id): `from` and
+    `to` (optional, inclusive) bound the time the alerts fired, so a module reads exactly the alerts in an incident's or alert's window; `limit` is 1 to 500 per call.
+    `CoreAlertPage.Next` is the cursor for the following page, and `Truncated` says the cap was hit, so a storm is read page by page and nothing is missed silently.
+- `ICoreCorrelationReads.PlacementsPageAsync(pairs, after)` and `RecentChangesPageAsync(..., limit, after)` are `PlacementsAsync` and `RecentChangesAsync` with the same
+  bounds, returning `CorePage<T>` whose `Truncated` says the cap (500 rows, or `limit`) cut the answer. Pass the last row read as `after` to continue. The plain methods
+  are unchanged. The members added after `2.0.0-alpha.306` are default interface members that throw `NotSupportedException`, so anything else that implements the
+  interfaces still compiles; callers built against alpha.306 are binary compatible.
+- `TextMasking.Text(value, maxLength)` (`Juice.Observability.Extensibility`) is the core's one text masking: control characters to spaces, URL credentials, JWTs, bearer and
+  basic tokens, tokens of common services, `password=x` assignments and `--password x` flags masked as `[redacted]`, and the text cut to the length (never inside a surrogate
+  pair). The core's change, incident and merge text goes through it (`ChangeSanitizer.Text` calls it), so a module that stores or sends text derived from telemetry calls it
+  instead of copying the patterns. It catches common shapes, not every secret.
 - `ICoreCorrelationReads` (scoped; a separate interface, so `ICoreDirectory` keeps its shape for any implementer) is what correlation needs beyond that. Every member is the platform
   tenant's, read-only and bounded (at most 500 ids, pairs or rows; `ArgumentException` or `ArgumentOutOfRangeException` beyond), and another tenant's id answers as an unknown one:
   - `PlacementsAsync(pairs)`: the host resources the active instances of each (service, environment) pair run on (`CorePlacement`); instances with no host and retired ones are left out, at most 500 rows.
@@ -84,6 +97,8 @@ so.
   membership advisory locks in key order, then the incident's row) and limits (100 alerts). It needs the module's own request (`IModuleMutations.Begin`: the
   incident's actor is that request's caller) and its open transaction (`BeginTransactionAsync`), stages everything on the core's context and leaves the
   commit to `IModuleMutation.SaveAsync`: the incident, its events, the module's rows, the audit record and the module's notifications are one commit or none.
+  A merge that makes or joins an incident flushes it (with its alerts and events) inside the open transaction before it returns, so the incident's id exists and a row of the
+  module's that references it by a foreign key saves in the same request; a later failure rolls the incident back with that row. A refused merge flushes nothing.
   `IncidentMerge.Refused` is `not_found`, `incident_resolved`, `incident_full` or `in_incidents` (both alerts are in unresolved incidents); nothing is written.
 - `ITelemetryScopes` (keyed; its queries carry `log_comment = juice:<module>`): `ServiceAsync` (null for a service that isn't the platform tenant's) and
   `EnvironmentAsync` give a `TelemetryScope`. The core builds the tenant, window and service predicate (`Where(timeColumn)`); the module writes its own SELECT

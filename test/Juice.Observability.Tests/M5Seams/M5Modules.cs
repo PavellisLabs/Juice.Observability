@@ -52,10 +52,13 @@ namespace Juice.Observability.Tests.M5Seams
 
         public DbSet<MergeItem> Items => Set<MergeItem>();
 
+        public DbSet<MergeLink> Links => Set<MergeLink>();
+
         protected override void OnModelCreating(ModelBuilder model)
         {
             base.OnModelCreating(model);
             model.Entity<MergeItem>().ToTable("items");
+            model.Entity<MergeLink>().ToTable("links");
         }
     }
 
@@ -73,6 +76,30 @@ namespace Juice.Observability.Tests.M5Seams
         }
 
         protected override void Down(MigrationBuilder migrationBuilder) => migrationBuilder.DropTable("items", "correlation");
+    }
+
+    /// <summary>A module row with a foreign key to the core's incident: it can be saved only once the merged incident exists in the transaction.</summary>
+    public sealed class MergeLink
+    {
+        public Guid Id { get; set; }
+        public Guid TenantId { get; set; }
+        public Guid IncidentId { get; set; }
+    }
+
+    [DbContext(typeof(MergeDbContext))]
+    [Migration("20261130000001_CreateMergeLinks")]
+    public sealed class CreateMergeLinks : Migration
+    {
+        protected override void Up(MigrationBuilder migrationBuilder)
+        {
+            // No foreign key here: a module's migration may not reference a core table. The test adds it with SQL after the start, as an adopted table already holds one.
+            migrationBuilder.CreateTable(name: "links", schema: "correlation", columns: t => new
+            {
+                Id = t.Column<Guid>(nullable: false), TenantId = t.Column<Guid>(nullable: false), IncidentId = t.Column<Guid>(nullable: false),
+            }, constraints: t => t.PrimaryKey("pk_links", x => x.Id));
+        }
+
+        protected override void Down(MigrationBuilder migrationBuilder) => migrationBuilder.DropTable("links", "correlation");
     }
 
     /// <summary>A module named <c>correlation</c>: a merge endpoint over <see cref="ICoreIncidents"/> that writes its own row in the same save.</summary>
@@ -110,11 +137,16 @@ namespace Juice.Observability.Tests.M5Seams
                 }
                 var id = Guid.CreateVersion7();
                 db.Items.Add(new MergeItem { Id = id, TenantId = tenantId, Name = merge.IncidentId.ToString()! });
+                if (mode is "link" or "link-bad-audit")
+                {
+                    // A row that references the incident by a foreign key: saved by the request's save before the core's rows, so the merge must already have flushed the incident.
+                    db.Links.Add(new MergeLink { Id = Guid.CreateVersion7(), TenantId = tenantId, IncidentId = merge.IncidentId!.Value });
+                }
                 if (mode is "notify" or "bad-audit")
                 {
                     notifications.Enqueue(new NotificationToSend(Type, $"merged:{id}") { Data = System.Text.Json.JsonSerializer.SerializeToElement(new { incident = merge.IncidentId }) });
                 }
-                mutation.Audit(ModuleAuditOutcome.Succeeded, mode == "bad-audit" ? new string('x', 5000) : $"{alertId}:{otherId}",
+                mutation.Audit(ModuleAuditOutcome.Succeeded, mode is "bad-audit" or "link-bad-audit" ?new string('x', 5000) : $"{alertId}:{otherId}",
                     new Dictionary<string, string> { ["incident"] = merge.IncidentId.ToString()! });
                 await mutation.SaveAsync(ct);
                 return Results.Ok(new { merge.IncidentId });

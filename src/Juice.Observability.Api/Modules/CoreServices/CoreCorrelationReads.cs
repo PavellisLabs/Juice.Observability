@@ -25,6 +25,19 @@ namespace Juice.Observability.Api.Modules.CoreServices
         }
 
         public async Task<IReadOnlyList<CorePlacement>> PlacementsAsync(IReadOnlyCollection<CoreServiceEnvironment> pairs, CancellationToken ct)
+            => (await PlacementsPageAsync(pairs, null, ct)).Items;
+
+        private static int Compare(CorePlacement a, CorePlacement b)
+        {
+            var c = a.ServiceId.CompareTo(b.ServiceId);
+            if (c == 0)
+            {
+                c = a.EnvironmentId.CompareTo(b.EnvironmentId);
+            }
+            return c != 0 ? c : a.HostResourceId.CompareTo(b.HostResourceId);
+        }
+
+        public async Task<CorePage<CorePlacement>> PlacementsPageAsync(IReadOnlyCollection<CoreServiceEnvironment> pairs, CorePlacement? after, CancellationToken ct)
         {
             ArgumentNullException.ThrowIfNull(pairs);
             if (pairs.Count > Max)
@@ -34,18 +47,24 @@ namespace Juice.Observability.Api.Modules.CoreServices
             var wanted = pairs.ToHashSet();
             if (wanted.Count == 0)
             {
-                return [];
+                return new CorePage<CorePlacement>([], false);
             }
             var services = wanted.Select(p => p.ServiceId).Distinct().ToList();
             var tenantId = await tenant.GetAsync(db, ct);
             var rows = await db.Instances.AsNoTracking()
                 .Where(i => i.TenantId == tenantId && services.Contains(i.ServiceId) && i.State == InstanceState.Active && i.HostResourceId != null)
                 .Select(i => new { i.ServiceId, i.EnvironmentId, Host = i.HostResourceId!.Value }).Distinct().ToListAsync(ct);
-            return [.. rows.Where(r => wanted.Contains(new CoreServiceEnvironment(r.ServiceId, r.EnvironmentId))).OrderBy(r => r.ServiceId).ThenBy(r => r.EnvironmentId).ThenBy(r => r.Host)
-                .Take(Max).Select(r => new CorePlacement(r.ServiceId, r.EnvironmentId, r.Host))];
+            // Ordered in memory with the same comparer the cursor uses (Guid.CompareTo), so a page ends and the next begins at the same place.
+            var ordered = rows.Where(r => wanted.Contains(new CoreServiceEnvironment(r.ServiceId, r.EnvironmentId))).Select(r => new CorePlacement(r.ServiceId, r.EnvironmentId, r.Host)).ToList();
+            ordered.Sort(Compare);
+            var page = ordered.Where(p => after is null || Compare(p, after) > 0).Take(Max + 1).ToList();
+            return new CorePage<CorePlacement>(page.Count > Max ? page[..Max] : page, page.Count > Max);
         }
 
         public async Task<IReadOnlyList<CoreChange>> RecentChangesAsync(IReadOnlyCollection<Guid> serviceIds, IReadOnlyCollection<Guid> resourceIds, DateTimeOffset from, DateTimeOffset to, int limit, CancellationToken ct)
+            => (await RecentChangesPageAsync(serviceIds, resourceIds, from, to, limit, null, ct)).Items;
+
+        public async Task<CorePage<CoreChange>> RecentChangesPageAsync(IReadOnlyCollection<Guid> serviceIds, IReadOnlyCollection<Guid> resourceIds, DateTimeOffset from, DateTimeOffset to, int limit, CoreChange? after, CancellationToken ct)
         {
             var services = Ids(serviceIds, "services");
             (from, to) = (from.ToUniversalTime(), to.ToUniversalTime());
@@ -60,15 +79,22 @@ namespace Juice.Observability.Api.Modules.CoreServices
             }
             if (services.Count == 0 && resources.Count == 0)
             {
-                return [];
+                return new CorePage<CoreChange>([], false);
             }
             var tenantId = await tenant.GetAsync(db, ct);
-            var rows = await db.ChangeEvents.AsNoTracking()
+            var query = db.ChangeEvents.AsNoTracking()
                 .Where(c => c.TenantId == tenantId && c.OccurredAt >= from && c.OccurredAt <= to
-                    && ((c.ServiceId != null && services.Contains(c.ServiceId.Value)) || (c.ResourceId != null && resources.Contains(c.ResourceId.Value))))
-                .OrderByDescending(c => c.OccurredAt).ThenBy(c => c.Id).Take(limit)
+                    && ((c.ServiceId != null && services.Contains(c.ServiceId.Value)) || (c.ResourceId != null && resources.Contains(c.ResourceId.Value))));
+            if (after is not null)
+            {
+                var at = after.At.ToUniversalTime();
+                var id = after.Id;
+                query = query.Where(c => c.OccurredAt < at || (c.OccurredAt == at && c.Id.CompareTo(id) > 0));
+            }
+            // One more than asked, to know whether the limit cut the answer.
+            var rows = await query.OrderByDescending(c => c.OccurredAt).ThenBy(c => c.Id).Take(limit + 1)
                 .Select(c => new { c.Id, c.Kind, c.Summary, c.OccurredAt, c.Source, c.ServiceId, c.ResourceId, c.Environment }).ToListAsync(ct);
-            return [.. rows.Select(c => new CoreChange(c.Id, c.Kind.ToString(), c.Summary, c.OccurredAt, c.Source, c.ServiceId, c.ResourceId, c.Environment))];
+            return new CorePage<CoreChange>([.. rows.Take(limit).Select(c => new CoreChange(c.Id, c.Kind.ToString(), c.Summary, c.OccurredAt, c.Source, c.ServiceId, c.ResourceId, c.Environment))], rows.Count > limit);
         }
 
         public async Task<IReadOnlyDictionary<Guid, string>> ServiceNamesAsync(IReadOnlyCollection<Guid> serviceIds, CancellationToken ct)
