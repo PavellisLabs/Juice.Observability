@@ -39,7 +39,7 @@ for (;;) {
   const catalog = await get(`/tenants/${tenant}/telemetry/metrics`);
   const names = new Set((catalog?.items ?? catalog ?? []).map?.(m => m.name) ?? []);
   const agents = (await get(`/tenants/${tenant}/agents`))?.items ?? [];
-  state = { firing: alerts.length, agentLinked: agents.some(a => a.online && a.resourceId), errorRate: alerts.filter(a => a.rule === 'service-error-rate' && a.environment === 'production').length >= 3, sloBurn: alerts.some(a => a.rule === 'slo-fast-burn'), hostMemory: names.has('system.memory.usage'), sample: names.has('sample.queue.depth') };
+  state = { firing: alerts.length, agentLinked: agents.some(a => a.online && a.resourceId), errorRate: alerts.filter(a => a.rule === 'service-error-rate' && a.environment === 'production').length >= 2 && alerts.some(a => a.rule === 'service-latency-p95'), sloBurn: alerts.some(a => a.rule === 'slo-fast-burn'), hostMemory: names.has('system.memory.usage'), sample: names.has('sample.queue.depth') };
   console.log(JSON.stringify(state));
   if (state.errorRate && state.agentLinked && state.hostMemory && state.sample) break;
   if (Date.now() > until) break;

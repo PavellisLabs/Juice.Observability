@@ -153,8 +153,12 @@ try {
     await alice.goto(`${base}/integrations/${created.id}/refs/${ref.id}`);
     await alice.locator('[data-testid=declared-remove]').first().click();
     await alice.locator('[data-testid=declared-add]').first().waitFor({ timeout: 20000 });
-    const full = (await api('alice', 'GET', `${root}/external-refs/${ref.id}`)).body;
-    expect(full.mappings.some(m => m.id === mapped.id && !m.supersededAt), 'the plugin mapping is back after the declared one is removed');
+    // The page shows "add" as soon as the request is sent; the API has the answer a moment later.
+    const back = await waitFor('the plugin mapping back', async () => {
+      const full = (await api('alice', 'GET', `${root}/external-refs/${ref.id}`)).body;
+      return full.mappings.some(m => m.id === mapped.id && !m.supersededAt);
+    }, 20000).catch(() => false);
+    expect(back, 'the plugin mapping is back after the declared one is removed');
   });
 } finally {
   // Leave nothing behind when a step failed midway: disable, then delete (its references, mappings and evidence go with it).
