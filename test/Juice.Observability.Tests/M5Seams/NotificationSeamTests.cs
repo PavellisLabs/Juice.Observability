@@ -7,6 +7,7 @@ using Juice.Notifications.Types;
 using Juice.Observability.Api;
 using Juice.Observability.Api.Modules;
 using Juice.Observability.Data;
+using Microsoft.EntityFrameworkCore;
 using Juice.Observability.Discovery;
 using Juice.Observability.Extensibility;
 using Juice.Observability.Notifications;
@@ -376,6 +377,29 @@ namespace Juice.Observability.Tests.M5Seams
             // This deployment's own token and tenant: the module decides.
             Assert.Null(await handler.DecideAsync(Interaction(Decisions.Own, platformTenant), Caller(scope, LocalStack.TenantKey), Ct));
             Assert.Equal(1, Decisions.Called);
+        }
+
+        [Fact]
+        public async Task Inbox_decision_on_inactive_tenant_row_403_before_module_called()
+        {
+            LocalStack.RequireAvailable();
+            await using var database = await LocalStack.CreateDatabaseAsync();
+            var (host, handler, scope) = await InboxAsync(database, b => b.AddObservabilityModule<InboxModule>());
+            await using var _ = host;
+            await using var __ = scope;
+            var platformTenant = PlatformOptions.TenantId(LocalStack.TenantKey);
+            await using (var db = database.Context())
+            {
+                await db.Tenants.Where(t => t.Key == LocalStack.TenantKey).ExecuteUpdateAsync(t => t.SetProperty(x => x.Status, TenantStatus.Suspended), Ct);
+            }
+            Decisions.Called = 0;
+
+            // A bell decision (an approve action) with the right token on a tenant row that is no longer Active: the core refuses before any module decides.
+            var approve = new InboxInteraction(platformTenant, Guid.NewGuid(), Guid.NewGuid(), Decisions.Own, "item:1", InteractionKinds.Action, ObservabilityTypes.ApproveAction);
+            var denied = await handler.DecideAsync(approve, Caller(scope, LocalStack.TenantKey), Ct);
+
+            Assert.Equal(StatusCodes.Status403Forbidden, (denied as IStatusCodeHttpResult)?.StatusCode);
+            Assert.Equal(0, Decisions.Called);
         }
 
         [Fact]
