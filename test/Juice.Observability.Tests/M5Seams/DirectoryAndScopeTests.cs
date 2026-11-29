@@ -124,7 +124,9 @@ namespace Juice.Observability.Tests.M5Seams
             Assert.Empty(await directory.OpenIncidentAlertsAsync(Guid.NewGuid(), Ct));
 
             // Hosts by name, in any case; the other tenant's host is unknown.
-            Assert.Equal(new Juice.Observability.Extensibility.CoreHost(ids.Host, "WEB-1", "Degraded"), await directory.HostAsync("web-1", Ct));
+            var web = (await directory.HostAsync("web-1", Ct))!;
+            Assert.Equal(new Juice.Observability.Extensibility.CoreHost(ids.Host, "WEB-1", "Degraded") { EvaluatedAt = web.EvaluatedAt }, web);
+            Assert.NotNull(web.EvaluatedAt);
             Assert.Equal(ids.Host, (await directory.HostAsync(" WEB-1 ", Ct))!.ResourceId);
             Assert.Null(await directory.HostAsync("web-9", Ct));
             Assert.Null(await directory.HostAsync("", Ct));
@@ -137,7 +139,8 @@ namespace Juice.Observability.Tests.M5Seams
 
             // Service health: the platform's snapshot for its service in its environment; another tenant's service (and an unknown one) has none, even when asked beside ours.
             var health = Assert.Single(await directory.ServiceHealthAsync([ids.Service, ids.ServiceOfOther, Guid.NewGuid()], Ct));
-            Assert.Equal(new CoreServiceHealth(ids.Service, ids.Environment, "Unhealthy"), health);
+            Assert.Equal(new CoreServiceHealth(ids.Service, ids.Environment, "Unhealthy") { EvaluatedAt = health.EvaluatedAt }, health);
+            Assert.NotNull(health.EvaluatedAt);
             Assert.Empty(await directory.ServiceHealthAsync([ids.ServiceOfOther], Ct));
             Assert.Empty(await directory.ServiceHealthAsync([], Ct));
             await Assert.ThrowsAsync<ArgumentException>(() => directory.ServiceHealthAsync([.. Enumerable.Range(0, 501).Select(_ => Guid.NewGuid())], Ct));

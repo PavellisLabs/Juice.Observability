@@ -78,6 +78,8 @@ namespace Juice.Observability.Api
             // A module's own type: decided by that module, after the core judged the token and the tenant above (never before: a 403 reaches no module).
             if (_modules.TryGetValue(interaction.TypeKey, out var module))
             {
+                // The core vouches for this request's token: the module can write audit and change records as its caller, and only as that (IModuleSystemWrites.ForRequest).
+                services.GetRequiredService<Modules.CoreServices.VerifiedRequests>().Vouch(http, Via);
                 return await module.DecideAsync(tenant, interaction, http, ct);
             }
             // The approval is decided only where the core carries agents itself (or by a module that claimed it, above): otherwise nothing here decides it.

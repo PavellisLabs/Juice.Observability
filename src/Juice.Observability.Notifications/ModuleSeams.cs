@@ -9,6 +9,7 @@ using Juice.Observability.Extensibility;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
 namespace Juice.Observability.Notifications
@@ -214,25 +215,46 @@ namespace Juice.Observability.Notifications
         /// one scope. The pipeline checks the request itself when it is sent; a refusal there rolls the save back.
         /// </summary>
         void Enqueue(NotificationToSend notification);
+
+        /// <summary>
+        /// Queues the resolve of a correlation the module's own notifications made: the approval item and the <c>action:{id}</c> correlation of an action request are both closed this way,
+        /// as the core's producer closes them (what <paramref name="outcome"/> says is shown on every recipient's item; null for a cancel). Sent in the save's transaction, in the order
+        /// queued with the sends: a resolve after a send of the same save closes what it made. A correlation with no item, or closed already, is no failure.
+        /// <para>
+        /// Scoped to the module's own types: <see cref="InvalidOperationException"/> unless every request the pipeline holds under <paramref name="correlationKey"/> is of a type the module
+        /// declared or claimed (<c>AddNotificationTypes</c>), so a module can't close the core's alerts, another module's items, or a correlation it shares with one. The check reads the
+        /// pipeline's own records for this deployment's tenant when called; the module never names a type. Past 100 queued calls in one scope the call is refused too.
+        /// Added after 2.0.0-alpha.306, with a default body that throws <see cref="NotSupportedException"/> for anything else that implements the interface.
+        /// </para>
+        /// </summary>
+        Task ResolveAsync(string correlationKey, string? outcome, CancellationToken ct)
+            => throw new NotSupportedException("This IModuleNotifications does not resolve.");
     }
 
-    /// <summary>The module's queued requests of one scope, until a save sends them.</summary>
+    /// <summary>A resolve a module queued (see <see cref="IModuleNotifications.ResolveAsync"/>).</summary>
+    internal sealed record ModuleResolve(string CorrelationKey, string? Outcome);
+
+    /// <summary>The module's queued requests and resolves of one scope, in the order queued, until a save sends them.</summary>
     internal sealed class ModuleNotificationQueue
     {
         internal const int MaxQueued = 100;
 
-        private readonly List<(string Module, NotificationToSend Request)> _queued = [];
+        private readonly List<(string Module, object Call)> _queued = [];
         private readonly Lock _lock = new();
 
-        public void Add(string module, NotificationToSend request)
+        public void Add(string module, NotificationToSend request) => Add(module, (object)request);
+
+        public void Add(string module, ModuleResolve resolve) => Add(module, (object)resolve);
+
+        private void Add(string module, object call)
         {
             lock (_lock)
             {
                 if (_queued.Count(q => q.Module == module) >= MaxQueued)
                 {
-                    throw new InvalidOperationException($"Module '{module}' queued {MaxQueued} notifications in one save: send them in smaller saves.");
+                    throw new InvalidOperationException($"Module '{module}' queued {MaxQueued} notification calls in one save: send them in smaller saves.");
                 }
-                _queued.Add((module, request));
+                _queued.Add((module, call));
             }
         }
 
@@ -244,19 +266,42 @@ namespace Juice.Observability.Notifications
             }
         }
 
-        public List<NotificationToSend> Take(string module)
+        /// <summary>The module's queued calls, <see cref="NotificationToSend"/> or <see cref="ModuleResolve"/>, in order.</summary>
+        public List<object> Take(string module)
         {
             lock (_lock)
             {
-                var taken = _queued.Where(q => q.Module == module).Select(q => q.Request).ToList();
+                var taken = _queued.Where(q => q.Module == module).Select(q => q.Call).ToList();
                 _queued.RemoveAll(q => q.Module == module);
                 return taken;
             }
         }
     }
 
-    internal sealed class ModuleNotificationSender(string module, ModuleNotificationQueue queue, Func<IReadOnlySet<string>> types) : IModuleNotifications
+    internal sealed class ModuleNotificationSender(string module, ModuleNotificationQueue queue, Func<IReadOnlySet<string>> types, IServiceProvider? services = null) : IModuleNotifications
     {
+        private const int MaxKey = 256;
+
+        public async Task ResolveAsync(string correlationKey, string? outcome, CancellationToken ct)
+        {
+            ArgumentNullException.ThrowIfNull(correlationKey);
+            if (correlationKey.Length is 0 or > MaxKey || outcome is { Length: > 200 })
+            {
+                throw new ArgumentException($"A correlation key is 1 to {MaxKey} characters and an outcome up to 200.");
+            }
+            var db = services?.GetService<Juice.Notifications.Data.NotificationsDbContext>()
+                ?? throw new InvalidOperationException("The notification pipeline is not available to check the correlation against.");
+            var tenant = Juice.Observability.Discovery.PlatformOptions.TenantId(services!.GetRequiredService<IOptions<Juice.Observability.Discovery.PlatformOptions>>().Value.TenantKey);
+            var own = types();
+            var found = await db.Requests.AsNoTracking().IgnoreQueryFilters().Where(r => r.TenantId == tenant && r.CorrelationKey == correlationKey)
+                .Select(r => r.TypeKey).Distinct().ToListAsync(ct);
+            if (found.Any(t => !own.Contains(t)))
+            {
+                throw new InvalidOperationException($"Module '{module}' can resolve only a correlation made of the notification types it declared or claimed; '{correlationKey}' holds others.");
+            }
+            queue.Add(module, new ModuleResolve(correlationKey, outcome));
+        }
+
         public void Enqueue(NotificationToSend notification)
         {
             ArgumentNullException.ThrowIfNull(notification);
@@ -270,7 +315,8 @@ namespace Juice.Observability.Notifications
         /// <summary>The module's sender: the types it declared are read when it sends, from the host's records.</summary>
         public static ModuleNotificationSender For(IServiceProvider services, string module)
             => new(module, services.GetRequiredService<ModuleNotificationQueue>(),
-                () => services.GetServices<ModuleNotificationTypes>().Where(t => t.Module == module).SelectMany(t => t.Types).Select(t => t.Key).OfType<string>().ToHashSet(StringComparer.Ordinal));
+                () => services.GetServices<ModuleNotificationTypes>().Where(t => t.Module == module).SelectMany(t => t.Types).Select(t => t.Key).OfType<string>().ToHashSet(StringComparer.Ordinal),
+                services);
     }
 
     /// <summary>What a save of a module does with its queued notifications.</summary>
@@ -287,9 +333,24 @@ namespace Juice.Observability.Notifications
                 return;
             }
             var client = services.GetRequiredService<INotificationClient>();
-            foreach (var request in queue.Take(module))
+            foreach (var call in queue.Take(module))
             {
-                await client.SendAsync(request, ct);
+                switch (call)
+                {
+                    case NotificationToSend request:
+                        await client.SendAsync(request, ct);
+                        break;
+                    case ModuleResolve resolve:
+                        try
+                        {
+                            await client.ResolveAsync(resolve.CorrelationKey, resolve.Outcome, null, ct);
+                        }
+                        catch (NotificationRefusedException refused) when (refused.Code is ErrorCodes.NotFound or ErrorCodes.CorrelationClosed)
+                        {
+                            // None to resolve (the inbox was never on) or closed already: as the core's own producer takes it.
+                        }
+                        break;
+                }
             }
         }
     }

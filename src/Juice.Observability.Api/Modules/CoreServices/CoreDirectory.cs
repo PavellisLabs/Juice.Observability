@@ -127,9 +127,13 @@ namespace Juice.Observability.Api.Modules.CoreServices
             {
                 return null;
             }
-            var state = await db.HealthSnapshots.AsNoTracking().Where(h => h.TenantId == tenantId && h.SubjectType == HealthSubject.Host && h.SubjectId == host.Id)
-                .Select(h => (HealthState?)h.State).FirstOrDefaultAsync(ct);
-            return new CoreHost(host.Id, host.DisplayName, (state ?? HealthState.Unknown).ToString());
+            var snapshot = await db.HealthSnapshots.AsNoTracking().Where(h => h.TenantId == tenantId && h.SubjectType == HealthSubject.Host && h.SubjectId == host.Id)
+                .Select(h => new { h.State, h.EvaluatedAt, h.LastEvidenceAt }).FirstOrDefaultAsync(ct);
+            return new CoreHost(host.Id, host.DisplayName, (snapshot?.State ?? HealthState.Unknown).ToString())
+            {
+                EvaluatedAt = snapshot?.EvaluatedAt,
+                LastEvidenceAt = snapshot?.LastEvidenceAt,
+            };
         }
 
         public async Task<IReadOnlyList<CoreEdge>> DependenciesAsync(IReadOnlyCollection<Guid> serviceIds, CancellationToken ct)
@@ -176,8 +180,34 @@ namespace Juice.Observability.Api.Modules.CoreServices
             var tenantId = await tenant.GetAsync(db, ct);
             var rows = await db.HealthSnapshots.AsNoTracking()
                 .Where(h => h.TenantId == tenantId && h.SubjectType == HealthSubject.Service && h.EnvironmentId != null && wanted.Contains(h.SubjectId))
-                .Select(h => new { h.SubjectId, EnvironmentId = h.EnvironmentId!.Value, h.State }).ToListAsync(ct);
-            return [.. rows.OrderBy(r => r.SubjectId).ThenBy(r => r.EnvironmentId).Select(r => new CoreServiceHealth(r.SubjectId, r.EnvironmentId, r.State.ToString()))];
+                .Select(h => new { h.SubjectId, EnvironmentId = h.EnvironmentId!.Value, h.State, h.EvaluatedAt, h.LastEvidenceAt }).ToListAsync(ct);
+            return [.. rows.OrderBy(r => r.SubjectId).ThenBy(r => r.EnvironmentId)
+                .Select(r => new CoreServiceHealth(r.SubjectId, r.EnvironmentId, r.State.ToString()) { EvaluatedAt = r.EvaluatedAt, LastEvidenceAt = r.LastEvidenceAt })];
+        }
+
+        public Task<IReadOnlyList<CoreSubjectHealth>> InstanceHealthAsync(IReadOnlyCollection<Guid> instanceIds, CancellationToken ct)
+            => SubjectHealthAsync(HealthSubject.Instance, instanceIds, "instances", ct);
+
+        public Task<IReadOnlyList<CoreSubjectHealth>> ApplicationHealthAsync(IReadOnlyCollection<Guid> applicationIds, CancellationToken ct)
+            => SubjectHealthAsync(HealthSubject.Application, applicationIds, "applications", ct);
+
+        private async Task<IReadOnlyList<CoreSubjectHealth>> SubjectHealthAsync(HealthSubject type, IReadOnlyCollection<Guid> ids, string what, CancellationToken ct)
+        {
+            ArgumentNullException.ThrowIfNull(ids);
+            if (ids.Count > MaxNames)
+            {
+                throw new ArgumentException($"At most {MaxNames} {what} in one call.", nameof(ids));
+            }
+            var wanted = ids.Distinct().ToList();
+            if (wanted.Count == 0)
+            {
+                return [];
+            }
+            var tenantId = await tenant.GetAsync(db, ct);
+            var rows = await db.HealthSnapshots.AsNoTracking().Where(h => h.TenantId == tenantId && h.SubjectType == type && wanted.Contains(h.SubjectId))
+                .Select(h => new { h.SubjectId, h.EnvironmentId, h.State, h.EvaluatedAt, h.LastEvidenceAt }).ToListAsync(ct);
+            return [.. rows.OrderBy(r => r.SubjectId).ThenBy(r => r.EnvironmentId)
+                .Select(r => new CoreSubjectHealth(r.SubjectId, r.EnvironmentId, r.State.ToString(), r.EvaluatedAt, r.LastEvidenceAt))];
         }
 
         private async Task<IReadOnlyList<CoreAlert>> ToCoreAsync(Guid tenantId, IReadOnlyList<Alert> alerts, CancellationToken ct)
@@ -208,6 +238,8 @@ namespace Juice.Observability.Api.Modules.CoreServices
                     EnvironmentId = a.EnvironmentId,
                     FiredAt = a.FiredAt,
                     ResolvedAt = a.ResolvedAt,
+                    LastEvaluatedAt = a.LastEvaluatedAt,
+                    NoData = a.NoData,
                 };
             })];
         }

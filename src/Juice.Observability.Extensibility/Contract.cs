@@ -222,6 +222,14 @@ public interface IModuleMutation
 
     /// <summary>SaveChanges, and commit when a transaction is open.</summary>
     Task SaveAsync(CancellationToken ct);
+
+    /// <summary>
+    /// A Configuration change event of the platform tenant, from the platform as its source, with <see cref="Actor"/> as its actor (the verified caller, as the core's own
+    /// agent revocation records it) and the attribute <c>module</c>; saved by <see cref="SaveAsync"/> with the audit record. Added after 2.0.0-alpha.306, with a default
+    /// body that throws <see cref="NotSupportedException"/> for anything else that implements the interface.
+    /// </summary>
+    void RecordChange(string summary, IReadOnlyDictionary<string, string>? attributes = null)
+        => throw new NotSupportedException("This IModuleMutation does not record change events.");
 }
 
 public enum ModuleAuditOutcome { Succeeded, Denied, Failed }

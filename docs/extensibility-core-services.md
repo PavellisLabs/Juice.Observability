@@ -130,3 +130,31 @@ so.
 for that port under `/<module>/` or the moved prefix `/agent/`, claimed once, and with none of the core's tenant filter or roles: authentication there is the
 module's own trusted code. A host calls `UseObservabilityModuleListeners()` early in its pipeline: a prefix answers 404 on every other port, and everything but the
 prefix on the module's. The listener is opened only when `<section>:Enabled` is true.
+
+## Verified actors, outcomes, resolves and evaluation times (core 2.0 M5, A5)
+
+Four additions for the agents module, all binary-compatible with the latest alpha: default interface members (a core-only implementer throws `NotSupportedException`), init
+properties and new records.
+
+- **Writing as the request's actor.** `IModuleSystemWrites.ForRequest(http)` and `ForAgent(http)` return an `IModuleActor` (`Audit(outcome, operation, targetType, targetId, metadata)`,
+  `Change(summary, attributes)`) that stages records in the same save as the module's other writes. The actor is never a parameter:
+  - `ForRequest` takes the caller of a request the core authenticated for the module: an inbox decision the core passed on (the core vouches for that exact `HttpContext`
+    after the token and tenant checks, and adds `via=inbox` to each record), or a request to the module's own tenant endpoint (after the core's tenant filter). The actor is the token's
+    name as the core's own audit names it, and the record carries the request's correlation id. An `HttpContext` the module made up, another module's endpoint, an unauthenticated
+    caller, and a caller whose name is one the platform writes itself (`platform`, `system...`, `agent:...`, `inbox...`) are refused with `InvalidOperationException`, so a person can't pass for the platform or an agent.
+  - `ForAgent` is for the module's own listener: the request must carry the listener's endpoint metadata for this module on its port. The core takes the agent id from the principal the
+    module's listener set when it authenticated the agent (`ClaimTypes.NameIdentifier`, `[A-Za-z0-9._-]`, up to 64) and writes `agent:<id>`. The module's authentication code is trusted (W-15); what
+    the core guarantees is the namespace and that no string actor is accepted.
+  - Approver is not the requester, expiry, the row lock and the `agents.` operation prefix stay in the module's decision path. Operations are still `<module>.<x>`.
+- **Outcomes.** `IModuleSystemWrites.Audit(ModuleAuditOutcome, operation, ...)` (actor `platform`) and `IModuleActor.Audit(outcome, ...)` write Succeeded, Denied or Failed, as the core's audit does.
+- **Change events with the caller.** `IModuleMutation.RecordChange(summary, attributes)` is the core's agent revocation: a Configuration event from the platform, actor the verified caller,
+  the attribute `module` set by the core (saved by the mutation's save). `IModuleActor.Change` does the same for an inbox decision or a listener request.
+- **Resolve.** `IModuleNotifications.ResolveAsync(correlationKey, outcome, ct)` queues the resolve of a correlation the module's own notifications made, sent in the save's transaction in order with
+  its sends (the approval item `approval:{id}` and the `action:{id}` correlation are closed the same way the core's producer closes them). The module never names a type: the core reads the pipeline's
+  requests under that key for the deployment's tenant and refuses (`InvalidOperationException`) when any is of a type the module didn't declare or claim, so another module's items and the core's alerts are out of reach.
+  A key with no item, or closed already, is no failure. At most 100 queued calls (sends and resolves) per scope.
+- **Evaluation times.** `CoreAlert.NoData` and `LastEvaluatedAt`; `CoreHost`, `CoreServiceHealth` and `CoreResourceHealth` carry `EvaluatedAt` and `LastEvidenceAt`; new
+  `ICoreDirectory.InstanceHealthAsync` and `ApplicationHealthAsync` return `CoreSubjectHealth` (subject, environment or null, state, `EvaluatedAt`, `LastEvidenceAt`), at most 500 ids. A host with no
+  snapshot has health `Unknown` and `EvaluatedAt` null, so it is told apart from a host the engine evaluated as Unknown. A module refuses `stale_evidence` as the core does: `NoData` or
+  `now - LastEvaluatedAt > staleAfter` for an alert, no snapshot or `now - EvaluatedAt > staleAfter` for the target, and for verification healthy with `LastEvidenceAt` and `EvaluatedAt` after the action ended.
+  The new init properties take part in record equality: compare fields, not whole records, against a core that sets them.

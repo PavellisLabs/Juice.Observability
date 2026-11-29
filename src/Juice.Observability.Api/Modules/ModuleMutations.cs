@@ -128,6 +128,22 @@ namespace Juice.Observability.Api.Modules
                     _ => throw new ArgumentOutOfRangeException(nameof(outcome)),
                 }, target, metadata is null ? null : new Dictionary<string, string>(metadata));
 
+            public void RecordChange(string summary, IReadOnlyDictionary<string, string>? attributes = null)
+            {
+                if (string.IsNullOrWhiteSpace(summary) || summary.Length > 500)
+                {
+                    throw new ArgumentException("A summary is 1 to 500 characters.", nameof(summary));
+                }
+                if (attributes is not null && (attributes.Count > 20 || attributes.Any(p => p.Key is not { Length: > 0 and <= 64 } || p.Value is null || p.Value.Length > 512)))
+                {
+                    throw new ArgumentException("attributes: at most 20 entries, keys of 1 to 64 and values of up to 512 characters.", nameof(attributes));
+                }
+                // The caller is the actor, as the core's own revocation records it; the module attribute says which module wrote it (the module's own of that name is replaced).
+                var copy = attributes is null ? [] : new Dictionary<string, string>(attributes);
+                copy[CoreServices.ModuleSystemWrites.ModuleAttribute] = module;
+                mutation.RecordChange(summary, services.GetRequiredService<TimeProvider>().GetUtcNow(), copy);
+            }
+
             public Task<IResult?> ReplayAsync(string route, object request, CancellationToken ct) => mutation.ReplayAsync(route, request, ct);
 
             public IResult Remember<T>(int status, T response, DateTimeOffset now) => mutation.Remember(status, response, now);

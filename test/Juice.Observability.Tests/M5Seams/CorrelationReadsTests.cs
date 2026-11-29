@@ -86,7 +86,9 @@ namespace Juice.Observability.Tests.M5Seams
             await Assert.ThrowsAsync<ArgumentException>(() => reads.ResourceNamesAsync([.. Enumerable.Range(0, 501).Select(_ => Guid.NewGuid())], Ct));
 
             // Host health: a snapshot of the platform's host only; a host with none, another tenant's and an unknown id have none.
-            Assert.Equal(new CoreResourceHealth(hostMine, "Degraded"), Assert.Single(await reads.ResourceHealthAsync([hostMine, hostTheirs, db1, Guid.NewGuid()], Ct)));
+            var hostHealth = Assert.Single(await reads.ResourceHealthAsync([hostMine, hostTheirs, db1, Guid.NewGuid()], Ct));
+            Assert.Equal(new CoreResourceHealth(hostMine, "Degraded") { EvaluatedAt = hostHealth.EvaluatedAt }, hostHealth);
+            Assert.NotNull(hostHealth.EvaluatedAt);
             Assert.Empty(await reads.ResourceHealthAsync([hostTheirs], Ct));
             await Assert.ThrowsAsync<ArgumentException>(() => reads.ResourceHealthAsync([.. Enumerable.Range(0, 501).Select(_ => Guid.NewGuid())], Ct));
         }

@@ -129,8 +129,9 @@ namespace Juice.Observability.Api.Modules.CoreServices
             var tenantId = await tenant.GetAsync(db, ct);
             var rows = await db.HealthSnapshots.AsNoTracking()
                 .Where(h => h.TenantId == tenantId && h.SubjectType == HealthSubject.Host && h.EnvironmentId == null && wanted.Contains(h.SubjectId))
-                .Select(h => new { h.SubjectId, h.State, h.EvaluatedAt }).ToListAsync(ct);
-            return [.. rows.GroupBy(r => r.SubjectId).Select(g => g.OrderByDescending(r => r.EvaluatedAt).First()).OrderBy(r => r.SubjectId).Select(r => new CoreResourceHealth(r.SubjectId, r.State.ToString()))];
+                .Select(h => new { h.SubjectId, h.State, h.EvaluatedAt, h.LastEvidenceAt }).ToListAsync(ct);
+            return [.. rows.GroupBy(r => r.SubjectId).Select(g => g.OrderByDescending(r => r.EvaluatedAt).First()).OrderBy(r => r.SubjectId)
+                .Select(r => new CoreResourceHealth(r.SubjectId, r.State.ToString()) { EvaluatedAt = r.EvaluatedAt, LastEvidenceAt = r.LastEvidenceAt })];
         }
     }
 }

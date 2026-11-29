@@ -66,6 +66,21 @@ public interface ICoreDirectory
     /// Services of another tenant, and unknown ones, have none; at most 500 ids (<see cref="ArgumentException"/> beyond).
     /// </summary>
     Task<IReadOnlyList<CoreServiceHealth>> ServiceHealthAsync(IReadOnlyCollection<Guid> serviceIds, CancellationToken ct);
+
+    /// <summary>
+    /// The current health of the platform tenant's instances, one row per instance and environment it has a snapshot for (ordered by instance, then environment; the environment is null when the
+    /// snapshot has none). Instances of another tenant, and unknown ones, have none; at most 500 ids (<see cref="ArgumentException"/> beyond). Added after 2.0.0-alpha.306, with a default
+    /// body that throws <see cref="NotSupportedException"/> for anything else that implements the interface.
+    /// </summary>
+    Task<IReadOnlyList<CoreSubjectHealth>> InstanceHealthAsync(IReadOnlyCollection<Guid> instanceIds, CancellationToken ct)
+        => throw new NotSupportedException("This ICoreDirectory does not read instance health.");
+
+    /// <summary>
+    /// The current health of the platform tenant's applications, as <see cref="InstanceHealthAsync"/> reads an instance's: one row per application and environment it has a snapshot for.
+    /// Added after 2.0.0-alpha.306, with a default body that throws <see cref="NotSupportedException"/> for anything else that implements the interface.
+    /// </summary>
+    Task<IReadOnlyList<CoreSubjectHealth>> ApplicationHealthAsync(IReadOnlyCollection<Guid> applicationIds, CancellationToken ct)
+        => throw new NotSupportedException("This ICoreDirectory does not read application health.");
 }
 
 /// <summary>
@@ -130,10 +145,30 @@ public sealed record CorePlacement(Guid ServiceId, Guid EnvironmentId, Guid Host
 public sealed record CoreChange(Guid Id, string Kind, string Summary, DateTimeOffset At, string Source, Guid? ServiceId, Guid? ResourceId, string? Environment);
 
 /// <summary>A host's health: <see cref="State"/> is <c>Healthy</c>, <c>Degraded</c>, <c>Unhealthy</c>, <c>Critical</c>, <c>Offline</c> or <c>Unknown</c>.</summary>
-public sealed record CoreResourceHealth(Guid ResourceId, string State);
+public sealed record CoreResourceHealth(Guid ResourceId, string State)
+{
+    /// <summary>When the health engine last evaluated the host: how fresh <see cref="State"/> is. Null from a core that doesn't say.</summary>
+    public DateTimeOffset? EvaluatedAt { get; init; }
+
+    /// <summary>The newest telemetry behind <see cref="State"/>; null when there is none.</summary>
+    public DateTimeOffset? LastEvidenceAt { get; init; }
+}
 
 /// <summary>A service's health in one environment: <see cref="State"/> is <c>Healthy</c>, <c>Degraded</c>, <c>Unhealthy</c>, <c>Critical</c>, <c>Offline</c> or <c>Unknown</c>.</summary>
-public sealed record CoreServiceHealth(Guid ServiceId, Guid EnvironmentId, string State);
+public sealed record CoreServiceHealth(Guid ServiceId, Guid EnvironmentId, string State)
+{
+    /// <summary>When the health engine last evaluated the service in this environment: how fresh <see cref="State"/> is. Null from a core that doesn't say.</summary>
+    public DateTimeOffset? EvaluatedAt { get; init; }
+
+    /// <summary>The newest telemetry behind <see cref="State"/>; null when there is none.</summary>
+    public DateTimeOffset? LastEvidenceAt { get; init; }
+}
+
+/// <summary>
+/// The health of an instance or an application in one environment (null when its snapshot has none). <see cref="State"/> is <c>Healthy</c>, <c>Degraded</c>, <c>Unhealthy</c>, <c>Critical</c>,
+/// <c>Offline</c> or <c>Unknown</c>; <see cref="EvaluatedAt"/> is when the health engine last evaluated it and <see cref="LastEvidenceAt"/> the newest telemetry behind it (null when none).
+/// </summary>
+public sealed record CoreSubjectHealth(Guid SubjectId, Guid? EnvironmentId, string State, DateTimeOffset EvaluatedAt, DateTimeOffset? LastEvidenceAt);
 
 public sealed record CoreService(Guid Id, string Namespace, string Name);
 
@@ -156,6 +191,12 @@ public sealed record CoreAlert(Guid Id, string RuleKey, string Template, string 
     public DateTimeOffset? FiredAt { get; init; }
 
     public DateTimeOffset? ResolvedAt { get; init; }
+
+    /// <summary>When the rule last evaluated the alert's subject, with data or without (<see cref="NoData"/>). Null from a core that doesn't say.</summary>
+    public DateTimeOffset? LastEvaluatedAt { get; init; }
+
+    /// <summary>The last evaluation found no data for the subject: the alert's state is held, not confirmed, so it is no evidence that the breach goes on.</summary>
+    public bool NoData { get; init; }
 }
 
 /// <summary>A position in the open alerts' order (fired last first, then by id): the alert it was made from is the last one read.</summary>
@@ -176,7 +217,14 @@ public sealed record CoreAlertPage(IReadOnlyList<CoreAlert> Alerts, CoreAlertCur
 public sealed record CoreIncident(Guid Id, string State);
 
 /// <summary>A host resource: <see cref="Health"/> is its snapshot's state (<c>Healthy</c>, <c>Degraded</c>, <c>Unhealthy</c>, <c>Critical</c>, <c>Offline</c>), or <c>Unknown</c>.</summary>
-public sealed record CoreHost(Guid ResourceId, string Name, string Health);
+public sealed record CoreHost(Guid ResourceId, string Name, string Health)
+{
+    /// <summary>When the health engine last evaluated the host; null when it has no snapshot (<see cref="Health"/> is <c>Unknown</c>).</summary>
+    public DateTimeOffset? EvaluatedAt { get; init; }
+
+    /// <summary>The newest telemetry behind <see cref="Health"/>; null when there is none.</summary>
+    public DateTimeOffset? LastEvidenceAt { get; init; }
+}
 
 /// <summary>
 /// A dependency: <see cref="From"/> is the source service, <see cref="To"/> the target service or resource (<see cref="ToKind"/>). <see cref="Basis"/> is the
