@@ -30,16 +30,20 @@ namespace Juice.Observability.Api.Modules
             }
             var mutation = new Mutation(http, db, tenantId, operation, targetType);
             // Who the module's request acts as, for the core services that write in its name (ICoreIncidents): the module and the actor of the mutation begun last.
-            Current = new(module, tenantId, mutation.Actor);
-            return new ModuleMutation(mutation, db, services.GetService<ModuleDataSession>(), http, module, services);
+            Current = new(module, tenantId, mutation.Actor, false);
+            return new ModuleMutation(mutation, db, services.GetService<ModuleDataSession>(), http, module, services, () => Current = Current! with { Operator = true });
         }
 
         /// <summary>The module mutation begun in this scope, if any: never set from outside a module's own endpoint.</summary>
         internal ModuleActor? Current { get; private set; }
 
-        internal sealed record ModuleActor(string Module, Guid TenantId, string Actor);
+        /// <param name="Module">The module whose request it is.</param>
+        /// <param name="TenantId">The route tenant the request was authorized for.</param>
+        /// <param name="Actor">The caller's name, as the audit record names it.</param>
+        /// <param name="Operator">The caller passed <c>RequireAsync</c> for operator or admin only: what the page asks of whoever merges incidents.</param>
+        internal sealed record ModuleActor(string Module, Guid TenantId, string Actor, bool Operator);
 
-        private sealed class ModuleMutation(Mutation mutation, PlatformDbContext db, ModuleDataSession? modules, HttpContext http, string module, IServiceProvider services) : IModuleMutation
+        private sealed class ModuleMutation(Mutation mutation, PlatformDbContext db, ModuleDataSession? modules, HttpContext http, string module, IServiceProvider services, Action markOperator) : IModuleMutation
         {
             private const string Begun = "module_begin";
 
@@ -107,6 +111,10 @@ namespace Juice.Observability.Api.Modules
                     // The denial's audit record was saved inside the open transaction: commit it, or the refusal would roll it back.
                     // Nothing of the module was saved: the request is refused before it writes.
                     await EndAsync(commit: true, ct);
+                }
+                else if (roles.All(r => r is CoreRoles.Operator or CoreRoles.Admin))
+                {
+                    markOperator();
                 }
                 return denied;
             }

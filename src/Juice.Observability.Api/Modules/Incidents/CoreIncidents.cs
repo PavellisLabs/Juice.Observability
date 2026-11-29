@@ -76,6 +76,12 @@ namespace Juice.Observability.Api.Modules.Incidents
             // The actor is the module's own request's, never a parameter: nothing a module passes can make an incident say someone else did it.
             var actor = mutations.Current is { } current && current.Module == module
                 ? current : throw new InvalidOperationException($"Module '{module}' merges incidents only in a request it began with IModuleMutations.Begin.");
+            // What the page asks of whoever merges (operator or admin): the module's request must have passed RequireAsync for those roles alone. A caller it denied,
+            // or one it never asked, merges nothing, whatever the module does with the denial.
+            if (!current.Operator)
+            {
+                throw new InvalidOperationException($"Module '{module}' merges incidents only for a caller its request checked with IModuleMutation.RequireAsync for operator or admin.");
+            }
             if (db.Database.CurrentTransaction is null)
             {
                 throw new InvalidOperationException("Open the module's transaction first (IModuleMutation.BeginTransactionAsync): the merge joins it.");

@@ -59,8 +59,12 @@ namespace Juice.Observability.Api.Modules
             }
             foreach (var listener in app.ServiceProvider.GetServices<Listeners.ModuleListenerRegistration>())
             {
-                var group = app.MapGroup(listener.Spec.PathPrefix.TrimEnd('/')).RequireHost($"*:{listener.Port}").AllowAnonymous()
-                    .WithMetadata(new Listeners.ModuleListenerMetadata(listener.Module));
+                var port = listener.Port;
+                // The connection's own port decides, as the agent API's does: the Host header is the caller's to write, and a host that never calls
+                // UseObservabilityModuleListeners must not serve the module's endpoints on its main port either.
+                var group = app.MapGroup(listener.Spec.PathPrefix.TrimEnd('/')).RequireHost($"*:{port}").AllowAnonymous()
+                    .WithMetadata(new Listeners.ModuleListenerMetadata(listener.Module))
+                    .AddEndpointFilter(async (context, next) => context.HttpContext.Connection.LocalPort == port ? await next(context) : Results.NotFound());
                 listener.Map(group);
             }
         }

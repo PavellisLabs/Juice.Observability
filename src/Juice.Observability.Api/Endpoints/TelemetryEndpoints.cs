@@ -791,7 +791,7 @@ namespace Juice.Observability.Api.Endpoints
         private const int CapacityStepSeconds = 60;
         /// <summary>How far back "the outbox is behind now" looks.</summary>
         private const int CapacityRecentSeconds = 300;
-        private const string InstanceOfRow = $"concat({Instance}, '|', {Host}, '|', JuiceProcessPid)";
+        private const string InstanceOfRow = Juice.Observability.Extensibility.TelemetrySql.InstanceOfRow;
 
         /// <summary>
         /// What a service was measured to need, per instance: each instance's work, CPU, memory and thread pool queue per

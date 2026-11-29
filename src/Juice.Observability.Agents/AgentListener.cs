@@ -55,6 +55,11 @@ namespace Juice.Observability.Agents
         /// </summary>
         public static void ListenForAgents(this KestrelServerOptions kestrel, IConfiguration configuration)
         {
+            // Modules:agents:Internal (core 2.0 M5): off, the agents module has a listener of its own, and the host's addresses are named once, by it.
+            if (!configuration.GetValue("Modules:agents:Internal", true))
+            {
+                return;
+            }
             var options = configuration.GetSection(AgentPlatformOptions.Section).Get<AgentPlatformOptions>() ?? new AgentPlatformOptions();
             if (!options.Enabled)
             {
