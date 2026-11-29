@@ -43,6 +43,17 @@ public abstract class TelemetryScope
     public abstract bool JuiceSignalPack { get; }
 
     public abstract Task<IReadOnlyList<T>> QueryAsync<T>(string sql, Func<DbDataReader, T> map, CancellationToken ct);
+
+    /// <summary>
+    /// <see cref="QueryAsync{T}"/> for a read that answers a request of the module's own API (an interactive read), not a worker's pass: it takes one of the core's API
+    /// query slots, the same as the core's telemetry endpoints (<c>ClickHouse:Api:MaxConcurrent</c>), runs with the API's <c>max_execution_time</c> and <c>max_threads</c>,
+    /// and is tagged <c>api:/modules/&lt;module&gt;</c> in the query log and the platform metrics. The same checks of the SQL apply. Throws
+    /// <see cref="ScopedQueryBusyException"/> when the slots stay taken, ClickHouse refuses or cuts the query under load, or the client times out: answer it 503
+    /// (<see cref="ScopedQueryBusyException.ToResult"/>). A worker keeps <see cref="QueryAsync{T}"/>, which the API's limits don't bound.
+    /// </summary>
+    /// <exception cref="NotSupportedException">The scope was made by a host that predates this member.</exception>
+    public virtual Task<IReadOnlyList<T>> QueryInteractiveAsync<T>(string sql, Func<DbDataReader, T> map, CancellationToken ct)
+        => throw new NotSupportedException("This host's telemetry scope has no interactive read.");
 }
 
 /// <summary>

@@ -351,6 +351,13 @@ namespace Juice.Observability.Discovery
                 outcome = "unavailable";
                 throw new TelemetryUnavailableException("ClickHouse can't be reached", e);
             }
+            catch (Exception e) when (api && !cancellationToken.IsCancellationRequested
+                && (e is TimeoutException || e is TaskCanceledException { InnerException: TimeoutException }))
+            {
+                // The client's own timeout ran out, not the caller stopping: the store is too slow to answer, busy.
+                outcome = "busy";
+                throw new TelemetryBusyException("The telemetry query timed out", e);
+            }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
                 // Cancelled while what stops the caller (the host, or the request) isn't: the caller's own deadline cut it, a timeout. A caller

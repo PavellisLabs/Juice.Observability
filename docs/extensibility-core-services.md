@@ -89,6 +89,11 @@ so.
   `EnvironmentAsync` give a `TelemetryScope`. The core builds the tenant, window and service predicate (`Where(timeColumn)`); the module writes its own SELECT
   and puts that predicate and `LIMIT {limit:UInt32}` in it. `QueryAsync` refuses SQL without a predicate the scope made, without the limit, with a comment or
   with an OR outside parentheses. `TelemetrySql` holds the fragments `/telemetry/capacity` reads with.
+  `QueryAsync` is a worker's read (tagged `juice:<module>`, no API limits). A read that answers a request of the module's own API goes through
+  `QueryInteractiveAsync`: same SQL checks, but it is an API caller (`api:/modules/<module>`), so it takes one of the core's API query slots
+  (`ClickHouse:Api:MaxConcurrent`, waiting at most `QueueTimeout`) and runs with the API's `max_execution_time` and `max_threads`, as the core's telemetry
+  endpoints do. It throws `ScopedQueryBusyException` (with `RetryAfter`) when no slot frees, ClickHouse answers a busy code (159, 202, 241) or the client
+  times out; `ex.ToResult()` is the core's own 503 "Busy, try again" with `Retry-After`, and one the module lets through is mapped the same by the host.
 - `IPlatformSnapshot` (singleton, read-only, no tenant data): the last sample of the stores and the workers' status.
 
 ## Notifications

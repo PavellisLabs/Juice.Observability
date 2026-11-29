@@ -61,6 +61,9 @@ namespace Juice.Observability.Api.Modules.CoreServices
         internal const int MaxRows = 100_000;
         internal static readonly TimeSpan MaxWindow = TimeSpan.FromDays(7);
 
+        /// <summary>The caller a module's interactive read is tagged with: an API caller (<see cref="ClickHouseTelemetrySource.IsApi"/>) named by the module, a fixed set.</summary>
+        internal static string InteractiveCaller(string module) => $"api:/modules/{module}";
+
         public async Task<TelemetryScope?> ServiceAsync(Guid serviceId, string? environment, DateTimeOffset from, DateTimeOffset to, int limit, CancellationToken ct)
         {
             var scope = Begin(environment, from, to, limit);
@@ -132,6 +135,29 @@ namespace Juice.Observability.Api.Modules.CoreServices
 
             public override Task<IReadOnlyList<T>> QueryAsync<T>(string sql, Func<DbDataReader, T> map, CancellationToken ct)
             {
+                Check(sql, map);
+                PlatformCaller.Set(module, PlatformCaller.Stopping ?? default);
+                // The same checks a template's query gets: the tenant, window and limit placeholders in the code, no comments, no OR outside parentheses.
+                return new TemplateTelemetry(clickHouse, scope.Window).QueryAsync(sql, scope.Parameters, map, ct);
+            }
+
+            public override async Task<IReadOnlyList<T>> QueryInteractiveAsync<T>(string sql, Func<DbDataReader, T> map, CancellationToken ct)
+            {
+                Check(sql, map);
+                // Named in this call's own flow (an async method's change doesn't reach its caller), as the core names an endpoint: an API caller takes a slot and the API's limits.
+                PlatformCaller.Set(InteractiveCaller(module), ct);
+                try
+                {
+                    return await new TemplateTelemetry(clickHouse, scope.Window).QueryAsync(sql, scope.Parameters, map, ct);
+                }
+                catch (TelemetryBusyException e)
+                {
+                    throw new ScopedQueryBusyException(e.Message, e, TelemetryStoreExceptionHandler.BusyRetrySeconds);
+                }
+            }
+
+            private void Check<T>(string sql, Func<DbDataReader, T> map)
+            {
                 ArgumentNullException.ThrowIfNull(sql);
                 ArgumentNullException.ThrowIfNull(map);
                 // The text this scope made, whole: a hand-written tenant or window predicate is the module's to get wrong, so it isn't taken.
@@ -139,9 +165,6 @@ namespace Juice.Observability.Api.Modules.CoreServices
                 {
                     throw new ArgumentException("A scope's query must contain the predicate its Where() made, as it was made.", nameof(sql));
                 }
-                PlatformCaller.Set(module, PlatformCaller.Stopping ?? default);
-                // The same checks a template's query gets: the tenant, window and limit placeholders in the code, no comments, no OR outside parentheses.
-                return new TemplateTelemetry(clickHouse, scope.Window).QueryAsync(sql, scope.Parameters, map, ct);
             }
 
             [GeneratedRegex(@"^[A-Za-z_][A-Za-z0-9_]{0,63}\z", RegexOptions.CultureInvariant)]
