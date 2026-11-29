@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace Juice.Observability.Notifications
@@ -217,6 +218,15 @@ namespace Juice.Observability.Notifications
         void Enqueue(NotificationToSend notification);
 
         /// <summary>
+        /// Queues the request as optional (core 2.0 M5, A6): as <see cref="Enqueue"/>, except that when the pipeline refuses its recipients (<see cref="ErrorCodes.RecipientNotAllowed"/>:
+        /// the inbox is off, or the <c>signed-in</c> resolver is disabled, on this replica) the send is dropped, logged and counted
+        /// (<c>juice.observability.notifications.refused{call=send,code=inbox_off}</c>, as the core's approval item was) and the save goes on with the module's other sends and its own rows.
+        /// Any other refusal still fails the save. Added after 2.0.0-alpha.317, with a default body that throws <see cref="NotSupportedException"/> for anything else that implements the interface.
+        /// </summary>
+        void EnqueueOptional(NotificationToSend notification)
+            => throw new NotSupportedException("This IModuleNotifications does not queue optional sends.");
+
+        /// <summary>
         /// Queues the resolve of a correlation the module's own notifications made: the approval item and the <c>action:{id}</c> correlation of an action request are both closed this way,
         /// as the core's producer closes them (what <paramref name="outcome"/> says is shown on every recipient's item; null for a cancel). Sent in the save's transaction, in the order
         /// queued with the sends: a resolve after a send of the same save closes what it made. A correlation with no item, or closed already, is no failure.
@@ -234,6 +244,9 @@ namespace Juice.Observability.Notifications
     /// <summary>A resolve a module queued (see <see cref="IModuleNotifications.ResolveAsync"/>).</summary>
     internal sealed record ModuleResolve(string CorrelationKey, string? Outcome);
 
+    /// <summary>A send a module queued as optional (see <see cref="IModuleNotifications.EnqueueOptional"/>): dropped, not failed, when its recipients are refused.</summary>
+    internal sealed record ModuleOptionalSend(NotificationToSend Request);
+
     /// <summary>The module's queued requests and resolves of one scope, in the order queued, until a save sends them.</summary>
     internal sealed class ModuleNotificationQueue
     {
@@ -245,6 +258,8 @@ namespace Juice.Observability.Notifications
         public void Add(string module, NotificationToSend request) => Add(module, (object)request);
 
         public void Add(string module, ModuleResolve resolve) => Add(module, (object)resolve);
+
+        public void Add(string module, ModuleOptionalSend send) => Add(module, (object)send);
 
         private void Add(string module, object call)
         {
@@ -312,12 +327,23 @@ namespace Juice.Observability.Notifications
 
         public void Enqueue(NotificationToSend notification)
         {
+            Check(notification);
+            queue.Add(module, notification);
+        }
+
+        public void EnqueueOptional(NotificationToSend notification)
+        {
+            Check(notification);
+            queue.Add(module, new ModuleOptionalSend(notification));
+        }
+
+        private void Check(NotificationToSend notification)
+        {
             ArgumentNullException.ThrowIfNull(notification);
             if (notification.Type is null || !types().Contains(notification.Type))
             {
                 throw new InvalidOperationException($"Module '{module}' can send only the notification types it declared or claimed (AddNotificationTypes); '{notification.Type}' isn't one.");
             }
-            queue.Add(module, notification);
         }
 
         /// <summary>The module's sender: the types it declared are read when it sends, from the host's records.</summary>
@@ -330,6 +356,10 @@ namespace Juice.Observability.Notifications
     /// <summary>What a save of a module does with its queued notifications.</summary>
     internal static class ModuleNotificationFlush
     {
+        private static readonly System.Diagnostics.Metrics.Meter Meter = new("Juice.Observability");
+        private static readonly System.Diagnostics.Metrics.Counter<long> Refused = Meter.CreateCounter<long>("juice.observability.notifications.refused", "{request}",
+            "Requests the notification pipeline refused, by call and code");
+
         public static bool HasPending(IServiceProvider services, string module) => services.GetService<ModuleNotificationQueue>()?.Pending(module) == true;
 
         /// <summary>Sends the module's queued requests, in the open transaction of the platform's context (the client refuses a send outside one).</summary>
@@ -347,6 +377,19 @@ namespace Juice.Observability.Notifications
                 {
                     case NotificationToSend request:
                         await client.SendAsync(request, ct);
+                        break;
+                    case ModuleOptionalSend optional:
+                        try
+                        {
+                            await client.SendAsync(optional.Request, ct);
+                        }
+                        catch (NotificationRefusedException refused) when (refused.Code is ErrorCodes.RecipientNotAllowed)
+                        {
+                            // The recipients can't be served here (inbox off, resolver disabled): dropped and counted as the core's approval item was; the save goes on.
+                            Refused.Add(1, new KeyValuePair<string, object?>("call", "send"), new KeyValuePair<string, object?>("code", "inbox_off"));
+                            services.GetService<Microsoft.Extensions.Logging.ILoggerFactory>()?.CreateLogger("Juice.Observability.Notifications.ModuleNotifications")
+                                .LogWarning("Optional notification {Key} of module {Module} is dropped: the pipeline refused its recipients ({Code})", optional.Request.IdempotencyKey, module, refused.Code);
+                        }
                         break;
                     case ModuleResolve resolve:
                         // Checked again now: what the correlation holds may have changed since the module asked.

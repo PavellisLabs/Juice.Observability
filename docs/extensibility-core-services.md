@@ -120,7 +120,10 @@ so.
   and its providers serve only what it claimed. `AddAlertChannelTemplates(channel, byType)` adds that channel's templates to `observability.alert.firing` or
   `.resolved` and nothing else; a refused module's templates go back with it.
 - `IModuleNotifications` (keyed): `Enqueue` queues a request of a type the module declared or claimed (`AddNotificationTypes`); it is sent when the module saves
-  (`IModuleSystemWrites.SaveAsync` or `IModuleMutation.SaveAsync`), in that transaction.
+  (`IModuleSystemWrites.SaveAsync` or `IModuleMutation.SaveAsync`), in that transaction. A refusal by the pipeline rolls the save back.
+  `EnqueueOptional` (A6, after alpha.317; a default body throws `NotSupportedException` for other implementers) queues a send that is dropped instead when the pipeline refuses its
+  recipients (`recipient_not_allowed`: the inbox is off, or the `signed-in` resolver is disabled, on this replica): it is logged and counted as
+  `juice.observability.notifications.refused{call=send,code=inbox_off}`, and the module's other sends and rows still commit. Every other refusal of it, and every refusal of `Enqueue`, still fails the save.
 - `AddInboxDecisions<T>()`: the core keeps the one inbox handler and its check of the token and the tenant (403 before any module is called); it passes a decision
   only to the module that declared the type. A type nobody decides (the approval with agents off) answers `interaction_unhandled`.
 
