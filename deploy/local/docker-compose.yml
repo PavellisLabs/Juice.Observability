@@ -1,6 +1,7 @@
 # Juice Observability — local single-tenant stack (roadmap Phase 1, Track A). Run scripts/init.sh once first.
 #
 #   OTLP (TLS + bearer token)  localhost:4317 gRPC, localhost:4318 HTTP
+#   Integration OTLP (TLS)     localhost:4320 HTTP, one token per integration instance (scripts/integration-token.sh)
 #   Grafana (optional)         http://localhost:3000  (--profile grafana; sign in with Keycloak; demo users in README.md)
 #   Keycloak                   http://localhost:8080  (shared: ../../../dev-infra, started first; realm juice, SSO with the other Juice apps)
 #   ClickHouse HTTP            http://localhost:8123  (bound to 127.0.0.1)
@@ -62,11 +63,13 @@ services:
       - ./secrets/tls/server.key:/etc/otelcol/tls/server.key:ro
       - ./secrets/otlp-tokens:/etc/otelcol/secrets/otlp-tokens:ro
       - ./secrets/platform-otlp-token:/etc/otelcol/secrets/platform-otlp-token:ro
+      - ./secrets/integration-otlp-tokens:/etc/otelcol/secrets/integration-otlp-tokens:ro
       - /:/hostfs:ro
     ports:
       - "4317:4317"
       - "4318:4318"
       - "127.0.0.1:4319:4319"     # the platform's own metrics (its own token; loopback only, for tests/verify.sh)
+      - "4320:4320"               # integration telemetry (its own token file; the identity comes from the token, docs/integrations-ingest.md)
       - "127.0.0.1:8888:8888"     # Collector's own metrics (queue size, refused, dropped)
       - "127.0.0.1:13133:13133"   # health check
     depends_on:
@@ -137,6 +140,7 @@ services:
       JUICE_COLLECTOR_INSTANCE: otel-collector-test
     ports: !override
       - "127.0.0.1:14318:4318"
+      - "127.0.0.1:14320:4320"    # integration telemetry, for the tests
       - "127.0.0.1:18888:8888"    # its own metrics, read by tests/verify.sh --outage and tests/load.sh
 
   # Applies clickhouse/init-users.sh (users, grants, Grafana's tenant row policy) each time this container starts. ClickHouse

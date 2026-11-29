@@ -167,6 +167,7 @@ What the platform would have sent is kept and sent once a restart brings the pip
 |---|---|---|
 | Tenant | `.env` `JUICE_PLATFORM_TENANT_ID` | the tenant's Id (a GUID); stamped by the Collector, provisioned by the API; a deployment named before the tenant pattern moves to its Id once (below) |
 | OTLP clients | `secrets/otlp-tokens`, one token per line | restart the Collector after a change (runbook) |
+| Integration instances | `secrets/integration-otlp-tokens`, one `jit_<plugin>_<instance>_<secret>` per line (`scripts/integration-token.sh`) | the Collector reads the instance and kind from the token on port 4320; restart after a change (runbook, `integrations-ingest.md`) |
 | Rules | `rules.json` (`Rules:File`), or the API and Console | validated at start; an invalid rule stops the API; every change audited |
 | Endpoints, routes and allowlist | the provisioning file (`Notifications:Provisioning:Path`), or the Notifications admin pages | secrets as `env:NAME` or `file:/path`, never in the file; the file's rows are read-only on the pages |
 | SLOs | `slos.json` (`Slos:File`) only; the API and Console show them | validated at start; an invalid SLO stops the API; a changed one is a new version, audited (see below) |

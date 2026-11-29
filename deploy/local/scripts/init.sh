@@ -108,6 +108,13 @@ if $force || [[ ! -f secrets/otlp-tokens ]]; then
   } > secrets/otlp-tokens
   echo "wrote secrets/otlp-tokens"
 fi
+# Integration tokens (E12, scripts/integration-token.sh issues them). The file starts with one placeholder line that has no token's shape,
+# so it is never empty; the Collector accepts it as a bearer but derives no instance from it, and the record is dropped.
+# An existing file is kept: --force does not reset it, because that would revoke every issued token.
+if [[ ! -f secrets/integration-otlp-tokens ]]; then
+  echo "no-integration-token-has-been-issued (placeholder; scripts/integration-token.sh issue adds real ones)" > secrets/integration-otlp-tokens
+  echo "wrote secrets/integration-otlp-tokens"
+fi
 # The platform's own exporter token (the Collector's platform pipeline): one token, read by both. Added when missing.
 if $force || [[ ! -f secrets/platform-otlp-token ]]; then
   secret > secrets/platform-otlp-token

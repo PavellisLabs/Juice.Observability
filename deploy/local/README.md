@@ -38,6 +38,7 @@ once: docs/deployment.md, "Moving to a tenant Id".
 | PostgreSQL | `127.0.0.1:5433`, database `juice_observability`, user `juice`, `POSTGRES_PASSWORD` |
 | Collector self-metrics / health | http://127.0.0.1:8888/metrics, http://127.0.0.1:13133 |
 | The platform's own metrics (OTLP/HTTP) | `https://127.0.0.1:4319`, token in `secrets/platform-otlp-token`; the API sends here, `tests/verify.sh` checks it |
+| Integration telemetry (OTLP/HTTP) | `https://localhost:4320`, a token per instance in `secrets/integration-otlp-tokens` (`scripts/integration-token.sh`); `tests/verify.sh` checks it refuses application tokens |
 
 `.env` and `secrets/` are generated, git-ignored and local only. `docker compose down -v` deletes all data.
 

@@ -9,6 +9,12 @@
 # token) and this Collector's own metrics (scraped from :8888). It is stamped with the reserved tenant juice-platform instead of the
 # deployment's, so it never enters the tenant's inventory, health, rules, SLOs or Grafana (all filter on the deployment's tenant).
 #
+# Integration pipelines (receiver otlp/integrations, port 4320, own token file; W-27, docs/integrations-ingest.md) run:
+#   memory_limiter → transform/strip_untrusted_tenant (also deletes juice.integration.*) → resource/integration_bearer
+#   → transform/integration_identity → filter/integration_identity → resource/stamp_tenant → transform/redact_integrations → exporter
+# The instance and kind come only from the authenticated token (the request's Authorization header, read from client metadata),
+# never from an attribute the sender set. The temporary juice.integration.bearer attribute holds the token between two steps and is
+# deleted by the identity step; redact_integrations also deletes it (any key named bearer/authorization) as a backstop.
 # Batching happens inside the ClickHouse exporter's sending_queue (the exporter's recommended setup), so it always
 # runs after the strip and stamp steps. There is no batch processor.
 
@@ -22,6 +28,11 @@ extensions:
   bearertokenauth/platform:
     scheme: Bearer
     filename: /etc/otelcol/secrets/platform-otlp-token
+  # Integration tokens: jit_<pluginKey>_<instanceId:N>_<64 hex>, one per line (scripts/integration-token.sh). A separate file, so an
+  # app token is refused on 4320 and an integration token on 4317/4318.
+  bearertokenauth/integrations:
+    scheme: Bearer
+    filename: /etc/otelcol/secrets/integration-otlp-tokens
   health_check:
     endpoint: 0.0.0.0:13133
 
@@ -62,6 +73,16 @@ receivers:
           static_configs:
             - targets: ["127.0.0.1:8888"]
 
+  # Integration telemetry (E12): OTLP/HTTP only. include_metadata keeps the request headers for the identity step.
+  otlp/integrations:
+    protocols:
+      http:
+        endpoint: 0.0.0.0:4320
+        include_metadata: true
+        tls: *tls
+        auth:
+          authenticator: bearertokenauth/integrations
+
   # Host metrics of the machine the Collector container runs on (with Docker Desktop: the Linux VM).
   host_metrics:
     root_path: /hostfs
@@ -99,6 +120,7 @@ processors:
           - delete_key(attributes, "juice.platform_tenant_id")
           - delete_key(attributes, "platform.tenant.id")
           - delete_key(attributes, "tenant.id")
+          - delete_matching_keys(attributes, "^juice\\.integration\\..*")
       - context: scope
         statements: *strip
       - context: span
@@ -119,6 +141,46 @@ processors:
         statements: *strip
       - context: log
         statements: *strip
+
+  # E12 step 1: the bearer value of the authenticated request into a temporary resource attribute. The strip step above already removed any
+  # sender-set value, and from_context upserts, so this is the request's own header (several Authorization headers are joined with ';',
+  # which the next step's anchored pattern refuses).
+  resource/integration_bearer:
+    attributes:
+      - key: juice.integration.bearer
+        from_context: metadata.authorization
+        action: upsert
+
+  # E12 step 2: instance and kind from the token text, then the temporary attribute is deleted. error_mode ignore keeps the delete running
+  # when the pattern doesn't match; the filter after it drops what has no identity.
+  transform/integration_identity:
+    error_mode: ignore
+    trace_statements:
+      - context: resource
+        statements: &identity
+          - set(attributes["juice.integration.kind"], ExtractPatterns(attributes["juice.integration.bearer"], "^Bearer jit_(?P<kind>[a-z][a-z0-9.-]{0,62})_(?P<instance>[0-9a-f]{32})_[0-9a-f]{64}$")["kind"])
+          - set(attributes["juice.integration.instance"], ExtractPatterns(attributes["juice.integration.bearer"], "^Bearer jit_(?P<kind>[a-z][a-z0-9.-]{0,62})_(?P<instance>[0-9a-f]{32})_[0-9a-f]{64}$")["instance"])
+          - delete_key(attributes, "juice.integration.bearer")
+    metric_statements:
+      - context: resource
+        statements: *identity
+    log_statements:
+      - context: resource
+        statements: *identity
+
+  # E12 step 3: a resource without a well-formed instance and kind is dropped (fail closed). The conditions can't raise on a missing
+  # attribute, and propagate means a condition that does raise rejects the batch rather than letting it pass.
+  filter/integration_identity:
+    error_mode: propagate
+    traces:
+      span:
+        - &no_identity 'not (resource.attributes["juice.integration.instance"] != nil and resource.attributes["juice.integration.kind"] != nil and IsMatch(String(resource.attributes["juice.integration.instance"]), "^[0-9a-f]{32}$") and IsMatch(String(resource.attributes["juice.integration.kind"]), "^[a-z][a-z0-9.-]{0,62}$"))'
+    metrics:
+      metric:
+        - *no_identity
+    logs:
+      log_record:
+        - *no_identity
 
   # §4 step 4: stamp the trusted tenant from deployment configuration, after the strip.
   resource/stamp_tenant:
@@ -159,6 +221,31 @@ processors:
     log_statements:
       - context: resource
         statements: *secrets
+      - context: log
+        statements:
+          - delete_matching_keys(attributes, "(?i).*(password|passwd|secret|api[_.-]?key|authorization|cookie|bearer|access[_.-]?token|refresh[_.-]?token|connection[_.-]?string).*")
+          - delete_key(attributes, "Payload") where IsMatch(instrumentation_scope.name, "^Juice\\.")
+
+  # The redaction of the integration pipelines: the same patterns, and the resource of every signal too (the app metrics pipeline leaves
+  # resources alone), so a stray juice.integration.bearer can never be exported.
+  transform/redact_integrations:
+    error_mode: ignore
+    trace_statements:
+      - context: resource
+        statements: &secrets_integrations
+          - delete_matching_keys(attributes, "(?i).*(password|passwd|secret|api[_.-]?key|authorization|cookie|bearer|access[_.-]?token|refresh[_.-]?token|connection[_.-]?string).*")
+      - context: span
+        statements: *secrets_integrations
+      - context: spanevent
+        statements: *secrets_integrations
+    metric_statements:
+      - context: resource
+        statements: *secrets_integrations
+      - context: datapoint
+        statements: *secrets_integrations
+    log_statements:
+      - context: resource
+        statements: *secrets_integrations
       - context: log
         statements:
           - delete_matching_keys(attributes, "(?i).*(password|passwd|secret|api[_.-]?key|authorization|cookie|bearer|access[_.-]?token|refresh[_.-]?token|connection[_.-]?string).*")
@@ -212,7 +299,7 @@ exporters:
     ttl: ${env:JUICE_LOGS_TTL}
 
 service:
-  extensions: [bearertokenauth/otlp, bearertokenauth/platform, health_check]
+  extensions: [bearertokenauth/otlp, bearertokenauth/platform, bearertokenauth/integrations, health_check]
   telemetry:
     metrics:
       level: normal
@@ -246,4 +333,17 @@ service:
     logs:
       receivers: [otlp]
       processors: [memory_limiter, transform/strip_untrusted_tenant, resource/stamp_tenant, transform/redact]
+      exporters: [clickhouse/logs]
+    # Integration telemetry: identity from the authenticated token (see the order comment at the top).
+    traces/integrations:
+      receivers: [otlp/integrations]
+      processors: [memory_limiter, transform/strip_untrusted_tenant, resource/integration_bearer, transform/integration_identity, filter/integration_identity, resource/stamp_tenant, transform/redact_integrations]
+      exporters: [clickhouse/traces]
+    metrics/integrations:
+      receivers: [otlp/integrations]
+      processors: [memory_limiter, transform/strip_untrusted_tenant, resource/integration_bearer, transform/integration_identity, filter/integration_identity, resource/stamp_tenant, transform/redact_integrations]
+      exporters: [clickhouse/metrics]
+    logs/integrations:
+      receivers: [otlp/integrations]
+      processors: [memory_limiter, transform/strip_untrusted_tenant, resource/integration_bearer, transform/integration_identity, filter/integration_identity, resource/stamp_tenant, transform/redact_integrations]
       exporters: [clickhouse/logs]
