@@ -16,6 +16,18 @@ const get = async path => { try { const r = await fetch(`${base}/api/v1${path}`,
 const tenant = (await get('/tenants'))?.items?.[0]?.id;
 if (!tenant) { console.log('no tenant answered'); process.exit(1); }
 
+// `node wait-for-demo.mjs host`: only until discovery knows this machine's host (the host Collector's host.name), which run-all.sh waits for BEFORE
+// enrolling the agent: an agent links to the host resource it finds by name when it enrolls, and looks again only every 10 minutes (HostLinks.Interval).
+if (process.argv[2] === 'host') {
+  const host = (process.env.JUICE_HOST_NAME ?? 'local-docker-host').toLowerCase();
+  for (;;) {
+    const found = ((await get(`/tenants/${tenant}/resources?limit=200`))?.items ?? []).some(r => r.type?.toLowerCase() === 'host' && r.key?.toLowerCase() === host);
+    if (found) { console.log(`host ${host} discovered`); process.exit(0); }
+    if (Date.now() > until) { console.log(`host ${host} not discovered`); process.exit(1); }
+    await sleep(5000);
+  }
+}
+
 let state;
 for (;;) {
   const alerts = (await get(`/tenants/${tenant}/alerts?state=firing&limit=200`))?.items ?? [];
