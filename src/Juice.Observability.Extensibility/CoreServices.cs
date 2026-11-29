@@ -33,8 +33,27 @@ public interface ICoreDirectory
     /// <summary>The platform tenant's firing or acknowledged alerts, the ones fired last first, at most <paramref name="limit"/> (1 to 500; <see cref="ArgumentOutOfRangeException"/> otherwise).</summary>
     Task<IReadOnlyList<CoreAlert>> OpenAlertsAsync(int limit, CancellationToken ct);
 
-    /// <summary>The ids of the alerts of an unresolved incident of the platform tenant; empty when it is resolved, doesn't exist or is another tenant's.</summary>
+    /// <summary>
+    /// The platform tenant's firing or acknowledged alerts that come after <paramref name="after"/> in the order of <see cref="OpenAlertsAsync"/> (the ones fired last first, so older and older ones),
+    /// at most <paramref name="limit"/> (1 to 500; <see cref="ArgumentOutOfRangeException"/> otherwise). <paramref name="from"/> and <paramref name="to"/> (both optional, both inclusive) bound
+    /// the time the alerts fired, so a module reads exactly the alerts in an incident's or alert's window. A null cursor starts at the newest. <see cref="CoreAlertPage.Next"/> is the cursor
+    /// for the following page, null when this one reached the end (<see cref="CoreAlertPage.Truncated"/> says the cap was hit). Each call is bounded, so a storm of more than 500 open alerts is read in pages. The cursor is a position, not a snapshot:
+    /// an alert that resolves between calls just isn't returned. Added after 2.0.0-alpha.306, with a default body that throws <see cref="NotSupportedException"/> for anything else
+    /// that implements the interface.
+    /// </summary>
+    Task<CoreAlertPage> OpenAlertsAfterAsync(CoreAlertCursor? after, int limit, DateTimeOffset? from, DateTimeOffset? to, CancellationToken ct)
+        => throw new NotSupportedException("This ICoreDirectory does not page open alerts.");
+
+    /// <summary>The ids of the alerts of an unresolved incident of the platform tenant; empty when it is resolved, doesn't exist or is another tenant's (<see cref="IncidentAsync"/> tells which).</summary>
     Task<IReadOnlyList<Guid>> OpenIncidentAlertsAsync(Guid incidentId, CancellationToken ct);
+
+    /// <summary>
+    /// The platform tenant's incident (<see cref="CoreIncident.State"/> is <c>open</c>, <c>investigating</c>, <c>mitigated</c> or <c>resolved</c>), or null when there is none with that id
+    /// (another tenant's included), so a module can tell a resolved incident from an unknown one when <see cref="OpenIncidentAlertsAsync"/> is empty. Added after 2.0.0-alpha.306, with a default
+    /// body that throws <see cref="NotSupportedException"/> for anything else that implements the interface.
+    /// </summary>
+    Task<CoreIncident?> IncidentAsync(Guid incidentId, CancellationToken ct)
+        => throw new NotSupportedException("This ICoreDirectory does not read incident state.");
 
     /// <summary>The platform tenant's host resource by its name (host id or host name, lower case), or null.</summary>
     Task<CoreHost?> HostAsync(string hostname, CancellationToken ct);
@@ -79,7 +98,24 @@ public interface ICoreCorrelationReads
     /// unknown ids or another tenant's. At most 500 ids.
     /// </summary>
     Task<IReadOnlyList<CoreResourceHealth>> ResourceHealthAsync(IReadOnlyCollection<Guid> resourceIds, CancellationToken ct);
+
+    /// <summary>
+    /// <see cref="PlacementsAsync"/> that says when the 500-row cap was hit and continues after a row: pass the last placement read as <paramref name="after"/> (null starts at the beginning) while
+    /// <see cref="CorePage{T}.Truncated"/>. Added after 2.0.0-alpha.306, with a default body that throws <see cref="NotSupportedException"/> for anything else that implements the interface.
+    /// </summary>
+    Task<CorePage<CorePlacement>> PlacementsPageAsync(IReadOnlyCollection<CoreServiceEnvironment> pairs, CorePlacement? after, CancellationToken ct)
+        => throw new NotSupportedException("This ICoreCorrelationReads does not page placements.");
+
+    /// <summary>
+    /// <see cref="RecentChangesAsync"/> that says when <paramref name="limit"/> was hit and continues after a row: pass the last change read as <paramref name="after"/> (null starts at the newest) while
+    /// <see cref="CorePage{T}.Truncated"/>. Added after 2.0.0-alpha.306, with a default body that throws <see cref="NotSupportedException"/> for anything else that implements the interface.
+    /// </summary>
+    Task<CorePage<CoreChange>> RecentChangesPageAsync(IReadOnlyCollection<Guid> serviceIds, IReadOnlyCollection<Guid> resourceIds, DateTimeOffset from, DateTimeOffset to, int limit, CoreChange? after, CancellationToken ct)
+        => throw new NotSupportedException("This ICoreCorrelationReads does not page changes.");
 }
+
+/// <summary>Rows read under a cap. <see cref="Truncated"/> is true when more rows match than <see cref="Items"/> holds: read again after the last item.</summary>
+public sealed record CorePage<T>(IReadOnlyList<T> Items, bool Truncated);
 
 /// <summary>A service in one environment.</summary>
 public sealed record CoreServiceEnvironment(Guid ServiceId, Guid EnvironmentId);
@@ -121,6 +157,23 @@ public sealed record CoreAlert(Guid Id, string RuleKey, string Template, string 
 
     public DateTimeOffset? ResolvedAt { get; init; }
 }
+
+/// <summary>A position in the open alerts' order (fired last first, then by id): the alert it was made from is the last one read.</summary>
+public sealed record CoreAlertCursor(DateTimeOffset FiredAt, Guid Id)
+{
+    /// <summary>The cursor after <paramref name="alert"/>, or null for an alert that never fired (an open alert always has).</summary>
+    public static CoreAlertCursor? After(CoreAlert alert) => alert.FiredAt is { } at ? new CoreAlertCursor(at, alert.Id) : null;
+}
+
+/// <summary>A page of open alerts, and the cursor for the next one (null at the end).</summary>
+public sealed record CoreAlertPage(IReadOnlyList<CoreAlert> Alerts, CoreAlertCursor? Next)
+{
+    /// <summary>True when more alerts match than this page holds: read again with <see cref="Next"/> as the cursor.</summary>
+    public bool Truncated => Next is not null;
+}
+
+/// <summary>An incident of the platform tenant: <see cref="State"/> is <c>open</c>, <c>investigating</c>, <c>mitigated</c> or <c>resolved</c>.</summary>
+public sealed record CoreIncident(Guid Id, string State);
 
 /// <summary>A host resource: <see cref="Health"/> is its snapshot's state (<c>Healthy</c>, <c>Degraded</c>, <c>Unhealthy</c>, <c>Critical</c>, <c>Offline</c>), or <c>Unknown</c>.</summary>
 public sealed record CoreHost(Guid ResourceId, string Name, string Health);

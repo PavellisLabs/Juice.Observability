@@ -65,6 +65,44 @@ namespace Juice.Observability.Api.Modules.CoreServices
             return await ToCoreAsync(tenantId, alerts, ct);
         }
 
+        public async Task<CoreAlertPage> OpenAlertsAfterAsync(CoreAlertCursor? after, int limit, DateTimeOffset? from, DateTimeOffset? to, CancellationToken ct)
+        {
+            if (limit is < 1 or > MaxOpenAlerts)
+            {
+                throw new ArgumentOutOfRangeException(nameof(limit), limit, $"The limit is 1 to {MaxOpenAlerts}.");
+            }
+            var tenantId = await tenant.GetAsync(db, ct);
+            var open = db.Alerts.AsNoTracking().Where(a => a.TenantId == tenantId && a.State == AlertState.Firing && a.FiredAt != null);
+            if (from is { } start)
+            {
+                var min = start.ToUniversalTime();
+                open = open.Where(a => a.FiredAt >= min);
+            }
+            if (to is { } end)
+            {
+                var max = end.ToUniversalTime();
+                open = open.Where(a => a.FiredAt <= max);
+            }
+            if (after is not null)
+            {
+                var at = after.FiredAt.ToUniversalTime();
+                var id = after.Id;
+                open = open.Where(a => a.FiredAt < at || (a.FiredAt == at && a.Id.CompareTo(id) < 0));
+            }
+            // One more than asked, to know whether there is a next page without a second query.
+            var alerts = await open.OrderByDescending(a => a.FiredAt).ThenByDescending(a => a.Id).Take(limit + 1).ToListAsync(ct);
+            var more = alerts.Count > limit;
+            var page = await ToCoreAsync(tenantId, more ? alerts[..limit] : alerts, ct);
+            return new CoreAlertPage(page, more && page.Count > 0 ? CoreAlertCursor.After(page[^1]) : null);
+        }
+
+        public async Task<CoreIncident?> IncidentAsync(Guid incidentId, CancellationToken ct)
+        {
+            var tenantId = await tenant.GetAsync(db, ct);
+            var state = await db.Incidents.AsNoTracking().Where(i => i.TenantId == tenantId && i.Id == incidentId).Select(i => (IncidentState?)i.State).SingleOrDefaultAsync(ct);
+            return state is { } found ? new CoreIncident(incidentId, found.ToString().ToLowerInvariant()) : null;
+        }
+
         public async Task<IReadOnlyList<Guid>> OpenIncidentAlertsAsync(Guid incidentId, CancellationToken ct)
         {
             var tenantId = await tenant.GetAsync(db, ct);

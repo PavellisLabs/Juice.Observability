@@ -35,6 +35,22 @@ export const ORDERS_CONSOLE_MODULE: ObservabilityConsoleModule = {
 - Slots are lazy components. Inputs: Overview panels `{ environment, range }`; service sections `{ serviceId, environment, range }`; alert sections
   `{ alertId, environment, range }`. A slot that fails to load is left out. Slots show in `order`, then `key`.
 
+## Calling the module's own API
+
+A module library reads and writes its endpoints (`/api/v1/tenants/{tenant}/<module>/...`) through `ApiService`, not its own `HttpClient`, so every call carries what
+the core's own calls do: the signed-in user's bearer token (the host's HTTP interceptor), the tenant the user's token names (never passed in), and the same errors.
+
+| Method | Request | Notes |
+| --- | --- | --- |
+| `tenantGet<T>(path, params?)` | `GET` | `null`, `undefined` and empty query values are left out. |
+| `tenantPost<T>(path, body?, headers?)` | `POST` | Sends a fresh `Idempotency-Key` per call (a repeated click or a lost response does it once); a key in `headers` replaces it. |
+| `tenantPut<T>(path, body?, headers?)` | `PUT` | No idempotency key; pass `If-Match` in `headers` for an endpoint that needs the etag. |
+| `tenantDelete<T = void>(path, headers?)` | `DELETE` | |
+
+Each returns an `Observable`. An HTTP failure reaches the subscriber as the `HttpErrorResponse` the core's own writes give (the API's problem details are in
+`error`), and a user with no tenant gets the same "No tenant is authorized" error before anything is sent. The server still decides every request: a role the
+module's endpoint checks is checked there, and the Console hiding a button is only a convenience.
+
 ## The build
 
 `console/src/app/console-modules.ts` exports `CONSOLE_MODULES`, which in the core is `CORE_CONSOLE_MODULES` (core, agents, integrations). A distribution's
