@@ -17,8 +17,32 @@ file=secrets/integration-otlp-tokens
 key_pattern='^[a-z][a-z0-9.-]{0,62}$'
 id_pattern='^[0-9a-f]{32}$'
 
-usage() { echo "usage: scripts/integration-token.sh issue <pluginKey> <instanceId> | revoke <instanceId> | list" >&2; exit 1; }
+usage() { echo "usage: scripts/integration-token.sh issue <pluginKey> <instanceId> | revoke <instanceId> | list | init" >&2; exit 1; }
 [[ $# -ge 1 ]] || usage
+
+# The file's first line is a placeholder with no token's shape, so it is never empty. The Collector's authenticator accepts every line as a credential,
+# so the placeholder must be a secret of this deployment (random, never a fixed public string): anyone who knew it could get past authentication on the
+# integration receiver. It yields no identity, so its records are dropped.
+placeholder() { echo "placeholder-$(openssl rand -hex 32) (no integration token yet; scripts/integration-token.sh issue adds real ones)"; }
+old_placeholder='^no-integration-token-has-been-issued'
+
+if [[ "$1" == init ]]; then
+  # Called by init.sh (safe to repeat). Creates the file, or replaces the fixed placeholder an earlier version wrote, in place (cat, not mv), so the
+  # container's bind mount keeps seeing it. Issued tokens are kept.
+  mkdir -p "$(dirname "$file")"
+  if [[ ! -f $file ]]; then
+    placeholder > "$file"
+    echo "wrote $file"
+  elif grep -q "$old_placeholder" "$file"; then
+    next=$(mktemp)
+    { placeholder; grep -v "$old_placeholder" "$file" || true; } > "$next"
+    cat "$next" > "$file"
+    rm -f "$next"
+    echo "replaced the fixed placeholder in $file (restart the Collector)"
+  fi
+  exit 0
+fi
+
 [[ -f $file ]] || { echo "$file is missing: run scripts/init.sh" >&2; exit 1; }
 
 case "$1" in
