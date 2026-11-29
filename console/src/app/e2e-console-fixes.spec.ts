@@ -3,7 +3,7 @@ import { provideRouter } from '@angular/router';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { Subject, of, throwError } from 'rxjs';
 import { ApiService, OBSERVABILITY_OPTIONS } from '@juice-js/observability';
-import { Topology } from '../../projects/juice-js/observability/src/lib/core/models';
+import { PlatformCapacity, Topology } from '../../projects/juice-js/observability/src/lib/core/models';
 import { TopologyPage } from '../../projects/juice-js/observability/src/lib/pages/topology.page';
 import { PlatformPanel } from '../../projects/juice-js/observability/src/lib/shared/platform-panel';
 
@@ -81,5 +81,15 @@ describe('e2e console fixes', () => {
     await flush(fixture);
     expect(dependency).toHaveBeenCalledWith('trace-1', expect.anything());
     expect(fixture.nativeElement.textContent).toContain('7');
+  });
+});
+
+describe('platform_panel_without_slo_count', () => {
+  it('the capacity mix names rules and services only: the SLO count left with the SLO module', () => {
+    type Mix = PlatformCapacity['mix'];
+    const keys: (keyof Mix)[] = ['rules', 'services', 'calibratedRules', 'calibratedServices', 'calibratedSearchesPerSecond'];
+    // @ts-expect-error the mix has no SLO figure any more
+    const gone: keyof Mix = 'slos';
+    expect([keys.length, gone]).toEqual([5, 'slos']);
   });
 });

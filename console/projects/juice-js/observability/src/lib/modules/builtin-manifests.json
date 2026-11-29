@@ -208,35 +208,6 @@
       }
     },
     {
-      "name": "slos",
-      "displayName": "Service level objectives",
-      "kind": "module",
-      "console": {
-        "package": "@juice-js/observability",
-        "routes": [
-          {
-            "path": "slos",
-            "policy": null
-          },
-          {
-            "path": "slos/:key",
-            "policy": null
-          }
-        ],
-        "menu": [
-          {
-            "key": "slos",
-            "label": "SLOs",
-            "route": "slos",
-            "icon": "track_changes",
-            "policy": null,
-            "order": 120,
-            "group": "explore"
-          }
-        ]
-      }
-    },
-    {
       "name": "agents",
       "displayName": "Agents",
       "kind": "module",

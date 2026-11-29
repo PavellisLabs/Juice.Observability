@@ -138,9 +138,9 @@ export function formatMeasure(value: number | null | undefined, unit: string): s
               <span class="jc-muted">What held is a measurement, not a plan: a step meets only a few bursts, so plan a step under it.</span></p>
           }
           <div class="jc-list-row jc-muted">
-            Now: {{ o.capacity.mix.rules ?? '—' }} rules, {{ o.capacity.mix.slos ?? '—' }} SLOs, {{ o.capacity.mix.services ?? '—' }} services
+            Now: {{ o.capacity.mix.rules ?? '—' }} rules, {{ o.capacity.mix.services ?? '—' }} services
             @if (o.capacity.mix.calibratedRules !== null) {
-              · calibrated with {{ o.capacity.mix.calibratedRules }} rules, {{ o.capacity.mix.calibratedSlos }} SLOs, {{ o.capacity.mix.calibratedServices }} services
+              · calibrated with {{ o.capacity.mix.calibratedRules }} rules, {{ o.capacity.mix.calibratedServices }} services
               and {{ o.capacity.mix.calibratedSearchesPerSecond }} searches a second
             }
           </div>
