@@ -125,9 +125,12 @@ function stepText(step: string): string {
     <section class="jc-card" data-testid="rule-form">
       <h2>{{ title() }}</h2>
       @if (lock(); as why) {
-        <p class="jc-muted" role="note" data-testid="rule-readonly">{{ why === 'config' ? 'From the rules file. Change it there.' : 'Made by the platform for an SLO. Change the SLO instead.' }}</p>
+        <p class="jc-muted" role="note" data-testid="rule-readonly">{{ why === 'config' ? 'From the rules file. Change it there.' : 'Made by the platform for a module. It changes with that module.' }}</p>
       } @else if (ro()) {
         <p class="jc-muted jc-small" role="note" data-testid="rule-role-note">You can look at this rule. Changing it takes an admin.</p>
+      }
+      @if (notInstalled()) {
+        <p class="jc-muted" role="note" data-testid="rule-template-not-installed">Template not installed: nothing on this site runs {{ rule()?.template }}, so this rule is not evaluated and its open alerts are held as they are.</p>
       }
       <datalist id="jc-rule-metrics">@for (m of catalog(); track m.name) { <option [value]="m.name"></option> }</datalist>
       <form class="jc-form jc-form-grid" (ngSubmit)="save()">
@@ -258,7 +261,9 @@ export class RuleEditor {
   protected readonly lock = computed(() => { const r = this.rule(); return r && r.managedBy !== 'api' ? (r.managedBy === 'platform' ? 'platform' : 'config') : null; });
   /** Whether this form only shows: a locked rule, or a person who is not an admin. */
   protected readonly ro = computed(() => this.lock() !== null || !this.roles().admin);
-  protected readonly canPreview = computed(() => this.roles().operate && !['SloBurn', 'IntegrationHealth'].includes(this.rule()?.template ?? ''));
+  /** The rule's template has no module or registry entry on this site (the API's `templateInstalled`): it is never evaluated, so there is nothing to preview. */
+  protected readonly notInstalled = computed(() => this.rule()?.templateInstalled === false);
+  protected readonly canPreview = computed(() => this.roles().operate && this.lock() !== 'platform' && !this.notInstalled());
   protected readonly title = computed(() => { const r = this.rule(); return !r ? 'New rule' : `${this.ro() ? 'View' : 'Change'} ${r.key}`; });
   protected readonly metric = computed(() => { this.edits(); return this.f.template === 'MetricThreshold'; });
   private readonly byName = computed(() => new Map(this.catalog().map(m => [m.name, m])));

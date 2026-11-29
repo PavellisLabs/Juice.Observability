@@ -21,7 +21,9 @@ public interface IAlertSource
     Task<AlertSourceResult> ApplyAsync(IReadOnlyList<AlertSignal> signals, CancellationToken ct);
 }
 
-public sealed record SourceAlert(Guid Id, string RuleKey, string DedupKey, string SubjectKey, string State, DateTimeOffset? FiredAt, double? LastValue);
+/// <summary><paramref name="ResolvedAt"/> and <paramref name="Severity"/> (<c>Warning</c> or <c>Critical</c>) are filled by <see cref="IManagedAlertRules.AlertsAsync"/>.</summary>
+public sealed record SourceAlert(Guid Id, string RuleKey, string DedupKey, string SubjectKey, string State, DateTimeOffset? FiredAt, double? LastValue,
+    DateTimeOffset? ResolvedAt = null, string? Severity = null);
 
 public sealed record AlertSubject(AlertSubjectKind Kind, string Key, Guid? SubjectId = null, Guid? EnvironmentId = null);
 
@@ -53,8 +55,9 @@ public static class AlertSourceModuleExtensions
 {
     /// <summary>
     /// Declares an alert source: the module's alerts of <paramref name="template"/>, applied through <see cref="IAlertSource"/> (a keyed scoped service). The
-    /// template is not a registry template and is declared once per host: refused when it is one of the built-ins or already declared. Outside the
-    /// core's own <c>SloBurn</c>, the template is <c>&lt;module&gt;.&lt;name&gt;</c>.
+    /// template is not a registry template and is declared once per host: refused when it is one of the built-ins or already declared. It is
+    /// <c>&lt;module&gt;.&lt;name&gt;</c>, or a moved key of the core (<c>SloBurn</c>), which exactly one module may claim: the claim is refused while another holds it.
+    /// The module also gets <see cref="IManagedAlertRules"/> for the template, keyed the same way.
     /// </summary>
     public static IModuleServicesBuilder AddAlertSource(this IModuleServicesBuilder b, string template)
     {
