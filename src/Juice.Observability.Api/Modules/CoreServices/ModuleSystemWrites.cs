@@ -118,26 +118,13 @@ namespace Juice.Observability.Api.Modules.CoreServices
         public IModuleActor ForRequest(HttpContext http)
         {
             ArgumentNullException.ThrowIfNull(http);
-            string? actor;
-            string? via = null;
-            if (services.GetService(typeof(VerifiedRequests)) is VerifiedRequests verified && verified.Find(http) is { } vouched)
-            {
-                // A request the core authenticated and passed to the module (the inbox decision): its object is the core's, not one the module made.
-                (actor, via) = vouched;
-            }
-            else if (http.GetEndpoint()?.Metadata.GetMetadata<ModuleEndpointMetadata>()?.Module == module && http.Items.ContainsKey(TelemetryEndpoints.TenantKeyItem))
-            {
-                // The module's own tenant endpoint, after the core's tenant filter let the caller in.
-                actor = VerifiedRequests.ActorOf(http.User);
-            }
-            else
+            // Only a request object the core vouched for, for this module: its own tenant endpoint after the core's tenant filter, or an inbox decision it was passed.
+            // The endpoint metadata and the tenant item are public, so a context a module made up and dressed with them is not one.
+            if ((services.GetService(typeof(VerifiedRequests)) as VerifiedRequests)?.Find(http, module) is not { } vouched)
             {
                 throw new InvalidOperationException($"Module '{module}' can write as a request's actor only for a request the core authenticated for it: an inbox decision it was passed, or its own tenant endpoint.");
             }
-            if (actor is null)
-            {
-                throw new InvalidOperationException("The request's caller is not authenticated.");
-            }
+            var (actor, via) = vouched;
             if (Reserved(actor))
             {
                 throw new InvalidOperationException($"The caller's name '{actor}' is one the platform writes itself; a request's actor can't be it.");

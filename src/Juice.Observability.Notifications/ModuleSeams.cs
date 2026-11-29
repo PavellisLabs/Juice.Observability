@@ -289,17 +289,25 @@ namespace Juice.Observability.Notifications
             {
                 throw new ArgumentException($"A correlation key is 1 to {MaxKey} characters and an outcome up to 200.");
             }
+            await CheckScopeAsync(services, module, types(), correlationKey, ct);
+            queue.Add(module, new ModuleResolve(correlationKey, outcome));
+        }
+
+        /// <summary>
+        /// Refuses a correlation that any request of another type holds. Run when the module asks and again when the save sends the resolve, since the correlation may have
+        /// gained a request of another type in between.
+        /// </summary>
+        internal static async Task CheckScopeAsync(IServiceProvider? services, string module, IReadOnlySet<string> own, string correlationKey, CancellationToken ct)
+        {
             var db = services?.GetService<Juice.Notifications.Data.NotificationsDbContext>()
                 ?? throw new InvalidOperationException("The notification pipeline is not available to check the correlation against.");
             var tenant = Juice.Observability.Discovery.PlatformOptions.TenantId(services!.GetRequiredService<IOptions<Juice.Observability.Discovery.PlatformOptions>>().Value.TenantKey);
-            var own = types();
             var found = await db.Requests.AsNoTracking().IgnoreQueryFilters().Where(r => r.TenantId == tenant && r.CorrelationKey == correlationKey)
                 .Select(r => r.TypeKey).Distinct().ToListAsync(ct);
             if (found.Any(t => !own.Contains(t)))
             {
                 throw new InvalidOperationException($"Module '{module}' can resolve only a correlation made of the notification types it declared or claimed; '{correlationKey}' holds others.");
             }
-            queue.Add(module, new ModuleResolve(correlationKey, outcome));
         }
 
         public void Enqueue(NotificationToSend notification)
@@ -341,6 +349,10 @@ namespace Juice.Observability.Notifications
                         await client.SendAsync(request, ct);
                         break;
                     case ModuleResolve resolve:
+                        // Checked again now: what the correlation holds may have changed since the module asked.
+                        await ModuleNotificationSender.CheckScopeAsync(services, module,
+                            services.GetServices<ModuleNotificationTypes>().Where(t => t.Module == module).SelectMany(t => t.Types).Select(t => t.Key).OfType<string>().ToHashSet(StringComparer.Ordinal),
+                            resolve.CorrelationKey, ct);
                         try
                         {
                             await client.ResolveAsync(resolve.CorrelationKey, resolve.Outcome, null, ct);

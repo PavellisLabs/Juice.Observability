@@ -438,6 +438,11 @@ namespace Juice.Observability.Api.Endpoints
                     detail: "The caller is not authorized for this tenant.");
             }
             http.Items[TelemetryEndpoints.TenantKeyItem] = tenant.Key;
+            // A module's own tenant endpoint: the core vouches for this request object, for that module, so the module can write as its caller (IModuleSystemWrites.ForRequest).
+            if (http.GetEndpoint()?.Metadata.GetMetadata<ModuleEndpointMetadata>() is { } module)
+            {
+                http.RequestServices.GetService<Modules.CoreServices.VerifiedRequests>()?.Vouch(http, module.Module, null);
+            }
             return null;
         }
     }

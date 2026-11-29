@@ -138,8 +138,9 @@ properties and new records.
 
 - **Writing as the request's actor.** `IModuleSystemWrites.ForRequest(http)` and `ForAgent(http)` return an `IModuleActor` (`Audit(outcome, operation, targetType, targetId, metadata)`,
   `Change(summary, attributes)`) that stages records in the same save as the module's other writes. The actor is never a parameter:
-  - `ForRequest` takes the caller of a request the core authenticated for the module: an inbox decision the core passed on (the core vouches for that exact `HttpContext`
-    after the token and tenant checks, and adds `via=inbox` to each record), or a request to the module's own tenant endpoint (after the core's tenant filter). The actor is the token's
+  - `ForRequest` takes the caller of a request the core authenticated for the module: the core records the exact `HttpContext` object and the module it was handed to, after the
+    token and tenant checks, for an inbox decision it passes on (and adds `via=inbox` to each record) and for a request to the module's own tenant endpoint (from the core's tenant filter). The endpoint metadata and the tenant item are public, so they prove nothing:
+    a context the module built or dressed itself, or one the core vouched for to another module, is refused. The actor is the token's
     name as the core's own audit names it, and the record carries the request's correlation id. An `HttpContext` the module made up, another module's endpoint, an unauthenticated
     caller, and a caller whose name is one the platform writes itself (`platform`, `system...`, `agent:...`, `inbox...`) are refused with `InvalidOperationException`, so a person can't pass for the platform or an agent.
   - `ForAgent` is for the module's own listener: the request must carry the listener's endpoint metadata for this module on its port. The core takes the agent id from the principal the
@@ -152,9 +153,11 @@ properties and new records.
 - **Resolve.** `IModuleNotifications.ResolveAsync(correlationKey, outcome, ct)` queues the resolve of a correlation the module's own notifications made, sent in the save's transaction in order with
   its sends (the approval item `approval:{id}` and the `action:{id}` correlation are closed the same way the core's producer closes them). The module never names a type: the core reads the pipeline's
   requests under that key for the deployment's tenant and refuses (`InvalidOperationException`) when any is of a type the module didn't declare or claim, so another module's items and the core's alerts are out of reach.
-  A key with no item, or closed already, is no failure. At most 100 queued calls (sends and resolves) per scope.
+  The check runs when the module asks and again when the save sends the resolve. A key with no item, or closed already, is no failure. At most 100 queued calls (sends and resolves) per scope.
 - **Evaluation times.** `CoreAlert.NoData` and `LastEvaluatedAt`; `CoreHost`, `CoreServiceHealth` and `CoreResourceHealth` carry `EvaluatedAt` and `LastEvidenceAt`; new
   `ICoreDirectory.InstanceHealthAsync` and `ApplicationHealthAsync` return `CoreSubjectHealth` (subject, environment or null, state, `EvaluatedAt`, `LastEvidenceAt`), at most 500 ids. A host with no
   snapshot has health `Unknown` and `EvaluatedAt` null, so it is told apart from a host the engine evaluated as Unknown. A module refuses `stale_evidence` as the core does: `NoData` or
   `now - LastEvaluatedAt > staleAfter` for an alert, no snapshot or `now - EvaluatedAt > staleAfter` for the target, and for verification healthy with `LastEvidenceAt` and `EvaluatedAt` after the action ended.
-  The new init properties take part in record equality: compare fields, not whole records, against a core that sets them.
+
+**Release note (breaking only for equality).** The new init properties (`CoreAlert.NoData` and `LastEvaluatedAt`, `EvaluatedAt` and `LastEvidenceAt` on `CoreHost`, `CoreServiceHealth` and
+`CoreResourceHealth`) change record equality: a value built without them no longer equals one the core returns with them. Compare the fields you need, not whole records. Constructors and deconstruction are unchanged.
