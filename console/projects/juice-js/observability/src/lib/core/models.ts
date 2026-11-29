@@ -182,53 +182,12 @@ export interface Series { name: string; type: string; unit: string; aggregation:
 export interface ServiceStatsPoint { at: string; requestsPerSecond: number; messagesPerSecond: number; errorRate: number; p95Ms: number | null; }
 export interface ServiceStats { stepSeconds: number; points: ServiceStatsPoint[]; }
 
-/** What a service was measured to need, per instance. A unit of work is a request or a message. */
-export interface Capacity {
-  stepSeconds: number; samples: number; instances: number; truncated: boolean; requestSource: 'metrics' | 'spans' | 'none';
-  hosts: string[]; coresPerInstance: number | null; peakPerSecond: number; responseMs: number | null;
-  responseLowLoadMs: number | null; responseHighLoadMs: number | null; peakQueue: number | null;
-  /** `fitted` separates idle CPU from CPU per unit; `average` is CPU over work in the busiest samples, so it can read high. */
-  cpuModel: 'fitted' | 'average' | 'none'; cpuSecondsPerUnit: number | null; idleCores: number | null; peakCores: number | null;
-  /** `fitted` is idle plus growth per unit in flight; `peak` is only the highest seen. */
-  memoryModel: 'fitted' | 'peak' | 'none'; idleMemoryBytes: number | null; memoryBytesPerInFlight: number | null; peakMemoryBytes: number | null;
-  /** Near 1, a consumer was busy nearly all the time: if it handles one message at a time, it was at its limit whatever CPU says. */
-  peakMessagesPerSecond: number; peakMessagesInFlight: number;
-  /** Null when the service created and delivered no outbox messages in the window. */
-  outbox: OutboxBacklog | null;
-}
-
-/** `undelivered` is created minus delivered in the window, so it includes rolled-back messages. The delay is the p95 from creating to delivering, in the newest minutes. */
-export interface OutboxBacklog { createdPerSecond: number; deliveredPerSecond: number; undelivered: number; recentDelaySeconds: number | null; fallingBehind: boolean; }
-
 export interface TimelineEntry { at: string; type: 'change' | 'health' | 'alert'; title: string; detail: string | null; state: string | null; id: string | null; serviceId: string | null; environment: string | null; }
 export interface Timeline { from: string; to: string; entries: TimelineEntry[]; truncated: boolean; }
 export interface CorrelationReason { code: string; text: string; points: number; }
 export interface CorrelatedItem { type: string; id: string; at: string; title: string; detail: string | null; kind: string | null; scope: string; score: number; reasons: CorrelationReason[]; }
 /** What happened near an alert: correlation, never a proven cause. */
 export interface Related { relation: string; note: string; breachStartedAt: string; items: CorrelatedItem[]; }
-
-export interface CorrelationEvidence { code: string; text: string; weight: number; }
-/** `incidentId`: the unresolved incident one of the pair is in; accepting adds the other to it, otherwise opens one. */
-export interface Suggestion { alert: Alert; other: Alert; score: number; evidence: CorrelationEvidence[]; incidentId: string | null; }
-/** Alerts suggested together: correlation, never a proven cause, and nothing merges until someone accepts. */
-export interface Suggestions { relation: string; note: string; threshold: number; items: Suggestion[]; }
-export interface CorrelationDecision {
-  decision: string; alertId: string; otherAlertId: string; score: number; evidence: CorrelationEvidence[]; weightsVersion: string;
-  incidentId: string | null; reason: string | null; decidedBy: string; decidedAt: string;
-}
-
-export interface LoadRun { id: string; name: string; environment: string | null; startedAt: string; endedAt: string | null; startedBy: string; }
-export interface LoadRunPoint {
-  at: string; perSecond: number; errorRate: number; p95Ms: number | null; queue: number | null; consumerBusy: number;
-  created: number; delivered: number; backlog: number;
-}
-/** Where a service started to struggle. */
-export interface LoadRunLimit { reason: string; at: string; perSecond: number; value: number; baseline: number | null; }
-export interface LoadRunService {
-  serviceId: string | null; name: string; points: LoadRunPoint[]; peakPerSecond: number; p95AtPeakMs: number | null;
-  errorRateAtPeak: number; baselineP95Ms: number | null; limit: LoadRunLimit | null;
-}
-export interface LoadRunResults { run: LoadRun; stepSeconds: number; services: LoadRunService[]; truncated: boolean; }
 
 export interface DependencyStats { dependencyId: string; count: number; errorRate: number; }
 export interface DependencyStatsPage { items: DependencyStats[]; truncated: boolean; }
@@ -243,7 +202,7 @@ export interface SearchHit { kind: 'trace' | 'span' | 'service'; id: string; tit
 /** `ok`, `warn` or `bad` (green, amber, red) against the scale steps' lines; `unknown` without a figure (Phase 11 R8). */
 export type PlatformLevel = 'ok' | 'warn' | 'bad' | 'unknown';
 
-/** The Overview's platform panel and the capacity view (`/api/v1/platform/overview`, operators and admins; Phase 11 R8, R9). */
+/** The Overview's platform panel (`/api/v1/platform/overview`, operators and admins; Phase 11 R8). The capacity view is the capacity module's. */
 export interface PlatformOverview {
   /** When the status was judged (the request's time); sampledAt: when the replica's last sample was taken, null before the first. */
   at: string; sampledAt: string | null; status: 'ok' | 'degraded';
@@ -262,19 +221,6 @@ export interface PlatformOverview {
     used: number; free: number; total: number; bytesPerDay: number | null; needAtRetention: number | null; daysUntilFull: number | null; estimated: boolean;
     level: PlatformLevel; tables: { name: string; bytes: number; bytesPerDay: number | null; retentionDays: number | null; needAtRetention: number | null }[];
   } | null;
-  capacity: PlatformCapacity;
-}
-
-/** Measured, labelled, not extrapolated: the knee is the calibration's bracket, the last step every line held and the first that crossed one. */
-export interface PlatformCapacity {
-  calibrated: boolean; label: string;
-  load: { signal: string; perSecond: number | null; reference: number; multiple: number | null }[];
-  /** Null until the platform database's counts are first read. */
-  mix: { rules: number | null; services: number | null; calibratedRules: number | null; calibratedServices: number | null; calibratedSearchesPerSecond: number | null };
-  heldTo: number | null; crossedAt: number | null; crossed: string[];
-  /** The last step that held over today's load: how many times today's load the platform held at. */
-  headroom: number | null;
-  resources: { name: string; unit: string; now: number | null; atHeld: number | null; atCrossed: number | null; level: PlatformLevel }[];
 }
 
 // ─── Modules (core 2.0 M3, E7) ────────────────────────────────────────────────────────────────────────────────────────

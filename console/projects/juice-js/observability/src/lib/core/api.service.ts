@@ -3,9 +3,9 @@ import { Injectable, inject, signal } from '@angular/core';
 import { EMPTY, Observable, expand, map, reduce, shareReplay, switchMap, tap } from 'rxjs';
 import { OBSERVABILITY_OPTIONS } from './options';
 import {
-  ActionRequest, ActionRequestsWaiting, ActionTarget, Agent, AgentActions, AgentCommand, AgentPackage, EnrollmentToken, AlertDetail, AlertNotifications, Alert, Application, EscalationPolicy, IncidentDetail, IncidentEvent, IncidentSummary, Silence, DependencyEvidence, DependencyStatsPage, DeploymentEnvironment, LoadRun, LoadRunResults, Related, Timeline, Health, LogRecord, MetricInfo, Operation,
-  Page, PlatformOverview, ResourceDetail, ResourceSummary, Rule, RulePreview, SearchHit, Series, Capacity, ServiceStats, Tenant, TelemetryPage, Topology, Trace,
-  TraceSummary, Suggestions, CorrelationDecision, SignalPack, ModulesResponse, EvidenceSectionsDto
+  ActionRequest, ActionRequestsWaiting, ActionTarget, Agent, AgentActions, AgentCommand, AgentPackage, EnrollmentToken, AlertDetail, AlertNotifications, Alert, Application, EscalationPolicy, IncidentDetail, IncidentEvent, IncidentSummary, Silence, DependencyEvidence, DependencyStatsPage, DeploymentEnvironment, Related, Timeline, Health, LogRecord, MetricInfo, Operation,
+  Page, PlatformOverview, ResourceDetail, ResourceSummary, Rule, RulePreview, SearchHit, Series, ServiceStats, Tenant, TelemetryPage, Topology, Trace,
+  TraceSummary, SignalPack, ModulesResponse, EvidenceSectionsDto
 } from './models';
 
 /**
@@ -149,7 +149,7 @@ export class ApiService {
     return this.once<ActionRequest>(`/agents/${agentId}/action-requests`, { action, parameters, reason, target });
   }
   actionRequests(query: Query = {}) { return this.get<Page<ActionRequest>>('/action-requests', { limit: 100, ...query }); }
-  /** The platform panel and capacity view (operators and admins of this deployment; a viewer gets 403). Not under a tenant: the platform's own. */
+  /** The platform panel (operators and admins of this deployment; a viewer gets 403). Not under a tenant: the platform's own. */
   platformOverview(): Observable<PlatformOverview> { return this.tenant$.pipe(switchMap(() => this.http.get<PlatformOverview>(`${this.base}/platform/overview`))); }
 
   /** A diagnostic bundle's zip (operators and admins; audited). */
@@ -182,7 +182,6 @@ export class ApiService {
   metrics(query: Query) { return this.get<TelemetryPage<MetricInfo>>('/telemetry/metrics', query); }
   series(query: Query) { return this.get<Series>('/telemetry/metrics/series', query); }
   serviceStats(query: Query) { return this.get<ServiceStats>('/telemetry/service-stats', query); }
-  capacity(query: Query) { return this.get<Capacity>('/telemetry/capacity', query); }
   timeline(query: Query) { return this.get<Timeline>('/timeline', query); }
   /** The modules the deployment runs and their Console manifests (any platform role; not tenant-scoped). */
   modules() { return this.http.get<ModulesResponse>(`${this.base}/modules`); }
@@ -191,12 +190,6 @@ export class ApiService {
   /** What contributors add to a service page, over the window; `environmentId` narrows it to one environment. */
   serviceEvidence(id: string, query: Query = {}) { return this.get<EvidenceSectionsDto>(`/resources/${id}/evidence-sections`, query); }
   relatedToAlert(id: string) { return this.get<Related>(`/alerts/${id}/related`); }
-  alertSuggestions(id: string) { return this.get<Suggestions>(`/alerts/${id}/suggestions`); }
-  incidentSuggestions(id: string) { return this.get<Suggestions>(`/incidents/${id}/suggestions`); }
-  acceptSuggestion(alertId: string, otherId: string) { return this.once<CorrelationDecision>(`/alerts/${alertId}/suggestions/${otherId}/accept`, {}); }
-  dismissSuggestion(alertId: string, otherId: string, reason: string) { return this.once<CorrelationDecision>(`/alerts/${alertId}/suggestions/${otherId}/dismiss`, { reason }); }
-  loadRuns(query: Query) { return this.get<Page<LoadRun>>('/load-runs', query); }
-  loadRunResults(id: string) { return this.get<LoadRunResults>(`/load-runs/${id}/results`); }
   dependencyStats(query: Query) { return this.get<DependencyStatsPage>('/telemetry/dependencies', query); }
   dependency(id: string, query: Query) { return this.get<DependencyEvidence>(`/telemetry/dependencies/${id}`, query); }
   search(q: string) { return this.get<TelemetryPage<SearchHit>>('/search', { q }); }

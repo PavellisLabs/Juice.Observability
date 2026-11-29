@@ -37,7 +37,6 @@ export const PAGES: readonly { module: PageModule; route: Routes[number] }[] = [
   { module: 'agents', route: page('agents/:id', 'Agent', () => import('../pages/agent.page').then(m => m.AgentPage)) },
   { module: 'agents', route: page('approvals', 'Approvals', () => import('../pages/approvals.page').then(m => m.ApprovalsPage)) },
   { module: 'core', route: page('timeline', 'Timeline', () => import('../pages/timeline.page').then(m => m.TimelinePage)) },
-  { module: 'core', route: page('load-runs', 'Load runs', () => import('../pages/load-runs.page').then(m => m.LoadRunsPage)) },
   { module: 'integrations', route: page('integrations', 'Integrations', () => import('../pages/integrations.page').then(m => m.IntegrationsPage)) },
   { module: 'integrations', route: page('integrations/:id', 'Integration', () => import('../pages/integration.page').then(m => m.IntegrationPage)) },
   { module: 'integrations', route: page('integrations/:id/refs/:ref', 'Reference', () => import('../pages/external-ref.page').then(m => m.ExternalRefPage)) },

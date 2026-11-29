@@ -189,6 +189,8 @@ $_layout-tokens: (bg: bg, surface: surface, border: border, text: text, muted: m
   .jc-health-card.jc-selected { border-color: var(--jc-accent); }
 
   .jc-chart-title { font-size: 13px; color: var(--jc-muted); margin: 4px 0; }
+  // The .jc-capacity-* and .jc-load-steps rules below stay in the core's stylesheet after the capacity pages left (core 2.0 M5, D1): the capacity module's Console
+  // library draws with them, and ships no stylesheet of its own.
   .jc-capacity-inputs { display: flex; flex-wrap: wrap; gap: 12px; margin: 8px 0 16px; }
   .jc-capacity-inputs mat-form-field { width: 170px; }
   .jc-capacity-result { display: flex; flex-wrap: wrap; gap: 12px 32px; margin-bottom: 12px; }

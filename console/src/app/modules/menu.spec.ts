@@ -43,8 +43,8 @@ describe('Console menu from manifests (core 2.0 M3, E7)', () => {
   it('test_module_menu_route_and_slots_appear (menu)', () => {
     const menus = build([...BUILTIN_MODULES, PING_SERVER], [...CORE_CONSOLE_MODULES, PING_LIBRARY]);
     const explore = menus.find(m => m.id === 'observability-explore')!;
-    // the server's order (150) puts it after Load runs (140)
-    expect(explore.children!.map(c => c.id)).toEqual(['topology', 'resources', 'timeline', 'load-runs', 'ping']);
+    // the server's order (150) puts it after the core's Explore entries
+    expect(explore.children!.map(c => c.id)).toEqual(['topology', 'resources', 'timeline', 'ping']);
     const ping = explore.children!.find(c => c.id === 'ping')!;
     expect(ping).toMatchObject({ label: 'ping', routerLink: '/ping', icon: 'wifi' });
     // the library's go-to shortcut, by key

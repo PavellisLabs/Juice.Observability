@@ -15,24 +15,14 @@ const LEVEL_CLASS: Record<PlatformLevel, string> = {
   ok: 'jc-health-healthy', warn: 'jc-health-degraded', bad: 'jc-health-unhealthy', unknown: 'jc-health-unknown',
 };
 
-const RESOURCE_NAMES: Record<string, string> = {
-  'clickhouse.cpu': 'ClickHouse CPU', 'clickhouse.inserts_in_flight': 'Collector inserts in flight', 'collector.queue': 'Export queue',
-};
-
 export function formatRate(perSecond: number | null | undefined): string {
   if (perSecond === null || perSecond === undefined) return '—';
   return perSecond >= 1000 ? `${(perSecond / 1000).toFixed(perSecond >= 100_000 ? 0 : 1)}k/s` : `${perSecond.toFixed(perSecond >= 10 ? 0 : 1)}/s`;
 }
 
-/** A resource's figure in its own unit: cores and inserts as numbers, shares as percentages. */
-export function formatMeasure(value: number | null | undefined, unit: string): string {
-  if (value === null || value === undefined) return '—';
-  return unit === 'cores' || unit === 'inserts' ? value.toFixed(value >= 10 ? 0 : 1) : formatPercent(value);
-}
-
 /**
- * The Overview's "Platform" panel (Phase 11 R8) and the capacity view (R9), for operators: the workers, ingestion, ClickHouse and disk, each
- * green, amber or red against the scale steps' lines, and what the platform held at in the steps it is calibrated on. A viewer doesn't see it.
+ * The Overview's "Platform" panel (Phase 11 R8), for operators: the workers, ingestion, ClickHouse and disk, each
+ * green, amber or red against fixed shares of its bound. A viewer doesn't see it. The capacity view is the capacity module's Overview panel.
  */
 @Component({
   selector: 'jc-platform-panel',
@@ -122,40 +112,6 @@ export function formatMeasure(value: number | null | undefined, unit: string): s
               } @else { <p class="jc-muted">No figures.</p> }
             </div>
           </div>
-
-          <h3>Capacity</h3>
-          <p class="jc-muted">{{ o.capacity.label }}</p>
-          <div class="jc-list-row">
-            @for (l of o.capacity.load; track l.signal) {
-              <span>{{ l.signal }} <strong>{{ l.multiple === null ? '—' : l.multiple.toFixed(1) + '×' }}</strong>
-                <span class="jc-muted">({{ rate(l.perSecond) }} of {{ rate(l.reference) }} at 1×)</span></span>
-            }
-          </div>
-          @if (o.capacity.calibrated) {
-            <p>Held every line to <strong>{{ o.capacity.heldTo }}×</strong>; crossed one by {{ o.capacity.crossedAt }}×
-              @if (o.capacity.crossed.length) { <span class="jc-muted">({{ o.capacity.crossed.join('; ') }})</span> }.
-              @if (o.capacity.headroom !== null) { Today's load is {{ (1 / o.capacity.headroom * 100).toFixed(0) }} % of what held. }
-              <span class="jc-muted">What held is a measurement, not a plan: a step meets only a few bursts, so plan a step under it.</span></p>
-          }
-          <div class="jc-list-row jc-muted">
-            Now: {{ o.capacity.mix.rules ?? '—' }} rules, {{ o.capacity.mix.services ?? '—' }} services
-            @if (o.capacity.mix.calibratedRules !== null) {
-              · calibrated with {{ o.capacity.mix.calibratedRules }} rules, {{ o.capacity.mix.calibratedServices }} services
-              and {{ o.capacity.mix.calibratedSearchesPerSecond }} searches a second
-            }
-          </div>
-          <table class="jc-table">
-            <thead><tr><th>Resource</th><th>Now</th>@if (o.capacity.calibrated) { <th>Where every line held ({{ o.capacity.heldTo }}×)</th><th>Where one crossed ({{ o.capacity.crossedAt }}×)</th> }</tr></thead>
-            <tbody>
-              @for (r of o.capacity.resources; track r.name) {
-                <tr>
-                  <td>{{ resource(r.name) }}</td>
-                  <td><span class="jc-badge" [class]="cls(r.level)">{{ measure(r.now, r.unit) }}</span></td>
-                  @if (o.capacity.calibrated) { <td>{{ measure(r.atHeld, r.unit) }}</td><td>{{ measure(r.atCrossed, r.unit) }}</td> }
-                </tr>
-              }
-            </tbody>
-          </table>
         }
       </section>
     }`,
@@ -192,9 +148,7 @@ export class PlatformPanel {
   protected pct(share: number): string { return formatPercent(share); }
   protected rate(perSecond: number | null): string { return formatRate(perSecond); }
   protected bytes(bytes: number | null): string { return formatBytes(bytes); }
-  protected measure(value: number | null, unit: string): string { return formatMeasure(value, unit); }
   protected ms(seconds: number | null): string { return formatDuration(seconds === null ? null : seconds * 1000); }
   protected seconds(s: number): string { return s >= 120 ? `${Math.round(s / 60)} min` : `${Math.round(s)} s`; }
   protected days(d: number): string { return d >= 365 ? 'over a year' : `${Math.round(d)} days`; }
-  protected resource(name: string): string { return RESOURCE_NAMES[name] ?? (name.startsWith('worker.') ? `Worker ${name.slice(7)}` : name); }
 }

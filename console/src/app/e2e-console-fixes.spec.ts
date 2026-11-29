@@ -3,7 +3,7 @@ import { provideRouter } from '@angular/router';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { Subject, of, throwError } from 'rxjs';
 import { ApiService, OBSERVABILITY_OPTIONS } from '@juice-js/observability';
-import { PlatformCapacity, Topology } from '../../projects/juice-js/observability/src/lib/core/models';
+import { PlatformOverview, Topology } from '../../projects/juice-js/observability/src/lib/core/models';
 import { TopologyPage } from '../../projects/juice-js/observability/src/lib/pages/topology.page';
 import { PlatformPanel } from '../../projects/juice-js/observability/src/lib/shared/platform-panel';
 
@@ -84,12 +84,24 @@ describe('e2e console fixes', () => {
   });
 });
 
-describe('platform_panel_without_slo_count', () => {
-  it('the capacity mix names rules and services only: the SLO count left with the SLO module', () => {
-    type Mix = PlatformCapacity['mix'];
-    const keys: (keyof Mix)[] = ['rules', 'services', 'calibratedRules', 'calibratedServices', 'calibratedSearchesPerSecond'];
-    // @ts-expect-error the mix has no SLO figure any more
-    const gone: keyof Mix = 'slos';
-    expect([keys.length, gone]).toEqual([5, 'slos']);
+describe('platform_panel_without_capacity', () => {
+  const overview: PlatformOverview = { at: '2026-11-30T10:00:00Z', sampledAt: '2026-11-30T09:59:50Z', status: 'ok', workers: [], backlogs: [], ingestion: null, clickHouse: null, disk: null };
+
+  it('the panel shows the platform and no capacity view: that is the capacity module\'s Overview panel', async () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: ApiService, useValue: { tenant$: of({ id: 't1', canOperate: true }), platformOverview: () => of(overview) } }],
+    });
+    const fixture = TestBed.createComponent(PlatformPanel);
+    fixture.detectChanges(); await new Promise(r => setTimeout(r, 50)); fixture.detectChanges();
+    const text: string = fixture.nativeElement.textContent;
+    for (const part of ['Platform', 'Workers', 'Ingestion', 'ClickHouse', 'Disk']) expect(text).toContain(part);
+    expect(text).not.toMatch(/Capacity|calibrat/i);
+    fixture.destroy();
+  });
+
+  it('the overview has no capacity member any more', () => {
+    // @ts-expect-error the capacity view left the core with core 2.0 M5
+    const gone: PlatformOverview['capacity'] = undefined;
+    expect(gone).toBeUndefined();
   });
 });

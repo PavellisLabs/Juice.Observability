@@ -168,12 +168,6 @@
           "label": "Timeline",
           "icon": "history",
           "routerLink": "/timeline"
-        },
-        {
-          "id": "load-runs",
-          "label": "Load runs",
-          "icon": "speed",
-          "routerLink": "/load-runs"
         }
       ],
       "order": 9
@@ -316,12 +310,6 @@
           "label": "Timeline",
           "icon": "history",
           "routerLink": "/timeline"
-        },
-        {
-          "id": "load-runs",
-          "label": "Load runs",
-          "icon": "speed",
-          "routerLink": "/load-runs"
         }
       ],
       "order": 8
@@ -464,12 +452,6 @@
           "label": "Timeline",
           "icon": "history",
           "routerLink": "/observability/timeline"
-        },
-        {
-          "id": "load-runs",
-          "label": "Load runs",
-          "icon": "speed",
-          "routerLink": "/observability/load-runs"
         }
       ],
       "order": 12
