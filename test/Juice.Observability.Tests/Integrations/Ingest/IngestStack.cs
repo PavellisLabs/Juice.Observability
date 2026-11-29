@@ -34,6 +34,39 @@ namespace Juice.Observability.Tests.Integrations.Ingest
         public static void RequireAvailable()
             => Assert.SkipUnless(Up.Value, "the integration receiver of the local stack is not running (scripts/init.sh; docker compose --profile test up -d --wait)");
 
+        /// <summary>The compose project of the shared stack (the demo on 5180), which tests that change state must never touch.</summary>
+        public const string SharedProject = "juice-observability";
+
+        /// <summary>
+        /// Why a test that changes the stack (issues or revokes a token, restarts a Collector) must not run, or null when it may: only on a stack set apart
+        /// for the tests, which is <c>JUICE_STACK_DEPLOY</c> set and a compose project (<c>COMPOSE_PROJECT_NAME</c>) that is not the shared one. Without
+        /// them the tests fall back to the main checkout's stack, and that is somebody's demo.
+        /// </summary>
+        public static string? IsolationProblem(Func<string, string?> environment)
+        {
+            if (string.IsNullOrWhiteSpace(environment("JUICE_STACK_DEPLOY")))
+            {
+                return "JUICE_STACK_DEPLOY is not set: this test changes the stack, so it runs only against an isolated stack (deploy/local/e2e/run-all.sh)";
+            }
+            var project = environment("COMPOSE_PROJECT_NAME");
+            if (string.IsNullOrWhiteSpace(project))
+            {
+                return "COMPOSE_PROJECT_NAME is not set: the stack's compose project must be named for this test to change it";
+            }
+            return string.Equals(project.Trim(), SharedProject, StringComparison.OrdinalIgnoreCase)
+                ? $"the compose project is the shared '{SharedProject}': this test changes the stack, so it runs only against an isolated stack"
+                : null;
+        }
+
+        /// <summary>Skips the calling test unless <see cref="IsolationProblem"/> allows it.</summary>
+        public static void RequireIsolated()
+        {
+            if (IsolationProblem(Environment.GetEnvironmentVariable) is { } problem)
+            {
+                Assert.Skip(problem);
+            }
+        }
+
         private static bool Listening(int port)
         {
             try
@@ -104,6 +137,11 @@ namespace Juice.Observability.Tests.Integrations.Ingest
         /// <summary>The token a test uses for an instance: found in the file when issued earlier, else issued (and the test Collector restarted, once for all asked).</summary>
         public static string EnsureToken(string plugin, string instance)
         {
+            // Issuing writes the stack's token file and restarts its Collector: only on a stack set apart for the tests (see RequireIsolated).
+            if (Find(plugin, instance) is null)
+            {
+                RequireIsolated();
+            }
             var existing = Find(plugin, instance);
             if (existing is not null)
             {
@@ -128,6 +166,10 @@ namespace Juice.Observability.Tests.Integrations.Ingest
         /// <summary>Runs <c>scripts/integration-token.sh</c> (bash) in the deploy directory; returns its stdout.</summary>
         public static string Script(params string[] args)
         {
+            if (args.Length > 0 && args[0] is "issue" or "revoke")
+            {
+                RequireIsolated();
+            }
             var (code, output, error) = Run("bash", ["scripts/integration-token.sh", .. args]);
             Assert.True(code == 0, error);
             return output;
