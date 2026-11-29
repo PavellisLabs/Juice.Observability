@@ -61,6 +61,7 @@ stack() { (cd "$run" && docker compose -p "$project" "$@"); }
 teardown() {
   local code=$?
   [[ -n "${traffic_pid:-}" ]] && kill "$traffic_pid" 2>/dev/null
+  [[ -n "${orders_pid:-}" ]] && kill "$orders_pid" 2>/dev/null
   if [[ "${KEEP_STACK:-}" == 1 ]]; then
     echo "stack left up: project $project, console http://localhost:${E2E_API_PORT:-?}, keycloak http://localhost:${E2E_KEYCLOAK_PORT:-?}" | tee -a "$summary"
     echo "remove it: (cd $run && docker compose --profile platform --profile agent --profile host --profile sample --profile test --profile grafana down -v --rmi local)" | tee -a "$summary"
@@ -162,6 +163,8 @@ WAIT_MS=600000 node "$(native "$here")/wait-for-demo.mjs" discovery >"$logs/wait
 echo "== demo traffic to this stack's Collector (port $E2E_OTLP_HTTP_PORT)"
 node e2e/demo-traffic.mjs 7200 >"$logs/demo-traffic.log" 2>&1 &
 traffic_pid=$!
+node "$(native "$here")/demo-orders.mjs" 7200 >"$logs/demo-orders.log" 2>&1 &
+orders_pid=$!
 
 echo "== enroll the agent"
 node e2e/agent.mjs >"$logs/agent-enroll.log" 2>&1 && say "agent enrolled" || say "agent enrollment FAILED (see $logs/agent-enroll.log)"

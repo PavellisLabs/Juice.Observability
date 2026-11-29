@@ -57,13 +57,15 @@ await post('traces', { resourceSpans: [{ resource, scopeSpans: [{ spans }] }] })
 // calls only, so no rule breaches here.
 const shop = (service, instance) => ({ attributes: attributes({
   'service.name': service, 'service.namespace': 'demo-shop', 'service.instance.id': instance, 'host.name': `${instance}-host`, 'deployment.environment.name': 'production' }) });
+const route = { checkout: '/checkout', payments: '/charge', orders: '/orders' };
 const healthy = service => Array.from({ length: 40 }, (_, i) => {
   const trace = hex(16);
   const at = now - 30000 + i * 500;
-  return { traceId: trace, spanId: hex(8), name: service === 'checkout' ? 'POST /checkout' : 'POST /charge', kind: 2, startTimeUnixNano: nanos(at), endTimeUnixNano: nanos(at + 20),
-    attributes: attributes({ 'http.request.method': 'POST', 'http.route': service === 'checkout' ? '/checkout' : '/charge' }), status: { code: 1 } };
+  return { traceId: trace, spanId: hex(8), name: `POST ${route[service]}`, kind: 2, startTimeUnixNano: nanos(at), endTimeUnixNano: nanos(at + 20),
+    attributes: attributes({ 'http.request.method': 'POST', 'http.route': route[service] }), status: { code: 1 } };
 });
 await post('traces', { resourceSpans: [
   { resource: shop('checkout', 'checkout-1'), scopeSpans: [{ spans: healthy('checkout') }] },
-  { resource: shop('payments', 'payments-1'), scopeSpans: [{ spans: healthy('payments') }] }] });
+  { resource: shop('payments', 'payments-1'), scopeSpans: [{ spans: healthy('payments') }] },
+  { resource: shop('orders', 'orders-1'), scopeSpans: [{ spans: healthy('orders') }] }] });
 console.log(`seeded ${logs.length} logs and ${spans.length} spans of e2e-local-app (environment local), and healthy demo-shop calls, through port ${collectorPort}`);
