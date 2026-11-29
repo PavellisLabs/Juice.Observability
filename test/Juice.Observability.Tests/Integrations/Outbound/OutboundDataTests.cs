@@ -113,7 +113,7 @@ namespace Juice.Observability.Tests.Integrations.Outbound
             Assert.Equal(IntegrationEgressRefusal.NotListed, e.Reason);
             // The API shows the empty list.
             using var admin = host.As("admin");
-            var body = await admin.GetFromJsonAsync<DestinationsDto>($"/api/v1/tenants/{host.TenantId}/integrations/{instance}/destinations", Ct);
+            var body = await admin.GetFromJsonAsync<DestinationsDto>($"/api/v1/tenants/{host.TenantId}/integrations/instances/{instance}/destinations", Ct);
             Assert.Empty(body!.Destinations);
         }
 
