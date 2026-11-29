@@ -249,17 +249,12 @@ namespace Juice.Observability.Rules
             var names = list.Where(o => o.SubjectType == HealthSubject.Service).Select(o => o.ServiceName).Distinct().ToList();
             var hosts = list.Where(o => o.SubjectType == HealthSubject.Host).Select(o => o.Host).Distinct().ToList();
             var services = await db.Services.AsNoTracking().Where(s => s.TenantId == tenantId && names.Contains(s.Name)).ToListAsync(cancellationToken);
-            var environments = await db.Environments.Where(e => e.TenantId == tenantId).ToDictionaryAsync(e => e.Key, e => e.Id, cancellationToken);
             // The telemetry names the environment even when discovery hasn't met the service: record it (discovery finds it by key, so the two agree)
-            // rather than store the alert without one, where no environment filter would ever show it.
+            // rather than store the alert without one, where no environment filter would ever show it. Created race-free: discovery may be creating it too.
             var normalizer = new Normalizer([]);
-            foreach (var key in list.Where(o => o.SubjectType == HealthSubject.Service).Select(o => normalizer.EnvironmentKey(o.Environment)).Distinct().ToList())
-            {
-                if (environments.ContainsKey(key)) continue;
-                var created = new DeploymentEnvironment { TenantId = tenantId, Key = key, Type = Normalizer.EnvironmentTypeOf(key), FirstSeen = at, LastSeen = at };
-                db.Environments.Add(created);
-                environments[key] = created.Id;
-            }
+            var environments = (await EnvironmentStore.EnsureAsync(db, tenantId,
+                    [.. list.Where(o => o.SubjectType == HealthSubject.Service).Select(o => normalizer.EnvironmentKey(o.Environment)).Distinct()], at, cancellationToken))
+                .ToDictionary(e => e.Key, e => e.Value.Id);
             var hostIds = await db.Resources.AsNoTracking().Where(r => r.TenantId == tenantId && r.Type == ResourceType.Host && hosts.Contains(r.Key))
                 .ToDictionaryAsync(r => r.Key, r => r.Id, cancellationToken);
             var result = new Dictionary<string, (Guid?, Guid?)>();

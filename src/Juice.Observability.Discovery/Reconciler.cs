@@ -222,6 +222,11 @@ namespace Juice.Observability.Discovery
         {
             foreach (var e in await db.Environments.Where(e => e.TenantId == tenantId).ToListAsync(cancellationToken))
                 _environments[e.Key] = e;
+            // Environments this window needs but isn't holding are created race-free (the rule evaluator creates them too), then held.
+            var wanted = resources.Select(o => o.Environment).Concat(links.Select(o => o.Environment)).Concat(uses.Select(o => o.Environment))
+                .Select(normalizer.EnvironmentKey).Where(k => !_environments.ContainsKey(k)).Distinct().ToList();
+            foreach (var (key, e) in await EnvironmentStore.EnsureAsync(db, tenantId, wanted, clock.GetUtcNow(), cancellationToken))
+                _environments[key] = e;
             foreach (var a in await db.Applications.Where(a => a.TenantId == tenantId).ToListAsync(cancellationToken))
                 _applications[a.Key] = a;
 
