@@ -16,14 +16,18 @@ const get = async path => { try { const r = await fetch(`${base}/api/v1${path}`,
 const tenant = (await get('/tenants'))?.items?.[0]?.id;
 if (!tenant) { console.log('no tenant answered'); process.exit(1); }
 
-// `node wait-for-demo.mjs host`: only until discovery knows this machine's host (the host Collector's host.name), which run-all.sh waits for BEFORE
-// enrolling the agent: an agent links to the host resource it finds by name when it enrolls, and looks again only every 10 minutes (HostLinks.Interval).
-if (process.argv[2] === 'host') {
+// `node wait-for-demo.mjs discovery`: only until discovery knows this machine's host (the host Collector's host.name) and the two demo-shop services seed.mjs introduced.
+// run-all.sh waits for that BEFORE it starts the demo traffic and enrolls the agent: an alert that fires before discovery has met its service is stored without
+// the service's environment (and so is missing under an environment filter), and an agent links to the host resource it finds by name when it enrolls, looking
+// again only every 10 minutes (HostLinks.Interval).
+if (process.argv[2] === 'discovery') {
   const host = (process.env.JUICE_HOST_NAME ?? 'local-docker-host').toLowerCase();
+  const wanted = [["host", host], ["service", "demo-shop/checkout"], ["service", "demo-shop/payments"]];
   for (;;) {
-    const found = ((await get(`/tenants/${tenant}/resources?limit=200`))?.items ?? []).some(r => r.type?.toLowerCase() === 'host' && r.key?.toLowerCase() === host);
-    if (found) { console.log(`host ${host} discovered`); process.exit(0); }
-    if (Date.now() > until) { console.log(`host ${host} not discovered`); process.exit(1); }
+    const known = (await get(`/tenants/${tenant}/resources?limit=200`))?.items ?? [];
+    const missing = wanted.filter(([type, key]) => !known.some(r => r.type?.toLowerCase() === type && r.key?.toLowerCase() === key)).map(([, key]) => key);
+    if (!missing.length) { console.log(`discovered: ${wanted.map(([, key]) => key).join(", ")}`); process.exit(0); }
+    if (Date.now() > until) { console.log(`not discovered: ${missing.join(", ")}`); process.exit(1); }
     await sleep(5000);
   }
 }
@@ -34,7 +38,7 @@ for (;;) {
   const catalog = await get(`/tenants/${tenant}/telemetry/metrics`);
   const names = new Set((catalog?.items ?? catalog ?? []).map?.(m => m.name) ?? []);
   const agents = (await get(`/tenants/${tenant}/agents`))?.items ?? [];
-  state = { firing: alerts.length, agentLinked: agents.some(a => a.online && a.resourceId), errorRate: alerts.some(a => a.rule === 'service-error-rate' && /demo-shop.*production/.test(a.subjectKey ?? '')), hostMemory: names.has('system.memory.usage'), sample: names.has('sample.queue.depth') };
+  state = { firing: alerts.length, agentLinked: agents.some(a => a.online && a.resourceId), errorRate: alerts.some(a => a.rule === 'service-error-rate' && a.environment === 'production'), hostMemory: names.has('system.memory.usage'), sample: names.has('sample.queue.depth') };
   console.log(JSON.stringify(state));
   if (state.errorRate && state.agentLinked && state.hostMemory && state.sample) break;
   if (Date.now() > until) break;

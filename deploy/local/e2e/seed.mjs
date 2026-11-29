@@ -50,4 +50,20 @@ for (let i = 0; i < 30; i++) {
 }
 await post('logs', { resourceLogs: [{ resource, scopeLogs: [{ logRecords: logs }] }] });
 await post('traces', { resourceSpans: [{ resource, scopeSpans: [{ spans }] }] });
-console.log(`seeded ${logs.length} logs and ${spans.length} spans of e2e-local-app (environment local) through port ${collectorPort}`);
+
+// The demo shop of e2e/demo-traffic.mjs, introduced to discovery BEFORE its traffic starts: a short, healthy burst of the same two services in the same
+// environment. A rule alert that fires before discovery has met its service is stored without the service's environment and id, and then never shows under
+// an environment filter (the Alerts page, journey.mjs: see the report of the run); with the services known first, the alerts are made with them. Healthy
+// calls only, so no rule breaches here.
+const shop = (service, instance) => ({ attributes: attributes({
+  'service.name': service, 'service.namespace': 'demo-shop', 'service.instance.id': instance, 'host.name': `${instance}-host`, 'deployment.environment.name': 'production' }) });
+const healthy = service => Array.from({ length: 40 }, (_, i) => {
+  const trace = hex(16);
+  const at = now - 30000 + i * 500;
+  return { traceId: trace, spanId: hex(8), name: service === 'checkout' ? 'POST /checkout' : 'POST /charge', kind: 2, startTimeUnixNano: nanos(at), endTimeUnixNano: nanos(at + 20),
+    attributes: attributes({ 'http.request.method': 'POST', 'http.route': service === 'checkout' ? '/checkout' : '/charge' }), status: { code: 1 } };
+});
+await post('traces', { resourceSpans: [
+  { resource: shop('checkout', 'checkout-1'), scopeSpans: [{ spans: healthy('checkout') }] },
+  { resource: shop('payments', 'payments-1'), scopeSpans: [{ spans: healthy('payments') }] }] });
+console.log(`seeded ${logs.length} logs and ${spans.length} spans of e2e-local-app (environment local), and healthy demo-shop calls, through port ${collectorPort}`);
