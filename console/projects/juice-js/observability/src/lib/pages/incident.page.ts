@@ -6,11 +6,14 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { MatSelectModule } from '@angular/material/select';
 import { RouterLink } from '@angular/router';
 import { Observable } from 'rxjs';
 import { ApiService } from '../core/api.service';
 import { ContextService } from '../core/context.service';
-import { IncidentEvent } from '../core/models';
+import { AssignedIncidentDetail, ASSIGN_TO_ME, IncidentAssignmentApi, assignBody, assigneeChoices } from '../core/incident-assignment-api';
+import { IncidentDetail, IncidentEvent } from '../core/models';
+import { OBSERVABILITY_CAN_OPERATE } from '../core/options';
 import { apiResource } from '../shared/resource';
 import { problemText } from '../shared/telemetry';
 import { ContextBar } from '../shared/ui';
@@ -27,7 +30,7 @@ const MOVES: Record<string, string[]> = {
 /** One incident: its state and the moves from it, its alerts, and who did what. Resolving it changes no alert, and says so if some are still open. */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [LinkPipe, RouterLink, DatePipe, FormsModule, MatButtonModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, ContextBar, SuggestionsCard, ModuleSlots],
+  imports: [LinkPipe, RouterLink, DatePipe, FormsModule, MatButtonModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, MatSelectModule, ContextBar, SuggestionsCard, ModuleSlots],
   template: `
     <jc-context-bar>
       <a [routerLink]="['incidents'] | jcLink" [queryParams]="ctx.keep()" class="jc-crumb">Incidents</a><span class="jc-crumb-sep">›</span>
@@ -44,6 +47,23 @@ const MOVES: Record<string, string[]> = {
       @if (d.incident.state !== 'Resolved' && d.openAlerts > 0) {
         <p class="jc-notice" data-testid="incident-open-alerts">{{ d.openAlerts }} of its alerts {{ d.openAlerts === 1 ? 'is' : 'are' }} still open. Resolving the incident won't change them.</p>
       }
+      <section class="jc-card" data-testid="incident-assignee">
+        <h2>Assignee</h2>
+        <p data-testid="incident-assignee-name"><strong>{{ assigned(d).incident?.assignee?.name ?? 'Unassigned' }}</strong>
+          @if (assigned(d).incident?.assignedAt; as at) { <span class="jc-muted"> since {{ at | date: 'MMM d, HH:mm' }}</span> }</p>
+        @if (d.incident.state !== 'Resolved') {
+          <form class="jc-form" (ngSubmit)="assign(selected())">
+            <mat-form-field subscriptSizing="dynamic" class="jc-field-wide"><mat-label>Assign to</mat-label>
+              <mat-select name="assignee" data-testid="incident-assignee-select" [ngModel]="selected()" (ngModelChange)="picked.set($event)">
+                @for (c of choices(); track c.value) { <mat-option [value]="c.value">{{ c.label }}</mat-option> }
+              </mat-select>
+            </mat-form-field>
+            <button mat-stroked-button type="submit" data-testid="incident-assign" [disabled]="assigning()">Assign</button>
+            <button mat-flat-button type="button" data-testid="incident-assign-me" [disabled]="assigning()" (click)="assign(me)">Assign to me</button>
+            @if (assignError()) { <span class="jc-error" data-testid="incident-assign-error">{{ assignError() }}</span> }
+          </form>
+        }
+      </section>
       <section class="jc-card">
         <h2>Move or note</h2>
         <form class="jc-form" (ngSubmit)="note()">
@@ -82,7 +102,7 @@ const MOVES: Record<string, string[]> = {
             <tr>
               <td class="jc-nowrap">{{ e.at | date: 'MMM d, HH:mm:ss' }}</td>
               <td>{{ e.actor }}</td>
-              <td><strong>{{ describe(e) }}</strong>@if (e.text) { <div>{{ e.text }}</div> }</td>
+              <td><strong>{{ describe(e) }}</strong>@if (e.text && e.type !== 'assigned') { <div>{{ e.text }}</div> }</td>
             </tr>
           }
         </tbody></table>
@@ -92,12 +112,23 @@ const MOVES: Record<string, string[]> = {
 export class IncidentPage {
   protected readonly ctx = inject(ContextService);
   private readonly api = inject(ApiService);
+  private readonly assignApi = inject(IncidentAssignmentApi);
+  private readonly canOperate = inject(OBSERVABILITY_CAN_OPERATE);
   readonly id = input.required<string>();
   protected text = '';
+  protected readonly me = ASSIGN_TO_ME;
   protected readonly sending = signal(false);
+  protected readonly assigning = signal(false);
   protected readonly actionError = signal('');
+  protected readonly assignError = signal('');
+  /** What the picker shows while the person hasn't chosen: the current assignee. */
+  protected readonly picked = signal<string | null>(null);
 
   protected readonly detail = apiResource({ params: () => this.id(), stream: ({ params }) => this.api.incident(params) });
+  /** The people to choose from (operators and admins; a viewer's request would be refused, so it isn't made). Their names are text. */
+  private readonly people = apiResource({ params: () => (this.canOperate() ? this.id() : undefined), stream: () => this.assignApi.assignees() });
+  protected readonly choices = computed(() => assigneeChoices(this.people.value() ?? [], this.assigned(this.detail.value()).incident?.assignee));
+  protected readonly selected = computed(() => this.picked() ?? this.assigned(this.detail.value()).incident?.assignee?.subject ?? '');
   protected readonly error = computed(() => problemText(this.detail.error()));
   /** A resolved incident is suggested nothing, so its page doesn't ask. */
   protected readonly suggestions = apiResource({
@@ -108,6 +139,22 @@ export class IncidentPage {
 
   protected decided() { this.detail.reload(); this.suggestions.reload(); }
 
+  /** The detail with the assignee the API adds (the model stays as it is: an intersection type of its own). */
+  protected assigned(d: IncidentDetail | undefined): Partial<AssignedIncidentDetail> { return (d ?? {}) as Partial<AssignedIncidentDetail>; }
+
+  /** `choice` is a person's subject, `me`, or empty for nobody. Apart from the note's form: a comment being typed is kept. */
+  protected assign(choice: string) {
+    this.assigning.set(true);
+    this.assignError.set('');
+    this.assignApi.assign(this.id(), assignBody(choice).subject).subscribe({
+      next: () => { this.assigning.set(false); this.picked.set(null); this.detail.reload(); },
+      error: e => {
+        this.assigning.set(false);
+        this.assignError.set((e as { status?: number }).status === 403 ? 'This needs the operator or admin role.' : problemText(e));
+      },
+    });
+  }
+
   protected moves(state: string): string[] { return MOVES[state] ?? []; }
 
   protected describe(e: IncidentEvent): string {
@@ -117,6 +164,7 @@ export class IncidentPage {
       case 'note': return 'Note';
       case 'alert_added': return 'Alert added';
       case 'alert_removed': return 'Alert removed';
+      case 'assigned': return e.text ? `Assigned to ${e.text}` : 'Unassigned';
       default: return e.type;
     }
   }

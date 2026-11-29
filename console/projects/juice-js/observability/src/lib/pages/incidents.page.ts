@@ -3,6 +3,7 @@ import { ChangeDetectionStrategy, Component, OnInit, computed, inject, input, si
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
+import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
@@ -10,6 +11,8 @@ import { MatSelectModule } from '@angular/material/select';
 import { Router, RouterLink } from '@angular/router';
 import { ApiService } from '../core/api.service';
 import { ContextService } from '../core/context.service';
+import { assigneeLabel, assigneeQuery } from '../core/incident-assignment-api';
+import { IncidentSummary } from '../core/models';
 import { OBSERVABILITY_OPTIONS } from '../core/options';
 import { apiResource } from '../shared/resource';
 import { problemText } from '../shared/telemetry';
@@ -18,7 +21,7 @@ import { ContextBar } from '../shared/ui';
 /** Operational work grouped across alerts: what's being handled, by state, and starting a new one, usually from an alert. */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [LinkPipe, RouterLink, DatePipe, FormsModule, MatButtonModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, MatSelectModule, ContextBar],
+  imports: [LinkPipe, RouterLink, DatePipe, FormsModule, MatButtonModule, MatCheckboxModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, MatSelectModule, ContextBar],
   template: `
     <jc-context-bar>
       <h1>Incidents</h1>
@@ -28,6 +31,7 @@ import { ContextBar } from '../shared/ui';
           <mat-option value="">Any</mat-option><mat-option value="open">Open</mat-option><mat-option value="investigating">Investigating</mat-option><mat-option value="mitigated">Mitigated</mat-option><mat-option value="resolved">Resolved</mat-option>
         </mat-select>
       </mat-form-field>
+      <mat-checkbox [ngModel]="mine()" (ngModelChange)="mine.set($event)" name="mine" data-testid="incidents-mine">Mine</mat-checkbox>
     </jc-context-bar>
     @if (incidents.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
     @if (incidents.error()) { <p class="jc-error">{{ error() }}</p> }
@@ -47,18 +51,19 @@ import { ContextBar } from '../shared/ui';
       </form>
     </section>
     <table class="jc-table" data-testid="incidents">
-      <thead><tr><th>Incident</th><th>Severity</th><th>State</th><th>Opened</th><th>By</th><th>Last change</th></tr></thead>
+      <thead><tr><th>Incident</th><th>Severity</th><th>State</th><th>Assignee</th><th>Opened</th><th>By</th><th>Last change</th></tr></thead>
       <tbody>
         @for (i of incidents.value()?.items ?? []; track i.id) {
           <tr>
             <td><a [routerLink]="['incidents', i.id] | jcLink" [queryParams]="ctx.keep({ alert: null, title: null })">{{ i.title }}</a></td>
             <td>{{ i.severity }}</td>
             <td>{{ i.state }}</td>
+            <td data-testid="incident-assignee-cell">{{ label(i) }}</td>
             <td class="jc-nowrap">{{ i.createdAt | date: 'MMM d, HH:mm' }}</td>
             <td>{{ i.createdBy }}</td>
             <td class="jc-nowrap">{{ i.updatedAt | date: 'MMM d, HH:mm' }}</td>
           </tr>
-        } @empty { <tr><td colspan="6" class="jc-muted">No incidents.</td></tr> }
+        } @empty { <tr><td colspan="7" class="jc-muted">No incidents.</td></tr> }
       </tbody>
     </table>`,
 })
@@ -77,7 +82,14 @@ export class IncidentsPage implements OnInit {
   protected severity = '';
   protected note = '';
 
-  protected readonly incidents = apiResource({ params: () => this.state(), stream: ({ params }) => this.api.incidents({ state: params }) });
+  /** Only the incidents assigned to the signed-in person (`assignee=me`). */
+  protected readonly mine = signal(false);
+
+  protected readonly incidents = apiResource({
+    params: () => ({ state: this.state(), mine: this.mine() }),
+    stream: ({ params }) => this.api.incidents({ state: params.state, ...assigneeQuery(params.mine) }),
+  });
+  protected label(i: IncidentSummary): string { return assigneeLabel(i); }
   protected readonly error = computed(() => problemText(this.incidents.error()));
 
   ngOnInit() { this.titleField = this.title() ?? ''; }

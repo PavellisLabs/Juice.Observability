@@ -5,12 +5,13 @@ import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { RouterLink } from '@angular/router';
 import { ApiService } from '../core/api.service';
 import { ContextService } from '../core/context.service';
+import { isIncidentEntry } from '../core/incident-assignment-api';
 import { apiResource } from '../shared/resource';
 import { ServiceStatsCharts, problemText } from '../shared/telemetry';
 import { ContextBar } from '../shared/ui';
 
 /**
- * Changes, health and alerts in one order, with a service's telemetry above them over the same window. Things sharing a timeline
+ * Changes, health, alerts and incidents in one order, with a service's telemetry above them over the same window. Things sharing a timeline
  * aren't said to be related; an alert's page ranks what may be, with its reasons.
  */
 @Component({
@@ -35,6 +36,7 @@ import { ContextBar } from '../shared/ui';
               <td>{{ label(e.type) }}</td>
               <td>
                 @if (e.type === 'alert' && e.id) { <a [routerLink]="['alerts', e.id] | jcLink" [queryParams]="ctx.keep()">{{ e.title }}</a> }
+                @else if (incident(e) && e.id) { <a [routerLink]="['incidents', e.id] | jcLink" [queryParams]="ctx.keep()" data-testid="timeline-incident">{{ e.title }}</a> }
                 @else { <span [class.jc-bad]="bad(e.state)">{{ e.title }}</span> }
               </td>
               <td class="jc-muted">{{ e.detail }}</td>
@@ -57,6 +59,7 @@ export class TimelinePage {
   });
   protected readonly error = computed(() => problemText(this.timeline.error()));
 
-  protected label(type: string): string { return ({ change: 'Change', health: 'Health', alert: 'Alert' } as Record<string, string>)[type] ?? type; }
+  protected incident(e: { type: string }): boolean { return isIncidentEntry(e); }
+  protected label(type: string): string { return ({ change: 'Change', health: 'Health', alert: 'Alert', incident: 'Incident' } as Record<string, string>)[type] ?? type; }
   protected bad(state: string | null): boolean { return !!state && ['Unhealthy', 'Critical', 'Offline', 'Firing'].includes(state); }
 }
