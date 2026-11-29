@@ -173,28 +173,6 @@
       "order": 9
     },
     {
-      "id": "observability-automation",
-      "label": "Automation",
-      "icon": "precision_manufacturing",
-      "routerLink": "/agents",
-      "replaceChildRouterLink": false,
-      "children": [
-        {
-          "id": "agents",
-          "label": "Agents",
-          "icon": "smart_toy",
-          "routerLink": "/agents"
-        },
-        {
-          "id": "approvals",
-          "label": "Approvals",
-          "icon": "approval",
-          "routerLink": "/approvals"
-        }
-      ],
-      "order": 10
-    },
-    {
       "id": "observability-configure",
       "label": "Configure",
       "icon": "tune",
@@ -226,7 +204,7 @@
           "routerLink": "/integrations"
         }
       ],
-      "order": 11
+      "order": 10
     }
   ],
   "plain": [
@@ -315,28 +293,6 @@
       "order": 8
     },
     {
-      "id": "observability-automation",
-      "label": "Automation",
-      "icon": "precision_manufacturing",
-      "routerLink": "/agents",
-      "replaceChildRouterLink": false,
-      "children": [
-        {
-          "id": "agents",
-          "label": "Agents",
-          "icon": "smart_toy",
-          "routerLink": "/agents"
-        },
-        {
-          "id": "approvals",
-          "label": "Approvals",
-          "icon": "approval",
-          "routerLink": "/approvals"
-        }
-      ],
-      "order": 9
-    },
-    {
       "id": "observability-configure",
       "label": "Configure",
       "icon": "tune",
@@ -368,7 +324,7 @@
           "routerLink": "/integrations"
         }
       ],
-      "order": 10
+      "order": 9
     }
   ],
   "mounted": [
@@ -457,28 +413,6 @@
       "order": 12
     },
     {
-      "id": "observability-automation",
-      "label": "Automation",
-      "icon": "precision_manufacturing",
-      "routerLink": "/observability/agents",
-      "replaceChildRouterLink": false,
-      "children": [
-        {
-          "id": "agents",
-          "label": "Agents",
-          "icon": "smart_toy",
-          "routerLink": "/observability/agents"
-        },
-        {
-          "id": "approvals",
-          "label": "Approvals",
-          "icon": "approval",
-          "routerLink": "/observability/approvals"
-        }
-      ],
-      "order": 13
-    },
-    {
       "id": "observability-configure",
       "label": "Configure",
       "icon": "tune",
@@ -510,7 +444,7 @@
           "routerLink": "/observability/integrations"
         }
       ],
-      "order": 14
+      "order": 13
     }
   ]
 }

@@ -1,6 +1,6 @@
 // M56: a checkbox in a form is top-anchored, so its box lines up with the text line of the field beside it (the fill-appearance field's input line), and
-// stays put when that field shows an error below. For the forms that have a checkbox (silences, rules, escalation selections, and the agent
-// form's request fields when an agent is enrolled), at 1440, 1024 and 390 px, light and dark: each checkbox that shares a row with a field
+// stays put when that field shows an error below. For the forms that have a checkbox (silences, rules, escalation selections), at 1440, 1024 and 390 px, light and dark:
+// each checkbox that shares a row with a field
 // has its box centre within 2 px of that field's input centre, pristine and with a tall error under every neighbour.
 //
 //   CONSOLE_DIST=dist/juice-console/browser node e2e/forms-layout.mjs      (the local stack up)
@@ -22,15 +22,6 @@ const forms = {
   silences: { path: 'silences', form: 'silence-form', prepare: async page => {
     await page.locator('[data-testid=silence-form] mat-select[name=kind]').click();
     await page.locator('mat-option', { hasText: 'Maintenance window' }).click();
-  } },
-  // The agent's "Ask the agent" form, on the first enrolled agent's page.
-  agent: { path: 'agents', form: 'command-form', prepare: async page => {
-    await page.locator('a[href*="/agents/"]').first().click({ timeout: 15000 });
-    await page.getByTestId('command-form').waitFor({ timeout: 15000 });
-    // An action with a boolean parameter (a checkbox with a long label), when the agent offers one.
-    await page.getByTestId('command-action').click();
-    const cleanup = page.getByTestId('action-files.cleanup');
-    if (await cleanup.count()) await cleanup.click(); else await page.keyboard.press('Escape');
   } },
   rules: { path: 'rules', open: 'rule-new', form: 'rule-form' },
   escalation: { path: 'escalation', open: 'policy-new', form: null },

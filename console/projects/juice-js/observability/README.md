@@ -21,14 +21,13 @@ MenuModule.forRoot([...yourMenus, ...observabilityMenus('/observability', 100)])
 ```
 
 The menu puts the investigation pages at the top (Overview, Services, Traces, Logs, Metrics, Alerts, Incidents) and the
-rest in three groups: Explore, Automation and Configure (a module adds its own entries). It needs juice-layout 2.2 or later, which
+rest in two groups: Explore and Configure. A module library adds its own entries and groups (the agents module's Automation group, say). It needs juice-layout 2.2 or later, which
 opens a group on any of its pages and adds the page switcher: every page one Ctrl+K away, and go-to keys
 for the top pages (`g s` Services, `g t` Traces, `g l` Logs, `g m` Metrics, `g a` Alerts, `g i` Incidents, `g o`
 Overview).
 
-The Approvals entry counts the action requests waiting for the signed-in user, through juice-layout's
-`MenuBadgeService` under the menu id `APPROVALS_MENU_ID` (`approvals`); the menu shows it on Automation while that group
-is closed. `provideJuiceObservability({ approvalCount: false })` turns it off.
+The Agents and Approvals pages, and the count of requests waiting for approval, are the agents module's library's (core 2.0 M5), a separate private package.
+`provideJuiceObservability({ approvalCount })` is no longer read.
 
 ```scss
 // styles.scss (the app's global styles, once): the pages' layout, in the Juice Console's teal theme, light and dark (.dark).

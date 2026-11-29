@@ -57,7 +57,7 @@ describe('Module routes and the installed modules (core 2.0 M3, E7)', () => {
     const { go } = setup(true);
     expect(await go('/ping', WITH_PING)).toBe('ping');
     expect(await go('/ping/42')).toBe('ping/:id');
-    expect(await go('/agents')).toBe('agents');
+    expect(await go('/integrations')).toBe('integrations');
     expect(await go('/services')).toBe('services');
   });
 
@@ -71,10 +71,10 @@ describe('Module routes and the installed modules (core 2.0 M3, E7)', () => {
 
   it('core_only_no_dead_links (routes)', async () => {
     const { go, libraries } = setup(true);
-    // /modules says [core]: the core's pages match, the agents' and approvals' don't
-    expect(await go('/agents', { items: FALLBACK_MODULES })).toBe('**');
+    // /modules says [core]: the core's pages match, the integrations', agents' and approvals' don't
+    expect(await go('/integrations', { items: FALLBACK_MODULES })).toBe('**');
     expect(await go('/slos')).toBe('**');   // no longer a core page, installed or not
-    for (const path of ['/approvals', '/ping']) expect(await go(path)).toBe('**');
+    for (const path of ['/agents', '/approvals', '/ping']) expect(await go(path)).toBe('**');
     const menus = menusFromManifests({ servers: FALLBACK_MODULES, libraries });
     const links = flat(menus).map(m => String(m.routerLink));
     expect(links.length).toBeGreaterThan(8);
@@ -107,7 +107,7 @@ describe('Module routes and the installed modules (core 2.0 M3, E7)', () => {
     const { go } = setup(true);
     const modules = TestBed.inject(InstalledModules);
     // an older server lists its modules, none with a Console manifest
-    const old = { items: [{ name: 'core', displayName: 'Core', kind: 'internal', console: null }, { name: 'agents', displayName: 'Agents', kind: 'internal', console: null }] };
+    const old = { items: [{ name: 'core', displayName: 'Core', kind: 'internal', console: null }, { name: 'integrations', displayName: 'Integrations', kind: 'internal', console: null }] };
     expect(await go('/ping', old)).toBe('**');
     expect(modules.state()).toBe('failed');
     expect([...modules.names()]).toEqual(['core']);
@@ -118,7 +118,7 @@ describe('Module routes and the installed modules (core 2.0 M3, E7)', () => {
     setup(true);
     const http = TestBed.inject(HttpTestingController);
     const run = (name: string) => TestBed.runInInjectionContext(() => installed(name)({} as never, [] as never, {} as never)) as Promise<boolean>;
-    const all = Promise.all([run('ping'), run('ping'), run('agents'), run('ghost')]);
+    const all = Promise.all([run('ping'), run('ping'), run('integrations'), run('ghost')]);
     await settle(2);
     http.expectOne(MODULES_URL).flush(WITH_PING);
     expect(await all).toEqual([true, true, true, false]);
@@ -151,7 +151,7 @@ describe('Module routes and the installed modules (core 2.0 M3, E7)', () => {
     expect(await go('/ping', { status: 401 })).toBe('auth/signin');
     expect(router.url).toBe('/auth/signin');
     expect(modules.state()).toBe('loading');
-    expect(modules.names().has('agents')).toBe(true); // still the built-in menu, not the core-only fallback
+    expect(modules.names().has('integrations')).toBe(true); // still the built-in menu, not the core-only fallback
   });
 
   it('menu_updates_when_modules_arrive_after_shell_built_on_unguarded_route', async () => {
@@ -165,7 +165,7 @@ describe('Module routes and the installed modules (core 2.0 M3, E7)', () => {
     await settle();
     const ids = (items: MenuItem[]) => flat(items).map(m => m.id);
     expect(seen.length).toBeGreaterThan(0);
-    expect(ids(seen[seen.length - 1])).toContain('agents');
+    expect(ids(seen[seen.length - 1])).toContain('integrations');
     expect(ids(seen[seen.length - 1])).not.toContain('ping');
     // /modules arrives
     void TestBed.inject(InstalledModules).load();
@@ -173,6 +173,6 @@ describe('Module routes and the installed modules (core 2.0 M3, E7)', () => {
     await settle();
     expect(ids(seen[seen.length - 1])).toContain('ping');
     // and when it is [core], the entries of the other modules go
-    expect(ids(seen[seen.length - 1])).toContain('agents');
+    expect(ids(seen[seen.length - 1])).toContain('integrations');
   });
 });

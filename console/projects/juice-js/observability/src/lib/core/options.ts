@@ -1,5 +1,4 @@
-import { EnvironmentProviders, Injectable, InjectionToken, Pipe, PipeTransform, inject, makeEnvironmentProviders, provideEnvironmentInitializer } from '@angular/core';
-import { ApprovalMenuBadge } from './approval-count';
+import { EnvironmentProviders, Injectable, InjectionToken, Pipe, PipeTransform, inject, makeEnvironmentProviders } from '@angular/core';
 
 /** How the host app mounts Juice Observability. */
 export interface ObservabilityOptions {
@@ -17,7 +16,11 @@ export interface ObservabilityOptions {
    * escalation page and the alert page link to them (an absolute URL is used as written). Without it, no link.
    */
   notificationsLink?: string | null;
-  /** Show on the Approvals menu entry how many action requests wait for the signed-in user. On unless false. */
+  /**
+   * Not read any more: the Approvals count belongs to the agents library (core 2.0 M5 D2, W-29), which has its own switch. Kept so a host that passes it
+   * still builds.
+   * @deprecated
+   */
   approvalCount?: boolean;
 }
 
@@ -27,8 +30,7 @@ export const OBSERVABILITY_OPTIONS = new InjectionToken<ObservabilityOptions>('O
 });
 
 /**
- * Configures the pages: where the API is, where the host mounted the routes, and where a trace's audit records open. Also shows the count
- * of requests waiting for approval on the Approvals menu entry, unless `approvalCount: false`.
+ * Configures the pages: where the API is, where the host mounted the routes, and where a trace's audit records open.
  */
 export function provideJuiceObservability(options: Partial<ObservabilityOptions> = {}): EnvironmentProviders {
   return makeEnvironmentProviders([
@@ -41,7 +43,6 @@ export function provideJuiceObservability(options: Partial<ObservabilityOptions>
         notificationsLink: options.notificationsLink ?? null,
       } satisfies ObservabilityOptions,
     },
-    ...(options.approvalCount === false ? [] : [provideEnvironmentInitializer(() => { inject(ApprovalMenuBadge); })]),
   ]);
 }
 

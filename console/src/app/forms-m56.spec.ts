@@ -3,7 +3,6 @@ import { provideRouter } from '@angular/router';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { EMPTY, Observable, of, throwError } from 'rxjs';
 import { ApiService, OBSERVABILITY_CAN_ADMIN, OBSERVABILITY_OPTIONS } from '@juice-js/observability';
-import { AgentPage } from '../../projects/juice-js/observability/src/lib/pages/agent.page';
 import { SilencesPage } from '../../projects/juice-js/observability/src/lib/pages/silences.page';
 import { AGENT_REQUEST_FIELDS, SILENCE_FIELDS, ruleFieldErrors } from '../../projects/juice-js/observability/src/lib/shared/form-errors';
 
@@ -41,115 +40,13 @@ const marked = (f: Fx) => fieldErrors(f).map(e => e.dataset['field']).sort();
 const under = (f: Fx, field: string) => fieldErrors(f).filter(e => e.dataset['field'] === field && e.closest('.jc-field'));
 
 const list = (items: unknown[]) => () => of({ items, nextCursor: null });
-const param = (name: string, type: string, extra: Record<string, unknown> = {}) => ({
-  name, type, required: false, description: null, minimum: null, maximum: null, maxLength: null, pattern: null, allowed: null, default: null, ...extra,
-});
-const action = (name: string, extra: Record<string, unknown> = {}) => ({
-  name, description: `${name} does a thing.`, changing: false, custom: false, parameters: [], permitted: true, limits: [], risk: 'Medium', approval: 'SecondPerson', ...extra,
-});
-const AGENT = { id: 'a1', hostname: 'h1', operatingSystem: 'linux', version: '1', status: 'Active', resourceId: null, online: true, lastSeenAt: null,
-  certificateNotAfter: '2027-01-01T00:00:00Z', enrolledBy: 'x', enrolledAt: '2026-01-01T00:00:00Z', revokedAt: null, revokedBy: null, revokeReason: null };
-
-async function openAgent(actions: unknown[], extra: Record<string, (...args: never[]) => Observable<unknown>> = {}) {
-  const calls = setup({
-    agent: () => of(AGENT), agentActions: () => of({ reportedAt: '2026-11-28T00:00:00Z', items: actions }), actionRequests: list([]), agentCommands: list([]),
-    agents: list([]), actionRequestsWaiting: () => of({ total: 0, forYou: 0 }), ...extra,
-  });
-  const fixture = TestBed.createComponent(AgentPage);
-  fixture.componentRef.setInput('id', 'a1');
-  await flush(fixture);
-  await flush(fixture);
-  return { fixture, calls };
-}
-
-const hasHint = (f: Fx) => !!q(f, 'command-dryrun-hint');
 
 describe('field maps (M56)', () => {
-  it('a path at $.reason is placed under the Why field of the agent form; endsAt under hours', () => {
+  it('a path at $.reason is placed under the Why field of the agent request form (the shared map the agents library builds on); endsAt under hours', () => {
     expect(ruleFieldErrors(problem(400, 'Invalid request', 'Bad value at $.reason.'), AGENT_REQUEST_FIELDS).fields).toEqual({ requestReason: ['Why: check this value.'] });
     expect(Object.keys(ruleFieldErrors(problem(422, 'x', 'Bad at $.endsAt.'), SILENCE_FIELDS).fields)).toEqual(['hours']);
     // The rule form's map is still the default.
     expect(Object.keys(ruleFieldErrors(problem(400, 'x', 'Bad at $.threshold.')).fields)).toEqual(['threshold']);
-  });
-});
-
-describe('agent form (M56)', () => {
-  it('required fields are marked at once; a 400 "at $.reason" shows under Why; labels use the grid', async () => {
-    const { fixture, calls } = await openAgent([action('files.cleanup', { parameters: [param('path', 'string', { required: true })] })], {
-      requestAction: () => throwError(() => problem(400, 'Invalid request', 'Unreadable request at $.reason.')),
-    });
-    expect(fixture.nativeElement.querySelector('form.jc-form.jc-form-grid')).not.toBeNull();
-    click(fixture, 'command-issue');
-    await flush(fixture);
-    expect(marked(fixture)).toEqual(['path', 'requestReason']);
-    expect(calls['requestAction']).toBeUndefined();
-    const why = fixture.nativeElement.querySelector('input[name="requestReason"]') as HTMLInputElement;
-    expect(why.getAttribute('aria-invalid')).toBe('true');
-    expect(why.getAttribute('aria-describedby')).toBe('err-requestReason');
-
-    await type(fixture, 'path', '/tmp');
-    await type(fixture, 'requestReason', 'disk is full');
-    expect(marked(fixture)).toEqual([]);
-    click(fixture, 'command-issue');
-    await flush(fixture);
-    expect(calls['requestAction']).toHaveLength(1);
-    expect(under(fixture, 'requestReason').map(e => e.textContent!.trim())).toEqual(['Why: check this value.']);
-    expect(q(fixture, 'command-error')).toBeNull();
-  });
-
-  it('the first invalid control is focused, an allowed-value select included', async () => {
-    const { fixture } = await openAgent([action('files.cleanup', { parameters: [param('mode', 'string', { required: true, allowed: ['a', 'b'] })] })]);
-    document.body.appendChild(fixture.nativeElement);
-    // choose() fills a lone allowed value; make sure none is chosen.
-    click(fixture, 'command-issue');
-    await flush(fixture);
-    await new Promise(r => setTimeout(r, 10));
-    expect(marked(fixture)).toEqual(['mode', 'requestReason']);
-    expect(document.activeElement?.closest('mat-select')?.getAttribute('data-field')).toBe('mode');
-    fixture.nativeElement.remove();
-  });
-
-  it('a 403 is one sentence for the form, no field', async () => {
-    const { fixture } = await openAgent([action('files.cleanup')], { requestAction: () => throwError(() => problem(403, 'Forbidden', 'no')) });
-    await type(fixture, 'requestReason', 'because');
-    click(fixture, 'command-issue');
-    await flush(fixture);
-    expect(marked(fixture)).toEqual([]);
-    expect(q(fixture, 'command-error').textContent).toContain('needs the operator or admin role');
-  });
-
-  it('dry-run hint: present only with dryRunApproval; checking dryRun on files.cleanup turns Request into Run', async () => {
-    const cleanup = (extra: Record<string, unknown>) => action('files.cleanup', { parameters: [param('dryRun', 'boolean')], ...extra });
-    const withHint = await openAgent([cleanup({ dryRunApproval: 'None' })]);
-    expect(q(withHint.fixture, 'command-dryrun-hint').textContent).toContain('A dry run only reports and needs no approval; the real run needs a second person.');
-    expect(q(withHint.fixture, 'command-issue').textContent!.trim()).toBe('Request');
-    ((withHint.fixture.nativeElement as HTMLElement).querySelector('[data-testid="command-param-dryRun"] input') as HTMLInputElement).click();
-    await flush(withHint.fixture);
-    expect(q(withHint.fixture, 'command-issue').textContent!.trim()).toBe('Run');
-    // The dry run's own outcome, not the real run's risk.
-    expect(q(withHint.fixture, 'command-approval').textContent).toContain('Dry run: reports only, no approval needed');
-    expect(q(withHint.fixture, 'command-approval').textContent).not.toContain('risk');
-    expect(withHint.fixture.nativeElement.querySelector('input[name="requestReason"]')).toBeNull();
-
-    // No field from the server: no claim, and a dry run is treated as the action itself.
-    const without = await openAgent([cleanup({})]);
-    expect(hasHint(without.fixture)).toBe(false);
-    ((without.fixture.nativeElement as HTMLElement).querySelector('[data-testid="command-param-dryRun"] input') as HTMLInputElement).click();
-    await flush(without.fixture);
-    expect(q(without.fixture, 'command-issue').textContent!.trim()).toBe('Request');
-
-    // A custom action keeps its own approval for a dry run (dryRunApproval equals approval): nothing is cheaper, so no hint and no "only reports".
-    const same = await openAgent([cleanup({ custom: true, approval: 'Admin', dryRunApproval: 'Admin' })]);
-    expect(hasHint(same.fixture)).toBe(false);
-    ((same.fixture.nativeElement as HTMLElement).querySelector('[data-testid="command-param-dryRun"] input') as HTMLInputElement).click();
-    await flush(same.fixture);
-    expect(q(same.fixture, 'command-approval').textContent).not.toContain('reports only');
-    expect(q(same.fixture, 'command-approval').textContent).toContain('risk');
-    expect(q(same.fixture, 'command-issue').textContent!.trim()).toBe('Request');
-
-    // An action without a dryRun parameter: never a hint, even when the field is present.
-    const plain = await openAgent([action('host.restart', { dryRunApproval: 'None' })]);
-    expect(hasHint(plain.fixture)).toBe(false);
   });
 });
 

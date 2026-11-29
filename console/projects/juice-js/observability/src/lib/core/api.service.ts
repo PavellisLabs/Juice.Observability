@@ -3,7 +3,7 @@ import { Injectable, inject, signal } from '@angular/core';
 import { EMPTY, Observable, expand, map, reduce, shareReplay, switchMap, tap } from 'rxjs';
 import { OBSERVABILITY_OPTIONS } from './options';
 import {
-  ActionRequest, ActionRequestsWaiting, ActionTarget, Agent, AgentActions, AgentCommand, AgentPackage, EnrollmentToken, AlertDetail, AlertNotifications, Alert, Application, EscalationPolicy, IncidentDetail, IncidentEvent, IncidentSummary, Silence, DependencyEvidence, DependencyStatsPage, DeploymentEnvironment, Related, Timeline, Health, LogRecord, MetricInfo, Operation,
+  AlertDetail, AlertNotifications, Alert, Application, EscalationPolicy, IncidentDetail, IncidentEvent, IncidentSummary, Silence, DependencyEvidence, DependencyStatsPage, DeploymentEnvironment, Related, Timeline, Health, LogRecord, MetricInfo, Operation,
   Page, PlatformOverview, ResourceDetail, ResourceSummary, Rule, RulePreview, SearchHit, Series, ServiceStats, Tenant, TelemetryPage, Topology, Trace,
   TraceSummary, SignalPack, ModulesResponse, EvidenceSectionsDto
 } from './models';
@@ -41,7 +41,7 @@ export class ApiService {
   private readonly http = inject(HttpClient);
   private readonly base = `${inject(OBSERVABILITY_OPTIONS).apiBase}/api/v1`;
 
-  /** Set once a page has fetched the caller's tenant: the user is signed in, so background calls such as {@link ApprovalCount}'s may start. */
+  /** Set once a page has fetched the caller's tenant: the user is signed in, so background calls (a module library's badge, say) may start. */
   readonly tenantKnown = signal(false);
 
   /** The caller's tenant, fetched once. */
@@ -134,34 +134,9 @@ export class ApiService {
   moveIncident(id: string, to: string, comment: string) { return this.once<IncidentSummary>(`/incidents/${id}/transitions`, { to, comment }); }
   addIncidentNote(id: string, text: string) { return this.once<IncidentEvent>(`/incidents/${id}/notes`, { text }); }
   removeIncidentAlert(id: string, alertId: string) { return this.send<void>('DELETE', `/incidents/${id}/alerts/${alertId}`); }
-  /** Active agents, or with `all` the revoked ones too (at most 500). */
-  agents(all = false) { return this.get<Page<Agent>>('/agents', { all: all || null }); }
-  agent(id: string) { return this.get<Agent>(`/agents/${id}`); }
-  createEnrollmentToken(purpose: string, expiresInMinutes: number) { return this.send<EnrollmentToken>('POST', '/agents/enrollment-tokens', { purpose, expiresInMinutes }); }
-  revokeAgent(id: string, reason: string) { return this.send<Agent>('POST', `/agents/${id}/revocation`, { reason }); }
-  /** What the agent reported it can run, custom actions included, with what its host permits; the built-ins if it never reported. */
-  agentActions(id: string) { return this.get<AgentActions>(`/agents/${id}/actions`); }
-  agentPackages() { return this.get<Page<AgentPackage>>('/agents/packages'); }
-  /** Idempotent: a repeated click or a lost response signs one command, not two. */
-  issueCommand(id: string, action: string, parameters: Record<string, unknown>) { return this.once<AgentCommand>(`/agents/${id}/commands`, { action, parameters }); }
-  /** Asks for an action under its approval policy: issued at once when nobody else needs to approve, otherwise waiting. */
-  requestAction(agentId: string, action: string, parameters: Record<string, unknown>, reason: string, target: ActionTarget | null = null) {
-    return this.once<ActionRequest>(`/agents/${agentId}/action-requests`, { action, parameters, reason, target });
-  }
-  actionRequests(query: Query = {}) { return this.get<Page<ActionRequest>>('/action-requests', { limit: 100, ...query }); }
   /** The platform panel (operators and admins of this deployment; a viewer gets 403). Not under a tenant: the platform's own. */
   platformOverview(): Observable<PlatformOverview> { return this.tenant$.pipe(switchMap(() => this.http.get<PlatformOverview>(`${this.base}/platform/overview`))); }
 
-  /** A diagnostic bundle's zip (operators and admins; audited). */
-  downloadBundle(agentId: string, bundleId: string) {
-    return this.tenant$.pipe(switchMap(t => this.http.get(`${this.base}/tenants/${t.id}/agents/${agentId}/bundles/${bundleId}`, { responseType: 'blob', observe: 'response' })));
-  }
-  /** How many requests wait, and how many of them the signed-in user can decide. */
-  waitingRequests() { return this.get<ActionRequestsWaiting>('/action-requests/waiting'); }
-  approveRequest(id: string, comment: string) { return this.send<ActionRequest>('POST', `/action-requests/${id}/approval`, { comment }); }
-  rejectRequest(id: string, comment: string) { return this.send<ActionRequest>('POST', `/action-requests/${id}/rejection`, { comment }); }
-  cancelRequest(id: string) { return this.send<ActionRequest>('POST', `/action-requests/${id}/cancellation`, {}); }
-  agentCommands(id: string, cursor?: string | null) { return this.get<Page<AgentCommand>>(`/agents/${id}/commands`, { limit: 25, cursor }); }
 
   alertNotifications(id: string) { return this.get<AlertNotifications>(`/alerts/${id}/notifications`); }
 

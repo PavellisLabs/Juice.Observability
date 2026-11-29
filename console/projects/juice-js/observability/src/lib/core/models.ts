@@ -72,57 +72,6 @@ export interface Rule {
   templateInstalled?: boolean;
 }
 
-/** A Juice Agent. `online` means it called in within the last 2 minutes; a revoked agent is never online. */
-export interface Agent {
-  id: string; hostname: string; operatingSystem: string; version: string; status: string; resourceId: string | null; online: boolean; lastSeenAt: string | null;
-  certificateNotAfter: string; enrolledBy: string; enrolledAt: string; revokedAt: string | null; revokedBy: string | null; revokeReason: string | null;
-}
-/** The token is in this response only: the platform keeps its hash. */
-export interface EnrollmentToken { id: string; token: string; purpose: string | null; expiresAt: string; }
-/** One parameter of an action, with its bounds (already narrowed to the host's where the agent reported them). */
-export interface ActionParameter {
-  name: string; type: 'string' | 'integer' | 'boolean'; required: boolean; description: string | null; minimum: number | null; maximum: number | null;
-  maxLength: number | null; pattern: string | null; allowed: string[] | null; default: string | null;
-}
-/** An action an agent can be asked for. `permitted` is null when the agent doesn't report what its host allows (an older agent). */
-export interface AgentAction {
-  name: string; description: string; changing: boolean; custom: boolean; parameters: ActionParameter[]; permitted: boolean | null; limits: string[];
-  /** Low, Medium or High. */
-  risk: string;
-  /** What the platform's policy needs before it runs: None, Admin or SecondPerson. */
-  approval: string;
-  /** What a dry run needs (None, Admin or SecondPerson), for an action with a `dryRun` parameter; absent when the server doesn't say. */
-  dryRunApproval?: string | null;
-}
-/** A health subject an action should make healthy: Service or Application (with environmentId), Instance or Host. */
-export interface ActionTarget { type: string; id: string; environmentId?: string | null; }
-
-/** What a diagnostics.bundle command answered: where the platform keeps the zip, and what's in it. */
-export interface BundleSummary {
-  bundleId: string; sizeBytes: number; sha256: string; entries: { name: string; source: string | null; bytes: number; lines: number | null }[];
-  skipped: string[]; redacted: number;
-}
-
-/** Requests waiting for a decision: all of them, and those the signed-in user can decide. */
-export interface ActionRequestsWaiting { total: number; forYou: number; }
-
-/** A request to run an action, under the approval policy for its risk. `state` is Pending, Issued, Rejected, Cancelled or Expired. */
-export interface ActionRequest {
-  id: string; agentId: string; hostname: string; action: string; parameters: Record<string, unknown>; risk: string; policy: string; reason: string;
-  requestedBy: string; requestedAt: string; expiresAt: string; state: string; decidedBy: string | null; decidedAt: string | null; comment: string | null;
-  /** The alert that prompted it, and what it should make healthy: checked before it runs, watched for recovery after. */
-  alertId?: string | null; target?: ActionTarget | null;
-  /** None without a target; Verifying until health from telemetry newer than the action says Verified, or NotVerified. */
-  verification?: string; verificationNote?: string | null; verifiedAt?: string | null;
-  command: AgentCommand | null;
-}
-export interface AgentActions { reportedAt: string | null; items: AgentAction[]; }
-export interface AgentPackage { version: string; sha256: string; size: number; signedBy: string; addedAt: string; }
-export interface AgentCommand {
-  id: string; agentId: string; action: string; parameters: Record<string, unknown>; state: string; issuedBy: string; issuedAt: string; expiresAt: string;
-  deliveredAt: string | null; deliveryCount: number; completedAt: string | null; reason: string | null; result: Record<string, unknown> | null; durationMs: number | null;
-}
-
 export interface EscalationPolicy {
   /** Which alerts take the policy; its steps live in Notifications, and `pipelinePolicyExists` says whether a policy with this key is there. */
   id: string; key: string; name: string; enabled: boolean; ruleKeys: string[]; environments: string[]; minimumSeverity: string; pipelinePolicyExists: boolean; updatedAt: string;

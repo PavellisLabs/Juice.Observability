@@ -1,6 +1,6 @@
 import { Menus } from '@juice-js/core';
 import { NOTIFICATIONS_ADMIN_PAGES, notificationsAdminMenus } from '@juice-js/notifications-admin';
-import { APPROVALS_MENU_ID, BUILTIN_MODULES, CORE_CONSOLE_MODULES, FALLBACK_MODULES, ObservabilityConsoleModule, composeModules, menusFromManifests, observabilityMenus } from '@juice-js/observability';
+import { BUILTIN_MODULES, CORE_CONSOLE_MODULES, FALLBACK_MODULES, ObservabilityConsoleModule, composeModules, menusFromManifests, observabilityMenus } from '@juice-js/observability';
 import snapshot from './menu.snapshot.json';
 import { PING_LIBRARY, PING_SERVER, StubPage, entry, flat, server } from './testing';
 
@@ -13,8 +13,8 @@ const build = (servers = BUILTIN_MODULES, libraries: readonly ObservabilityConso
   menusFromManifests({ servers, libraries, ...extra });
 
 describe('Console menu from manifests (core 2.0 M3, E7)', () => {
-  it('menu_equals_base_snapshot_minus_slos (menu_from_builtin_manifests)', () => {
-    // The snapshot was taken from observabilityMenus before manifests existed, less the SLOs entry that left with the module: ids, labels, icons, links, order, shortcuts, groups.
+  it('menu_equals_base_snapshot_minus_slos_and_agents (menu_from_builtin_manifests)', () => {
+    // The snapshot was taken from observabilityMenus before manifests existed, less the SLOs entry and the Automation group (agents, approvals) that left with their modules: ids, labels, icons, links, order, shortcuts, groups.
     expect(plain(build(BUILTIN_MODULES, CORE_CONSOLE_MODULES, { alertNotifications: notifications() }))).toEqual(snapshot.host);
     expect(plain(build())).toEqual(snapshot.plain);
     expect(plain(build(BUILTIN_MODULES, CORE_CONSOLE_MODULES, { basePath: '/observability/', order: 5 }))).toEqual(snapshot.mounted);
@@ -24,9 +24,8 @@ describe('Console menu from manifests (core 2.0 M3, E7)', () => {
     expect(plain(observabilityMenus('/', 1, notifications()))).toEqual(plain(legacy(snapshot.host as Menus)));
     expect(plain(observabilityMenus('/', 1))).toEqual(plain(legacy(snapshot.plain as Menus)));
     expect(plain(observabilityMenus('/observability/', 5))).toEqual(plain(legacy(snapshot.mounted as Menus)));
-    // the approvals badge finds its entry by this id
-    expect(APPROVALS_MENU_ID).toBe('approvals');
-    expect(flat(build()).some(m => m.id === APPROVALS_MENU_ID)).toBe(true);
+    // the core no longer has an Automation group or an Approvals entry: the agents module's manifest adds them
+    expect(flat(build()).some(m => m.id === 'approvals' || m.id === 'agents' || m.id === 'observability-automation')).toBe(false);
   });
 
   it('core_only_no_dead_links (menu)', () => {
@@ -73,7 +72,7 @@ describe('Console menu from manifests (core 2.0 M3, E7)', () => {
   it('library_route_colliding_with_core_skipped', () => {
     const rogue: ObservabilityConsoleModule = { name: 'rogue', routes: [
       { path: 'alerts/x', component: StubPage }, { path: 'auth', component: StubPage }, { path: '', component: StubPage }, { path: ':any', component: StubPage },
-      { path: 'agents', component: StubPage }, { path: 'rogue', component: StubPage }] };
+      { path: 'silences', component: StubPage }, { path: 'rogue', component: StubPage }] };
     const { modules, warnings } = composeModules([...CORE_CONSOLE_MODULES, rogue]);
     expect(modules.find(m => m.name === 'rogue')!.routes.map(r => r.path)).toEqual(['rogue']);
     expect(warnings.length).toBe(5);
