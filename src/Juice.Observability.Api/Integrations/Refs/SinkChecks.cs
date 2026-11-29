@@ -47,6 +47,32 @@ namespace Juice.Observability.Api.Integrations
         public static bool Kind(string? kind, string module)
             => kind is not null && kind.Length <= 64 && kind.StartsWith(module + ".", StringComparison.Ordinal) && KindName().IsMatch(kind[(module.Length + 1)..]);
 
+        /// <summary>
+        /// One read of a plugin's attributes (a plugin may change its dictionary from another thread): an own copy to validate and then store. At most
+        /// <see cref="MaxAttributes"/> + 1 entries are taken, which is enough to see it is too many; a null key makes the copy refuse (it returns false).
+        /// </summary>
+        public static bool TrySnapshot(IReadOnlyDictionary<string, string>? attributes, out Dictionary<string, string> copy)
+        {
+            copy = new Dictionary<string, string>(StringComparer.Ordinal);
+            if (attributes is null)
+            {
+                return true;
+            }
+            foreach (var (key, value) in attributes)
+            {
+                if (key is null)
+                {
+                    return false;
+                }
+                copy[key] = value;
+                if (copy.Count > MaxAttributes)
+                {
+                    break;
+                }
+            }
+            return true;
+        }
+
         public static bool Attributes(IReadOnlyDictionary<string, string>? attributes)
         {
             if (attributes is null)

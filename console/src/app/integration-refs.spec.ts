@@ -5,7 +5,7 @@ import { BehaviorSubject, EMPTY, Observable, of, throwError } from 'rxjs';
 import { ApiService, OBSERVABILITY_CAN_ADMIN, OBSERVABILITY_OPTIONS } from '@juice-js/observability';
 import { ExternalRefDto, ExternalRefMappingDto, IntegrationsApi } from '../../projects/juice-js/observability/src/lib/core/integrations-api';
 import { Topology } from '../../projects/juice-js/observability/src/lib/core/models';
-import { ExternalRefPage, InstanceReferences, capValues, mappingBasisText, subjectRoute } from '../../projects/juice-js/observability/src/lib/pages/external-ref.page';
+import { ExternalRefPage, InstanceReferences, badRequestText, capValues, mappingBasisText, subjectRoute } from '../../projects/juice-js/observability/src/lib/pages/external-ref.page';
 import { ResourcePage } from '../../projects/juice-js/observability/src/lib/pages/resource.page';
 import { INTEGRATION_EDGE_STYLE, TopologyPage, integrationEdgeElements } from '../../projects/juice-js/observability/src/lib/pages/topology.page';
 
@@ -219,6 +219,24 @@ describe('integration references (I2)', () => {
     await flush(fixture);
     expect(calls['externalRef'].length).toBe(2);
     expect(q(fixture, 'stale-reload')).toBeNull();
+  });
+
+  it('bad_request_shows_the_servers_field_error_and_the_tenant_message_only_for_a_missing_subject', async () => {
+    const problem = (errors: Record<string, string[]>) => ({ status: 400, error: { title: 'Invalid request', errors } });
+    expect(badRequestText(problem({ subjectId: ['is not a service of this tenant'] }))).toBe('That subject isn’t in this tenant.');
+    expect(badRequestText(problem({ note: ['must be at most 256 characters'] }))).toBe('note: must be at most 256 characters');
+    expect(badRequestText({ status: 400, error: { title: 'Invalid request' } })).toBe('Invalid request');
+
+    const { fixture } = await openRef(REF(), { declareMapping: () => throwError(() => problem({ note: ['must be at most 256 characters'] })) },
+      { resources: () => of({ items: [{ id: 's9', type: 'service', key: 'billing', displayName: 'billing', retiredAt: null }], nextCursor: null }) });
+    q(fixture, 'declared-add')!.click();
+    await flush(fixture);
+    q(fixture, 'subject-choose')!.click();
+    await flush(fixture);
+    q(fixture, 'declare-save')!.click();
+    await flush(fixture);
+    expect(q(fixture, 'mapping-action-error')!.textContent).toContain('note: must be at most 256 characters');
+    expect(q(fixture, 'mapping-action-error')!.textContent).not.toContain('tenant');
   });
 
   it('resource_page_requests_evidence_sections', async () => {

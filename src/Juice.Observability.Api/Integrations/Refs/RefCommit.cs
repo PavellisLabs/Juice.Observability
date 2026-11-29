@@ -11,7 +11,8 @@ namespace Juice.Observability.Api.Integrations
 
     /// <summary>
     /// Saves a run's buffered writes (decision 1) inside the transaction that writes the run's outcome, after its claim update succeeded. Every row carries the
-    /// instance's tenant. The reference rows it touches are locked first (<c>FOR UPDATE</c>, in id order) so an admin's Declared mapping and this commit take turns.
+    /// instance's tenant. The reference rows it touches are locked first (<c>FOR UPDATE</c>, in id order) so an admin's Declared mapping and this commit take turns;
+    /// the mapping and evidence rows it reads are locked the same way, so the purge (which skips locked rows) can't delete one between the read and the update.
     /// It only touches this module's tables.
     /// </summary>
     internal static class RefCommit
@@ -85,8 +86,10 @@ namespace Juice.Observability.Api.Integrations
             if (batch.Mappings.Count > 0)
             {
                 var refIds = existing.Select(r => r.Id).ToList();
-                var rows = refIds.Count == 0 ? [] : await db.Mappings
-                    .Where(m => refIds.Contains(m.ExternalRefId) && (m.Basis != StoredBasis.Declared || m.SupersededAt == null)).ToListAsync(ct);
+                // Locked like the references (in id order): the purge skips a locked row, so it can't delete one between this read and the update.
+                var refIdArray = refIds.ToArray();
+                var rows = refIds.Count == 0 ? [] : await db.Mappings.FromSql(
+                    $"SELECT * FROM integrations.entity_mappings WHERE external_ref_id = ANY({refIdArray}) AND (basis <> 'Declared' OR superseded_at IS NULL) ORDER BY id FOR UPDATE").ToListAsync(ct);
                 var declared = rows.Where(m => m.Basis == StoredBasis.Declared && m.SupersededAt == null).ToDictionary(m => (m.ExternalRefId, m.SubjectType), m => m.SubjectId);
                 var plugin = rows.Where(m => m.Basis != StoredBasis.Declared).GroupBy(m => (m.ExternalRefId, m.SubjectType, m.SubjectId, m.Basis)).ToDictionary(g => g.Key, g => g.First());
                 foreach (var input in batch.Mappings)
@@ -137,7 +140,9 @@ namespace Juice.Observability.Api.Integrations
             if (batch.Relationships.Count > 0)
             {
                 var sourceIds = batch.Relationships.Select(r => resolved.TryGet(r.Source, out var id) ? id : Guid.Empty).Where(id => id != Guid.Empty).Distinct().ToList();
-                var edges = sourceIds.Count == 0 ? [] : await db.Relationships.Where(r => r.InstanceId == instanceId && sourceIds.Contains(r.SourceServiceId)).ToListAsync(ct);
+                var sourceIdArray = sourceIds.ToArray();
+                var edges = sourceIds.Count == 0 ? [] : await db.Relationships.FromSql(
+                    $"SELECT * FROM integrations.relationship_evidence WHERE instance_id = {instanceId} AND source_service_id = ANY({sourceIdArray}) ORDER BY id FOR UPDATE").ToListAsync(ct);
                 var byEdge = edges.GroupBy(r => (r.SourceServiceId, r.Relation, r.TargetServiceId, r.TargetResourceId, r.EnvironmentId)).ToDictionary(g => g.Key, g => g.First());
                 foreach (var input in batch.Relationships)
                 {
