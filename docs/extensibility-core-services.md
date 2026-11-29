@@ -54,3 +54,52 @@ succeeded, and for a change event kind Configuration, source `platform` and the 
 
 The SLO code has left the core, so the core composes no SLO routes, workers, Console manifest or alert-source claim. The name `slos` (module name, leased worker
 `slos`, Console routes `slos` and `slos/:key`, menu key `slos`) is free for the external module that took the feature over.
+
+# Core 2.0 M5: the seams for correlation, capacity, escalation and agents (W-29)
+
+These features move to modules. Everything below is additive, for the platform tenant only (the tenant is the deployment's, never a parameter), and a module-aware
+service resolves only keyed by the module's name: there is no unkeyed form to resolve by mistake. The core keeps its own code behind the switches below until the
+private modules are green; the switches are temporary.
+
+## The switches
+
+`Modules:{correlation|capacity|escalation|agents}:Internal` (default `true`). Off, the core composes none of that feature: its routes, hosted services, Console
+pages and menu entries, notification types, chat providers and templates, and listener are gone, its tenant-root route segments and its reserved module name are
+free, and the module that took it over registers them. Rows stay: with a feature off and no module for it, `/api/v1/modules` lists it in `unclaimed`. While a
+feature is on the core carries it and nothing is unclaimed. `Agents:Enabled=true` with no `agents` module (the core's own off) refuses the host's start and says
+so.
+
+## Reads, merges and telemetry
+
+- `ICoreDirectory` gains `AlertAsync`, `OpenAlertsAsync` (firing or acknowledged, at most 500), `OpenIncidentAlertsAsync`, `HostAsync` and `DependenciesAsync`.
+  Another tenant's id answers as an unknown one (null, empty).
+- `ICoreIncidents` (keyed): `MergeAsync` opens an incident for two alerts or joins the unresolved one either is in, under the page's locks (the alerts'
+  membership advisory locks in key order, then the incident's row) and limits (100 alerts). It needs the module's own request (`IModuleMutations.Begin`: the
+  incident's actor is that request's caller) and its open transaction (`BeginTransactionAsync`), stages everything on the core's context and leaves the
+  commit to `IModuleMutation.SaveAsync`: the incident, its events, the module's rows, the audit record and the module's notifications are one commit or none.
+  `IncidentMerge.Refused` is `not_found`, `incident_resolved`, `incident_full` or `in_incidents` (both alerts are in unresolved incidents); nothing is written.
+- `ITelemetryScopes` (keyed; its queries carry `log_comment = juice:<module>`): `ServiceAsync` (null for a service that isn't the platform tenant's) and
+  `EnvironmentAsync` give a `TelemetryScope`. The core builds the tenant, window and service predicate (`Where(timeColumn)`); the module writes its own SELECT
+  and puts that predicate and `LIMIT {limit:UInt32}` in it. `QueryAsync` refuses SQL without a predicate the scope made, without the limit, with a comment or
+  with an OR outside parentheses. `TelemetrySql` holds the fragments `/telemetry/capacity` reads with.
+- `IPlatformSnapshot` (singleton, read-only, no tenant data): the last sample of the stores and the workers' status.
+
+## Notifications
+
+- `AddEscalationSelector<T>()`: one `IAlertEscalationSelector` per host; it returns only a policy key, and the core checks the pipeline has that policy
+  (`IPipelineEscalationPolicies`) and sets the `escalationPolicy` label. A key the pipeline lacks, or a selector that throws, sends the alert unescalated and logs.
+  Refused while the core selects itself. With the core's selection off and no module, nothing escalates.
+- `AddMovedChannels(register, "slack", "teams")` claims the chat channels (`CoreMovedChannels`): exactly one module per channel, refused while the core's chat is on,
+  and its providers serve only what it claimed. `AddAlertChannelTemplates(channel, byType)` adds that channel's templates to `observability.alert.firing` or
+  `.resolved` and nothing else; a refused module's templates go back with it.
+- `IModuleNotifications` (keyed): `Enqueue` queues a request of a type the module declared or claimed (`AddNotificationTypes`); it is sent when the module saves
+  (`IModuleSystemWrites.SaveAsync` or `IModuleMutation.SaveAsync`), in that transaction.
+- `AddInboxDecisions<T>()`: the core keeps the one inbox handler and its check of the token and the tenant (403 before any module is called); it passes a decision
+  only to the module that declared the type. A type nobody decides (the approval with agents off) answers `interaction_unhandled`.
+
+## Listeners
+
+`AddListener(spec, configureTls, map)`: a module's own port with TLS required (checked at composition, with the module's own TLS settings), its endpoints mapped only
+for that port under `/<module>/` or the moved prefix `/agent/`, claimed once, and with none of the core's tenant filter or roles: authentication there is the
+module's own trusted code. A host calls `UseObservabilityModuleListeners()` early in its pipeline: a prefix answers 404 on every other port, and everything but the
+prefix on the module's. The listener is opened only when `<section>:Enabled` is true.
