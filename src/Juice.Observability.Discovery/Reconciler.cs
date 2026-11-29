@@ -123,14 +123,23 @@ namespace Juice.Observability.Discovery
             await db.SaveChangesAsync(cancellationToken);
 
             // Alerts raised before discovery met a service name it by key (service:ns/name@environment) with no subject: link the open ones, in this tenant.
-            // Idempotent (only empty links are filled), and the alert's dedup key is untouched.
-            foreach (var created in _createdServices)
+            // Idempotent (only empty links are filled), and the alert's dedup key is untouched. A link is never undone, so only a key that names exactly
+            // one (namespace, name) is linked here: the service part is cut at the last '@' and compared whole, and a namespaced service is left to the
+            // rule evaluator, which knows the observation's namespace and name ("shop/orders" is also the empty namespace's service of that name).
+            foreach (var created in _createdServices.Where(s => s.Namespace.Length == 0 && !s.Name.Contains('/')))
             {
-                var prefix = $"service:{(created.Namespace.Length == 0 ? created.Name : $"{created.Namespace}/{created.Name}")}@";
+                var part = $"service:{created.Name}";
+                var candidates = await db.Alerts.AsNoTracking()
+                    .Where(a => a.TenantId == tenantId && a.SubjectType == HealthSubject.Service && a.SubjectId == null
+                        && a.State != AlertState.Resolved && a.SubjectKey.StartsWith(part + "@"))
+                    .Select(a => new { a.Id, a.SubjectKey }).ToListAsync(cancellationToken);
+                var ids = candidates.Where(a => a.SubjectKey[..a.SubjectKey.LastIndexOf('@')] == part).Select(a => a.Id).ToList();
                 var id = created.Id;
-                await db.Alerts.Where(a => a.TenantId == tenantId && a.SubjectType == HealthSubject.Service && a.SubjectId == null
-                        && a.State != AlertState.Resolved && a.SubjectKey.StartsWith(prefix))
-                    .ExecuteUpdateAsync(s => s.SetProperty(a => a.SubjectId, id), cancellationToken);
+                if (ids.Count > 0)
+                {
+                    await db.Alerts.Where(a => a.TenantId == tenantId && ids.Contains(a.Id) && a.SubjectId == null)
+                        .ExecuteUpdateAsync(s => s.SetProperty(a => a.SubjectId, id), cancellationToken);
+                }
             }
 
             var now = clock.GetUtcNow();

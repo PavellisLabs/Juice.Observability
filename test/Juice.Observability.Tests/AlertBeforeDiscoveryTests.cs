@@ -14,6 +14,136 @@ namespace Juice.Observability.Tests
         private readonly string _run = Guid.NewGuid().ToString("N")[..8];
         private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
+        private static Alert Open(Guid tenant, Guid rule, string ruleKey, string subjectKey, HealthSubject type = HealthSubject.Service, Guid? environment = null)
+        {
+            var now = DateTimeOffset.UtcNow;
+            return new Alert
+            {
+                TenantId = tenant, RuleId = rule, DedupKey = $"{ruleKey}|{subjectKey}", SubjectKey = subjectKey, SubjectType = type, EnvironmentId = environment,
+                State = AlertState.Firing, BreachStartedAt = now.AddMinutes(-5), FiredAt = now.AddMinutes(-5), LastEvaluatedAt = now, Evidence = [],
+            };
+        }
+
+        private static async Task<Rule> AddRuleAsync(PlatformDbContext db, Guid tenant, RuleDefinition definition)
+        {
+            var rule = new Rule
+            {
+                TenantId = tenant, Key = definition.Key, Name = definition.Name, Template = definition.Template, Severity = definition.Severity,
+                Definition = definition.ToJson(), DefinitionHash = definition.Hash(), LoadedAt = DateTimeOffset.UtcNow,
+            };
+            db.Rules.Add(rule);
+            await db.SaveChangesAsync(Ct);
+            return rule;
+        }
+
+        private static Task ReconcileAsync(PlatformDbContext db, Guid tenant, params (string Namespace, string Name)[] services)
+            => new Reconciler(db, new Normalizer([]), new DiscoveryOptions(), TimeProvider.System).ApplyAsync(tenant,
+                [.. services.Select(s => new ResourceObservation
+                {
+                    ServiceNamespace = s.Namespace, ServiceName = s.Name, InstanceId = "i", Environment = "production",
+                    FirstSeen = DateTimeOffset.UtcNow, LastSeen = DateTimeOffset.UtcNow, Records = 1,
+                })], [], [], Ct);
+
+        private static RuleDefinition Definition(string key, string service, string metric) => new()
+        {
+            Key = key, Name = "Depth", Template = RuleTemplate.MetricThreshold, Service = service, Threshold = 10,
+            ForDuration = TimeSpan.Zero, RecoveryDuration = TimeSpan.Zero,
+            Metric = new MetricSpec { Name = metric, Kind = MetricKind.Gauge, Aggregation = MetricAggregation.Last },
+        };
+
+        /// <summary>
+        /// A link is never undone, so discovery links only a key that names exactly one service: "orders@eu" is not "orders", and "shop/orders" can be
+        /// the empty namespace's service of that name as well as namespace shop's "orders". Another tenant's alerts and host alerts are left alone.
+        /// </summary>
+        [Fact]
+        public async Task Discovery_links_only_the_alerts_of_exactly_that_service_in_that_tenant_Async()
+        {
+            LocalStack.RequireAvailable();
+            await using var database = await LocalStack.CreateDatabaseAsync();
+            Guid tenant;
+            Alert exact, atEu, slashed, namespaced, host, other;
+            await using (var db = database.Context())
+            {
+                tenant = (await db.Tenants.SingleAsync(Ct)).Id;
+                var otherTenant = new PlatformTenant { Key = $"other-{_run}", DisplayName = "Other" };
+                db.Tenants.Add(otherTenant);
+                await db.SaveChangesAsync(Ct);
+                var rule = await AddRuleAsync(db, tenant, Definition($"r-{_run}", "x", "m"));
+                var otherRule = await AddRuleAsync(db, otherTenant.Id, Definition($"r-{_run}", "x", "m"));
+                (exact, atEu, slashed, namespaced, host, other) = (
+                    Open(tenant, rule.Id, rule.Key, "service:orders@production"),
+                    Open(tenant, rule.Id, rule.Key, "service:orders@eu@production"),
+                    Open(tenant, rule.Id, rule.Key, "service:shop/billing@production"),   // the empty namespace's service "shop/billing"
+                    Open(tenant, rule.Id, rule.Key, "service:shop/orders@production"),
+                    Open(tenant, rule.Id, rule.Key, "host:orders", HealthSubject.Host),
+                    Open(otherTenant.Id, otherRule.Id, otherRule.Key, "service:orders@production"));
+                db.AddRange(exact, atEu, slashed, namespaced, host, other);
+                await db.SaveChangesAsync(Ct);
+                await ReconcileAsync(db, tenant, ("", "orders"), ("shop", "billing"));
+            }
+
+            await using var check = database.Context();
+            var orders = (await check.Services.SingleAsync(s => s.Namespace == "" && s.Name == "orders", Ct)).Id;
+            async Task<Guid?> Subject(Alert a) => (await check.Alerts.AsNoTracking().SingleAsync(x => x.Id == a.Id, Ct)).SubjectId;
+            Assert.Equal(orders, await Subject(exact));
+            Assert.Null(await Subject(atEu));        // the service "orders@eu", not "orders"
+            Assert.Null(await Subject(slashed));     // could be namespace shop's "billing" or the empty namespace's "shop/billing"
+            Assert.Null(await Subject(namespaced));  // no service yet
+            Assert.Null(await Subject(host));
+            Assert.Null(await Subject(other));       // the other tenant's alert, same key
+
+            // Running it again changes nothing.
+            await using (var db = database.Context()) await ReconcileAsync(db, tenant, ("", "orders"));
+            Assert.Equal(orders, await Subject(exact));
+        }
+
+        /// <summary>An open alert stored before the fix (no environment, no subject) is filled in by the next evaluation; a host alert and another tenant's are not.</summary>
+        [Fact]
+        public async Task Evaluation_fills_an_open_alert_stored_without_environment_or_subject_Async()
+        {
+            LocalStack.RequireAvailable();
+            await using var database = await LocalStack.CreateDatabaseAsync();
+            var (service, metric) = ($"abd-{_run}-legacy", $"abd.{_run}.legacy");
+            var resource = new[] { ("service.name", service), ("deployment.environment.name", "production") };
+            var definition = Definition($"abd-{_run}-l", service, metric);
+            Rule rule;
+            Alert legacy, host, other;
+            Guid tenant;
+            await using (var db = database.Context())
+            {
+                tenant = (await db.Tenants.SingleAsync(Ct)).Id;
+                var otherTenant = new PlatformTenant { Key = $"other-{_run}", DisplayName = "Other" };
+                db.Tenants.Add(otherTenant);
+                await db.SaveChangesAsync(Ct);
+                rule = await AddRuleAsync(db, tenant, definition);
+                var otherRule = await AddRuleAsync(db, otherTenant.Id, Definition($"abd-{_run}-o", service, metric));
+                (legacy, host, other) = (Open(tenant, rule.Id, rule.Key, $"service:{service}@production"),
+                    Open(tenant, rule.Id, rule.Key, "host:web-1", HealthSubject.Host),
+                    Open(otherTenant.Id, otherRule.Id, otherRule.Key, $"service:{service}@production"));
+                db.AddRange(legacy, host, other);
+                await db.SaveChangesAsync(Ct);
+                await ReconcileAsync(db, tenant, ("", service));   // discovery has met the service, as it does after the alert was stored
+            }
+            await LocalStack.SendAsync("metrics", OtlpMetrics.Gauge(resource, metric, [], (DateTimeOffset.UtcNow.AddMinutes(-1), 99)));
+            for (var i = 0; i < 100 && int.Parse(await LocalStack.ClickHouseAsync($"SELECT count() FROM otel.otel_metrics_gauge WHERE MetricName = '{metric}'")) < 1; i++)
+            {
+                await Task.Delay(200, Ct);
+            }
+
+            await PlatformServices.Evaluator(database).EvaluateAsync(rule, Ct);
+
+            await using var check = database.Context();
+            var svc = await check.Services.SingleAsync(s => s.Name == service, Ct);
+            var production = await check.Environments.SingleAsync(e => e.TenantId == tenant && e.Key == "production", Ct);
+            var filled = await check.Alerts.AsNoTracking().SingleAsync(a => a.Id == legacy.Id, Ct);
+            Assert.Equal((svc.Id, production.Id), (filled.SubjectId, filled.EnvironmentId));
+            Assert.Equal(1, await check.Alerts.CountAsync(a => a.TenantId == tenant && a.SubjectKey == legacy.SubjectKey, Ct));   // no duplicate
+            var untouchedHost = await check.Alerts.AsNoTracking().SingleAsync(a => a.Id == host.Id, Ct);
+            Assert.Equal((null, null), (untouchedHost.SubjectId, untouchedHost.EnvironmentId));
+            var untouchedOther = await check.Alerts.AsNoTracking().SingleAsync(a => a.Id == other.Id, Ct);
+            Assert.Equal((null, null), (untouchedOther.SubjectId, untouchedOther.EnvironmentId));
+        }
+
         /// <summary>The evaluator and discovery both create an environment they meet first: a concurrent insert of the same one fails neither.</summary>
         [Fact]
         public async Task Concurrent_creation_of_the_same_environment_fails_neither_side_Async()
