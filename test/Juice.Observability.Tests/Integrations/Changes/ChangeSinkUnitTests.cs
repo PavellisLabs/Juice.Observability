@@ -131,6 +131,21 @@ namespace Juice.Observability.Tests.Integrations.Changes
         }
 
         [Fact]
+        public void Fallback_candidates_are_capped_at_twice_the_per_run_cap_in_all()
+        {
+            var sinks = Make(options: new IntegrationsOptions { MaxChangesPerRun = 2 });
+            // One key with five different subjects: the first and three fallbacks fit (4 entries = 2 x 2), the fifth is ignored.
+            for (var i = 0; i < 5; i++)
+            {
+                Assert.Equal(SinkWrite.Accepted, sinks.Changes.Record(Change(key: "a", summary: $"s{i}", subject: CoreEntityRef.Service("shop", $"svc{i}"))));
+            }
+            // The buffer is full: a new key is refused although only one key is held.
+            Assert.Equal(SinkWrite.OverLimit, sinks.Changes.Record(Change(key: "b")));
+            sinks.Seal();
+            Assert.Equal(["s0", "s1", "s2", "s3"], sinks.Batch().Changes.Select(c => c.Summary));
+        }
+
+        [Fact]
         public void Change_sink_needs_events_capability()
         {
             var results = new List<string>();

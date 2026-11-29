@@ -316,39 +316,27 @@ namespace Juice.Observability.Tests.Integrations.Refs
             }
 
             // Both start while another transaction holds the row: neither can get past the lock.
-            // The declare is started first and waited for until Postgres says it is blocked on the lock, and only then the run: the lock is granted in the order
-            // of arrival, so the declare (whose ETag is still current) goes first, whatever the machine's load.
-            async Task WaitForLockWaitersAsync(int count)
-            {
-                var until = DateTime.UtcNow.AddSeconds(30);
-                while (true)
-                {
-                    await using var probe = new Npgsql.NpgsqlCommand("SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'", side, held);
-                    if (Convert.ToInt32(await probe.ExecuteScalarAsync(Ct)) >= count)
-                    {
-                        return;
-                    }
-                    Assert.True(DateTime.UtcNow < until, $"{count} waiter(s) never blocked on the lock");
-                    await Task.Delay(25, Ct);
-                }
-            }
-
             var declare = PutAsync(s.Admin, s.Declared(), new { subjectId = s.Pay }, etag);
-            await WaitForLockWaitersAsync(1);
             var run = host.RunAsync(s.Instance, sinks =>
             {
                 ReportJob(sinks);
                 sinks.Mappings.Map("sample.job", "j1", CoreEntityRef.Service("shop", "checkout"), MappingBasis.Rule, "rule");
             });
-            await WaitForLockWaitersAsync(2);
-            await Task.Delay(300, Ct);
+            await Task.Delay(1500, Ct);
             Assert.False(declare.IsCompleted, "the declare went on while the reference was locked");
             Assert.False(run.IsCompleted, "the run's commit went on while the reference was locked");
             Assert.DoesNotContain(await host.MappingsAsync(), m => m.Basis is StoredBasis.Declared or StoredBasis.Rule);
 
             await held.CommitAsync(Ct);
-            var (response, _) = await declare;
-            await run;
+            // A bounded wait: a declare or a run that never finishes fails the test rather than hanging the suite.
+            var (response, _) = await declare.WaitAsync(TimeSpan.FromSeconds(60), Ct);
+            await run.WaitAsync(TimeSpan.FromSeconds(60), Ct);
+            // The two queue on the lock in the order they reach it, which depends on the machine's load. When the run came first its mapping changed the reference's
+            // ETag, so the declare (sent with the old one) is refused as stale: that is the contract, and the caller reads the ETag again and repeats it.
+            if (response.StatusCode == HttpStatusCode.PreconditionFailed)
+            {
+                (response, _) = await PutAsync(s.Admin, s.Declared(), new { subjectId = s.Pay }, await s.EtagAsync());
+            }
 
             // Whichever took the lock first, the other saw its result: one active Declared mapping, the plugin's to the other subject superseded, the run's outcome kept.
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);

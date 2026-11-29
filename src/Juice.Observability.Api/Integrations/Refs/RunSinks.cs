@@ -242,7 +242,8 @@ namespace Juice.Observability.Api.Integrations
                     // A key already in the buffer needs no room: the first change that can be saved wins, and which one that is is known only at the commit (a subject
                     // may not resolve), so a repeat with another subject is kept as a fallback, up to twice the cap in all; one with a subject already held can't
                     // resolve differently and is ignored (its write was accepted, and does nothing).
-                    () => owner._changes.ContainsKey(buffered!.ExternalKey) || owner._changes.Count < owner._options.MaxChangesPerRun,
+                    () => owner._changes.ContainsKey(buffered!.ExternalKey)
+                        || (owner._changes.Count < owner._options.MaxChangesPerRun && owner._changeEntries < 2 * owner._options.MaxChangesPerRun),
                     () =>
                     {
                         if (!owner._changes.TryGetValue(buffered!.ExternalKey, out var candidates))
