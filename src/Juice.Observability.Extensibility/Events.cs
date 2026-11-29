@@ -18,7 +18,7 @@ public abstract record ObservabilityEvent
 /// <summary>An alert fired, or resolved after firing (a Pending alert that resolves never fired, and raises nothing).</summary>
 public sealed record AlertTransitionedEvent(Guid AlertId, Guid TransitionId, string RuleKey, string Template, string DedupKey, string SubjectKey, string State, string Severity) : ObservabilityEvent;
 
-/// <summary>Change: created, state, alerts or comment.</summary>
+/// <summary>Change: created, state, alerts, comment, assigned or purged (retention deleted a resolved incident: State is "Resolved").</summary>
 public sealed record IncidentChangedEvent(Guid IncidentId, string Change, string State) : ObservabilityEvent;
 
 /// <summary>Kind: service, instance, resource or dependency. Change: created, retired, restored, deactivated or pruned.</summary>
