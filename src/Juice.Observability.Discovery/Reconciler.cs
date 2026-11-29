@@ -37,6 +37,7 @@ namespace Juice.Observability.Discovery
         // Dependencies created by this pass: their spans before the checkpoint were never counted.
         private readonly HashSet<(Guid, Guid, DependencyRelation, Guid?, Guid?)> _created = new();
         private int _newServices, _newInstances, _newResources, _newDependencies, _restored;
+        private readonly List<Service> _createdServices = [];
 
         /// <summary>
         /// Applies one window's observations. <c>readThrough</c> is how far discovery has read (the window's end): retirement is measured
@@ -50,6 +51,7 @@ namespace Juice.Observability.Discovery
             _notify = events?.HasSubscribers<ResourceChangedEvent>() == true;
             _changes.Clear();
             _versionChanges.Clear();
+            _createdServices.Clear();
             _notifyChange = events?.HasSubscribers<ChangeRecordedEvent>() == true;
             await LoadAsync(tenantId, resources, links, uses, cancellationToken);
             var versions = new List<(Service Service, DeploymentEnvironment Environment, string Version, string? Known, DateTimeOffset At)>();
@@ -119,6 +121,17 @@ namespace Juice.Observability.Discovery
             RecordVersionChanges(tenantId, versions);
 
             await db.SaveChangesAsync(cancellationToken);
+
+            // Alerts raised before discovery met a service name it by key (service:ns/name@environment) with no subject: link the open ones, in this tenant.
+            // Idempotent (only empty links are filled), and the alert's dedup key is untouched.
+            foreach (var created in _createdServices)
+            {
+                var prefix = $"service:{(created.Namespace.Length == 0 ? created.Name : $"{created.Namespace}/{created.Name}")}@";
+                var id = created.Id;
+                await db.Alerts.Where(a => a.TenantId == tenantId && a.SubjectType == HealthSubject.Service && a.SubjectId == null
+                        && a.State != AlertState.Resolved && a.SubjectKey.StartsWith(prefix))
+                    .ExecuteUpdateAsync(s => s.SetProperty(a => a.SubjectId, id), cancellationToken);
+            }
 
             var now = clock.GetUtcNow();
             var inactiveBefore = now - options.InstanceInactiveAfter;
@@ -264,6 +277,7 @@ namespace Juice.Observability.Discovery
                 db.Services.Add(service);
                 _services[key] = service;
                 _newServices++;
+                _createdServices.Add(service);
                 Note("service", "created", [service.Id]);
             }
             // Telemetry newer than any it had brings a retired service back; the overlap's re-read of what it had already seen doesn't.

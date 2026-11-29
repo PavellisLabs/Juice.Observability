@@ -68,8 +68,9 @@ namespace Juice.Observability.Data
         public required string DedupKey { get; init; }
         public required string SubjectKey { get; init; }
         public HealthSubject SubjectType { get; init; }
-        public Guid? SubjectId { get; init; }
-        public Guid? EnvironmentId { get; init; }
+        /// <summary>Set late when the alert fired before discovery met its subject: filled in once, never changed after, and not part of the dedup key.</summary>
+        public Guid? SubjectId { get; set; }
+        public Guid? EnvironmentId { get; set; }
         public AlertSeverity Severity { get; init; }
         public AlertState State { get; set; }
         public DateTimeOffset BreachStartedAt { get; init; }
