@@ -20,7 +20,7 @@ namespace Juice.Observability.Api
     {
         public sealed record HostInfo(double Cores, double MemoryBytes, double? HostCores);
 
-        public sealed record MixInfo(long Rules, long Services, double SearchesPerSecond);
+        public sealed record MixInfo(long Rules, long Services, double SearchesPerSecond, long? Slos = null);
 
         /// <summary>§9's reference load at 1×, per second.</summary>
         public sealed record ReferenceLoad(double Spans, double Points, double Logs);
@@ -293,7 +293,7 @@ namespace Juice.Observability.Api
                     ? $"Not calibrated for this machine: the calibration is for {calibration.Host.Cores:0} cores and {calibration.Host.MemoryBytes / (1L << 30):0.#} GiB"
                       + $", ClickHouse here has {clickHouse.CoresAvailable:0} cores and {clickHouse.MemoryTotal / (1L << 30):0.#} GiB"
                       + ". Utilisation only."
-                    : $"Calibrated on {calibration.Host.Cores:0} cores and {calibration.Host.MemoryBytes / (1L << 30):0.#} GiB, with {calibration.Mix.Rules} rules, "
+                    : $"Calibrated on {calibration.Host.Cores:0} cores and {calibration.Host.MemoryBytes / (1L << 30):0.#} GiB, with {calibration.Mix.Rules} rules, " + (calibration.Mix.Slos is { } slos ? $"{slos} SLOs (measured; now a module's), " : "")
                       + $"{calibration.Mix.Services} services and {calibration.Mix.SearchesPerSecond:0.#} searches a second"
                       + $" ({calibration.Created:yyyy-MM-dd}).";
             return new Capacity(calibrated is not null, label, load, mix, calibrated?.Knee.HeldTo, calibrated?.Knee.CrossedAt, calibrated?.Knee.Crossed ?? [],

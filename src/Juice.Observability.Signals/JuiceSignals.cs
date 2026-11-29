@@ -74,7 +74,10 @@ namespace Juice.Observability.Signals
             RuleTemplate.MediatorErrors, RuleTemplate.ConsumerFailures, RuleTemplate.DeliveryFailureRate,
         };
 
-        /// <summary>What the pack adds, beyond its rule templates, as <see cref="SignalPackDto.Features"/> names it.</summary>
+        /// <summary>
+        /// What the pack adds, beyond its rule templates, as <see cref="SignalPackDto.Features"/> names it. <c>slo.failed-dispatch</c> is a public contract: the SLOs
+        /// module counts a Consumer span with <see cref="FailedDispatchSpan"/> as bad, and a test pins the names so a rename fails here first.
+        /// </summary>
         public const string OutboxBacklogFeature = "capacity.outbox", FailedDispatchSloFeature = "slo.failed-dispatch";
 
         internal static SignalPackDto Describe(bool enabled) => new(Name, Version, enabled,

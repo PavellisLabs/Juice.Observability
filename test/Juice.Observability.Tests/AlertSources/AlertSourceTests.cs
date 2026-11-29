@@ -77,6 +77,40 @@ namespace Juice.Observability.Tests.AlertSources
             => Assert.True(Api.Modules.ModuleData.CoreSchemas.IsCoreSchema(Juice.Notifications.Data.NotificationsDbContext.Schema));
 
         [Fact]
+        public async Task A_source_cannot_resolve_an_open_alert_of_another_sources_rule()
+        {
+            // What the removed SLO close test guarded: closing the alerts of one source (counting off, say) never resolves another platform rule's alert.
+            LocalStack.RequireAvailable();
+            await using var database = await LocalStack.CreateDatabaseAsync();
+            await SeedAsync(database);
+            var tenant = await TenantAsync(database);
+            Guid alertId;
+            await using (var db = database.Context())
+            {
+                var rule = new Rule { TenantId = tenant, Key = IntegrationHealthRule.Key, Name = "i", Template = RuleTemplate.IntegrationHealth, Definition = "{}", DefinitionHash = "h", ManagedBy = ManagedBy.Platform };
+                db.Rules.Add(rule);
+                await db.SaveChangesAsync(Ct);
+                var alert = new Alert
+                {
+                    TenantId = tenant, RuleId = rule.Id, DedupKey = "integration-health|x", SubjectKey = "integration:x", State = AlertState.Firing,
+                    BreachStartedAt = At, FiredAt = At, LastEvaluatedAt = At, LastValue = 1, Severity = AlertSeverity.Warning,
+                };
+                db.Alerts.Add(alert);
+                await db.SaveChangesAsync(Ct);
+                alertId = alert.Id;
+            }
+            await using var host = await HostAsync(database);
+            await using (var scope = host.App.Services.CreateAsyncScope())
+            {
+                var foreign = new AlertSignal(IntegrationHealthRule.Key, "integration-health|x", AlertSignalKind.Resolve, At.AddMinutes(1), "module_stopped");
+                await Assert.ThrowsAsync<ArgumentException>(() => Source(scope).ApplyAsync([foreign], Ct));
+            }
+            await using var check = database.Context();
+            Assert.Equal(AlertState.Firing, (await check.Alerts.AsNoTracking().SingleAsync(a => a.Id == alertId, Ct)).State);
+            Assert.Empty(await check.AlertTransitions.AsNoTracking().Where(t => t.AlertId == alertId).ToListAsync(Ct));
+        }
+
+        [Fact]
         public async Task Apply_foreign_rule_or_template_refused_nothing_written()
         {
             LocalStack.RequireAvailable();

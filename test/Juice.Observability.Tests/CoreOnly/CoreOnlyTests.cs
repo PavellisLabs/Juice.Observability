@@ -56,8 +56,6 @@ namespace Juice.Observability.Tests.CoreOnly
                     Assert.DoesNotContain(TablesOf(operation), table => SloTables.Contains(table));
                 }
             }
-            // Nothing was added after the head: the last migration is what shipped before the SLO code left.
-            Assert.EndsWith("_RemoveLegacyNotifications", migrations.Keys.Order().Last(), StringComparison.Ordinal);
         }
 
         private static IEnumerable<string?> TablesOf(MigrationOperation operation)
@@ -72,6 +70,14 @@ namespace Juice.Observability.Tests.CoreOnly
             if (operation is CreateTableOperation or DropTableOperation)
             {
                 yield return ((dynamic)operation).Name as string;
+            }
+            // Raw SQL that names a moved table (a DROP TABLE slos, say) counts as touching it.
+            if (operation is SqlOperation sql)
+            {
+                foreach (var table in SloTables.Where(t => System.Text.RegularExpressions.Regex.IsMatch(sql.Sql, $@"(?<![A-Za-z0-9_]){t}(?![A-Za-z0-9_])")))
+                {
+                    yield return table;
+                }
             }
         }
 
