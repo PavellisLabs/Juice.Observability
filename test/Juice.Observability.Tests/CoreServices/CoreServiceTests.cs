@@ -442,6 +442,8 @@ namespace Juice.Observability.Tests.CoreServices
                 Assert.Equal(("platform", host.TenantId, AuditOutcome.Succeeded, "test"), (audit.Actor, audit.TenantId, audit.Outcome, audit.Metadata["why"]));
                 var change = await db.ChangeEvents.AsNoTracking().SingleAsync(c => c.Summary == "Seeded an item", Ct);
                 Assert.Equal(("platform", ChangeKind.Configuration, ChangeEvent.PlatformSource, host.TenantId), (change.Actor, change.Kind, change.Source, change.TenantId));
+                // Told from the core's own events by the module that wrote it.
+                Assert.Equal("data-sample", change.Attributes["module"]);
             }
             Assert.Equal(1, await ModuleDataTests.CountAsync(database, "SELECT count(*) FROM data_sample.items WHERE \"Name\" = 'seeded'"));
 
@@ -496,13 +498,9 @@ namespace Juice.Observability.Tests.CoreServices
             Assert.Throws<ArgumentException>(() => mine.Change("", new Dictionary<string, string>()));
             Assert.Throws<ArgumentException>(() => mine.Change(new string('x', 501), new Dictionary<string, string>()));
 
-            // Without the module's key: the prefix must be a module composed here, never the core's or an internal module's.
-            var any = scope.ServiceProvider.GetRequiredService<IModuleSystemWrites>();
-            foreach (var operation in new[] { "core.seed", "agents.seed", "slos.seed", "nobody.seed" })
-            {
-                Assert.Throws<InvalidOperationException>(() => any.Audit(operation, "t", null));
-            }
-            any.Audit("data-sample.fine", "t", null);
+            // No unkeyed form, so no way to write in a module's name without naming it.
+            Assert.Null(scope.ServiceProvider.GetService<IModuleSystemWrites>());
+            mine.Audit("data-sample.fine", "t", null);
         }
 
         // ── Core-only data ─────────────────────────────────────────────────────
@@ -651,7 +649,61 @@ namespace Juice.Observability.Tests.CoreServices
                 await Task.Delay(100, Ct);
             }
             Assert.True(await status.IsHeldAsync("wrk", Ct));
-            Assert.True(await scope.ServiceProvider.GetRequiredService<ILeasedWorkerStatus>().IsHeldAsync("wrk", Ct));
+            // Under the module's own lease name, apart from the core's: nothing holds a lease of the bare name.
+            await using var db = database.Context();
+            Assert.True(await WorkerLease.IsHeldAsync(db, "module:wrk", Ct));
+            Assert.False(await WorkerLease.IsHeldAsync(db, "wrk", Ct));
+        }
+
+        [Fact]
+        public async Task Module_slos_counter_contends_with_a_core_replica_for_the_lease_slos()
+        {
+            LocalStack.RequireAvailable();
+            await using var database = await LocalStack.CreateDatabaseAsync();
+            await using var host = await ModuleTestHost.StartAsync(b => b.AddObservabilityModule<ExternalSlos>(), database, hostedServices: true, settings: Settings());
+            await using var scope = host.App.Services.CreateAsyncScope();
+            var status = scope.ServiceProvider.GetRequiredKeyedService<ILeasedWorkerStatus>(External.Name);
+            var until = DateTime.UtcNow.AddSeconds(30);
+            while (!await status.IsHeldAsync(External.Name, Ct) && DateTime.UtcNow < until)
+            {
+                await Task.Delay(100, Ct);
+            }
+
+            // The module's counter holds the lease the core's counter always held, so a replica of the core build can't count beside it in a rolling upgrade.
+            Assert.True(await status.IsHeldAsync(External.Name, Ct));
+            await using var db = database.Context();
+            Assert.True(await WorkerLease.IsHeldAsync(db, "slos", Ct));
+            Assert.False(await WorkerLease.IsHeldAsync(db, "module:slos", Ct));
+            await using var core = new WorkerLease(database.ConnectionString, "slos", Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance);
+            Assert.False(await core.TryHoldAsync(Ct));
+        }
+
+        [Fact]
+        public async Task Ensure_platform_rule_of_another_template_is_a_conflict_untouched()
+        {
+            LocalStack.RequireAvailable();
+            await using var database = await LocalStack.CreateDatabaseAsync();
+            string hash;
+            await using (var db = database.Context())
+            {
+                // The core's own platform rule of another template, under a key the holder of SloBurn is asked to ensure.
+                var rule = new Rule { TenantId = await TenantAsync(database), Key = IntegrationHealthRule.Key, Name = "ih", Template = RuleTemplate.IntegrationHealth, Definition = "{}", DefinitionHash = "ih", ManagedBy = ManagedBy.Platform };
+                db.Rules.Add(rule);
+                await db.SaveChangesAsync(Ct);
+                hash = rule.DefinitionHash;
+            }
+            await using var host = await HostAsync(database);
+            await using (var scope = host.App.Services.CreateAsyncScope())
+            {
+                var spec = Burns()[0] with { Key = IntegrationHealthRule.Key };
+                var result = await Rules(scope, Burn).EnsureAsync([spec], Ct);
+                Assert.Equal((0, 0, 1), (result.Created, result.Updated, result.Conflicts.Count));
+                await Writes(scope).SaveAsync(Ct);
+            }
+            await using var after = database.Context();
+            var kept = await after.Rules.AsNoTracking().SingleAsync(r => r.Key == IntegrationHealthRule.Key, Ct);
+            Assert.Equal((RuleTemplate.IntegrationHealth, hash, "ih"), (kept.Template, kept.DefinitionHash, kept.Name));
+            Assert.Equal(0, await after.AuditRecords.CountAsync(a => a.Operation == "rule.update", Ct));
         }
     }
 }

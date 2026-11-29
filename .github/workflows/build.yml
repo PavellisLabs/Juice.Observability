@@ -66,12 +66,16 @@ jobs:
       - name: No private names, and the check finds one that is planted
         run: |
           set -euo pipefail
-          names="$(mktemp)"
-          grep -vE '^\s*(#|$)' .github/private-names.txt > "$names"
-          scan() { grep -rIn -F -f "$names" --exclude-dir=node_modules --exclude-dir=bin --exclude-dir=obj --exclude-dir=dist --exclude-dir=.angular --exclude=private-names.txt -- "$@"; }
-          planted="$(mktemp -d)"
-          head -n 1 "$names" > "$planted/planted.cs"
-          if ! scan "$planted" > /dev/null; then echo "::error::the leak check does not find a planted private name"; exit 1; fi
+          # Case-insensitive, and a name is a whole identifier or path: not part of a longer one (a name followed by more letters is another name).
+          patterns="$(mktemp)"
+          grep -vE '^\s*(#|$)' .github/private-names.txt | sed -e 's/[].[\\*^$+?(){}|]/\\&/g' -e 's/^/(^|[^A-Za-z0-9_])/' -e 's/$/($|[^A-Za-z0-9_])/' > "$patterns"
+          scan() { grep -rIniE -f "$patterns" --exclude-dir=node_modules --exclude-dir=bin --exclude-dir=obj --exclude-dir=dist --exclude-dir=.angular --exclude=private-names.txt -- "$@"; }
+          fixtures="$(mktemp -d)"
+          first="$(grep -vE '^\s*(#|$)' .github/private-names.txt | head -n 1)"
+          echo "using ${first,,}.slos;" > "$fixtures/lower-case.cs"
+          echo "using ${first}filing;" > "$fixtures/longer-name.cs"
+          found="$(scan "$fixtures" | cut -d: -f1 | xargs -r -n1 basename | sort -u | tr '\n' ' ')"
+          if [[ "$found" != "lower-case.cs " ]]; then echo "::error::the leak check must find the lower case name and not the longer one; it found: $found"; exit 1; fi
           if scan src test console deploy .github; then echo "::error::a private package or namespace name is in this repository (see .github/private-names.txt)"; exit 1; fi
           echo "No private names in src, test, console, deploy or .github."
 

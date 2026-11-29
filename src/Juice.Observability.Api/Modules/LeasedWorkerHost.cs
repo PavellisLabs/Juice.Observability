@@ -11,13 +11,15 @@ namespace Juice.Observability.Api.Modules
     {
         private TimeSpan? _interval;
 
-        public LeasedWorkerHost(string name, IServiceScopeFactory scopes, ILoggerFactory loggers)
-            : base(name, scopes, loggers.CreateLogger($"Juice.Observability.Modules.Workers.{name}"))
-        {
-        }
+        private readonly string _module;
 
-        // Apart from every core lease and lock, whatever the name (W-23): no name a module takes can be one of theirs.
-        protected override string? LeaseKeyName => "module:" + Worker;
+        public LeasedWorkerHost(string name, string module, IServiceScopeFactory scopes, ILoggerFactory loggers)
+            : base(name, scopes, loggers.CreateLogger($"Juice.Observability.Modules.Workers.{name}"))
+            => _module = module;
+
+        // Apart from every core lease and lock, whatever the name (W-23): no name a module takes can be one of theirs. One exception: the slos
+        // module's counter keeps the lease the core's counter always held, so a rolling upgrade has one counter, not two.
+        protected override string? LeaseKeyName => CoreServices.LeasedWorkerStatus.LeaseNameOf(_module, Worker);
 
         protected override TimeSpan Interval => _interval ??= ReadInterval();
 
@@ -44,7 +46,7 @@ namespace Juice.Observability.Api.Modules
         public IHostedService Create(LeasedWorkerRegistration registration)
         {
             WorkerPulse.Declare(registration.Name);
-            return (IHostedService)ActivatorUtilities.CreateInstance(services, typeof(LeasedWorkerHost<>).MakeGenericType(registration.WorkerType), registration.Name);
+            return (IHostedService)ActivatorUtilities.CreateInstance(services, typeof(LeasedWorkerHost<>).MakeGenericType(registration.WorkerType), registration.Name, registration.Module);
         }
     }
 }

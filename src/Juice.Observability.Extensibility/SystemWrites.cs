@@ -5,8 +5,8 @@ namespace Juice.Observability.Extensibility;
 /// change events of the platform tenant, actor <c>platform</c>. Scoped. They join the transaction of the module's own contexts, as <see cref="IModuleMutation"/>
 /// does for a request: <see cref="SaveAsync"/> saves the module's contexts of the scope and the core's records together, or none.
 /// <para>
-/// Resolve it with the module's name as the key (<c>[FromKeyedServices("slos")]</c>) to have the operation checked against that module. Without a key, the
-/// operation's prefix must be the name of a module composed in the host (never the core's).
+/// Resolved only with the module's name as the key (<c>[FromKeyedServices("slos")]</c>); the operation is checked against that module, and its change events carry
+/// the attribute <c>module</c>. There is no unkeyed form.
 /// </para>
 /// </summary>
 public interface IModuleSystemWrites
