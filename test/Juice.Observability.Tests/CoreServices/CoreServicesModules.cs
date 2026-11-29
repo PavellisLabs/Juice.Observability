@@ -40,7 +40,7 @@ namespace Juice.Observability.Tests.CoreServices
         public void ConfigureServices(IModuleServicesBuilder module) => module.AddAlertSource("Burn");
     }
 
-    /// <summary>What <c>Modules:slos:Internal=false</c> makes room for: a module named <c>slos</c> with the counter's worker, the Console routes and the burn claim.</summary>
+    /// <summary>A module named <c>slos</c> with the counter's worker, the Console routes and the burn claim.</summary>
     public sealed class ExternalSlos : IObservabilityModule
     {
         public ModuleInfo Info { get; } = new(External.Name, "Service level objectives", "2.0.0", "[2.0.0,3.0.0)");
@@ -53,7 +53,7 @@ namespace Juice.Observability.Tests.CoreServices
         }
     }
 
-    /// <summary>A reserved name that the switch doesn't free (the core's own agents module).</summary>
+    /// <summary>A reserved name (the core's own agents module).</summary>
     public sealed class ReservedAgents : IObservabilityModule
     {
         public ModuleInfo Info { get; } = new("agents", "Agents", "1.0.0", "[2.0.0,3.0.0)");

@@ -40,8 +40,8 @@ namespace Juice.Observability.Data
     /// What the platform's workers report about themselves (Phase 11 R4, R6), under the platform's meter <c>Juice.Observability</c>:
     /// <list type="bullet">
     /// <item><c>juice.observability.worker.passes</c> and <c>juice.observability.worker.pass.duration</c>: each pass of a worker that runs in
-    /// passes (discovery, health, SLO counting, notifications, action requests, the platform sampler), with its
-    /// outcome: <c>success</c>, <c>partial</c> (done, but part of it failed, such as one SLO of many), <c>failure</c>, or <c>canceled</c> (the
+    /// passes (discovery, health, notifications, action requests, the platform sampler), with its
+    /// outcome: <c>success</c>, <c>partial</c> (done, but part of it failed, such as one integration of many), <c>failure</c>, or <c>canceled</c> (the
     /// host stopping);</item>
     /// <item><c>juice.observability.worker.pass.age</c>: how long the pass in progress has run (0 between passes), so a pass stuck in a query shows;</item>
     /// <item><c>juice.observability.worker.since_last_pass</c>: seconds since this replica's last pass ended: while it holds the lease, or always
@@ -60,7 +60,7 @@ namespace Juice.Observability.Data
         /// switched off, unless every live replica says it is off.
         /// </summary>
         public static readonly IReadOnlyList<string> KnownWorkers =
-            ["action-requests", "discovery", "health", "notifications-holds", "notifications-release", "rules", "sampler", "slos"];
+            ["action-requests", "discovery", "health", "notifications-holds", "notifications-release", "rules", "sampler"];
 
         /// <summary>The known workers that run in every replica, without a lease.</summary>
         public static readonly IReadOnlySet<string> UnleasedWorkers = new HashSet<string> { "sampler" };
@@ -280,7 +280,7 @@ namespace Juice.Observability.Data
 
             public void Succeeded() => _outcome = "success";
 
-            /// <summary>Finished, but part of the work failed (one SLO of many, say): logged by the worker.</summary>
+            /// <summary>Finished, but part of the work failed (one item of many, say): logged by the worker.</summary>
             public void Partial() => _outcome = "partial";
 
             /// <summary>Nothing to do this time: a heartbeat only, as <see cref="Tick"/>; no pass is counted or timed.</summary>

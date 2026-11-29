@@ -31,7 +31,7 @@ namespace Juice.Observability.Tests.Modules
         {
             var all = new Dictionary<string, string?>
             {
-                ["Platform:TenantKey"] = LocalStack.TenantKey, ["Discovery:Enabled"] = "false", ["Health:Enabled"] = "false", ["Rules:Enabled"] = "false", ["Slos:Enabled"] = "false",
+                ["Platform:TenantKey"] = LocalStack.TenantKey, ["Discovery:Enabled"] = "false", ["Health:Enabled"] = "false", ["Rules:Enabled"] = "false",
                 ["Notifications:Stages:Run"] = "false", ["Notifications:ReleasePassInterval"] = "01:00:00", ["Notifications:HoldPassInterval"] = "01:00:00",
             };
             if (database is not null)

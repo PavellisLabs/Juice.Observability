@@ -1,10 +1,8 @@
-using System.Globalization;
 using System.Text.Json;
 using Juice.Observability.Api;
 using Juice.Observability.Api.Modules;
 using Juice.Observability.Data;
 using Juice.Observability.Extensibility;
-using Juice.Observability.Slos;
 using Juice.Observability.Tests.ModuleData;
 using Juice.Observability.Tests.Modules;
 using Juice.Observability.Tests.Workers;
@@ -30,7 +28,7 @@ namespace Juice.Observability.Tests.CoreServices
 
         private static Dictionary<string, string?> Settings(params (string Key, string Value)[] extra)
         {
-            var all = new Dictionary<string, string?>(CompositionTests.SwitchOff);
+            var all = new Dictionary<string, string?>();
             foreach (var (key, value) in extra)
             {
                 all[key] = value;
@@ -38,7 +36,7 @@ namespace Juice.Observability.Tests.CoreServices
             return all;
         }
 
-        /// <summary>The core with <c>Modules:slos:Internal=false</c> and an external <c>slos</c> module (or what <paramref name="compose"/> adds).</summary>
+        /// <summary>The core with an external <c>slos</c> module (or what <paramref name="compose"/> adds).</summary>
         private static Task<ModuleTestHost> HostAsync(ScratchDatabase database, Action<WebApplicationBuilder>? compose = null, bool hosted = false, Dictionary<string, string?>? settings = null)
             => ModuleTestHost.StartAsync(compose ?? (Action<WebApplicationBuilder>)(b => b.AddObservabilityModule<ExternalSlos>()), database, hosted, settings ?? Settings());
 
@@ -46,10 +44,6 @@ namespace Juice.Observability.Tests.CoreServices
 
         private static IModuleSystemWrites Writes(AsyncServiceScope scope, string module = External.Name) => scope.ServiceProvider.GetRequiredKeyedService<IModuleSystemWrites>(module);
 
-        /// <summary>The three burn rules as the 1.x core wrote them (the same numbers, and the cooldown its short windows give).</summary>
-        private static IReadOnlyList<ManagedRuleSpec> Burns() => [.. SloBurnAlerts.All.Select(a => new ManagedRuleSpec(a.RuleKey, a.Name, a.Severity == AlertSeverity.Critical ? "critical" : "warning",
-            SloBudget.BurnWindows.Single(w => w.Name == a.Long).Length, a.Rate, a.Rate, 1,
-            JsonDocument.Parse($"{{\"cooldown\":\"{SloBurnAlerts.Cooldown(a).ToString("c", CultureInfo.InvariantCulture)}\"}}").RootElement))];
 
         private static async Task<(int Rules, int Creates, int Updates, int Changes)> CountsAsync(ScratchDatabase database)
         {
@@ -69,7 +63,7 @@ namespace Juice.Observability.Tests.CoreServices
 
             await using (var scope = host.App.Services.CreateAsyncScope())
             {
-                var result = await Rules(scope, Burn).EnsureAsync(Burns(), Ct);
+                var result = await Rules(scope, Burn).EnsureAsync(BurnRules.Specs(), Ct);
                 Assert.Equal((3, 0), (result.Created, result.Updated));
                 Assert.Empty(result.Conflicts);
                 // Flushed in the scope's transaction, committed by the module's save: nothing else sees it before.
@@ -92,7 +86,7 @@ namespace Juice.Observability.Tests.CoreServices
             // Nothing differs: not one record more, not even an audit record.
             await using (var scope = host.App.Services.CreateAsyncScope())
             {
-                var again = await Rules(scope, Burn).EnsureAsync(Burns(), Ct);
+                var again = await Rules(scope, Burn).EnsureAsync(BurnRules.Specs(), Ct);
                 Assert.Equal((0, 0), (again.Created, again.Updated));
                 await Writes(scope).SaveAsync(Ct);
             }
@@ -108,7 +102,7 @@ namespace Juice.Observability.Tests.CoreServices
             Dictionary<string, string> before;
             await using (var db = database.Context())
             {
-                await SloBurnAlerts.EnsureRulesAsync(db, await TenantAsync(database), DateTimeOffset.UtcNow, [], Ct);
+                await BurnRules.EnsureRulesAsync(db, await TenantAsync(database), DateTimeOffset.UtcNow, Ct);
                 await db.SaveChangesAsync(Ct);
                 before = await db.Rules.AsNoTracking().ToDictionaryAsync(r => r.Key, r => r.DefinitionHash, Ct);
             }
@@ -118,7 +112,7 @@ namespace Juice.Observability.Tests.CoreServices
 
             await using (var scope = host.App.Services.CreateAsyncScope())
             {
-                var result = await Rules(scope, Burn).EnsureAsync(Burns(), Ct);
+                var result = await Rules(scope, Burn).EnsureAsync(BurnRules.Specs(), Ct);
                 Assert.Equal((0, 0), (result.Created, result.Updated));
                 await Writes(scope).SaveAsync(Ct);
             }
@@ -136,7 +130,7 @@ namespace Juice.Observability.Tests.CoreServices
             await using var database = await LocalStack.CreateDatabaseAsync();
             await using (var db = database.Context())
             {
-                await SloBurnAlerts.EnsureRulesAsync(db, await TenantAsync(database), DateTimeOffset.UtcNow, [], Ct);
+                await BurnRules.EnsureRulesAsync(db, await TenantAsync(database), DateTimeOffset.UtcNow, Ct);
                 await db.SaveChangesAsync(Ct);
                 (await db.Rules.SingleAsync(r => r.Key == SloBurnRules.SlowBurn, Ct)).Enabled = false;
                 await db.SaveChangesAsync(Ct);
@@ -144,7 +138,7 @@ namespace Juice.Observability.Tests.CoreServices
             await using var host = await HostAsync(database);
             await using (var scope = host.App.Services.CreateAsyncScope())
             {
-                var result = await Rules(scope, Burn).EnsureAsync(Burns(), Ct);
+                var result = await Rules(scope, Burn).EnsureAsync(BurnRules.Specs(), Ct);
                 Assert.Equal((0, 1), (result.Created, result.Updated));
                 await Writes(scope).SaveAsync(Ct);
             }
@@ -169,7 +163,7 @@ namespace Juice.Observability.Tests.CoreServices
 
             await using (var scope = host.App.Services.CreateAsyncScope())
             {
-                var result = await Rules(scope, Burn).EnsureAsync(Burns(), Ct);
+                var result = await Rules(scope, Burn).EnsureAsync(BurnRules.Specs(), Ct);
                 Assert.Equal((2, 0), (result.Created, result.Updated));
                 Assert.Equal(SloBurnRules.FastBurn, Assert.Single(result.Conflicts).Split('\'')[1]);
                 Assert.Equal([SloBurnRules.FastBurn], result.ConflictKeys);
@@ -192,7 +186,7 @@ namespace Juice.Observability.Tests.CoreServices
             async Task<ManagedRulesResult> ReplicaAsync()
             {
                 await using var scope = host.App.Services.CreateAsyncScope();
-                var result = await Rules(scope, Burn).EnsureAsync(Burns(), Ct);
+                var result = await Rules(scope, Burn).EnsureAsync(BurnRules.Specs(), Ct);
                 await Writes(scope).SaveAsync(Ct);
                 return result;
             }
@@ -241,7 +235,7 @@ namespace Juice.Observability.Tests.CoreServices
             await using (var scope = host.App.Services.CreateAsyncScope())
             {
                 _ = scope.ServiceProvider.GetRequiredService<DataSampleContext>();
-                Assert.Equal(3, (await Rules(scope, claim).EnsureAsync(Burns(), Ct)).Created);
+                Assert.Equal(3, (await Rules(scope, claim).EnsureAsync(BurnRules.Specs(), Ct)).Created);
             }
             Assert.Equal((0, 0, 0, 0), await CountsAsync(database));
 
@@ -249,7 +243,7 @@ namespace Juice.Observability.Tests.CoreServices
             await using (var scope = host.App.Services.CreateAsyncScope())
             {
                 var data = scope.ServiceProvider.GetRequiredService<DataSampleContext>();
-                await Rules(scope, claim).EnsureAsync(Burns(), Ct);
+                await Rules(scope, claim).EnsureAsync(BurnRules.Specs(), Ct);
                 data.Items.Add(new DataItem { Id = Guid.CreateVersion7(), TenantId = host.TenantId, Name = null! });
                 await Assert.ThrowsAnyAsync<DbUpdateException>(() => Writes(scope, "data-sample").SaveAsync(Ct));
             }
@@ -259,7 +253,7 @@ namespace Juice.Observability.Tests.CoreServices
             await using (var scope = host.App.Services.CreateAsyncScope())
             {
                 var data = scope.ServiceProvider.GetRequiredService<DataSampleContext>();
-                await Rules(scope, claim).EnsureAsync(Burns(), Ct);
+                await Rules(scope, claim).EnsureAsync(BurnRules.Specs(), Ct);
                 data.Items.Add(new DataItem { Id = Guid.CreateVersion7(), TenantId = host.TenantId, Name = "kept" });
                 await Writes(scope, "data-sample").SaveAsync(Ct);
             }
@@ -282,7 +276,7 @@ namespace Juice.Observability.Tests.CoreServices
             };
             await using (var db = database.Context())
             {
-                await SloBurnAlerts.EnsureRulesAsync(db, tenant, at, [], Ct);
+                await BurnRules.EnsureRulesAsync(db, tenant, at, Ct);
                 var user = new Rule { TenantId = tenant, Key = "user-errors", Name = "u", Template = RuleTemplate.ErrorRate, Definition = "{}", DefinitionHash = "u", ManagedBy = ManagedBy.Api, Enabled = false };
                 db.Rules.Add(user);
                 await db.SaveChangesAsync(Ct);
@@ -514,9 +508,13 @@ namespace Juice.Observability.Tests.CoreServices
 
         private static async Task SeedSloAsync(ScratchDatabase database)
         {
+            // The core has no entity for it any more: a row of the table its migrations still create, as a 1.x site left it.
+            var tenant = await TenantAsync(database);
             await using var db = database.Context();
-            db.Slos.Add(new Slo { TenantId = await TenantAsync(database), Key = "orders", Name = "orders", Sli = "Availability", Service = "shop/orders", Environment = "production", CurrentVersion = 1, CreatedAt = DateTimeOffset.UtcNow });
-            await db.SaveChangesAsync(Ct);
+            await db.Database.ExecuteSqlAsync($"""
+                INSERT INTO slos (id, tenant_id, key, name, category, sli, service, environment, current_version, retired, created_at)
+                VALUES ({Guid.CreateVersion7()}, {tenant}, 'orders', 'orders', 'Technical', 'Availability', 'shop/orders', 'production', 1, false, now())
+                """, Ct);
         }
 
         [Fact]
@@ -538,7 +536,7 @@ namespace Juice.Observability.Tests.CoreServices
             Assert.Equal(1, await ModuleDataTests.CountAsync(database, "SELECT count(*) FROM slos"));
             Assert.Equal(0, await ModuleDataTests.CountAsync(database, "SELECT count(*) FROM information_schema.schemata WHERE schema_name = 'slos'"));
 
-            // A module for it: nothing unclaimed, nothing logged. (With the switch on it is the core's own.)
+            // A module for it: nothing unclaimed, nothing logged.
             var claimed = new LogCapture();
             await using (var host = await HostAsync(database, b => { b.AddObservabilityModule<ExternalSlos>(); b.Services.AddSingleton<ILoggerProvider>(claimed); }))
             {
@@ -601,13 +599,13 @@ namespace Juice.Observability.Tests.CoreServices
             await using (var db = database.Context())
             {
                 // Burn rules and an open burn alert from the core era, and a user's rule of a built-in template.
-                await SloBurnAlerts.EnsureRulesAsync(db, tenant, at, [], Ct);
+                await BurnRules.EnsureRulesAsync(db, tenant, at, Ct);
                 db.Rules.Add(new Rule { TenantId = tenant, Key = "user-errors", Name = "u", Template = RuleTemplate.ErrorRate, Definition = "{}", DefinitionHash = "u", ManagedBy = ManagedBy.Api, Enabled = false });
                 await db.SaveChangesAsync(Ct);
                 var fast = await db.Rules.SingleAsync(r => r.Key == SloBurnRules.FastBurn, Ct);
                 var alert = new Alert
                 {
-                    TenantId = tenant, RuleId = fast.Id, DedupKey = SloBurnRules.DedupKey(fast.Key, "orders"), SubjectKey = "service:shop/orders@production", State = AlertState.Firing,
+                    TenantId = tenant, RuleId = fast.Id, DedupKey = BurnRules.DedupKey(fast.Key, "orders"), SubjectKey = "service:shop/orders@production", State = AlertState.Firing,
                     BreachStartedAt = at, FiredAt = at, LastEvaluatedAt = at, LastValue = 20, Severity = AlertSeverity.Critical,
                 };
                 db.Alerts.Add(alert);
@@ -629,12 +627,8 @@ namespace Juice.Observability.Tests.CoreServices
                 Assert.Equal(0, await db.AlertTransitions.CountAsync(Ct));
             }
 
-            // Claimed by a module, or by the core's own while the switch is on: installed.
+            // Claimed by a module: installed.
             await using (var host = await HostAsync(database))
-            {
-                Assert.True((await InstalledAsync(host)).All(r => r.Value));
-            }
-            await using (var host = await ModuleTestHost.StartAsync(null, database))
             {
                 Assert.True((await InstalledAsync(host)).All(r => r.Value));
             }
@@ -693,7 +687,7 @@ namespace Juice.Observability.Tests.CoreServices
             Dictionary<string, string> hashes;
             await using (var db = database.Context())
             {
-                await SloBurnAlerts.EnsureRulesAsync(db, await TenantAsync(database), DateTimeOffset.UtcNow, [], Ct);
+                await BurnRules.EnsureRulesAsync(db, await TenantAsync(database), DateTimeOffset.UtcNow, Ct);
                 await db.SaveChangesAsync(Ct);
                 hashes = await db.Rules.AsNoTracking().ToDictionaryAsync(r => r.Key, r => r.DefinitionHash, Ct);
                 // docs/deployment.md, rolling back: template ErrorRate, disabled, still platform-managed. Two of the three; the third is an enabled ErrorRate rule.
@@ -709,7 +703,7 @@ namespace Juice.Observability.Tests.CoreServices
             await using var host = await HostAsync(database);
             await using (var scope = host.App.Services.CreateAsyncScope())
             {
-                var specs = Burns().Append(Burns()[0] with { Key = "slo-other" }).ToList();
+                var specs = BurnRules.Specs().Append(BurnRules.Specs()[0] with { Key = "slo-other" }).ToList();
                 var result = await Rules(scope, Burn).EnsureAsync(specs, Ct);
                 // The two set aside are put back; the enabled one and the one under another key are conflicts.
                 Assert.Equal((0, 2, 2), (result.Created, result.Updated, result.Conflicts.Count));
@@ -743,7 +737,7 @@ namespace Juice.Observability.Tests.CoreServices
             await using var host = await HostAsync(database);
             await using (var scope = host.App.Services.CreateAsyncScope())
             {
-                var spec = Burns()[0] with { Key = IntegrationHealthRule.Key };
+                var spec = BurnRules.Specs()[0] with { Key = IntegrationHealthRule.Key };
                 var result = await Rules(scope, Burn).EnsureAsync([spec], Ct);
                 Assert.Equal((0, 0, 1), (result.Created, result.Updated, result.Conflicts.Count));
                 Assert.Equal([IntegrationHealthRule.Key], result.ConflictKeys);

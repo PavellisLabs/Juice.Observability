@@ -4,7 +4,6 @@ using Juice.Observability.Api.Integrations.Health;
 using Juice.Observability.Api.Endpoints;
 using Juice.Observability.Extensibility;
 using Juice.Observability.Notifications;
-using Juice.Observability.Slos;
 
 namespace Juice.Observability.Api.Modules
 {
@@ -35,24 +34,6 @@ namespace Juice.Observability.Api.Modules
         public void ConfigureServices(IModuleServicesBuilder module)
         {
         }
-    }
-
-    /// <summary>Service level objectives: <c>AddPlatformSlos</c> and the <c>/slos</c> endpoints, unchanged.</summary>
-    internal sealed class SlosModule : IInternalModule
-    {
-        public ModuleInfo Info { get; } = InternalModuleInfo.Of("slos", "Service level objectives");
-
-        public void ConfigureServices(IModuleServicesBuilder module)
-        {
-            // The host's composers for module data and alert sources: the first module to compose (this one, before any external) registers them.
-            module.Services.AddSingleton<IModuleDataComposer>(new Modules.ModuleData.ModuleDataComposerService());
-            module.Services.AddSingleton<IAlertSourceComposer>(new Modules.AlertSources.AlertSourceComposerService());
-            module.Services.AddPlatformSlos(module.Configuration);
-            // The burn alerts are the core's first alert source (core 2.0 M2): the SLO counter's evaluation applies its signals through it.
-            module.AddAlertSource(EvaluateSloBurnsHandler.Template);
-        }
-
-        public void MapEndpoints(IModuleEndpointsBuilder endpoints) => endpoints.Tenant.MapSloEndpoints();
     }
 
     /// <summary>Agents: <c>AddPlatformAgents</c>, the agent, action-request and bundle endpoints, and the agent listener's API.</summary>

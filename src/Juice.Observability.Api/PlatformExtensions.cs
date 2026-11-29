@@ -12,7 +12,6 @@ using Juice.Observability.Discovery;
 using Juice.Observability.Health;
 using Juice.Observability.Notifications;
 using Juice.Observability.Rules;
-using Juice.Observability.Slos;
 
 namespace Juice.Observability.Api
 {
@@ -25,12 +24,12 @@ namespace Juice.Observability.Api
     public static class PlatformExtensions
     {
         /// <summary>
-        /// Adds the rules and SLO files named by <c>Rules:File</c> and <c>Slos:File</c>: version-controlled
+        /// Adds the rules file named by <c>Rules:File</c>: version-controlled
         /// deployment configuration, loaded once at startup (requirements §6.1).
         /// </summary>
         public static IConfigurationManager AddJuiceObservabilityFiles(this IConfigurationManager configuration)
         {
-            foreach (var key in new[] { "Rules:File", "Slos:File" })
+            foreach (var key in new[] { "Rules:File" })
             {
                 if (configuration[key] is { Length: > 0 } file)
                 {
@@ -68,7 +67,7 @@ namespace Juice.Observability.Api
             services.AddPlatformHealth(configuration);
             services.AddPlatformRules(configuration);
             services.AddPlatformEvidence(configuration);
-            // The slos and agents modules, in the slot they always had: composed through the module contract (docs/extensibility.md), registering the same services.
+            // The agents and integrations modules, in the slot they always had: composed through the module contract (docs/extensibility.md), registering the same services.
             services.AddInternalModules(configuration);
             services.Configure<IntegrationOptions>(configuration.GetSection(IntegrationOptions.Section));
             services.AddPlatformAuthentication(configuration);
@@ -108,7 +107,6 @@ namespace Juice.Observability.Api
             services.AddMediatR(mediator => mediator
                 .RegisterServicesFromAssemblyContaining<EvaluateRule>()
                 .RegisterServicesFromAssemblyContaining<PlanNotifications>()
-                .RegisterServicesFromAssemblyContaining<EvaluateSloBurns>()
                 .RegisterServicesFromAssemblyContaining<ChangeRule>(includeNonPublicTypes: true));
             // Around the platform's own commands only: a product embedded in the host (the notification pipeline) has its own transaction.
             services.AddScoped(typeof(PlatformTransactionBehavior<,>));

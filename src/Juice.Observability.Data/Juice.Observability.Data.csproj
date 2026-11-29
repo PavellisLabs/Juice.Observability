@@ -22,7 +22,6 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Juice.Observability.Discovery" />
     <InternalsVisibleTo Include="Juice.Observability.Rules" />
-    <InternalsVisibleTo Include="Juice.Observability.Slos" />
     <InternalsVisibleTo Include="Juice.Observability.Api" />
     <InternalsVisibleTo Include="Juice.Observability.Tests" />
   </ItemGroup>

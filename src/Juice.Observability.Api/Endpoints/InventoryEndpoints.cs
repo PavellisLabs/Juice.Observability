@@ -110,7 +110,7 @@ namespace Juice.Observability.Api.Endpoints
             tenant.MapSilenceEndpoints();
             tenant.MapIncidentEndpoints();
             tenant.MapSuggestionEndpoints();
-            // The slos and agents modules (tenant root), and every external module under {tenant}/{name}; /modules.
+            // The agents module (tenant root), and every external module under {tenant}/{name}; /modules.
             Modules.ModuleEndpoints.Map(api, tenant);
             tenant.MapTelemetryEndpoints();
             return app;

@@ -10,26 +10,17 @@ namespace Juice.Observability.Api.Modules
     /// </summary>
     internal static class ModuleComposer
     {
-        /// <summary>Creates the registry with <c>core</c>, then composes <c>slos</c>, <c>agents</c> and <c>integrations</c> in the slot the platform always gave them.</summary>
+        /// <summary>Creates the registry with <c>core</c>, then composes <c>agents</c> and <c>integrations</c> in the slot the platform always gave them.</summary>
         public static IServiceCollection AddInternalModules(this IServiceCollection services, IConfiguration configuration)
         {
-            // Modules:slos:Internal (default true; temporary, core 2.0 M4): off, the core composes no slos module of its own, and the name is free for the external one.
-            var internalSlos = configuration.GetValue("Modules:slos:Internal", true);
-            var registry = new ModuleRegistry { InternalSlos = internalSlos };
+            var registry = new ModuleRegistry();
             services.AddSingleton(registry);
             services.AddScoped<IModuleMutations, ModuleMutations>();
             CoreServices.CoreServicesComposition.Add(services);
             ComposeInternal(services, configuration, registry, new CoreModule(), InternalConsoleManifests.Core);
-            if (internalSlos)
-            {
-                ComposeInternal(services, configuration, registry, new SlosModule(), InternalConsoleManifests.Slos);
-            }
-            else
-            {
-                // The slos module registers the host's composers for module data and alert sources, the first to compose; without it they are registered here.
-                services.AddSingleton<IModuleDataComposer>(new Modules.ModuleData.ModuleDataComposerService());
-                services.AddSingleton<IAlertSourceComposer>(new Modules.AlertSources.AlertSourceComposerService());
-            }
+            // The host's composers for module data and alert sources, before any module composes.
+            services.AddSingleton<IModuleDataComposer>(new Modules.ModuleData.ModuleDataComposerService());
+            services.AddSingleton<IAlertSourceComposer>(new Modules.AlertSources.AlertSourceComposerService());
             ComposeInternal(services, configuration, registry, new AgentsModule(), InternalConsoleManifests.Agents);
             ComposeInternal(services, configuration, registry, new IntegrationsModule(), InternalConsoleManifests.Integrations);
             return services;
@@ -52,8 +43,7 @@ namespace Juice.Observability.Api.Modules
             var info = module.Info ?? throw new ModuleCompositionException($"Module {typeof(T).FullName} has no Info.");
             var name = info.Name ?? "";
 
-            // Reserved names stay refused but one: with the core's own slos module off (Modules:slos:Internal), the external module that took the feature over is 'slos'.
-            if (ModuleValidation.Info(info, allowReserved: name == "slos" && !registry.InternalSlos) is { } invalid)
+            if (ModuleValidation.Info(info) is { } invalid)
             {
                 throw new ModuleCompositionException($"Module '{name}' is refused: {invalid}");
             }
@@ -69,7 +59,7 @@ namespace Juice.Observability.Api.Modules
             {
                 throw new ModuleCompositionException($"Module '{name}' is refused: a module of that name is already composed.");
             }
-            if (registry.CoreSegments.Contains(name))
+            if (CoreRouteSegments.All.Contains(name))
             {
                 throw new ModuleCompositionException($"Module '{name}' is refused: '{name}' is a route of the core under /api/v1/tenants/{{tenantId}}.");
             }
@@ -179,7 +169,7 @@ namespace Juice.Observability.Api.Modules
         {
             foreach (var key in manifest.Menu.Select(m => m.Key))
             {
-                if (registry.IsReservedMenuKey(key))
+                if (InternalConsoleManifests.IsReservedMenuKey(key))
                 {
                     return $"the menu key '{key}' is one of the core's";
                 }
@@ -201,7 +191,7 @@ namespace Juice.Observability.Api.Modules
             foreach (var path in manifest.Routes.Select(r => r.Path).Concat(manifest.Menu.Select(m => m.Route)))
             {
                 var segment = InternalConsoleManifests.FirstSegment(path);
-                if (registry.IsReservedSegment(segment))
+                if (InternalConsoleManifests.ReservedFirstSegments.Contains(segment))
                 {
                     return $"the route '{path}' starts with '{segment}', which a core page uses";
                 }

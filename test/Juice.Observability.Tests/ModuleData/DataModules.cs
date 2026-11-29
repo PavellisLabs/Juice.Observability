@@ -207,10 +207,18 @@ namespace Juice.Observability.Tests.ModuleData
         public void ConfigureServices(IModuleServicesBuilder module) => module.AddAlertSource("source-twice.burn").AddAlertSource("source-twice.burn");
     }
 
-    /// <summary>The core's own template is the slos module's.</summary>
+    /// <summary>Claims the core's moved template, as the module that took SLOs over does.</summary>
     public sealed class SloBurnSourceModule : IObservabilityModule
     {
         public ModuleInfo Info { get; } = new("source-slo", "Slo", "1.0.0", "[2.0.0,3.0.0)");
+
+        public void ConfigureServices(IModuleServicesBuilder module) => module.AddAlertSource("SloBurn");
+    }
+
+    /// <summary>A second claim of the same moved template.</summary>
+    public sealed class SloBurnSecondModule : IObservabilityModule
+    {
+        public ModuleInfo Info { get; } = new("source-slo-two", "Slo two", "1.0.0", "[2.0.0,3.0.0)");
 
         public void ConfigureServices(IModuleServicesBuilder module) => module.AddAlertSource("SloBurn");
     }

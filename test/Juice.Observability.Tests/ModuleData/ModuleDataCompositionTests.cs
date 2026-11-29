@@ -137,8 +137,10 @@ namespace Juice.Observability.Tests.ModuleData
         {
             Assert.Contains("registry", Refused<BuiltinSourceModule>().Message);
             Assert.Contains("already declared", Refused<TwiceSourceModule>().Message);
-            // SloBurn is declared by the slos module, once per host.
-            Assert.Contains("SloBurn", Refused<SloBurnSourceModule>().Message);
+            // SloBurn, the core's moved key, is claimed by one module per host: the second claim is refused (the first stands).
+            var claimed = Core();
+            claimed.AddObservabilityModule<SloBurnSourceModule>();
+            Assert.Contains("SloBurn", Assert.Throws<ModuleCompositionException>(() => claimed.AddObservabilityModule<SloBurnSecondModule>()).Message);
             // Another module's prefix is not its own.
             Assert.Contains("source-foreign.<name>", Refused<ForeignPrefixSourceModule>().Message);
             Core().AddObservabilityModule<SourceModule>();

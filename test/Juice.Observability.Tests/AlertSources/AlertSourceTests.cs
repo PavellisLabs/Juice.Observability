@@ -1,8 +1,8 @@
 using Juice.Observability.Api;
 using Juice.Observability.Data;
+using Juice.Observability.Tests.CoreServices;
 using Juice.Observability.Tests.ModuleData;
 using Juice.Observability.Extensibility;
-using Juice.Observability.Slos;
 using Juice.Observability.Tests.Modules;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -11,7 +11,7 @@ using static Juice.Observability.Tests.ProducerAdapterTests;
 namespace Juice.Observability.Tests.AlertSources
 {
     /// <summary>
-    /// The core's <see cref="IAlertSource"/> (the <c>SloBurn</c> template, the slos module's): it acts only on the platform-managed rules of its template, in the
+    /// The core's <see cref="IAlertSource"/> (the <c>SloBurn</c> template, claimed here by a test module named <c>slos</c>): it acts only on the platform-managed rules of its template, in the
     /// platform tenant, and commits an alert, its transitions and the outbox together (W-23). Local stack.
     /// </summary>
     [Trait("Milestone", "C2-M2")]
@@ -21,7 +21,7 @@ namespace Juice.Observability.Tests.AlertSources
 
         private const string Template = "SloBurn", RuleKey = SloBurnRules.FastBurn;
 
-        private static readonly string Dedup = SloBurnRules.DedupKey(RuleKey, "orders");
+        private static readonly string Dedup = BurnRules.DedupKey(RuleKey, "orders");
 
         private static readonly DateTimeOffset At = new(2026, 11, 28, 12, 0, 0, TimeSpan.Zero);
 
@@ -36,7 +36,7 @@ namespace Juice.Observability.Tests.AlertSources
         {
             await using var db = database.Context();
             var tenant = await TenantAsync(database);
-            await SloBurnAlerts.EnsureRulesAsync(db, tenant, DateTimeOffset.UtcNow, [], Ct);
+            await BurnRules.EnsureRulesAsync(db, tenant, DateTimeOffset.UtcNow, Ct);
             var service = new Service { TenantId = tenant, Namespace = "shop", Name = "orders", FirstSeen = DateTimeOffset.UtcNow, LastSeen = DateTimeOffset.UtcNow };
             var environment = new DeploymentEnvironment { TenantId = tenant, Key = "production", Type = EnvironmentType.Production, FirstSeen = DateTimeOffset.UtcNow, LastSeen = DateTimeOffset.UtcNow };
             db.Services.Add(service);
@@ -45,7 +45,7 @@ namespace Juice.Observability.Tests.AlertSources
             return (service.Id, environment.Id);
         }
 
-        private static Task<ModuleTestHost> HostAsync(ScratchDatabase database) => ModuleTestHost.StartAsync(null, database, hostedServices: false);
+        private static Task<ModuleTestHost> HostAsync(ScratchDatabase database) => ModuleTestHost.StartAsync(b => b.AddObservabilityModule<ExternalSlos>(), database, hostedServices: false);
 
         private static IAlertSource Source(IServiceScope scope) => scope.ServiceProvider.GetRequiredKeyedService<IAlertSource>(AlertSourceKeys.Key("slos", Template));
 
@@ -62,7 +62,7 @@ namespace Juice.Observability.Tests.AlertSources
         {
             LocalStack.RequireAvailable();
             await using var database = await LocalStack.CreateDatabaseAsync();
-            await using var host = await ModuleTestHost.StartAsync(b => b.AddObservabilityModule<SourceModule>(), database, hostedServices: false);
+            await using var host = await ModuleTestHost.StartAsync(b => { b.AddObservabilityModule<SourceModule>(); b.AddObservabilityModule<ExternalSlos>(); }, database, hostedServices: false);
             await using var scope = host.App.Services.CreateAsyncScope();
 
             // Sources are keyed by the module that declared them: the template alone names none, whoever asks.
@@ -298,7 +298,9 @@ namespace Juice.Observability.Tests.AlertSources
             LocalStack.RequireAvailable();
             await using var database = await LocalStack.CreateDatabaseAsync();
             await SeedAsync(database);
-            await using var factory = Factory(database);
+            // The API host has no module claiming SloBurn: the source a module claiming it would get is registered as the composer does.
+            await using var factory = Factory(database, s => s.AddKeyedScoped<IAlertSource>(AlertSourceKeys.Key("slos", Template), (services, _) => new Rules.PlatformAlertSource(Template,
+                services.GetRequiredService<PlatformDbContext>(), services, services.GetRequiredService<Microsoft.Extensions.Options.IOptions<Discovery.PlatformOptions>>(), services.GetRequiredService<TimeProvider>())));
             _ = factory.Server;
             await SilenceAsync(database);
 

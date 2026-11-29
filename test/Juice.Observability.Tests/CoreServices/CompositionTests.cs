@@ -15,23 +15,17 @@ namespace Juice.Observability.Tests.CoreServices
     {
         private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-        internal static readonly Dictionary<string, string?> SwitchOff = new() { ["Modules:slos:Internal"] = "false" };
-
-        private static WebApplicationBuilder Core(bool internalSlos = true)
+        private static WebApplicationBuilder Core()
         {
-            var builder = CoreHost.CreateBuilder(internalSlos ? null : SwitchOff);
+            var builder = CoreHost.CreateBuilder();
             builder.Services.AddJuiceObservability(builder.Configuration);
             return builder;
         }
 
-        /// <summary>The lines of a snapshot of the Modules tests, which is the base's.</summary>
-        private static string[] Snapshot(string file, [System.Runtime.CompilerServices.CallerFilePath] string here = "")
-            => File.ReadAllText(Path.Combine(Path.GetDirectoryName(here)!, "..", "Modules", file)).ReplaceLineEndings("\n").Split('\n', StringSplitOptions.RemoveEmptyEntries);
-
         [Fact]
         public void Moved_key_claimed_once_second_refused()
         {
-            var builder = Core(internalSlos: false);
+            var builder = Core();
             builder.AddObservabilityModule<ClaimA>();
             var second = Assert.Throws<ModuleCompositionException>(() => builder.AddObservabilityModule<ClaimB>());
             Assert.Contains("already declared", second.Message);
@@ -39,52 +33,40 @@ namespace Juice.Observability.Tests.CoreServices
             // A refused module leaves nothing of its claim behind.
             Assert.DoesNotContain(builder.Services, d => d.IsKeyedService && Equals(d.ServiceKey, AlertSourceKeys.Key("claim-b", External.Template)));
             Assert.DoesNotContain(builder.Services, d => d.ServiceType == typeof(ModuleAlertSourceDeclaration) && ((ModuleAlertSourceDeclaration)d.ImplementationInstance!).Module == "claim-b");
-
-            // While the core composes its own slos module, that one holds the claim.
-            var on = Assert.Throws<ModuleCompositionException>(() => Core().AddObservabilityModule<ClaimA>());
-            Assert.Contains("already declared by module 'slos'", on.Message);
         }
 
         [Fact]
         public void Unmoved_unprefixed_template_refused()
         {
-            var e = Assert.Throws<ModuleCompositionException>(() => Core(internalSlos: false).AddObservabilityModule<UnmovedClaim>());
+            var e = Assert.Throws<ModuleCompositionException>(() => Core().AddObservabilityModule<UnmovedClaim>());
             Assert.Contains("'claim-c.<name>'", e.Message);
         }
 
         [Fact]
-        public void Internal_switch_off_no_slo_routes_workers_manifest_or_claim()
+        public void Core_only_no_slo_routes_workers_manifest_or_claim()
         {
-            var builder = Core(internalSlos: false);
-            var services = builder.Services;
+            var builder = Core();
             using var app = builder.Build();
             app.MapJuiceObservability();
 
-            // The base's routes and hosted services, less the SLO lines.
-            Assert.Equal(Snapshot("core-routes.snapshot.txt").Where(l => !l.Contains("}/slos")), CoreHost.Routes(app).Where(r => !r.Contains(" /api/v1/modules |")));
-            Assert.Equal(Snapshot("hosted-services.snapshot.txt").Where(l => !l.Contains(".Slos.")), CoreHost.HostedServices(services, app.Services));
+            // The base's routes and hosted services are the snapshots, which hold no SLO line.
+            Assert.DoesNotContain(CoreHost.Routes(app), r => r.Contains("}/slos"));
+            Assert.DoesNotContain(CoreHost.HostedServices(builder.Services, app.Services), l => l.Contains(".Slos."));
 
             var registry = app.Services.GetRequiredService<ModuleRegistry>();
             Assert.False(registry.Has("slos"));
             Assert.DoesNotContain(registry.Entries, e => e.Manifest?.Routes.Any(r => r.Path.StartsWith("slos", StringComparison.Ordinal)) == true
                 || e.Manifest?.Menu.Any(m => m.Key == "slos") == true);
-            Assert.DoesNotContain("slos", registry.CoreSegments);
+            Assert.DoesNotContain("slos", CoreRouteSegments.All);
             using var scope = app.Services.CreateScope();
-            Assert.Null(scope.ServiceProvider.GetKeyedService<Juice.Observability.Extensibility.IAlertSource>(AlertSourceKeys.Key("slos", External.Template)));
+            Assert.Null(scope.ServiceProvider.GetKeyedService<IAlertSource>(AlertSourceKeys.Key("slos", External.Template)));
             Assert.DoesNotContain(app.Services.GetServices<ModuleAlertSourceDeclaration>(), d => d.Template == External.Template);
-
-            // And with the switch on the base is as it was: the slos routes, the counter and the claim.
-            var on = Core();
-            using var core = on.Build();
-            core.MapJuiceObservability();
-            Assert.Contains(CoreHost.Routes(core), r => r.Contains("}/slos |"));
-            Assert.Contains("slos", core.Services.GetRequiredService<ModuleRegistry>().CoreSegments);
         }
 
         [Fact]
-        public void Switch_off_external_slos_name_allowed_switch_on_refused()
+        public void External_slos_name_is_free_and_the_other_reserved_names_stay_the_cores()
         {
-            var off = Core(internalSlos: false);
+            var off = Core();
             off.AddObservabilityModule<ExternalSlos>();
             using var app = off.Build();
             app.MapJuiceObservability();
@@ -100,13 +82,8 @@ namespace Juice.Observability.Tests.CoreServices
             Assert.NotNull(scope.ServiceProvider.GetKeyedService<IManagedAlertRules>(AlertSourceKeys.Key(External.Name, External.Template)));
             Assert.NotNull(scope.ServiceProvider.GetKeyedService<IModuleSystemWrites>(External.Name));
 
-            // Switched on, the core's own module has the name, the routes and the worker.
-            var e = Assert.Throws<ModuleCompositionException>(() => Core().AddObservabilityModule<ExternalSlos>());
-            Assert.Contains("slos", e.Message);
-
-            // Only that name is freed: the other reserved names stay the core's.
-            Assert.Contains("reserved", Assert.Throws<ModuleCompositionException>(() => Core(internalSlos: false).AddObservabilityModule<ReservedAgents>()).Message);
-            Assert.Contains("reserved", Assert.Throws<ModuleCompositionException>(() => Core(internalSlos: false).AddObservabilityModule<ReservedPlatform>()).Message);
+            Assert.Contains("reserved", Assert.Throws<ModuleCompositionException>(() => Core().AddObservabilityModule<ReservedAgents>()).Message);
+            Assert.Contains("reserved", Assert.Throws<ModuleCompositionException>(() => Core().AddObservabilityModule<ReservedPlatform>()).Message);
         }
 
         [Fact]
@@ -121,7 +98,7 @@ namespace Juice.Observability.Tests.CoreServices
             var mine = scope.ServiceProvider.GetRequiredKeyedService<ILeasedWorkerStatus>("wrk");
 
             // Another module's worker, a worker of the core, one nobody registered: refused before anything is asked of the database.
-            foreach (var name in new[] { "other", "rules", "slos", "discovery", "nobody" })
+            foreach (var name in new[] { "other", "rules", "discovery", "nobody" })
             {
                 await Assert.ThrowsAsync<ArgumentException>(() => mine.IsHeldAsync(name, Ct));
             }
@@ -149,14 +126,9 @@ namespace Juice.Observability.Tests.CoreServices
         public async Task Modules_answers_db_down_unclaimed_null()
         {
             // No database behind the host: the probe can't say, so /modules says nothing about unclaimed (null), and still answers.
-            await using var off = await ModuleTestHost.StartAsync(settings: SwitchOff);
-            await off.App.Services.GetRequiredService<ModuleRegistry>().Probed!;
-            Assert.Null(await UnclaimedAsync(off));
-
-            // With the core's own slos module there is nothing to probe: none, with no database access.
-            await using var on = await ModuleTestHost.StartAsync();
-            await on.App.Services.GetRequiredService<ModuleRegistry>().Probed!;
-            Assert.Empty((await UnclaimedAsync(on))!);
+            await using var host = await ModuleTestHost.StartAsync();
+            await host.App.Services.GetRequiredService<ModuleRegistry>().Probed!;
+            Assert.Null(await UnclaimedAsync(host));
         }
 
         internal static async Task<string[]?> UnclaimedAsync(ModuleTestHost host)
