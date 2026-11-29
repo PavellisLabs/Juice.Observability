@@ -18,7 +18,8 @@ namespace Juice.Observability.Discovery
         {
             if (keys.Count == 0) return [];
             var existing = await db.Environments.Where(e => e.TenantId == tenantId && keys.Contains(e.Key)).ToDictionaryAsync(e => e.Key, cancellationToken);
-            var missing = keys.Where(k => !existing.ContainsKey(k)).ToList();
+            // In key order, so two callers inserting overlapping sets take their locks in the same order and cannot deadlock.
+            var missing = keys.Distinct().Order(StringComparer.Ordinal).Where(k => !existing.ContainsKey(k)).ToList();
             foreach (var key in missing)
             {
                 var id = Guid.CreateVersion7();
