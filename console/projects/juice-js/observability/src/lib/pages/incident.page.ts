@@ -51,7 +51,7 @@ const MOVES: Record<string, string[]> = {
         <h2>Assignee</h2>
         <p data-testid="incident-assignee-name"><strong>{{ assigned(d).incident?.assignee?.name ?? 'Unassigned' }}</strong>
           @if (assigned(d).incident?.assignedAt; as at) { <span class="jc-muted"> since {{ at | date: 'MMM d, HH:mm' }}</span> }</p>
-        @if (d.incident.state !== 'Resolved') {
+        @if (d.incident.state !== 'Resolved' && canOperate()) {
           <form class="jc-form" (ngSubmit)="assign(selected())">
             <mat-form-field subscriptSizing="dynamic" class="jc-field-wide"><mat-label>Assign to</mat-label>
               <mat-select name="assignee" data-testid="incident-assignee-select" [ngModel]="selected()" (ngModelChange)="picked.set($event)">
@@ -113,7 +113,7 @@ export class IncidentPage {
   protected readonly ctx = inject(ContextService);
   private readonly api = inject(ApiService);
   private readonly assignApi = inject(IncidentAssignmentApi);
-  private readonly canOperate = inject(OBSERVABILITY_CAN_OPERATE);
+  protected readonly canOperate = inject(OBSERVABILITY_CAN_OPERATE);
   readonly id = input.required<string>();
   protected text = '';
   protected readonly me = ASSIGN_TO_ME;

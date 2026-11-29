@@ -63,7 +63,7 @@ isn't sampled. The compose stack (`docker-compose.yml`) and `scripts/run-api.sh`
     .NET 10 and Npgsql publish themselves.
 - **Attribute keys** are cut to an allowlist on every one of those meters' instruments (`PlatformTelemetry.AllowedKeys`, R3):
   - **Kept:** the platform's own fixed sets (`worker`, `caller`, `outcome`, `kind`, `state`, `user`, `disk`, `table`, `subject_type`,
-    `template`, `queued`, `reason`, `type`) and the standard instruments' bounded keys (`http.request.method`, `http.response.status_code`,
+    `template`, `queued`, `reason`; `type` only on `juice.incident.notices`) and the standard instruments' bounded keys (`http.request.method`, `http.response.status_code`,
     `http.route`, `error.type`, `gc.heap.generation`, `cpu.mode`, `db.client.connection.state`).
   - **Dropped:** everything else, such as a webhook receiver's host (`server.address`), URLs, and a connection pool's name (it comes
     from its connection string).

@@ -85,11 +85,11 @@ namespace Juice.Observability.Tests.Incidents
         }
 
         /// <summary>A person the inbox recorded for the deployment's tenant, with one role seen at <paramref name="seen"/>.</summary>
-        private static async Task RecordAsync(Host host, string subject, string name, string role, DateTimeOffset seen)
+        private static async Task RecordAsync(Host host, string subject, string name, string role, DateTimeOffset seen, Guid? pipelineTenant = null)
         {
             await using var scope = host.Factory.Services.CreateAsyncScope();
             var db = scope.ServiceProvider.GetRequiredService<NotificationsDbContext>();
-            var tenant = InboxHostTests.Tenant;
+            var tenant = pipelineTenant ?? InboxHostTests.Tenant;
             var person = new Subscriber { TenantId = tenant, Source = InboxPeople.OidcSource, ExternalId = subject, Name = name };
             db.Subscribers.Add(person);
             db.SubscriberRoles.Add(new SubscriberRole { TenantId = tenant, SubscriberId = person.Id, Role = role, SeenAt = seen });
@@ -220,6 +220,24 @@ namespace Juice.Observability.Tests.Incidents
             Assert.Equal("alice", named.GetProperty("assignee").GetProperty("name").GetString());
             await using var db = database.Context();
             Assert.Equal(3, (await db.AuditRecords.AsNoTracking().Where(a => a.Operation == "incident.assign" && a.Outcome == AuditOutcome.Failed).ToListAsync(Ct)).Count(a => a.Metadata["reason"] == "not_assignable"));
+        }
+
+        [Fact]
+        public async Task People_of_another_tenant_are_not_listed_or_assignable_Async()
+        {
+            LocalStack.RequireAvailable();
+            await using var database = await LocalStack.CreateDatabaseAsync();
+            await using var host = await StartAsync(database);
+            var id = await OpenAsync(host);
+            // An operator the inbox recorded under some other tenant of the notifications tables (not this deployment's): they match nothing here.
+            await RecordAsync(host, "foreign-operator", "Mallory", "operator", DateTimeOffset.UtcNow, pipelineTenant: Guid.CreateVersion7());
+            await RecordAsync(host, host.AdminSubject, "alice", "admin", DateTimeOffset.UtcNow);
+
+            var people = await Caller.JsonAsync(await host.Operator.GetAsync($"{host.Incidents}/assignees"));
+            Assert.Equal([host.AdminSubject], people.EnumerateArray().Select(p => p.GetProperty("subject").GetString()));
+            Assert.Equal(HttpStatusCode.BadRequest, (await AssignAsync(host, host.Operator, id, "foreign-operator")).StatusCode);
+            // And the platform's route of another tenant never reaches the list.
+            Assert.Equal(HttpStatusCode.Forbidden, (await host.Operator.GetAsync($"/api/v1/tenants/{Guid.CreateVersion7()}/incidents/assignees")).StatusCode);
         }
 
         [Fact]
