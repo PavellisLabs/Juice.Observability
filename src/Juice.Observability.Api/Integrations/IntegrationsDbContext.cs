@@ -32,6 +32,7 @@ namespace Juice.Observability.Api.Integrations
                 e.Property(i => i.Config).HasColumnType("jsonb");
                 e.Property(i => i.SecretRefs).HasColumnType("jsonb");
                 e.Property(i => i.Scope).HasColumnType("jsonb");
+                e.Property(i => i.Destinations).HasColumnType("jsonb").HasDefaultValueSql("'[]'::jsonb");
                 e.Property(i => i.LastValidation).HasColumnType("jsonb");
                 e.Property(i => i.State).HasConversion<string>().HasMaxLength(20);
                 e.Property(i => i.StateReason).HasMaxLength(500);

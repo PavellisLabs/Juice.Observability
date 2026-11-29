@@ -25,7 +25,7 @@ namespace Juice.Observability.Api.Integrations
                 detail ? Parse(i.Config) : null, detail ? Parse(i.Scope) : null,
                 detail ? JsonSerializer.Deserialize<Dictionary<string, string>>(i.SecretRefs) : null,
                 detail && i.LastValidation is not null ? JsonSerializer.Deserialize<ValidationDto>(i.LastValidation, JsonSerializerOptions.Web) : null,
-                i.CreatedBy, i.CreatedAt, i.UpdatedBy, i.UpdatedAt, Etag(i));
+                i.CreatedBy, i.CreatedAt, i.UpdatedBy, i.UpdatedAt, Etag(i), Outbound.IntegrationDestinations.ToDtos(i.Destinations));
         }
 
         private static JsonElement Parse(string json)

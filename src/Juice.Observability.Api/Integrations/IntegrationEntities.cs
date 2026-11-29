@@ -21,6 +21,12 @@ namespace Juice.Observability.Api.Integrations
         /// <summary>JSON object: declared secret name to <c>env:NAME</c> or <c>file:/path</c>.</summary>
         public string SecretRefs { get; set; } = "{}";
         public string Scope { get; set; } = "{}";
+
+        /// <summary>
+        /// JSON array (jsonb) of the host and port pairs the plugin may call (W-27); an instance from before I3 has none, so every outbound call is refused until an
+        /// admin lists a destination. Changing it bumps <see cref="Version"/>: a run holding the old list has its outcome dropped.
+        /// </summary>
+        public string Destinations { get; set; } = "[]";
         public int IntervalSeconds { get; set; }
         public IntegrationState State { get; set; } = IntegrationState.Configured;
         public string? StateReason { get; set; }
