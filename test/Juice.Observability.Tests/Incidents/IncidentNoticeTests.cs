@@ -351,8 +351,11 @@ namespace Juice.Observability.Tests.Incidents
             var client = new RecordingClient();
             await using var db = database.Context();
 
+            var seen = new List<(string Type, string Outcome)>();
+            using var listener = Listen(seen);
             await Sender(db, client).RunOnceAsync(Ct);
 
+            Assert.Equal([("opened", "sent"), ("assigned", "dropped"), ("assigned", "sent")], seen);   // the moved-on assignment is dropped, never "stale"
             Assert.Equal([IncidentTypes.Opened, IncidentTypes.Assigned], client.Sent.Select(r => r.Type));
             Assert.Equal("Frank", client.Sent[1].Data!.Value.GetProperty("incident").GetProperty("assignee").GetString());
             Assert.All(await EventsAsync(database), e => Assert.NotNull(e.NoticedAt));

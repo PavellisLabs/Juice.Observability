@@ -41,7 +41,7 @@ The leased `incident-notices` worker (one replica) reads the incidents' own appe
 - **Idempotent:** keyed `incident-event:<event id>` and correlated `incident:<id>`. An event is marked noticed in the transaction that sends it, so a
   retry, a crash or a second replica makes at most one notice per event.
 - **Dropped when stale:** an assignment that isn't the assignee any more, a resolve of an incident reopened since, an opened notice of one resolved since.
-  Counted `stale`. An event older than `Incidents:Notifications:MaxAge` (24 h) is given up and counted `failed`.
+  Counted `dropped`. An event older than `Incidents:Notifications:MaxAge` (24 h) is given up and counted `failed`.
 - **What they hold:** the incident's title, severity and state, the assignee's **name**, the actor and a link (`Notifications:ConsoleUrl`). Never a
   note's or a comment's text, and never the assignee's subject.
 - **No actions, no escalation:** the types are send-only (no `escalate` step, no policy label) and declare no actions, so nothing in the bell can change an
@@ -53,7 +53,7 @@ The leased `incident-notices` worker (one replica) reads the incidents' own appe
 Settings (`Incidents:Notifications`): `Enabled` (true; off, the worker marks events noticed and sends nothing), `PollInterval` (5 s, 1 s to 1 h),
 `MaxAge` (24 h, 1 minute to 30 days), `Batch` (100, 1 to 1000). Out of range refuses the host's start, naming the key.
 
-Metric: `juice_incident_notices_total{type,outcome}` (`type` is `opened`, `assigned` or `resolved`; `outcome` is `sent`, `dropped`, `stale`, `failed` or
+Metric: `juice_incident_notices_total{type,outcome}` (`type` is `opened`, `assigned` or `resolved`; `outcome` is `sent`, `dropped`, `failed` or
 `disabled`). See [platform-metrics.md](platform-metrics.md).
 
 ## Timeline
