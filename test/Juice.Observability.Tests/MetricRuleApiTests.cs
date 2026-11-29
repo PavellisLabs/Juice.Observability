@@ -53,6 +53,25 @@ namespace Juice.Observability.Tests
         }
 
         [Fact]
+        public async Task Create_delta_only_up_down_counter_says_quiet_Async()
+        {
+            LocalStack.RequireAvailable();
+            var metric = $"api.{_run}.updowndelta";
+            await LocalStack.SendAsync("metrics", OtlpMetrics.Sum([("service.name", "catalog-svc")], metric, OtlpMetrics.Delta, false, DateTimeOffset.UtcNow.AddMinutes(-10), [], (DateTimeOffset.UtcNow.AddMinutes(-1), 2)));
+            for (var i = 0; i < 100 && int.Parse(await LocalStack.ClickHouseAsync($"SELECT count() FROM otel.otel_metrics_sum WHERE MetricName = '{metric}'")) < 1; i++)
+                await Task.Delay(200, Ct);
+            await using var database = await LocalStack.CreateDatabaseAsync();
+            await using var factory = new ApiFactory(database);
+            using var client = factory.CreateClient();
+            var (_, _, admin, tenant) = await Caller.AllAsync(client, database);
+
+            var created = await Caller.JsonAsync(await admin.PostAsync($"/api/v1/tenants/{tenant}/rules", Body(metric, null)));
+
+            Assert.Equal("UpDownCounter", created.GetProperty("definition").GetProperty("metric").GetProperty("kind").GetString());
+            Assert.Equal(MetricCatalog.DeltaOnlyReason(metric), created.GetProperty("quiet").GetString());
+        }
+
+        [Fact]
         public async Task Create_kind_conflict_400_names_field_Async()
         {
             LocalStack.RequireAvailable();

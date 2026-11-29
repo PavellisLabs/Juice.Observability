@@ -54,6 +54,29 @@ namespace Juice.Observability.Rules
             return rows.ToDictionary(r => r.Name, r => r.At, StringComparer.Ordinal);
         }
 
+        private const string DeltaOnlyQuery = $"""
+            SELECT MetricName FROM otel.otel_metrics_sum
+            WHERE {Tenant} AND TimeUnix >= {From} AND TimeUnix < {To} AND MetricName IN {NamesParam} AND IsMonotonic = false
+            GROUP BY MetricName HAVING countIf(AggregationTemporality != 1) = 0 LIMIT {Limit}
+            """;
+
+        /// <summary>
+        /// Why a rule on an up-down counter that is reported only as deltas would never observe it: a delta reports changes, not a level, so the rule
+        /// has no value to compare. It reads after "Never observes:" in the Console.
+        /// </summary>
+        public static string DeltaOnlyReason(string metric) => $"metric {metric} is reported only as a delta up-down counter, which has no level to compare";
+
+        /// <summary>Which of <paramref name="names"/> the tenant reported in the window only as non-monotonic delta sums (no cumulative point at all).</summary>
+        public static async Task<IReadOnlySet<string>> DeltaOnlyAsync(ClickHouseTelemetrySource ch, string tenantKey, IReadOnlyCollection<string> names,
+            DateTimeOffset now, CancellationToken ct, TimeSpan? lookback = null)
+        {
+            var distinct = names.Distinct(StringComparer.Ordinal).ToArray();
+            if (distinct.Length == 0) return new HashSet<string>();
+            var rows = await ch.QueryAsync(DeltaOnlyQuery, new TelemetryWindow(tenantKey, now - (lookback ?? Lookback), now, distinct.Length),
+                r => r.GetString(0), ct, new Dictionary<string, object> { ["names"] = distinct });
+            return new HashSet<string>(rows, StringComparer.Ordinal);
+        }
+
         /// <summary>Which of <paramref name="names"/> the tenant reported in the last 24 h (or <c>lookback</c>): <see cref="LastSeenAsync"/>'s names.</summary>
         public static async Task<IReadOnlySet<string>> SeenAsync(ClickHouseTelemetrySource ch, string tenantKey, IReadOnlyCollection<string> names,
             DateTimeOffset now, CancellationToken ct, TimeSpan? lookback = null)

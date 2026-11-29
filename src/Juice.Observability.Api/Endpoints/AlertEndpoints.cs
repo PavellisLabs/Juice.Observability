@@ -68,7 +68,8 @@ namespace Juice.Observability.Api.Endpoints
             var now = clock.GetUtcNow();
             page = await MarkNeverObservedAsync(page, now, (names, lookback) => MetricCatalog.LastSeenAsync(clickHouse,
                 (string)http.Items[TelemetryEndpoints.TenantKeyItem]!, names, now, ct, lookback),
-                loggers.CreateLogger("Juice.Observability.Api.RuleList"), ct);
+                loggers.CreateLogger("Juice.Observability.Api.RuleList"), ct,
+                names => MetricCatalog.DeltaOnlyAsync(clickHouse, (string)http.Items[TelemetryEndpoints.TenantKeyItem]!, names, now, ct));
             return Results.Ok(new Page<RuleDto>(page, rows.Count > take ? new Cursor("r", rows[take - 1].Id).Encode() : null));
         }
 
@@ -78,7 +79,8 @@ namespace Juice.Observability.Api.Endpoints
         /// without these marks, logged once.
         /// </summary>
         internal static async Task<List<RuleDto>> MarkNeverObservedAsync(List<RuleDto> page, DateTimeOffset now,
-            Func<IReadOnlyCollection<string>, TimeSpan, Task<IReadOnlyDictionary<string, DateTimeOffset>>> lastSeenOf, Microsoft.Extensions.Logging.ILogger log, CancellationToken ct)
+            Func<IReadOnlyCollection<string>, TimeSpan, Task<IReadOnlyDictionary<string, DateTimeOffset>>> lastSeenOf, Microsoft.Extensions.Logging.ILogger log, CancellationToken ct,
+            Func<IReadOnlyCollection<string>, Task<IReadOnlySet<string>>>? deltaOnlyOf = null)
         {
             static bool Candidate(RuleDto r) => r.Quiet is null && r.Enabled && r.Definition is { Template: RuleTemplate.MetricThreshold, Metric.Name.Length: > 0 };
             var candidates = page.Where(Candidate).ToList();
@@ -88,8 +90,14 @@ namespace Juice.Observability.Api.Endpoints
                 var lookback = MetricCatalog.Lookback + candidates.Max(r => r.Definition.Window);
                 var last = await lastSeenOf(candidates.Select(r => r.Definition.Metric!.Name).Distinct().ToList(), lookback);
                 // Each rule against its own lookback: 24 h and its window, what a preview of it reads.
-                return [.. page.Select(r => Candidate(r) && !(last.TryGetValue(r.Definition.Metric!.Name, out var at) && at >= now - (MetricCatalog.Lookback + r.Definition.Window))
+                page = [.. page.Select(r => Candidate(r) && !(last.TryGetValue(r.Definition.Metric!.Name, out var at) && at >= now - (MetricCatalog.Lookback + r.Definition.Window))
                     ? r with { Quiet = $"metric {r.Definition.Metric.Name} has not been reported in the last 24 h" } : r)];
+                // An up-down counter reported only as deltas is seen but has no level to compare: its rule observes nothing.
+                var updown = page.Where(r => Candidate(r) && r.Definition.Metric!.Kind == MetricKind.UpDownCounter).Select(r => r.Definition.Metric!.Name).Distinct().ToList();
+                if (deltaOnlyOf is null || updown.Count == 0) return page;
+                var deltaOnly = await deltaOnlyOf(updown);
+                return [.. page.Select(r => Candidate(r) && r.Definition.Metric!.Kind == MetricKind.UpDownCounter && deltaOnly.Contains(r.Definition.Metric.Name)
+                    ? r with { Quiet = MetricCatalog.DeltaOnlyReason(r.Definition.Metric.Name) } : r)];
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {

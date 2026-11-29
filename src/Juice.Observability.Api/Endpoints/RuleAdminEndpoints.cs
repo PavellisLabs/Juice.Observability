@@ -107,6 +107,11 @@ namespace Juice.Observability.Api.Endpoints
                         {
                             metric.Kind = entry.Kind;
                             catalog = entry;
+                            if (entry.Kind == MetricKind.UpDownCounter && (await MetricCatalog.DeltaOnlyAsync(http.RequestServices.GetRequiredService<Discovery.ClickHouseTelemetrySource>(),
+                                tenantKey, [metric.Name], clock.GetUtcNow(), ct)).Contains(metric.Name))
+                            {
+                                unseen = MetricCatalog.DeltaOnlyReason(metric.Name);
+                            }
                         }
                     }
                     catch (Exception e) when (e is Discovery.TelemetryBusyException or Discovery.TelemetryUnavailableException && metric.Kind is not null)
