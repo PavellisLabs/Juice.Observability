@@ -24,5 +24,9 @@ public interface ICoreIncidents
     Task<IncidentMerge> MergeAsync(Guid alertId, Guid otherId, string? title, string? note, CancellationToken ct);
 }
 
-/// <summary>The incident the pair is in after the merge, or why nothing was merged (<see cref="IncidentId"/> is null then).</summary>
+/// <summary>
+/// The incident the pair is in after the merge, or why nothing was merged (<see cref="IncidentId"/> is null then): <see cref="Refused"/> is <c>not_found</c> (an
+/// alert is unknown or another tenant's), <c>incident_resolved</c> (the incident was resolved meanwhile), <c>incident_full</c> (at most 100 alerts) or
+/// <c>in_incidents</c> (both alerts are in unresolved incidents: move one by hand).
+/// </summary>
 public sealed record IncidentMerge(Guid? IncidentId, string? Refused);

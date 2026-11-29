@@ -123,6 +123,25 @@ namespace Juice.Observability.Api.Modules.CoreServices
             })];
         }
 
+        public async Task<IReadOnlyList<CoreServiceHealth>> ServiceHealthAsync(IReadOnlyCollection<Guid> serviceIds, CancellationToken ct)
+        {
+            ArgumentNullException.ThrowIfNull(serviceIds);
+            if (serviceIds.Count > MaxNames)
+            {
+                throw new ArgumentException($"At most {MaxNames} services in one call.", nameof(serviceIds));
+            }
+            var wanted = serviceIds.Distinct().ToList();
+            if (wanted.Count == 0)
+            {
+                return [];
+            }
+            var tenantId = await tenant.GetAsync(db, ct);
+            var rows = await db.HealthSnapshots.AsNoTracking()
+                .Where(h => h.TenantId == tenantId && h.SubjectType == HealthSubject.Service && h.EnvironmentId != null && wanted.Contains(h.SubjectId))
+                .Select(h => new { h.SubjectId, EnvironmentId = h.EnvironmentId!.Value, h.State }).ToListAsync(ct);
+            return [.. rows.OrderBy(r => r.SubjectId).ThenBy(r => r.EnvironmentId).Select(r => new CoreServiceHealth(r.SubjectId, r.EnvironmentId, r.State.ToString()))];
+        }
+
         private async Task<IReadOnlyList<CoreAlert>> ToCoreAsync(Guid tenantId, IReadOnlyList<Alert> alerts, CancellationToken ct)
         {
             if (alerts.Count == 0)

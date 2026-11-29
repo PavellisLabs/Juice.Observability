@@ -49,6 +49,16 @@ namespace Juice.Observability.Api.Modules.Listeners
             {
                 throw new ModuleCompositionException(Refused($"the path prefix must be '/{module}/' or a prefix that moved out of the core ({string.Join(", ", CoreMovedListenerPrefixes.All)})."));
             }
+            // The host's own first segments are never a module's: the API, the sign-in callback, the health checks, the notification pages, the tenant-root routes of the
+            // core and the Console's pages. Only a prefix that moved out of the core may sit on one (/agent/), and only for the module that claims it.
+            if (!moved && b.Services.LastOrDefault(d => d.ServiceType == typeof(ModuleRegistry))?.ImplementationInstance is ModuleRegistry registry)
+            {
+                var segment = spec.PathPrefix.Trim('/');
+                if (segment is "api" or "auth" or "health" or "notifications" or "agent" || registry.CoreSegments.Contains(segment) || registry.IsReservedSegment(segment))
+                {
+                    throw new ModuleCompositionException(Refused($"'{spec.PathPrefix}' starts with '{segment}', which the host uses."));
+                }
+            }
             // A prefix the core's own agent listener still serves is not a moved one to take: the core's route is there until its switch is off.
             if (moved && b.Configuration.GetValue(CoreMovedFeatures.SwitchKey(CoreMovedFeatures.Agents), true))
             {

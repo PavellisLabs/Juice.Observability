@@ -41,7 +41,16 @@ public interface ICoreDirectory
 
     /// <summary>The platform tenant's dependencies whose source is one of <paramref name="serviceIds"/> (at most 500; <see cref="ArgumentException"/> beyond), one edge each, by id.</summary>
     Task<IReadOnlyList<CoreEdge>> DependenciesAsync(IReadOnlyCollection<Guid> serviceIds, CancellationToken ct);
+
+    /// <summary>
+    /// The current health of the platform tenant's services, one row per service and environment it has a snapshot for (ordered by service, then environment).
+    /// Services of another tenant, and unknown ones, have none; at most 500 ids (<see cref="ArgumentException"/> beyond).
+    /// </summary>
+    Task<IReadOnlyList<CoreServiceHealth>> ServiceHealthAsync(IReadOnlyCollection<Guid> serviceIds, CancellationToken ct);
 }
+
+/// <summary>A service's health in one environment: <see cref="State"/> is <c>Healthy</c>, <c>Degraded</c>, <c>Unhealthy</c>, <c>Critical</c>, <c>Offline</c> or <c>Unknown</c>.</summary>
+public sealed record CoreServiceHealth(Guid ServiceId, Guid EnvironmentId, string State);
 
 public sealed record CoreService(Guid Id, string Namespace, string Name);
 

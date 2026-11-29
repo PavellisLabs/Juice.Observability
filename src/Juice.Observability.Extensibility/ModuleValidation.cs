@@ -18,7 +18,7 @@ internal static partial class ModuleValidation
     private static readonly HashSet<string> Reserved = new(StringComparer.Ordinal)
     {
         "core", "platform", "agents", "integrations", "modules", "tenants", "notifications", "inbox", "capacity", "correlation", "escalation",
-        "action-requests", "alerts", "applications", "changes", "environments", "escalation-policies", "health", "incidents",
+        "action-requests", "agent", "alerts", "api", "applications", "auth", "changes", "environments", "escalation-policies", "health", "incidents",
         "load-runs", "resources", "rules", "search", "silences", "telemetry", "timeline", "topology",
     };
 
