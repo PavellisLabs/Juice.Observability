@@ -18,11 +18,13 @@ services:
       - "127.0.0.1:${E2E_PLATFORM_OTLP_PORT}:4319"
       - "127.0.0.1:${E2E_COLLECTOR_METRICS_PORT}:8888"
       - "127.0.0.1:${E2E_COLLECTOR_HEALTH_PORT}:13133"
+      - "127.0.0.1:${E2E_INTEGRATIONS_OTLP_PORT}:4320"
 
   otel-collector-test:
     ports: !override
       - "127.0.0.1:${E2E_TEST_COLLECTOR_PORT}:4318"
       - "127.0.0.1:${E2E_TEST_COLLECTOR_METRICS_PORT}:8888"
+      - "127.0.0.1:${E2E_TEST_INTEGRATIONS_PORT}:4320"
 
   # The stack's folder is a copy, so the base file's ../host-collector is not beside it: run-all.sh copies it to ./host-collector.
   host-collector:

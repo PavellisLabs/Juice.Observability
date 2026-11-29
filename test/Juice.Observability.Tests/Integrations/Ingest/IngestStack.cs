@@ -9,23 +9,21 @@ namespace Juice.Observability.Tests.Integrations.Ingest
 {
     /// <summary>
     /// The local stack's test Collector, seen from the integration ingest tests: its integration receiver (4320), its application receiver (4318),
-    /// ClickHouse, and the integration token file. Ports default to the stack's (14320, 14318, 8123) and can be moved with
-    /// <c>JUICE_I3_INGEST_PORT</c>, <c>JUICE_I3_APP_PORT</c> and <c>JUICE_I3_CLICKHOUSE_PORT</c> for a stack run under another compose project
-    /// (<c>JUICE_I3_COMPOSE</c> holds the compose arguments used to restart the test Collector, default <c>--profile test</c>).
+    /// ClickHouse, and the integration token file. Where they are comes from <see cref="LocalStack"/> (<c>JUICE_STACK_*</c>), the one mechanism the e2e
+    /// harness uses too; the test Collector is restarted with <c>docker compose</c> in the stack folder, under the caller's <c>COMPOSE_PROJECT_NAME</c>.
     /// Tests call <see cref="RequireAvailable"/> first, so CI (no <c>.env</c>) skips them.
     /// </summary>
     internal static class IngestStack
     {
         public const string Plugin = "sample.jobs";
 
-        private static int Port(string variable, int fallback)
-            => int.TryParse(Environment.GetEnvironmentVariable(variable), out var port) ? port : fallback;
+        // Ports and the stack folder follow LocalStack (JUICE_STACK_*, deploy/local/e2e/run-all.sh): one mechanism for the e2e harness and the tests.
 
-        public static int IngestPort => Port("JUICE_I3_INGEST_PORT", 14320);
-        public static int AppPort => Port("JUICE_I3_APP_PORT", 14318);
-        public static int ClickHousePort => Port("JUICE_I3_CLICKHOUSE_PORT", 8123);
+        public static int IngestPort => LocalStack.TestIntegrationsPort;
+        public static int AppPort => LocalStack.TestCollectorPort;
+        public static int ClickHousePort => LocalStack.ClickHousePort;
 
-        public static readonly string? Deploy = LocalStack.ResolveDeployDirectory(AppContext.BaseDirectory, Environment.GetEnvironmentVariable, _ => null);
+        public static readonly string? Deploy = LocalStack.DeployDirectory;
 
         public static string TokenFile => Path.Combine(Deploy!, "secrets", "integration-otlp-tokens");
 
@@ -41,7 +39,7 @@ namespace Juice.Observability.Tests.Integrations.Ingest
             try
             {
                 using var client = new TcpClient();
-                return client.ConnectAsync("127.0.0.1", port).Wait(TimeSpan.FromSeconds(1)) && client.Connected;
+                return client.ConnectAsync(LocalStack.StackHost, port).Wait(TimeSpan.FromSeconds(1)) && client.Connected;
             }
             catch (Exception)
             {
@@ -137,7 +135,7 @@ namespace Juice.Observability.Tests.Integrations.Ingest
 
         private static void RestartCollector()
         {
-            var compose = (Environment.GetEnvironmentVariable("JUICE_I3_COMPOSE") ?? "--profile test").Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            string[] compose = ["--profile", "test"];
             var (code, _, error) = Run("docker", ["compose", .. compose, "restart", "otel-collector-test"]);
             Assert.True(code == 0, error);
             for (var i = 0; i < 100 && !Listening(IngestPort); i++)
@@ -164,7 +162,7 @@ namespace Juice.Observability.Tests.Integrations.Ingest
 
         public static async Task<string> QueryAsync(string sql, CancellationToken ct)
         {
-            using var client = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{ClickHousePort}") };
+            using var client = new HttpClient { BaseAddress = new Uri($"http://{LocalStack.StackHost}:{ClickHousePort}") };
             client.DefaultRequestHeaders.Add("X-ClickHouse-User", "admin");
             client.DefaultRequestHeaders.Add("X-ClickHouse-Key", LocalStack.Secret("CLICKHOUSE_ADMIN_PASSWORD"));
             using var response = await client.PostAsync("/?query=" + Uri.EscapeDataString(sql), new StringContent(""), ct);
