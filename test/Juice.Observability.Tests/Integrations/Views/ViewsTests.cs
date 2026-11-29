@@ -6,6 +6,7 @@ using Juice.Observability.Extensibility;
 using Juice.Observability.Tests.Integrations.Health;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using static Juice.Observability.Tests.Integrations.Refs.RefData;
 
 namespace Juice.Observability.Tests.Integrations.Views
 {
@@ -583,6 +584,37 @@ namespace Juice.Observability.Tests.Integrations.Views
             Assert.Equal(["environment", "nodes", "edges", "truncated"], document.RootElement.EnumerateObject().Select(p => p.Name));
             var warnings = logs.At(Microsoft.Extensions.Logging.LogLevel.Warning).Where(e => e.Category == "Juice.Observability.Topology").ToList();
             Assert.Single(warnings);
+        }
+
+        [Fact]
+        public async Task Sample_jobs_run_then_service_page_and_topology_show_it()
+        {
+            await using var host = await IntegrationHealthHost.StartAsync();
+            var checkout = await host.ServiceAsync("shop", "checkout");
+            var pay = await host.ServiceAsync("shop", "pay");
+            var ordersDb = await host.ResourceAsync(ResourceType.Database, "orders-db");
+            await host.EnvironmentAsync("prod");
+            var instance = await host.AddAsync();
+
+            await host.RunAsync(instance, sinks =>
+            {
+                Assert.Equal(SinkWrite.Accepted, sinks.ExternalRefs.Upsert(new("sample.job", "j1", "Nightly <b>build</b>")));
+                Assert.Equal(SinkWrite.Accepted, sinks.Mappings.Map("sample.job", "j1", CoreEntityRef.Service("shop", "checkout"), MappingBasis.Inferred, "named like it", 0.62));
+                Assert.Equal(SinkWrite.Accepted, sinks.Relationships.Report(CoreEntityRef.Service("shop", "checkout"), IntegrationRelation.Calls, CoreEntityRef.Service("shop", "pay"), "job calls pay", "prod"));
+                Assert.Equal(SinkWrite.Accepted, sinks.Relationships.Report(CoreEntityRef.Service("shop", "checkout"), IntegrationRelation.UsesDatabase, CoreEntityRef.Resource(CoreResourceType.Database, "orders-db"), "connection string"));
+            });
+
+            var section = Section(await GetAsync(host, $"resources/{checkout}/evidence-sections"), "integrations.service-refs");
+            var item = section.GetProperty("items")[0];
+            Assert.Equal("sample.job · Nightly <b>build</b>", item.GetProperty("label").GetString());
+            Assert.Equal("inferred, confidence 62 %: named like it", item.GetProperty("value").GetString());
+            var topology = await GetAsync(host, "topology?environment=prod");
+            Assert.Equal(0, topology.GetProperty("edges").GetArrayLength());
+            var edges = topology.GetProperty("integration").GetProperty("edges").EnumerateArray().ToList();
+            Assert.Equal(2, edges.Count);
+            Assert.Contains(edges, e => e.GetProperty("relation").GetString() == "calls" && e.GetProperty("source").GetGuid() == checkout && e.GetProperty("target").GetGuid() == pay);
+            Assert.Contains(edges, e => e.GetProperty("relation").GetString() == "usesDatabase" && e.GetProperty("target").GetGuid() == ordersDb);
+            Assert.All(edges, e => Assert.Equal("declared", e.GetProperty("confidence").GetString()));
         }
 
         [Fact]
