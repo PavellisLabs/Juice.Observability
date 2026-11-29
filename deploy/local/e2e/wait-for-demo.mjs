@@ -1,5 +1,5 @@
 // run-all.sh, after the demo traffic and the agent: waits (up to WAIT_MS, default 20 min) until the isolated stack has what the journeys read:
-// the service-error-rate alerts of the demo shop (the failing payments-2 of e2e/demo-traffic.mjs), the agent linked to its host, the host Collector's memory metric and the sample service's metrics.
+// the service-error-rate and SLO burn alerts of the demo shop (the failing payments-2 of e2e/demo-traffic.mjs: several alerts firing together, which correlation.mjs pairs), the agent linked to its host, the host Collector's memory metric and the sample service's metrics.
 // Prints one line at the end; exits 1 when something is still missing (the journeys then run anyway and say what they lack).
 import { readFileSync } from 'node:fs';
 import { localDir, keycloakUrl } from '../../../console/e2e/stack.mjs';
@@ -38,12 +38,12 @@ for (;;) {
   const catalog = await get(`/tenants/${tenant}/telemetry/metrics`);
   const names = new Set((catalog?.items ?? catalog ?? []).map?.(m => m.name) ?? []);
   const agents = (await get(`/tenants/${tenant}/agents`))?.items ?? [];
-  state = { firing: alerts.length, agentLinked: agents.some(a => a.online && a.resourceId), errorRate: alerts.some(a => a.rule === 'service-error-rate' && a.environment === 'production'), hostMemory: names.has('system.memory.usage'), sample: names.has('sample.queue.depth') };
+  state = { firing: alerts.length, agentLinked: agents.some(a => a.online && a.resourceId), errorRate: alerts.some(a => a.rule === 'service-error-rate' && a.environment === 'production'), sloBurn: alerts.some(a => a.rule === 'slo-fast-burn'), hostMemory: names.has('system.memory.usage'), sample: names.has('sample.queue.depth') };
   console.log(JSON.stringify(state));
-  if (state.errorRate && state.agentLinked && state.hostMemory && state.sample) break;
+  if (state.errorRate && state.sloBurn && state.agentLinked && state.hostMemory && state.sample) break;
   if (Date.now() > until) break;
   await sleep(10000);
 }
-const ok = state.errorRate && state.agentLinked && state.hostMemory && state.sample;
-console.log(`${state.firing} firing alerts (service-error-rate ${state.errorRate ? 'among them' : 'MISSING'}), agent ${state.agentLinked ? 'linked to its host' : 'NOT linked to a host'}, host memory metric ${state.hostMemory ? 'present' : 'MISSING'}, sample service metrics ${state.sample ? 'present' : 'MISSING'}`);
+const ok = state.errorRate && state.sloBurn && state.agentLinked && state.hostMemory && state.sample;
+console.log(`${state.firing} firing alerts (service-error-rate ${state.errorRate ? 'among them' : 'MISSING'}, slo-fast-burn ${state.sloBurn ? 'too' : 'MISSING'}), agent ${state.agentLinked ? 'linked to its host' : 'NOT linked to a host'}, host memory metric ${state.hostMemory ? 'present' : 'MISSING'}, sample service metrics ${state.sample ? 'present' : 'MISSING'}`);
 process.exit(ok ? 0 : 1);
