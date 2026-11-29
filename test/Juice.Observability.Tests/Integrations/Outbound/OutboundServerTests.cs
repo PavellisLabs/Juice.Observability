@@ -198,7 +198,7 @@ namespace Juice.Observability.Tests.Integrations.Outbound
 
             var e = await Assert.ThrowsAsync<IntegrationEgressException>(() => rig.Client.SendAsync(Get(server.Url("/redirect-unlisted")), Ct));
             Assert.Equal(IntegrationEgressRefusal.RedirectRefused, e.Reason);
-            Assert.Contains(rig.Metrics.Seen(rig.Instance), s => s.Result == "refused_redirect_refused");
+            Assert.Contains(rig.Metrics.Seen(rig.Instance), s => s.Result == "refused_redirectrefused");
 
             var loop = await Assert.ThrowsAsync<IntegrationEgressException>(() => rig.Client.SendAsync(Get(server.Url("/redirect-loop")), Ct));
             Assert.Equal(IntegrationEgressRefusal.RedirectRefused, loop.Reason);
@@ -212,7 +212,7 @@ namespace Juice.Observability.Tests.Integrations.Outbound
             var e = await Assert.ThrowsAsync<IntegrationEgressException>(() => rig.Client.SendAsync(Get(server.Url("/redirect-unlisted")), Ct));
             Assert.Equal(IntegrationEgressRefusal.RedirectRefused, e.Reason);
             // Counted against the listed destination the call began at, never the one it was sent to.
-            Assert.Equal(($"{server.Ip}:{server.Port}", "refused_redirect_refused"), Assert.Single(rig.Metrics.Seen(rig.Instance)));
+            Assert.Equal(($"{server.Ip}:{server.Port}", "refused_redirectrefused"), Assert.Single(rig.Metrics.Seen(rig.Instance)));
         }
 
         [Fact]
@@ -249,7 +249,7 @@ namespace Juice.Observability.Tests.Integrations.Outbound
                 var e = await Assert.ThrowsAsync<IntegrationEgressException>(() => rig.Client.SendAsync(Get(server.Url(path)), Ct));
                 Assert.Equal(IntegrationEgressRefusal.ResponseTooLarge, e.Reason);
             }
-            Assert.All(rig.Metrics.Seen(rig.Instance), s => Assert.Equal("refused_response_too_large", s.Result));
+            Assert.All(rig.Metrics.Seen(rig.Instance), s => Assert.Equal("refused_responsetoolarge", s.Result));
             // A response within the cap is fine.
             Assert.Equal(200, (await rig.Client.SendAsync(Get(server.Url("/ok")), Ct)).StatusCode);
         }

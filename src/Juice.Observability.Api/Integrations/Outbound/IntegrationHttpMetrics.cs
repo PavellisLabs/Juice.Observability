@@ -24,21 +24,8 @@ namespace Juice.Observability.Api.Integrations.Outbound
             => _requests.Add(1, new KeyValuePair<string, object?>("plugin", plugin), new KeyValuePair<string, object?>("instance", instance.ToString("N")),
                 new KeyValuePair<string, object?>("destination", destination), new KeyValuePair<string, object?>("result", result));
 
-        /// <summary><c>ok</c>, <c>http_error</c>, <c>timeout</c>, <c>failed</c> or <c>refused_&lt;reason&gt;</c> (the reason in snake case).</summary>
-        public static string Refused(IntegrationEgressRefusal reason)
-        {
-            var text = reason.ToString();
-            var snake = new System.Text.StringBuilder("refused_");
-            for (var i = 0; i < text.Length; i++)
-            {
-                if (char.IsUpper(text[i]) && i > 0)
-                {
-                    snake.Append('_');
-                }
-                snake.Append(char.ToLowerInvariant(text[i]));
-            }
-            return snake.ToString();
-        }
+        /// <summary><c>ok</c>, <c>http_error</c>, <c>timeout</c>, <c>failed</c> or <c>refused_&lt;reason&gt;</c> (the reason name in lowercase, as the other metrics' reasons are).</summary>
+        public static string Refused(IntegrationEgressRefusal reason) => "refused_" + reason.ToString().ToLowerInvariant();
 
         public void Dispose() => _meter.Dispose();
     }

@@ -94,7 +94,7 @@ namespace Juice.Observability.Tests.Integrations.Outbound
             using var rig = ClientRig.Create();
             var e = await Assert.ThrowsAsync<IntegrationEgressException>(() => rig.Client.SendAsync(new IntegrationHttpRequest(HttpMethod.Get, new Uri("https://example.org/")), Ct));
             Assert.Equal(IntegrationEgressRefusal.NotListed, e.Reason);
-            Assert.Equal(("unlisted", "refused_not_listed"), Assert.Single(rig.Metrics.Seen(rig.Instance)));
+            Assert.Equal(("unlisted", "refused_notlisted"), Assert.Single(rig.Metrics.Seen(rig.Instance)));
             // The refused host is in the Warning, not in the metric; and a listed host on another port, or its sub-domain, is not listed.
             Assert.Contains(rig.Logs.At(Microsoft.Extensions.Logging.LogLevel.Warning), l => l.Message.Contains("example.org:443"));
             using var other = ClientRig.Create(list: [new("api.example.com", 443, false, false)]);
@@ -134,7 +134,7 @@ namespace Juice.Observability.Tests.Integrations.Outbound
                 var e = await Assert.ThrowsAsync<IntegrationEgressException>(() => rig.Client.SendAsync(new IntegrationHttpRequest(HttpMethod.Get, new Uri(url)), Ct));
                 Assert.Equal(IntegrationEgressRefusal.BlockedAddress, e.Reason);
             }
-            Assert.All(rig.Metrics.Seen(rig.Instance), s => Assert.Equal("refused_blocked_address", s.Result));
+            Assert.All(rig.Metrics.Seen(rig.Instance), s => Assert.Equal("refused_blockedaddress", s.Result));
             Assert.Equal(["0.0.0.0:80", "127.0.0.1:80", "169.254.169.254:80", "[::1]:80", "localhost:80"], rig.Metrics.Seen(rig.Instance).Select(s => s.Destination).Order(StringComparer.Ordinal));
         }
 
@@ -155,7 +155,7 @@ namespace Juice.Observability.Tests.Integrations.Outbound
                 var e = await Assert.ThrowsAsync<IntegrationEgressException>(() => rig.Client.SendAsync(new IntegrationHttpRequest(HttpMethod.Get, new Uri(url)), Ct));
                 Assert.Equal(IntegrationEgressRefusal.PrivateNotInternal, e.Reason);
             }
-            Assert.All(rig.Metrics.Seen(rig.Instance), s => Assert.Equal("refused_private_not_internal", s.Result));
+            Assert.All(rig.Metrics.Seen(rig.Instance), s => Assert.Equal("refused_privatenotinternal", s.Result));
         }
 
         [Theory]
@@ -177,7 +177,7 @@ namespace Juice.Observability.Tests.Integrations.Outbound
             var request = new IntegrationHttpRequest(HttpMethod.Get, new Uri("https://api.example.com/")) { Headers = new Dictionary<string, string> { [name] = "x" } };
             var e = await Assert.ThrowsAsync<IntegrationEgressException>(() => rig.Client.SendAsync(request, Ct));
             Assert.Equal(IntegrationEgressRefusal.HeaderRefused, e.Reason);
-            Assert.Equal(("api.example.com:443", "refused_header_refused"), Assert.Single(rig.Metrics.Seen(rig.Instance)));
+            Assert.Equal(("api.example.com:443", "refused_headerrefused"), Assert.Single(rig.Metrics.Seen(rig.Instance)));
         }
 
         [Fact]
@@ -255,11 +255,11 @@ namespace Juice.Observability.Tests.Integrations.Outbound
         }
 
         [Fact]
-        public void Refusal_metric_names_are_snake_case()
+        public void Refusal_metric_names_are_the_lowercase_reason()
         {
-            Assert.Equal("refused_not_listed", IntegrationHttpMetrics.Refused(IntegrationEgressRefusal.NotListed));
-            Assert.Equal("refused_private_not_internal", IntegrationHttpMetrics.Refused(IntegrationEgressRefusal.PrivateNotInternal));
-            Assert.Equal("refused_response_too_large", IntegrationHttpMetrics.Refused(IntegrationEgressRefusal.ResponseTooLarge));
+            Assert.Equal("refused_notlisted", IntegrationHttpMetrics.Refused(IntegrationEgressRefusal.NotListed));
+            Assert.Equal("refused_privatenotinternal", IntegrationHttpMetrics.Refused(IntegrationEgressRefusal.PrivateNotInternal));
+            Assert.Equal("refused_responsetoolarge", IntegrationHttpMetrics.Refused(IntegrationEgressRefusal.ResponseTooLarge));
             Assert.Equal("refused_closed", IntegrationHttpMetrics.Refused(IntegrationEgressRefusal.Closed));
         }
     }
