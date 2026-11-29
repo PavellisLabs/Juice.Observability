@@ -221,7 +221,6 @@ public class ExtensibilityContractTests
     [Theory]
     [InlineData("core")]
     [InlineData("platform")]
-    [InlineData("slos")]
     [InlineData("agents")]
     [InlineData("alerts")]
     [InlineData("telemetry")]

@@ -3,7 +3,6 @@ using Juice.Observability.Data;
 using Juice.Observability.Discovery;
 using Juice.Observability.Rules;
 using Juice.Observability.Signals;
-using Juice.Observability.Slos;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using static Juice.Observability.Tests.ApiTests;
@@ -54,13 +53,6 @@ namespace Juice.Observability.Tests
             var templates = new RuleTemplates(clickHouse, Packs(juice: false));
             var now = DateTimeOffset.UtcNow;
             Assert.Empty(await templates.ObserveAsync(Rule(RuleTemplate.MediatorErrors), new TelemetryWindow(LocalStack.TenantKey, now.AddMinutes(-5), now, 100), Ct));
-        }
-
-        [Fact]
-        public void Slos_count_a_failed_dispatch_as_bad_only_with_the_pack_on()
-        {
-            Assert.Contains(JuiceSignals.FailedDispatchSpan, SloCounter.CountQuery);
-            Assert.DoesNotContain(JuiceSignals.DispatchResult, SloCounter.CountQueryWithoutJuice);
         }
 
         [Fact]

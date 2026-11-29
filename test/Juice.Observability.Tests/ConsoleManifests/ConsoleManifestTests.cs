@@ -24,7 +24,7 @@ namespace Juice.Observability.Tests.ConsoleManifests
         private static ConsoleManifest External(IEnumerable<ConsoleRoute>? routes = null, IEnumerable<ConsoleMenuEntry>? menu = null, string package = OwnPackage)
             => new(package, (routes ?? [new ConsoleRoute("things", null)]).ToList(), (menu ?? [new ConsoleMenuEntry("things", "Things", "things", "list", null, 10)]).ToList());
 
-        private static readonly ConsoleManifest[] Internal = [InternalConsoleManifests.Core, InternalConsoleManifests.Slos, InternalConsoleManifests.Agents, InternalConsoleManifests.Integrations];
+        private static readonly ConsoleManifest[] Internal = [InternalConsoleManifests.Core, InternalConsoleManifests.Agents, InternalConsoleManifests.Integrations];
 
         // ─── packages ─────────────────────────────────────────────────────────
 
@@ -36,7 +36,6 @@ namespace Juice.Observability.Tests.ConsoleManifests
                 Assert.Equal("@juice-js/observability", manifest.Package);
             }
             Assert.Null(ModuleValidation.Manifest(InternalConsoleManifests.Core, new ModuleInfo("core", "Core", "2.0.0", "[2.0.0]"), NoPolicies, isInternal: true));
-            Assert.Null(ModuleValidation.Manifest(InternalConsoleManifests.Slos, new ModuleInfo("slos", "Slos", "2.0.0", "[2.0.0]"), NoPolicies, isInternal: true));
             Assert.Null(ModuleValidation.Manifest(InternalConsoleManifests.Agents, new ModuleInfo("agents", "Agents", "2.0.0", "[2.0.0]"), NoPolicies, isInternal: true));
         }
 
@@ -101,7 +100,6 @@ namespace Juice.Observability.Tests.ConsoleManifests
         public void Route_first_segment_collision_refused()
         {
             Assert.Contains("a core page uses", Refused<CoreSegmentModule>().Message);     // alerts/x
-            Assert.Contains("a core page uses", Refused<SlosSegmentModule>().Message);     // slos
             Assert.Contains("a core page uses", Refused<AuthSegmentModule>().Message);     // auth: the sign-in callback
             // another module's name, and the first segment of another module's routes
             var builder = Core();
@@ -141,7 +139,7 @@ namespace Juice.Observability.Tests.ConsoleManifests
             var response = await client.GetAsync("/api/v1/modules", TestContext.Current.CancellationToken);
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
             var items = (await response.Content.ReadFromJsonAsync<ModulesDto>(TestContext.Current.CancellationToken))!.Items;
-            Assert.Equal(["core", "slos", "agents", "integrations"], items.Select(i => i.Name));
+            Assert.Equal(["core", "agents", "integrations"], items.Select(i => i.Name));
             Assert.Equal(Internal.Select(m => m.Package), items.Select(i => i.Console!.Package));
         }
 
@@ -237,7 +235,6 @@ namespace Juice.Observability.Tests.ConsoleManifests
         private sealed class EmptyRouteModule() : ManifestModule("manifest-sample", External([new ConsoleRoute("", null)], []));
         private sealed class BadGroupModule() : ManifestModule("manifest-sample", External(menu: [new ConsoleMenuEntry("things", "Things", "things", null, null, 1) { Group = "mine" }]));
         private sealed class CoreSegmentModule() : ManifestModule("manifest-core-seg", Of("manifest-core-seg", "alerts/x"));
-        private sealed class SlosSegmentModule() : ManifestModule("manifest-slos-seg", Of("manifest-slos-seg", "slos"));
         private sealed class AuthSegmentModule() : ManifestModule("manifest-auth-seg", Of("manifest-auth-seg", "auth/callback"));
         private sealed class TakesFirstsSegmentModule() : ManifestModule("manifest-third", Of("manifest-third", "firsts/other"));
         private sealed class EarlyRouteModule() : ManifestModule("manifest-early", Of("manifest-early", "manifest-late/x"));

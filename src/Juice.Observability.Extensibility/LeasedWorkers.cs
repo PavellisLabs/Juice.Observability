@@ -64,7 +64,7 @@ public static class LeasedWorkerModuleExtensions
         ArgumentNullException.ThrowIfNull(b);
         CoreBuilders.Require(b);
         var module = b.Module.Name;
-        if (LeasedWorkerNames.Validate(module, name, b.Configuration.GetValue("Modules:slos:Internal", true)) is { } invalid)
+        if (LeasedWorkerNames.Validate(module, name) is { } invalid)
         {
             throw new ModuleCompositionException($"Module '{module}' leased worker '{name}' is refused: {invalid}");
         }
@@ -95,7 +95,7 @@ internal static partial class LeasedWorkerNames
 {
     /// <summary>The workers of the core, which is what <c>WorkerPulse.KnownWorkers</c> lists (a test keeps the two equal).</summary>
     internal static readonly IReadOnlyList<string> Core =
-        ["action-requests", "discovery", "health", "notifications-holds", "notifications-release", "rules", "sampler", "slos"];
+        ["action-requests", "discovery", "health", "notifications-holds", "notifications-release", "rules", "sampler"];
 
     // A lease is held on a connection named "juice-worker:<name>:<version>", which PostgreSQL keeps 63 bytes of.
     internal const int MaxLength = 40;
@@ -105,17 +105,13 @@ internal static partial class LeasedWorkerNames
 
     /// <param name="module">The registering module.</param>
     /// <param name="name">The worker's name.</param>
-    /// <param name="internalSlos">
-    /// <c>Modules:slos:Internal</c> (default true): while the core still composes its own slos module, its counter's name <c>slos</c> is the core's. Off,
-    /// the name is free for the module <c>slos</c> that took the feature over (core 2.0 M4).
-    /// </param>
-    internal static string? Validate(string module, string? name, bool internalSlos = true)
+    internal static string? Validate(string module, string? name)
     {
         if (name is null || name.Length > MaxLength || !NameRule().IsMatch(name))
         {
             return $"the name must match ^[a-z][a-z0-9-]*[a-z0-9]$ and be at most {MaxLength} characters";
         }
-        if (Core.Contains(name) && !(name == "slos" && module == "slos" && !internalSlos))
+        if (Core.Contains(name))
         {
             return $"'{name}' is a worker of the core";
         }

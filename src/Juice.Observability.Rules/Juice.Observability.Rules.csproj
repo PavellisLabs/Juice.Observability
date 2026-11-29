@@ -16,9 +16,8 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Juice.Observability.Tests" />
-    <!-- The alert sources and managed rules a module claims (core 2.0 M4): the host composes them, the SLO burn evaluation uses the source. -->
+    <!-- The alert sources and managed rules a module claims (core 2.0 M4): the host composes them. -->
     <InternalsVisibleTo Include="Juice.Observability.Api" />
-    <InternalsVisibleTo Include="Juice.Observability.Slos" />
   </ItemGroup>
 
 </Project>

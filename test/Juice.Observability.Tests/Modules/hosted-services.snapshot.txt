@@ -22,8 +22,6 @@ Juice.Observability.Discovery.DiscoveryWorker
 Juice.Observability.Health.HealthWorker
 Juice.Observability.Rules.RuleProvisioner
 Juice.Observability.Rules.RuleScheduler
-Juice.Observability.Slos.SloProvisioner
-Juice.Observability.Slos.SloCounter
 Juice.Observability.Api.Modules.ModuleMigrationRunner
 Juice.Observability.Extensibility.LeasedWorkerStarter
 Microsoft.AspNetCore.DataProtection.Internal.DataProtectionHostedService

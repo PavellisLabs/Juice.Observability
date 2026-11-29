@@ -20,7 +20,7 @@ namespace Juice.Observability.Api
     {
         public sealed record HostInfo(double Cores, double MemoryBytes, double? HostCores);
 
-        public sealed record MixInfo(long Rules, long Slos, long Services, double SearchesPerSecond);
+        public sealed record MixInfo(long Rules, long Services, double SearchesPerSecond);
 
         /// <summary>§9's reference load at 1×, per second.</summary>
         public sealed record ReferenceLoad(double Spans, double Points, double Logs);
@@ -153,7 +153,7 @@ namespace Juice.Observability.Api
 
         public sealed record Load(string Signal, double? PerSecond, double Reference, double? Multiple);
 
-        public sealed record Mix(long? Rules, long? Slos, long? Services, long? CalibratedRules, long? CalibratedSlos, long? CalibratedServices,
+        public sealed record Mix(long? Rules, long? Services, long? CalibratedRules, long? CalibratedServices,
             double? CalibratedSearchesPerSecond);
 
         /// <summary>
@@ -256,7 +256,7 @@ namespace Juice.Observability.Api
             {
                 LoadOf("spans", Rate("spans"), reference.Spans), LoadOf("points", Rate("points"), reference.Points), LoadOf("logs", Rate("logs"), reference.Logs),
             };
-            var mix = new Mix(postgres?.Rules, postgres?.Slos, postgres?.Services, calibration?.Mix.Rules, calibration?.Mix.Slos,
+            var mix = new Mix(postgres?.Rules, postgres?.Services, calibration?.Mix.Rules,
                 calibration?.Mix.Services, calibration?.Mix.SearchesPerSecond);
 
             var resources = new List<Resource>();
@@ -294,7 +294,7 @@ namespace Juice.Observability.Api
                       + $", ClickHouse here has {clickHouse.CoresAvailable:0} cores and {clickHouse.MemoryTotal / (1L << 30):0.#} GiB"
                       + ". Utilisation only."
                     : $"Calibrated on {calibration.Host.Cores:0} cores and {calibration.Host.MemoryBytes / (1L << 30):0.#} GiB, with {calibration.Mix.Rules} rules, "
-                      + $"{calibration.Mix.Slos} SLOs, {calibration.Mix.Services} services and {calibration.Mix.SearchesPerSecond:0.#} searches a second"
+                      + $"{calibration.Mix.Services} services and {calibration.Mix.SearchesPerSecond:0.#} searches a second"
                       + $" ({calibration.Created:yyyy-MM-dd}).";
             return new Capacity(calibrated is not null, label, load, mix, calibrated?.Knee.HeldTo, calibrated?.Knee.CrossedAt, calibrated?.Knee.Crossed ?? [],
                 calibrated?.Knee.HeldTo is { } heldTo && now is > 0 ? heldTo / now : null, resources);

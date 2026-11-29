@@ -42,11 +42,6 @@ namespace Juice.Observability.Api.Modules
             Entry("escalation", "Escalation selection", "escalation", "campaign", 320, ConsoleMenuGroups.Configure),
         ]);
 
-        /// <summary>Service level objectives.</summary>
-        public static ConsoleManifest Slos { get; } = new(Package,
-            [Route("slos"), Route("slos/:key")],
-            [Entry("slos", "SLOs", "slos", "track_changes", 120, ConsoleMenuGroups.Explore)]);
-
         /// <summary>Agents and the approvals of their action requests.</summary>
         public static ConsoleManifest Agents { get; } = new(Package,
             [Route("agents"), Route("agents/:id"), Route("approvals")],
@@ -66,7 +61,7 @@ namespace Juice.Observability.Api.Modules
         /// page to the module.
         /// </summary>
         public static IReadOnlySet<string> ReservedFirstSegments { get; } = new HashSet<string>(
-            new[] { Core, Slos, Agents, Integrations }.SelectMany(m => m.Routes).Select(r => FirstSegment(r.Path)).Where(s => s.Length > 0).Concat(["auth", "notifications"]),
+            new[] { Core, Agents, Integrations }.SelectMany(m => m.Routes).Select(r => FirstSegment(r.Path)).Where(s => s.Length > 0).Concat(["auth", "notifications"]),
             StringComparer.Ordinal);
 
         /// <summary>
@@ -77,7 +72,7 @@ namespace Juice.Observability.Api.Modules
             => ReservedMenuKeys.Contains(key) || key.StartsWith("observability-", StringComparison.Ordinal) || key.StartsWith("notifications-admin-", StringComparison.Ordinal);
 
         private static readonly IReadOnlySet<string> ReservedMenuKeys = new HashSet<string>(
-            new[] { Core, Slos, Agents, Integrations }.SelectMany(m => m.Menu).Select(e => e.Key), StringComparer.Ordinal);
+            new[] { Core, Agents, Integrations }.SelectMany(m => m.Menu).Select(e => e.Key), StringComparer.Ordinal);
 
         /// <summary>The text before the first <c>/</c>: <c>alerts</c> for <c>alerts/:id</c>, empty for the Overview.</summary>
         public static string FirstSegment(string path)

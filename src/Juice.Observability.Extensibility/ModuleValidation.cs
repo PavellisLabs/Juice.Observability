@@ -17,7 +17,7 @@ internal static partial class ModuleValidation
     /// <summary>Names an external module can't take: the core's own, the internal modules' and the core's tenant-root segments (a floor; the host pins the full list to the real routes).</summary>
     private static readonly HashSet<string> Reserved = new(StringComparer.Ordinal)
     {
-        "core", "platform", "slos", "agents", "integrations", "modules", "tenants", "notifications", "inbox", "capacity", "correlation", "escalation",
+        "core", "platform", "agents", "integrations", "modules", "tenants", "notifications", "inbox", "capacity", "correlation", "escalation",
         "action-requests", "alerts", "applications", "changes", "environments", "escalation-policies", "health", "incidents",
         "load-runs", "resources", "rules", "search", "silences", "telemetry", "timeline", "topology",
     };
@@ -36,7 +36,7 @@ internal static partial class ModuleValidation
     private static partial Regex PolicySuffixRule();
 
     /// <param name="name">The module name.</param>
-    /// <param name="allowReserved">True only on the internal path (core, slos, agents).</param>
+    /// <param name="allowReserved">True only on the internal path (core, agents).</param>
     public static string? Name(string? name, bool allowReserved = false)
         => name is null || name.Length > 32 || !NameRule().IsMatch(name)
             ? "the name must match ^[a-z][a-z0-9-]{0,30}[a-z0-9]$ (2 to 32 characters, lower case ASCII)"
@@ -85,11 +85,11 @@ internal static partial class ModuleValidation
     public static string? Manifest(ConsoleManifest? manifest, ModuleInfo module, IReadOnlySet<string> modulePolicies)
         => Manifest(manifest, module, modulePolicies, isInternal: false);
 
-    /// <summary>The library that holds the pages of the core, slos and agents modules.</summary>
+    /// <summary>The library that holds the pages of the core and agents modules.</summary>
     public const string CorePackage = "@juice-js/observability";
 
     /// <summary>
-    /// As the three-argument form. <paramref name="isInternal"/> (core, slos, agents; only the composer's own path sets it) lets the manifest declare
+    /// As the three-argument form. <paramref name="isInternal"/> (core, agents; only the composer's own path sets it) lets the manifest declare
     /// <see cref="CorePackage"/> and the empty route (the Overview). An external module keeps <c>@juice-js/observability-&lt;name&gt;</c> and relative, non-empty routes.
     /// </summary>
     public static string? Manifest(ConsoleManifest? manifest, ModuleInfo module, IReadOnlySet<string> modulePolicies, bool isInternal)

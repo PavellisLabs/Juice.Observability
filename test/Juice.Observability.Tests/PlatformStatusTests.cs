@@ -68,13 +68,13 @@ namespace Juice.Observability.Tests
         {
             var report = Evaluate([.. Base(),
                 Row("health", Self, held: true, endedAgo: TimeSpan.FromSeconds(95)),         // 3 × 30 s = 90 s
-                Row("slos", Self, held: true, endedAgo: TimeSpan.FromMinutes(5), runningFor: TimeSpan.FromSeconds(120)),
+                Row("rules", Self, held: true, endedAgo: TimeSpan.FromMinutes(5), runningFor: TimeSpan.FromSeconds(120)),
                 Row("notifications-release", Self, held: true, interval: 2, endedAgo: TimeSpan.FromSeconds(50)),   // 3 × 2 s, but never under 60 s
             ]);
             Assert.Equal(PlatformStatus.Degraded, report.Status);
             Assert.Equal("stale", Worker(report, "health").State);
-            Assert.Equal("stuck", Worker(report, "slos").State);
-            Assert.Equal(120, Worker(report, "slos").RunningForSeconds);
+            Assert.Equal("stuck", Worker(report, "rules").State);
+            Assert.Equal(120, Worker(report, "rules").RunningForSeconds);
             Assert.Equal("ok", Worker(report, "notifications-release").State);
             Assert.Equal(60, Worker(report, "notifications-release").ThresholdSeconds);
         }
@@ -342,7 +342,7 @@ namespace Juice.Observability.Tests
         [Fact]
         public void The_known_workers_are_exactly_the_running_ones()
         {
-            string[] running = ["action-requests", "discovery", "health", Notifications.NotificationsReleasePass.Worker, Notifications.SilenceHoldPass.Worker, "rules", "sampler", "slos"];
+            string[] running = ["action-requests", "discovery", "health", Notifications.NotificationsReleasePass.Worker, Notifications.SilenceHoldPass.Worker, "rules", "sampler"];
             Assert.Equal(running.Order(), WorkerPulse.KnownWorkers.Order());
             Assert.DoesNotContain("notifications", WorkerPulse.KnownWorkers);
         }

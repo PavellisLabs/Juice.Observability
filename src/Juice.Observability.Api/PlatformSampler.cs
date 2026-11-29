@@ -92,14 +92,14 @@ namespace Juice.Observability.Api
         private static void Gauge(string name, string unit, string description, Func<Sample, IEnumerable<Measurement<double>>> read)
             => Meter.CreateObservableGauge(name, () => s_live is { Latest: { } sample } live && live._clock.GetUtcNow() - sample.At <= Fresh ? read(sample) : [], unit, description);
 
-        /// <summary>One PostgreSQL sample. Rules (enabled), Slos (not retired) and Services (null until first read) count the deployment's
+        /// <summary>One PostgreSQL sample. Rules (enabled) and Services (null until first read) count the deployment's
         /// tenant: the mix the capacity view sets beside its calibration's (Phase 11 R9).</summary>
         public sealed record PostgresSample(bool Up, double Duration, double Size, double? WatermarkLag, long OutboxPending, long OutboxRetrying,
-            double? OutboxOldest, long? Rules = null, long? Slos = null, long? Services = null);
+            double? OutboxOldest, long? Rules = null, long? Services = null);
 
         public sealed record FinishedQueries(string User, string Kind, long Succeeded, long Failed, double? P95);
 
-        /// <summary>The platform's reads of one caller (<c>log_comment</c>, such as <c>juice:slos</c>) finished in the last minute (read once a minute).</summary>
+        /// <summary>The platform's reads of one caller (<c>log_comment</c>, such as <c>juice:rules</c>) finished in the last minute (read once a minute).</summary>
         public sealed record CallerQueries(string Caller, long Count, double P95);
 
         /// <summary>
@@ -151,7 +151,7 @@ namespace Juice.Observability.Api
         // The platform's reads by caller, and the mix, change slowly and cost a scan each: read once a minute, the last answer kept between. A
         // failed read drops the callers' answer (it would be shown as the last minute's); the mix is kept, and stays unknown until first read.
         private (IReadOnlyList<CallerQueries> Callers, long At)? _callers;
-        private ((long Rules, long Slos, long Services) Mix, long At)? _mix;
+        private ((long Rules, long Services) Mix, long At)? _mix;
         private static readonly TimeSpan MinuteRead = TimeSpan.FromMinutes(1);
         private (IReadOnlyList<SignalFlow> Signals, long At)? _collector;
         private DateTime? _windowEnd;
@@ -268,7 +268,6 @@ namespace Juice.Observability.Api
         /// <summary>The mix (Phase 11 R9): what drives the workers' cost besides the load. Apart from <see cref="PostgresSql"/>, which says whether PostgreSQL is up.</summary>
         private const string MixSql = """
             SELECT (SELECT count(*) FROM rules r JOIN platform_tenants t ON t.id = r.tenant_id WHERE r.enabled AND t.key = @tenant),
-              (SELECT count(*) FROM slos s JOIN platform_tenants t ON t.id = s.tenant_id WHERE NOT s.retired AND t.key = @tenant),
               (SELECT count(*) FROM services s JOIN platform_tenants t ON t.id = s.tenant_id WHERE t.key = @tenant)
             """;
 
@@ -303,14 +302,14 @@ namespace Juice.Observability.Api
                             command.CommandText = MixSql;
                             await using var mix = await command.ExecuteReaderAsync(cancellationToken);
                             await mix.ReadAsync(cancellationToken);
-                            _mix = ((mix.GetInt64(0), mix.GetInt64(1), mix.GetInt64(2)), Stopwatch.GetTimestamp());
+                            _mix = ((mix.GetInt64(0), mix.GetInt64(1)), Stopwatch.GetTimestamp());
                         }
                     }
                     catch (Exception ex) when (ex is not OperationCanceledException || !StoppingNow(cancellationToken))
                     {
-                        logger.LogWarning(ex, "The platform database's rule, SLO and service counts couldn't be read this sample");
+                        logger.LogWarning(ex, "The platform database's rule and service counts couldn't be read this sample");
                     }
-                    return _mix is { Mix: var counts } ? sample with { Rules = counts.Rules, Slos = counts.Slos, Services = counts.Services } : sample;
+                    return _mix is { Mix: var counts } ? sample with { Rules = counts.Rules, Services = counts.Services } : sample;
                 }
                 finally
                 {

@@ -177,11 +177,6 @@ namespace Juice.Observability.Tests.Modules
         public override ModuleInfo Info { get; } = new("telemetry", "Telemetry", "1.0.0", "[2.0.0,3.0.0)");
     }
 
-    public sealed class SlosNamedModule : TestModule
-    {
-        public override ModuleInfo Info { get; } = new("slos", "Slos", "1.0.0", "[2.0.0,3.0.0)");
-    }
-
     /// <summary>Named <c>platform</c> in the hope of reaching <c>platform.read</c> through the prefix rule.</summary>
     public sealed class PlatformPolicyModule : TestModule
     {

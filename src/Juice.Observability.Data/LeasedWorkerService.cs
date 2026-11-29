@@ -8,7 +8,7 @@ namespace Juice.Observability.Data
     /// <summary>
     /// The loop of a worker that one replica runs at a time: name the caller, register the worker's pulse, take the lease (<see cref="WorkerLease"/>),
     /// and on every tick of the interval hold it, run one pass, and report its outcome. A failed pass is logged and tried again next tick.
-    /// <para>The core's discovery, health and SLO counting derive from it, and a module's workers run on it as <c>LeasedWorkerHost&lt;T&gt;</c>.</para>
+    /// <para>The core's discovery and health derive from it, and a module's workers run on it as <c>LeasedWorkerHost&lt;T&gt;</c>.</para>
     /// <para><see cref="LeasedPass.LeaseLost"/> is cancelled while the pass runs if the lease is lost or taken again on a new connection (a new
     /// generation): another replica may have run in between, so what the pass is doing is stale. The next pass then reads <see cref="LeasedPass.Retaken"/>.</para>
     /// </summary>
