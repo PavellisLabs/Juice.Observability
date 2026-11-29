@@ -235,6 +235,54 @@ namespace Juice.Observability.Tests.Integrations.Refs
         }
 
         [Fact]
+        public void Attributes_that_throw_are_an_invalid_write_counted_and_not_read_when_closed_or_not_declared()
+        {
+            var seen = new List<(string, string)>();
+            var hostile = new ThrowingAttributes();
+            var sinks = Make(on: (sink, result) => seen.Add((sink, result)));
+            Assert.Equal(SinkWrite.Invalid, sinks.ExternalRefs.Upsert(Ref(attributes: hostile)));
+            Assert.Empty(Assert.IsType<SinkBatch>(sinks.Batch()).Refs);
+
+            // Not capable: refused before the plugin's dictionary is touched.
+            var incapable = new ThrowingAttributes();
+            var none = Make(new HashSet<IntegrationCapability>(), on: (sink, result) => seen.Add((sink, result)));
+            Assert.Equal(SinkWrite.NotDeclared, none.ExternalRefs.Upsert(Ref(attributes: incapable)));
+            Assert.Equal(0, incapable.Reads);
+
+            // Sealed: the same.
+            var late = new ThrowingAttributes();
+            sinks.Seal();
+            Assert.Equal(SinkWrite.Closed, sinks.ExternalRefs.Upsert(Ref(attributes: late)));
+            Assert.Equal(0, late.Reads);
+            Assert.Equal([("refs", "invalid"), ("refs", "not_declared"), ("refs", "closed")], seen);
+        }
+
+        private sealed class ThrowingAttributes : IReadOnlyDictionary<string, string>
+        {
+            public int Reads;
+
+            public IEnumerator<KeyValuePair<string, string>> GetEnumerator()
+            {
+                Reads++;
+                throw new InvalidOperationException("plugin dictionary failed");
+            }
+
+            System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+
+            public int Count => 1;
+
+            public IEnumerable<string> Keys => throw new InvalidOperationException();
+
+            public IEnumerable<string> Values => throw new InvalidOperationException();
+
+            public string this[string key] => throw new InvalidOperationException();
+
+            public bool ContainsKey(string key) => throw new InvalidOperationException();
+
+            public bool TryGetValue(string key, out string value) => throw new InvalidOperationException();
+        }
+
+        [Fact]
         public void Writes_are_counted_by_sink_and_result()
         {
             var seen = new List<(string, string)>();
