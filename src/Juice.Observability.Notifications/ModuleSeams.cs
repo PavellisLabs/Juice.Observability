@@ -360,6 +360,18 @@ namespace Juice.Observability.Notifications
         private static readonly System.Diagnostics.Metrics.Counter<long> Refused = Meter.CreateCounter<long>("juice.observability.notifications.refused", "{request}",
             "Requests the notification pipeline refused, by call and code");
 
+        /// <summary>Whether every field the refusal names is a role recipient of the request (as the core's own producer and incident notices check it).</summary>
+        private static bool OnlyRoles(NotificationToSend request, NotificationRefusedException refused)
+        {
+            if (request.Recipients is not { } recipients || refused.Errors is not { Count: > 0 } errors)
+            {
+                return false;
+            }
+            return errors.All(e => e.Pointer.StartsWith("/recipients/", StringComparison.Ordinal)
+                && int.TryParse(e.Pointer.AsSpan("/recipients/".Length).ToString().Split('/')[0], out var at)
+                && at >= 0 && at < recipients.Count && recipients[at].Kind == RecipientKinds.Role);
+        }
+
         public static bool HasPending(IServiceProvider services, string module) => services.GetService<ModuleNotificationQueue>()?.Pending(module) == true;
 
         /// <summary>Sends the module's queued requests, in the open transaction of the platform's context (the client refuses a send outside one).</summary>
@@ -383,7 +395,7 @@ namespace Juice.Observability.Notifications
                         {
                             await client.SendAsync(optional.Request, ct);
                         }
-                        catch (NotificationRefusedException refused) when (refused.Code is ErrorCodes.RecipientNotAllowed)
+                        catch (NotificationRefusedException refused) when (refused.Code is ErrorCodes.RecipientNotAllowed && OnlyRoles(optional.Request, refused))
                         {
                             // The recipients can't be served here (inbox off, resolver disabled): dropped and counted as the core's approval item was; the save goes on.
                             Refused.Add(1, new KeyValuePair<string, object?>("call", "send"), new KeyValuePair<string, object?>("code", "inbox_off"));
