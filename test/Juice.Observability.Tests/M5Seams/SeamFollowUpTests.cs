@@ -47,7 +47,7 @@ namespace Juice.Observability.Tests.M5Seams
         {
             LocalStack.RequireAvailable();
             await using var database = await LocalStack.CreateDatabaseAsync();
-            await using var host = await ModuleTestHost.StartAsync(b => b.AddObservabilityModule<CorrelationStub>(), database, hostedServices: true, M5.Off(CoreMovedFeatures.Correlation));
+            await using var host = await ModuleTestHost.StartAsync(b => b.AddObservabilityModule<CorrelationStub>(), database, hostedServices: true, M5.Off());
             var (mine, theirs) = await IncidentMergeTests.SeedAsync(database, 4);
             await CountAsync(database, "ALTER TABLE correlation.links ADD CONSTRAINT fk_links_incident FOREIGN KEY (\"IncidentId\") REFERENCES incidents (id)");
             using var client = host.As("operator");
@@ -69,7 +69,7 @@ namespace Juice.Observability.Tests.M5Seams
 
         private static async Task<ModuleTestHost> DirectoryHostAsync(ScratchDatabase database)
             => await ModuleTestHost.StartAsync(b => { b.AddObservabilityModule<CapacityStub>(); }, database, hostedServices: false,
-                new Dictionary<string, string?>(M5.Off(CoreMovedFeatures.Capacity)) { ["ClickHouse:ConnectionString"] = LocalStack.ClickHouseReader });
+                new Dictionary<string, string?>(M5.Off()) { ["ClickHouse:ConnectionString"] = LocalStack.ClickHouseReader });
 
         [Fact]
         public async Task IncidentAsync_tells_resolved_from_unknown_and_other_tenants()

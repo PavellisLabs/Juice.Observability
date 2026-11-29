@@ -19,7 +19,7 @@ namespace Juice.Observability.Tests.M5Seams
 
         private static Task<ModuleTestHost> HostAsync(ScratchDatabase database, Dictionary<string, string?> extra)
         {
-            var settings = M5.Off(CoreMovedFeatures.Capacity);
+            var settings = M5.Off();
             settings["ClickHouse:ConnectionString"] = LocalStack.ClickHouseReader;
             foreach (var (key, value) in extra)
             {

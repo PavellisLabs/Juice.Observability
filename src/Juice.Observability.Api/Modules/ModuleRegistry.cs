@@ -43,8 +43,8 @@ namespace Juice.Observability.Api.Modules
         public Task? Probed { get; set; }
 
         /// <summary>
-        /// The moved features the core still carries itself (<c>Modules:&lt;feature&gt;:Internal</c>, default true; temporary, core 2.0 M5): <c>correlation</c>,
-        /// <c>capacity</c>, <c>escalation</c>, <c>agents</c>. Off, the core composes none of that feature's routes, workers, manifest entries, types, templates,
+        /// The moved features the core still carries itself (<c>Modules:&lt;feature&gt;:Internal</c>, default true; temporary, core 2.0 M5): <c>escalation</c> and
+        /// <c>agents</c> (<c>correlation</c> and <c>capacity</c> left the core in D1, and have no switch). Off, the core composes none of that feature's routes, workers, manifest entries, types, templates,
         /// listener or reserved names, and the name is free for the module that takes it over.
         /// </summary>
         public IReadOnlySet<string> InternalFeatures { get; init; } = new HashSet<string>(Juice.Observability.Data.CoreMovedFeatures.Switched, StringComparer.Ordinal);
@@ -82,13 +82,12 @@ namespace Juice.Observability.Api.Modules
         public static readonly IReadOnlySet<string> All = new HashSet<string>(StringComparer.Ordinal)
         {
             "action-requests", "agents", "alerts", "applications", "changes", "environments", "escalation-policies", "health", "incidents", "integrations",
-            "load-runs", "resources", "rules", "search", "silences", "telemetry", "timeline", "topology",
+            "resources", "rules", "search", "silences", "telemetry", "timeline", "topology",
         };
 
         // The segments each moved feature owns while the core carries it (core 2.0 M5): with its switch off they are free.
         private static readonly IReadOnlyDictionary<string, string[]> OfFeature = new Dictionary<string, string[]>(StringComparer.Ordinal)
         {
-            [Juice.Observability.Data.CoreMovedFeatures.Capacity] = ["load-runs"],
             [Juice.Observability.Data.CoreMovedFeatures.Escalation] = ["escalation-policies"],
             [Juice.Observability.Data.CoreMovedFeatures.Agents] = ["agents", "action-requests"],
         };

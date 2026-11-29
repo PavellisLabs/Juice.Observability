@@ -407,7 +407,7 @@ namespace Juice.Observability.Api
                 http.Response.Headers.CacheControl = "no-store";
                 return Results.Ok(await status.GetAsync(ct));
             }).RequireAuthorization(Policies.Operate).AddEndpointFilter(ThisDeploymentAsync);
-            // The Overview's platform panel and the capacity view (Phase 11 R8, R9), for the same callers: from the status and the last sample.
+            // The Overview's platform panel (Phase 11 R8), for the same callers: from the status and the last sample.
             app.MapGet("/api/v1/platform/overview", async (HttpContext http, PlatformOverviewService overview, CancellationToken ct) =>
             {
                 http.Response.Headers.CacheControl = "no-store";

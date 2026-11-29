@@ -86,9 +86,7 @@ namespace Juice.Observability.Api
             services.AddSingleton<HeartbeatWriter>();
             services.AddHostedService(sp => sp.GetRequiredService<HeartbeatWriter>());
             services.AddSingleton<PlatformStatusService>();
-            // The Overview's platform panel and the capacity view (Phase 11 R8, R9): /api/v1/platform/overview.
-            services.Configure<CapacityOptions>(configuration.GetSection(CapacityOptions.Section));
-            services.AddSingleton<CapacityCalibrationStore>();
+            // The Overview's platform panel (Phase 11 R8): /api/v1/platform/overview. The capacity view (R9) is the capacity module's (core 2.0 M5).
             services.AddSingleton<PlatformOverviewService>();
             return services;
         }
