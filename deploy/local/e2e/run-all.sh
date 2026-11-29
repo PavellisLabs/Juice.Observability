@@ -14,7 +14,8 @@
 #      the sample service, the test Collector and Grafana;
 #   3. sends demo traffic to this stack's Collector only, enrolls the agent (console/e2e/agent.mjs), and waits for the demo alerts;
 #   4. runs every console/e2e/*.mjs journey and the gated .NET tests (HostCollector_*, SampleService_*) against it, each with its log;
-#   5. writes build/e2e/<project>/summary.txt and tears everything down (down -v --rmi local).
+#   5. writes build/e2e/<project>/summary.txt and tears everything down (down -v --rmi local); the logs, the summary and the .NET trx are kept in
+#      build/e2e-results/<project>-<timestamp>/ (outside the stack folder, so a failure can be read after the teardown).
 # Needs: docker compose 2.24+, node, dotnet, openssl, Edge or Chromium (BROWSER), GITHUB_PACKAGE_USERNAME and GITHUB_PACKAGE_TOKEN (the image build),
 # and dev-infra's realm file (JUICE_DEV_INFRA, or a dev-infra folder in a parent of this checkout).
 set -uo pipefail
@@ -29,6 +30,8 @@ project="${E2E_PROJECT:-juice-obs-e2e}"
 run="$repo/build/e2e/$project"
 run_native="$(mkdir -p "$run" && cd "$run" && (pwd -W 2>/dev/null || pwd))"
 logs="$run/logs"
+# What outlives the stack: the logs, the summary and the .NET trx are copied here before and after teardown, so a failure can be read once the stack folder is gone.
+results="$repo/build/e2e-results/$project-$(date +%Y%m%dT%H%M%S)"
 summary="$run/summary.txt"
 
 if [[ -e "$run/.env" ]]; then
@@ -58,8 +61,11 @@ native() { cygpath -m "$1" 2>/dev/null || echo "$1"; }
 say() { echo "$@" | tee -a "$summary"; }
 stack() { (cd "$run" && docker compose -p "$project" "$@"); }
 
+copy_results() { mkdir -p "$results" && cp -r "$logs" "$results/" 2>/dev/null; cp "$summary" "$results/" 2>/dev/null; }
+
 teardown() {
   local code=$?
+  copy_results
   [[ -n "${traffic_pid:-}" ]] && kill "$traffic_pid" 2>/dev/null
   [[ -n "${orders_pid:-}" ]] && kill "$orders_pid" 2>/dev/null
   if [[ "${KEEP_STACK:-}" == 1 ]]; then
@@ -70,6 +76,8 @@ teardown() {
     stack --profile platform --profile agent --profile host --profile sample --profile test --profile grafana down -v --remove-orphans --rmi local >"$logs/down.log" 2>&1 \
       || echo "teardown failed, see $logs/down.log" | tee -a "$summary"
   fi
+  copy_results
+  echo "results kept in $results" >&2
   exit $code
 }
 trap teardown EXIT
@@ -225,7 +233,8 @@ if [[ "${SKIP_DOTNET:-}" != 1 ]]; then
   dotnet build -c Release -warnaserror >"$logs/dotnet-build.log" 2>&1 || { tail -20 "$logs/dotnet-build.log"; say "dotnet build FAILED"; fails=$((fails+1)); }
   exe="$repo/build/bin/Juice.Observability.Tests/Release/net10.0/Juice.Observability.Tests.exe"
   if [[ "${E2E_DOTNET_FULL:-}" == 1 ]]; then filter=(); else filter=(-method "*.HostCollector_*" -method "*.SampleService_*"); fi
-  "$exe" "${filter[@]}" >"$logs/dotnet-test.log" 2>&1
+  mkdir -p "$results"
+  "$exe" "${filter[@]}" -trx "$(native "$results")/dotnet-test.trx" >"$logs/dotnet-test.log" 2>&1
   code=$?
   say "dotnet tests exit=$code: $(grep -E 'Total:' "$logs/dotnet-test.log" | tail -1 | sed 's/^ *//')"
   # Strict: a skipped test checked nothing (the stack-gated tests skip themselves when their profile isn't up). Only the skips listed in

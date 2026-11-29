@@ -10,6 +10,11 @@ KEEP_STACK=1 deploy/local/e2e/run-all.sh             # leave the stack up (the s
 E2E_DOTNET_FULL=1 deploy/local/e2e/run-all.sh        # the whole test project against this stack
 ```
 
+## Results
+
+The stack folder is deleted at teardown, so the run copies its logs, `summary.txt` and the .NET test trx (`dotnet-test.trx`) to
+`build/e2e-results/<project>-<timestamp>/` (also when a step fails or the run is interrupted); the path is printed last.
+
 ## Steps and strict mode
 
 In order: the journeys, `deploy/local/tests/verify.sh` on this stack (`SKIP_VERIFY=1` skips it; it also doesn't run when `ONLY` narrows the run),
@@ -17,8 +22,8 @@ then the .NET tests. `E2E_STRICT=1` (the default) makes a skip a failure:
 
 - a journey that prints `skipped: ...`, and a `verify.sh` that skips its Grafana checks (`checks skipped`), fail;
 - a .NET test that skips fails unless it is listed in `expected-skips.txt` (`kind | Namespace.Class.Method | reason`, checked by
-  `check-skips.sh`; the summary names each expected skip with its reason). Today: `StreamingBenchmark.Scheduled_evaluation_at_the_reference_load_Async`
-  (a 50-minute benchmark) and `LocalStackResolutionTests.Ports_default_to_the_shared_stacks` (it skips whenever `JUICE_STACK_*` is set, as here).
+  `check-skips.sh`; the summary names each expected skip with its reason). Today: only
+  `LocalStackResolutionTests.Ports_default_to_the_shared_stacks` (it skips whenever `JUICE_STACK_*` is set, as here).
 - "Not Run" in the test summary counts `[Fact(Explicit = true)]` tests: `DeadManDrill` (a 2-minute drill, run on demand), listed as `explicit`.
   More "Not Run" tests than the list's explicit entries fail.
 
