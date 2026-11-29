@@ -6,7 +6,7 @@
 # What it sends goes through the test Collector, the main one's configuration with the integration tests' tenant Id, so its services
 # stay out of the tenant the running API works on. The main Collector gets only requests it refuses.
 set -uo pipefail
-cd "$(dirname "$0")/.."
+cd "${JUICE_STACK_DEPLOY:-$(dirname "$0")/..}" || exit 1
 export MSYS_NO_PATHCONV=1
 source .env
 
@@ -19,13 +19,23 @@ fi
 docker compose --profile test ps --status running --services 2>/dev/null | grep -qx otel-collector-test \
   || { echo "the test Collector is not running: docker compose --profile test up -d --wait"; exit 1; }
 
-OTLP=https://localhost:14318
+# Where the stack is: the shared stack's addresses by default. deploy/local/e2e/run-all.sh sets all of these (and JUICE_STACK_DEPLOY, the
+# folder holding the stack's .env and secrets/) for its isolated stack, so a run there never touches the shared one's ports.
+HOST=${JUICE_STACK_HOST:-localhost}
+TEST_COLLECTOR_PORT=${JUICE_STACK_TEST_COLLECTOR_PORT:-14318}
+TEST_COLLECTOR_METRICS_PORT=${JUICE_STACK_TEST_COLLECTOR_METRICS_PORT:-18888}
+COLLECTOR_PORT=${JUICE_STACK_COLLECTOR_PORT:-4318}
+PLATFORM_OTLP_PORT=${JUICE_STACK_PLATFORM_OTLP_PORT:-4319}
+INTEGRATIONS_PORT=${JUICE_STACK_INTEGRATIONS_PORT:-4320}
+API_PORT=${JUICE_STACK_API_PORT:-5180}
+GRAFANA_PORT=${JUICE_STACK_GRAFANA_PORT:-3000}
+OTLP=https://$HOST:$TEST_COLLECTOR_PORT
 TENANT=0193f0aa-0000-7000-8000-0000000000f1   # the integration tests' tenant Id (the test Collector stamps it)
-METRICS=http://localhost:18888/metrics
+METRICS=http://$HOST:$TEST_COLLECTOR_METRICS_PORT/metrics
 # Grafana's sign-in sets its cookie on the address it is called by and returns to PUBLIC_HOST, so both must be the same.
 PUBLIC=${PUBLIC_HOST:-localhost}
-GRAFANA=http://$PUBLIC:3000
-KEYCLOAK=http://$PUBLIC:8080
+GRAFANA=http://$PUBLIC:$GRAFANA_PORT
+KEYCLOAK=${JUICE_STACK_KEYCLOAK:-http://$PUBLIC:8080}
 CA=secrets/tls/ca.crt
 TOKEN=$(head -n1 secrets/otlp-tokens | cut -d' ' -f1)
 RUN=$(openssl rand -hex 8)
@@ -64,7 +74,7 @@ logs='{"resourceLogs":[{"resource":'$resource',"scopeLogs":[{"scope":{"name":"Ju
   "attributes":['$forged',{"key":"Payload","value":{"stringValue":"{\"card\":\"4111\"}"}},{"key":"api_key","value":{"stringValue":"k"}}]}]}]}]}'
 
 echo "Ingestion security"
-check "plain HTTP is refused" "$(curl -s -m 30 -d '{}' http://localhost:14318/v1/traces | grep -c 'HTTP request to an HTTPS server')" "1"
+check "plain HTTP is refused" "$(curl -s -m 30 -d '{}' http://$HOST:$TEST_COLLECTOR_PORT/v1/traces | grep -c 'HTTP request to an HTTPS server')" "1"
 check "no token → 401" "$(post traces "$traces")" "401"
 check "wrong token → 401" "$(post traces "$traces" -H 'Authorization: Bearer not-a-token')" "401"
 check "untrusted certificate is refused" \
@@ -192,14 +202,14 @@ check "platform_monitor sizes the otel tables" "$(mon "SELECT count() > 0 FROM s
 PLATFORM_TOKEN=$(head -1 secrets/platform-otlp-token)
 platform_post() {
   curl -s -m 30 -o /dev/null -w '%{http_code}' --ssl-no-revoke --cacert "$CA" -H 'Content-Type: application/json' "$@" \
-    -d '{"resourceMetrics":[]}' https://localhost:4319/v1/metrics
+    -d '{"resourceMetrics":[]}' https://$HOST:$PLATFORM_OTLP_PORT/v1/metrics
 }
 check "platform receiver: no token → 401" "$(platform_post)" "401"
 check "platform receiver: an application token → 401" "$(platform_post -H "Authorization: Bearer $TOKEN")" "401"
 check "platform receiver: the platform token → 200" "$(platform_post -H "Authorization: Bearer $PLATFORM_TOKEN")" "200"
 integration_post() { # the integration receiver (4320): its own token file; the identity comes from the token (docs/integrations-ingest.md)
   curl -s -m 30 -o /dev/null -w '%{http_code}' --ssl-no-revoke --cacert "$CA" -H 'Content-Type: application/json' "$@" \
-    -d '{"resourceSpans":[]}' https://localhost:4320/v1/traces
+    -d '{"resourceSpans":[]}' https://$HOST:$INTEGRATIONS_PORT/v1/traces
 }
 PLACEHOLDER=$(head -1 secrets/integration-otlp-tokens | cut -d' ' -f1)
 check "integration token file: the placeholder is this deployment's own, not the old fixed string" "$(grep -c '^no-integration-token-has-been-issued' secrets/integration-otlp-tokens)" "0"
@@ -244,17 +254,17 @@ if docker compose ps --status running --services 2>/dev/null | grep -qx platform
     "$(docker compose exec -T postgres psql -U juice -d juice_observability -tAc "SELECT count(*) FROM services WHERE name IN ('juice-observability-platform', 'otelcol-contrib')" </dev/null)" "0"
 fi
 if docker compose ps --status running --services 2>/dev/null | grep -qx platform-api; then
-  check "/health/platform answers the status alone, ok" "$(curl -s -m 30 http://localhost:5180/health/platform)" '{"status":"ok"}'
-  check "/api/v1/platform/status needs a sign-in" "$(curl -s -m 30 -o /dev/null -w '%{http_code}' http://localhost:5180/api/v1/platform/status)" "401"
+  check "/health/platform answers the status alone, ok" "$(curl -s -m 30 http://$HOST:$API_PORT/health/platform)" '{"status":"ok"}'
+  check "/api/v1/platform/status needs a sign-in" "$(curl -s -m 30 -o /dev/null -w '%{http_code}' http://$HOST:$API_PORT/api/v1/platform/status)" "401"
   check "every worker is enabled on a live replica" \
     "$(docker compose exec -T postgres psql -U juice -d juice_observability -tAc "SELECT string_agg(w, ' ' ORDER BY w) FROM unnest(ARRAY['action-requests','discovery','health','notifications-holds','notifications-release','rules','sampler']) w WHERE NOT EXISTS (SELECT 1 FROM worker_heartbeats h WHERE h.worker = w AND h.enabled AND h.seen_at > now() - interval '30 seconds')" </dev/null)" ""
 fi
 check "grafana_reader sees none of the platform's telemetry" "$(gr "SELECT count() FROM otel.otel_metrics_gauge WHERE $platform AND $recent")" "0"
 
 echo "Main Collector (nothing is stored: the requests have no token)"
-for address in localhost "$PUBLIC"; do
-  check "$address:4318: certificate trusted, no token → 401" \
-    "$(curl -s -m 30 -o /dev/null -w '%{http_code}' --ssl-no-revoke --cacert "$CA" -H 'Content-Type: application/json' -d '{}' "https://$address:4318/v1/traces")" "401"
+for address in "$HOST" "$PUBLIC"; do
+  check "$address:$COLLECTOR_PORT: certificate trusted, no token → 401" \
+    "$(curl -s -m 30 -o /dev/null -w '%{http_code}' --ssl-no-revoke --cacert "$CA" -H 'Content-Type: application/json' -d '{}' "https://$address:$COLLECTOR_PORT/v1/traces")" "401"
 done
 
 # Grafana is optional (compose profile "grafana"): its checks run only when it is up.
@@ -306,7 +316,7 @@ grafana_token_claims() {
   jar=$(mktemp)
   verifier=$(openssl rand -hex 32)
   challenge=$(printf %s "$verifier" | openssl dgst -sha256 -binary | openssl base64 -A | tr '+/' '-_' | tr -d '=')
-  form=$(curl -s -m 30 -c "$jar" -b "$jar" "$KEYCLOAK/realms/juice/protocol/openid-connect/auth?client_id=grafana&response_type=code&scope=openid%20email%20profile&redirect_uri=http%3A%2F%2F$PUBLIC%3A3000%2Flogin%2Fgeneric_oauth&state=verify&code_challenge=$challenge&code_challenge_method=S256")
+  form=$(curl -s -m 30 -c "$jar" -b "$jar" "$KEYCLOAK/realms/juice/protocol/openid-connect/auth?client_id=grafana&response_type=code&scope=openid%20email%20profile&redirect_uri=http%3A%2F%2F$PUBLIC%3A$GRAFANA_PORT%2Flogin%2Fgeneric_oauth&state=verify&code_challenge=$challenge&code_challenge_method=S256")
   action=$(echo "$form" | grep -o 'action="[^"]*login-actions/authenticate[^"]*"' | head -1 | sed 's/^action="//; s/"$//; s/&amp;/\&/g')
   back=$(curl -s -m 30 -o /dev/null -w '%{redirect_url}' -c "$jar" -b "$jar" --data-urlencode "username=$1" \
     --data-urlencode "password=$KEYCLOAK_DEMO_PASSWORD" --data-urlencode "credentialId=" "$action")
