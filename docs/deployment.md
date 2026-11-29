@@ -176,6 +176,8 @@ What the platform would have sent is kept and sent once a restart brings the pip
 | Links in notifications | `Notifications:ConsoleUrl` | optional; unset means no links; checked at start; required when the inbox is on |
 | The Console's bell | `Notifications:Inbox:Enabled` (off), `Notifications:Inbox:Roles` (`operator`, `admin`), and `"inbox": true` in the Console's `config.json` | opt-in; people recorded from their own sign-in; see [the Console's bell](#the-consoles-bell-the-embedded-inbox) |
 | Health policy | `Health` section (environment `Health__…`) | grace, thresholds, critical dependencies, service weights |
+| Retention of finished rows | `Retention` section (environment `Retention__…`): `Enabled` (**off until enabled**), `Interval` (1 h), `Batch` (500), `MaxBatchesPerPass` (200), `SilencesDays` (90), `IncidentsDays` (365), `NotificationHoldsDays` (30) | see [Retention](#retention-of-finished-rows); out-of-range values refuse the start, naming the key |
+| Incident notices | `Incidents:Notifications` section: `Enabled` (true), `PollInterval` (5 s), `MaxAge` (24 h), `Batch` (100) | core `observability.incident.opened`, `assigned` and `resolved` notices, sent from the incident's own events by a leased worker; they hold no note text and have no actions. Escalating an incident is not a core feature |
 | Users and roles | the IdP | Console and API: client `juice-console` (public, PKCE) issuing tokens for `juice-platform` with roles `admin`, `operator`, `viewer` and the `platform_tenant` claim; Grafana (optional): client `grafana` roles `admin`, `editor`, `viewer` |
 | Console sign-in | `wwwroot/config.json` in the API image | `{"apiBase": "", "auth": {"issuer": "<IdP>", "clientId": "juice-console", "scope": "openid profile email"}}`; mount your own file over it. `auth.requireHttps` (default `"remoteOnly"`: plain HTTP only for localhost) is `false` only for a local stack |
 | Grafana links | `Integrations:Grafana:BaseUrl` | optional; unset means no links |
@@ -194,7 +196,35 @@ What the platform would have sent is kept and sent once a restart brings the pip
 Every one of these files lives in version control (requirements §6.1). Changes take effect on the next API start, with
 an audit record for each. What the API creates lives in the platform database instead, also audited: the [runbook](runbook.md#change-rules-endpoints-or-the-allowlist) says which side owns what.
 
+### Retention of finished rows
+
+Silences, incidents and the core's notification rows (`notification_holds`, `notification_parked_calls`) otherwise grow for ever. A leased
+worker, `retention` (one replica at a time), deletes only what is finished and unreferenced, per tenant, in batches. **It is off until
+`Retention:Enabled` is true** (one setting; the default is the owner's to change). With it off nothing is deleted and the worker isn't started.
+
+| Kind | Deleted when | Default age |
+|---|---|---|
+| Silences | cancelled, or ended and not repeating weekly, that long ago, and no hold names it | `SilencesDays` 90 |
+| Incidents | resolved that long ago (their alert links and events go with them) | `IncidentsDays` 365 |
+| Holds | decided that long ago | `NotificationHoldsDays` 30 |
+| Parked calls | replayed that long ago | `NotificationHoldsDays` 30 |
+
+- **Never deleted:** active, future or weekly-repeating silences (until cancelled), a silence an undecided or recent hold names, open
+  incidents, undecided holds and unreplayed parked calls. The engine's own deliveries keep `Notifications:Retention` (90 days, in-flight ones never purged).
+- **Batches.** Each batch deletes at most `Batch` rows in one transaction, takes rows with `FOR UPDATE SKIP LOCKED` (a row someone is changing is left for the next pass)
+  and checks the age and state again in the `DELETE`. A pass runs at most `MaxBatchesPerPass` batches per tenant and kind; a bigger backlog continues at the next `Interval`.
+- **Audit.** Every batch writes one `retention.purge` audit record (actor `system:retention`, the kind and the count) in the batch's transaction, and counts
+  `juice_retention_purged_total{kind}` ([metrics](platform-metrics.md)). The audit says how many rows went, never which.
+- **The first pass after enabling** deletes everything already older than the limits, in batches of `Batch`. Purged history is gone; take a database backup first if you may want it.
+- **Schema.** With `Retention:Enabled` and `Database:Migrate` false, a pending migration stops the host (apply the migrations, or start once with `Database:Migrate=true`).
+- **A host that publishes incident events** to a module gets `IncidentChangedEvent` with change `purged` (state `Resolved`) for each incident retention deletes.
+
 ### Upgrading and rolling back
+
+- **Hardening H1** (migration `H1Hardening`, additive): incidents gain an assignee (`assignee_subject`, `assignee_name`, `assigned_at`), incident events gain `assignee_subject`
+  and `noticed_at` (set to the event's time for every existing event, so the first start sends no notices for history), and silences gain `subject_keys`. Retention is off after the upgrade:
+  nothing is deleted until you set `Retention:Enabled=true`. **Rolling back:** an older build ignores the new columns, which can stay. A silence that names only subject keys has no
+  other scope there, so it matches nothing and its notifications are sent (it fails open); cancel or re-create such silences by service before rolling back if you rely on them.
 
 SLOs are the `slos` module's now, not the core's: the core keeps their tables and their burn rules' keys, and a site with no module for them leaves both as they are (`GET /api/v1/modules` lists `slos` under `unclaimed` while it holds rows).
 
@@ -545,6 +575,7 @@ with the Collector's ClickHouse pool at 32 connections, on a ClickHouse already 
 | Discovery | `Discovery:Interval`, `Discovery:MetricsInterval` (5 min) | a resource seen only in metrics found later |
 | Health | `Health:Interval`, `Health:LivenessOverlap`, `Health:LivenessFullRead` | fresher health against more reads |
 | Searches | `ClickHouse:Api:MaxConcurrent`, `MaxExecutionSeconds`, `MaxThreads` (per replica) | more searches at once, less ClickHouse for the workers and inserts |
+| Retention (when enabled) | `Retention:Interval`, `Batch`, `MaxBatchesPerPass`, and the ages | a bigger batch clears a backlog sooner and holds row locks longer; the work is a few deletes per pass |
 
 ### When the panel turns amber or red
 
