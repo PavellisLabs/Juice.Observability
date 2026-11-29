@@ -196,6 +196,7 @@ integration_post() { # the integration receiver (4320): its own token file; the 
     -d '{"resourceSpans":[]}' https://localhost:4320/v1/traces
 }
 PLACEHOLDER=$(head -1 secrets/integration-otlp-tokens | cut -d' ' -f1)
+check "integration token file: the placeholder is this deployment's own, not the old fixed string" "$(grep -c '^no-integration-token-has-been-issued' secrets/integration-otlp-tokens)" "0"
 check "integration receiver: no token → 401" "$(integration_post)" "401"
 check "integration receiver: an application token → 401" "$(integration_post -H "Authorization: Bearer $TOKEN")" "401"
 check "integration receiver: the platform token → 401" "$(integration_post -H "Authorization: Bearer $PLATFORM_TOKEN")" "401"

@@ -131,6 +131,11 @@ namespace Juice.Observability.Tests.Integrations.Ingest
 
             Assert.NotNull(refused);
             Assert.Contains("otlpToken", refused);
+            // The name is reserved whatever its case.
+            foreach (var spelling in new[] { "OTLPTOKEN", "OtlpToken", "otlptoken" })
+            {
+                Assert.NotNull(IntegrationPluginComposer.Check("sample", good with { Secrets = [.. good.Secrets, new IntegrationSecretSpec(spelling, "Mine")] }, typeof(SampleJobsPlugin), []));
+            }
             // The core adds it to what the registry serves, optional.
             var registry = new IntegrationPluginRegistry([new IntegrationPluginRegistration("sample", good, typeof(SampleJobsPlugin))]);
             Assert.True(registry.TryGet("sample.jobs", out var served));

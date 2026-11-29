@@ -36,17 +36,28 @@ namespace Juice.Observability.Api.Integrations.Ingest
         private readonly IntegrationsOtlpOptions _options;
         private readonly IConfiguration _configuration;
         private readonly ILogger<IntegrationTelemetryFactory> _logger;
-        private readonly Lazy<(HttpClient? Client, string? Problem)> _client;
+        // One long-lived handler (connections are pooled in it); every run gets an HttpClient of its own over it, because an exporter's shutdown calls
+        // CancelPendingRequests on its client, which would cancel the in-flight exports of every other run sharing one.
+        private readonly Lazy<(HttpClientHandler? Handler, string? Problem)> _client;
 
         public IntegrationTelemetryFactory(IOptions<IntegrationsOtlpOptions> options, IConfiguration configuration, ILogger<IntegrationTelemetryFactory> logger)
         {
             _options = options.Value;
             _configuration = configuration;
             _logger = logger;
-            _client = new Lazy<(HttpClient?, string?)>(() =>
+            _client = new Lazy<(HttpClientHandler?, string?)>(() =>
             {
                 var problem = PlatformTelemetry.LoadCa(_configuration["Telemetry:Otlp:CaFile"], out var ca);
-                return problem is null ? (PlatformTelemetry.Client(ca), null) : (null, problem);
+                if (problem is not null)
+                {
+                    return (null, problem);
+                }
+                var handler = new HttpClientHandler();
+                if (ca is not null)
+                {
+                    handler.ServerCertificateCustomValidationCallback = (_, certificate, presented, errors) => PlatformTelemetry.Trusted(ca, certificate, errors, presented);
+                }
+                return (handler, null);
             });
         }
 
@@ -83,13 +94,13 @@ namespace Juice.Observability.Api.Integrations.Ingest
             {
                 return ("token_mismatch", new DisabledTelemetry());
             }
-            var (client, problem) = _client.Value;
-            if (client is null)
+            var (handler, problem) = _client.Value;
+            if (handler is null)
             {
                 _logger.LogWarning("Integration telemetry is off: {Problem}", problem);
                 return ("no_endpoint", new DisabledTelemetry());
             }
-            return ("enabled", new RunTelemetry(instance.PluginKey, id, endpoint, token, client, _options.MaxSpansPerRun, _options.FlushTimeout, instance.PluginKey));
+            return ("enabled", new RunTelemetry(instance.PluginKey, id, endpoint, token, handler, _options.MaxSpansPerRun, _options.FlushTimeout, instance.PluginKey));
         }
 
         /// <summary>The OTLP/HTTP traces path on an absolute http or https base URL (a URL that already names it is kept); null for anything else.</summary>
@@ -106,7 +117,7 @@ namespace Juice.Observability.Api.Integrations.Ingest
         {
             if (_client.IsValueCreated)
             {
-                _client.Value.Client?.Dispose();
+                _client.Value.Handler?.Dispose();
             }
         }
 
@@ -124,6 +135,7 @@ namespace Juice.Observability.Api.Integrations.Ingest
         /// <summary>One run's exporter. Disposing flushes (bounded), shuts it down and counts the spans the cap dropped.</summary>
         private sealed class RunTelemetry : IIntegrationTelemetry, IAsyncDisposable
         {
+            private readonly HttpClient _client;
             private readonly TracerProvider _provider;
             private readonly CappedSampler _sampler;
             private readonly TimeSpan _flush;
@@ -131,8 +143,11 @@ namespace Juice.Observability.Api.Integrations.Ingest
             private readonly string _instance;
             private int _disposed;
 
-            public RunTelemetry(string plugin, string instance, Uri endpoint, string token, HttpClient client, int max, TimeSpan flush, string kind)
+            public RunTelemetry(string plugin, string instance, Uri endpoint, string token, HttpMessageHandler handler, int max, TimeSpan flush, string kind)
             {
+                // The run's own client over the shared handler (which it never disposes): the exporter's shutdown cancels only this run's requests.
+                _client = new HttpClient(handler, disposeHandler: false) { Timeout = TimeSpan.FromSeconds(10) };
+                var client = _client;
                 _plugin = plugin;
                 _instance = instance;
                 _flush = flush > TimeSpan.Zero ? flush : TimeSpan.FromSeconds(5);
@@ -186,7 +201,11 @@ namespace Juice.Observability.Api.Integrations.Ingest
                         Runs.Add(1, Tags(_plugin, _instance, "spans_dropped"));
                     }
                     // Disposed off the run's path: a provider stuck in a dead connection must not hold it.
-                    _ = Task.Run(_provider.Dispose);
+                    _ = Task.Run(() =>
+                    {
+                        _provider.Dispose();
+                        _client.Dispose();
+                    });
                 }
             }
         }

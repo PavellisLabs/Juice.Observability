@@ -129,7 +129,7 @@ namespace Juice.Observability.Api.Integrations
             {
                 return $"secrets are at most {MaxSecrets}, each with a name of letters, digits and '_' and a label";
             }
-            if (d.Secrets.Any(s => s.Name == Ingest.IntegrationOtlpToken.SecretName))
+            if (d.Secrets.Any(s => string.Equals(s.Name, Ingest.IntegrationOtlpToken.SecretName, StringComparison.OrdinalIgnoreCase)))
             {
                 return $"the secret name '{Ingest.IntegrationOtlpToken.SecretName}' is reserved: the core adds it to every plugin";
             }

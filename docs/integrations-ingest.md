@@ -13,8 +13,10 @@ of their own, where the **instance and kind come from the token** and never from
 | Token | `jit_<pluginKey>_<instanceId>_<64 hex>`, e.g. `jit_sample.jobs_0123456789abcdef0123456789abcdef_<secret>` |
 
 An application token is refused on 4320 (401) and an integration token on 4317 and 4318 (401), because each receiver reads its own
-file. The file starts with one placeholder line that has no token's shape: the Collector accepts it as a bearer, but no instance
-can be read from it, so its records are dropped.
+file. The file starts with one placeholder line that has no token's shape: the Collector accepts every line as a bearer, but no instance
+can be read from the placeholder, so its records are dropped. Because it is accepted, it is a secret of the deployment: `init.sh` writes
+`placeholder-<64 random hex>` and replaces the fixed placeholder an earlier version wrote (`integration-token.sh init`). Treat the file
+like the other token files.
 
 ## What the pipelines do, in order
 
