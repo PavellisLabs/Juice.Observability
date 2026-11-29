@@ -266,7 +266,8 @@ an audit record for each. What the API creates lives in the platform database in
      leaves them, since they're still being judged.
   2. Set the three rules aside:
      `UPDATE rules SET template = 'ErrorRate', enabled = false, definition = jsonb_set(definition, '{Template}', '"ErrorRate"') WHERE managed_by = 'platform';`
-  3. Roll back. Upgrading again puts the rules back as they were; their alerts keep their history either way.
+  3. Roll back. Upgrading again puts the rules back as they were (the module that raises burn alerts restores a rule only in exactly this shape: platform-managed,
+     disabled, template `ErrorRate`, one of the three burn keys; any other rule holding a burn key stays as it is and is reported as a conflict); their alerts keep their history either way.
 - **Rolling back below integration instances** (before integration core I1): that build doesn't know the `IntegrationHealth` template or the `Integration`
   health subject, and an unknown enum value fails it when it reads a rule or an alert. The rule is made only when the first instance fails, so a
   deployment that never ran an integration has nothing to remove. Otherwise, before rolling back, delete the `integration-health` rule and its alerts
