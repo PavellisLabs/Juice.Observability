@@ -156,6 +156,63 @@ namespace Juice.Observability.Tests
         }
 
         [Fact]
+        public async Task List_delta_only_up_down_counter_rule_is_quiet_Async()
+        {
+            // A metric reported only as a delta up-down counter is seen, but its rule has no level to read: the page says so, once for the page.
+            var page = Page("m.updown");
+            page[0].Definition.Metric!.Kind = MetricKind.UpDownCounter;
+            var asked = new List<IReadOnlyCollection<string>>();
+            var marked = await Juice.Observability.Api.Endpoints.AlertEndpoints.MarkNeverObservedAsync(page, DateTimeOffset.UtcNow,
+                (names, _) => Task.FromResult<IReadOnlyDictionary<string, DateTimeOffset>>(names.ToDictionary(n => n, _ => DateTimeOffset.UtcNow)),
+                new Capture(), CancellationToken.None, names => { asked.Add(names); return Task.FromResult<IReadOnlySet<string>>(new HashSet<string> { "m.updown" }); });
+
+            Assert.Equal(MetricCatalog.DeltaOnlyReason("m.updown"), Assert.Single(marked).Quiet);
+            Assert.Equal(["m.updown"], Assert.Single(asked));
+
+            // A gauge or a cumulative up-down counter is left alone, and the delta query isn't asked about a gauge.
+            var gauge = await Juice.Observability.Api.Endpoints.AlertEndpoints.MarkNeverObservedAsync(Page("m.gauge"), DateTimeOffset.UtcNow,
+                (names, _) => Task.FromResult<IReadOnlyDictionary<string, DateTimeOffset>>(names.ToDictionary(n => n, _ => DateTimeOffset.UtcNow)),
+                new Capture(), CancellationToken.None, names => throw new InvalidOperationException("not asked"));
+            Assert.Null(Assert.Single(gauge).Quiet);
+        }
+
+        [Fact]
+        public async Task List_delta_only_up_down_counter_on_the_stack_Async()
+        {
+            LocalStack.RequireAvailable();
+            var (deltaMetric, levelMetric, service) = ($"rq.{_run}.delta", $"rq.{_run}.level", $"rq-{_run}-updown");
+            await LocalStack.SendAsync("metrics", OtlpMetrics.Sum([("service.name", service)], deltaMetric, OtlpMetrics.Delta, false, DateTimeOffset.UtcNow.AddMinutes(-10), [], (DateTimeOffset.UtcNow.AddMinutes(-1), 3)));
+            await LocalStack.SendAsync("metrics", OtlpMetrics.Sum([("service.name", service)], levelMetric, OtlpMetrics.Cumulative, false, DateTimeOffset.UtcNow.AddMinutes(-10), [], (DateTimeOffset.UtcNow.AddMinutes(-1), 3)));
+            for (var i = 0; i < 100 && int.Parse(await LocalStack.ClickHouseAsync(
+                $"SELECT count() FROM otel.otel_metrics_sum WHERE MetricName IN ('{deltaMetric}', '{levelMetric}') AND JuiceTenant = '{LocalStack.TenantKey}'")) < 2; i++)
+                await Task.Delay(200, Ct);
+            await using var database = await LocalStack.CreateDatabaseAsync();
+            foreach (var (key, metric) in new[] { ("delta-rule", deltaMetric), ("level-rule", levelMetric) })
+            {
+                var definition = new RuleDefinition
+                {
+                    Key = key, Name = key, Template = RuleTemplate.MetricThreshold, Threshold = 10, Window = TimeSpan.FromMinutes(5),
+                    Metric = new MetricSpec { Name = metric, Kind = MetricKind.UpDownCounter, Aggregation = MetricAggregation.Last },
+                };
+                await using var db = database.Context();
+                db.Rules.Add(new Rule
+                {
+                    TenantId = (await db.Tenants.SingleAsync(Ct)).Id, Key = key, Name = key, Template = definition.Template, Severity = definition.Severity,
+                    Definition = definition.ToJson(), DefinitionHash = definition.Hash(), Enabled = true, LoadedAt = DateTimeOffset.UtcNow, ManagedBy = ManagedBy.Api,
+                });
+                await db.SaveChangesAsync(Ct);
+            }
+            await using var factory = new ApiFactory(database);
+            using var client = factory.CreateClient();
+            var (viewer, _, _, tenant) = await Caller.AllAsync(client, database);
+
+            var rules = await ListAsync(viewer, tenant);
+
+            Assert.Equal(MetricCatalog.DeltaOnlyReason(deltaMetric), rules["delta-rule"].GetProperty("quiet").GetString());
+            Assert.Equal(JsonValueKind.Null, rules["level-rule"].GetProperty("quiet").ValueKind);
+        }
+
+        [Fact]
         public async Task List_request_cancel_still_cancels_Async()
         {
             using var cancel = new CancellationTokenSource();

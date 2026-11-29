@@ -294,15 +294,26 @@ namespace Juice.Observability.Tests
             // Review of milestone 5: with rows stored minutes after their own time, reading only from the previous end less the
             // overlap missed every row, and live instances went Offline. The read reaches back as far as the newest row trails.
             LocalStack.RequireAvailable();
-            await using var database = await LocalStack.CreateDatabaseAsync();
+            // The newest row of the tenant sets how far back the read reaches, and the shared test tenant also gets every other class's rows
+            // (and a metrics feed from a running stack). So this test has its own tenant: its rows are written straight to ClickHouse,
+            // stamped with a tenant key of its own, and the runners and the scratch database are set to that tenant.
+            var tenantKey = $"health-late-{_run}";
+            await using var database = await LocalStack.CreateDatabaseAsync(provisionTenant: false);
+            await using (var seed = database.Context())
+            {
+                seed.Tenants.Add(new PlatformTenant { Key = tenantKey, DisplayName = tenantKey });
+                await seed.SaveChangesAsync(Ct);
+            }
             var service = $"health-{_run}-late";
             async Task SendAsync(DateTimeOffset at)
-                => await LocalStack.SendAsync("traces", Otlp.Traces([("service.name", service), ("service.instance.id", "a")],
-                    Otlp.Span(Otlp.TraceId(), Otlp.SpanId(), null, "work", Otlp.Internal, at)));
+                => await LocalStack.ClickHouseAsync(
+                    "INSERT INTO otel.otel_traces (Timestamp, TraceId, SpanId, ParentSpanId, SpanName, SpanKind, ServiceName, ResourceAttributes, Duration, StatusCode) VALUES " +
+                    $"(fromUnixTimestamp64Milli(toInt64({at.ToUnixTimeMilliseconds()}), 'UTC'), '{Guid.NewGuid():N}', '{Guid.NewGuid():N}', '', 'work', 'Internal', '{service}', " +
+                    $"map('juice.platform_tenant_id', '{tenantKey}', 'service.name', '{service}', 'service.instance.id', 'a'), 1000, 'Unset')");
             var start = DateTimeOffset.UtcNow;
             await SendAsync(start.AddMinutes(-3));
             await LocalStack.WaitForSpansAsync(service, 1);
-            await Discover(database);
+            await Discover(database, tenantKey: tenantKey);
             async Task<DateTimeOffset?> EvidenceAsync()
             {
                 await using var db = database.Context();
@@ -313,7 +324,7 @@ namespace Juice.Observability.Tests
 
             // The clock runs 2 minutes ahead of the telemetry, as when ingestion is 2 minutes behind: the newest row anywhere in the
             // tenant trails the pass's end by about that much.
-            var runner = Health(database, clock: new FixedClock(start.AddMinutes(2)));
+            var runner = Health(database, clock: new FixedClock(start.AddMinutes(2)), tenantKey: tenantKey);
             await runner.RunOnceAsync(Ct);
             Assert.InRange((await EvidenceAsync())!.Value, start.AddMinutes(-3).AddSeconds(-1), start.AddMinutes(-3).AddSeconds(1));
 
@@ -368,22 +379,22 @@ namespace Juice.Observability.Tests
             Near(start.AddMinutes(-2), await LateAsync());
         }
 
-        private static async Task Discover(ScratchDatabase database)
+        private static async Task Discover(ScratchDatabase database, string? tenantKey = null)
             => await new DiscoveryRunner(Services(database).GetRequiredService<IServiceScopeFactory>(),
                 new ClickHouseTelemetrySource(Options.Create(new ClickHouseOptions { ConnectionString = LocalStack.ClickHouseReader })),
                 Options.Create(new DiscoveryOptions { Lag = TimeSpan.Zero, InitialLookback = TimeSpan.FromMinutes(30) }),
-                Options.Create(new PlatformOptions { TenantKey = LocalStack.TenantKey }), TimeProvider.System,
+                Options.Create(new PlatformOptions { TenantKey = tenantKey ?? LocalStack.TenantKey }), TimeProvider.System,
                 NullLogger<DiscoveryRunner>.Instance).RunOnceAsync(Ct);
 
         private static HealthRunner Health(ScratchDatabase database, Action<HealthPolicy>? configure = null, TimeProvider? clock = null,
-            string? clickHouse = null)
+            string? clickHouse = null, string? tenantKey = null)
         {
             // The evidence window must cover telemetry sent "a minute ago"; the default lag (10 s) is kept.
             var policy = new HealthPolicy();
             configure?.Invoke(policy);
             return new HealthRunner(Services(database).GetRequiredService<IServiceScopeFactory>(),
                 new ClickHouseTelemetrySource(Options.Create(new ClickHouseOptions { ConnectionString = clickHouse ?? LocalStack.ClickHouseReader })),
-                Options.Create(policy), Options.Create(new DiscoveryOptions()), Options.Create(new PlatformOptions { TenantKey = LocalStack.TenantKey }),
+                Options.Create(policy), Options.Create(new DiscoveryOptions()), Options.Create(new PlatformOptions { TenantKey = tenantKey ?? LocalStack.TenantKey }),
                 clock ?? TimeProvider.System, NullLogger<HealthRunner>.Instance);
         }
 
