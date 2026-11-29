@@ -95,7 +95,7 @@ internal static partial class LeasedWorkerNames
 {
     /// <summary>The workers of the core, which is what <c>WorkerPulse.KnownWorkers</c> lists (a test keeps the two equal).</summary>
     internal static readonly IReadOnlyList<string> Core =
-        ["action-requests", "discovery", "health", "notifications-holds", "notifications-release", "retention", "rules", "sampler"];
+        ["action-requests", "discovery", "health", "incident-notices", "notifications-holds", "notifications-release", "retention", "rules", "sampler"];
 
     // A lease is held on a connection named "juice-worker:<name>:<version>", which PostgreSQL keeps 63 bytes of.
     internal const int MaxLength = 40;

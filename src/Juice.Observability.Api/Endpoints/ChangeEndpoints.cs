@@ -159,8 +159,18 @@ namespace Juice.Observability.Api.Endpoints
             return created ? Results.Created($"changes/{saved.Id}", ToDto(saved)) : Results.Ok(ToDto(saved));
         }
 
+        /// <summary>The Timeline's line for an incident's event: what happened, then the incident's title.</summary>
+        internal static string IncidentTitle(string type, IncidentState? from, IncidentState? to, string? text, string title) => type switch
+        {
+            IncidentEventTypes.Created => $"Incident opened: {title}",
+            IncidentEventTypes.Assigned => text is { Length: > 0 } ? $"Incident assigned to {text}: {title}" : $"Incident unassigned: {title}",
+            _ when to == IncidentState.Resolved => $"Incident resolved: {title}",
+            _ when from == IncidentState.Resolved => $"Incident reopened: {title}",
+            _ => $"Incident {to}: {title}",
+        };
+
         /// <summary>
-        /// Changes, health transitions and alert transitions in one order, oldest first, for a service or the tenant. Telemetry is drawn beside
+        /// Changes, health transitions, alert transitions and incidents in one order, oldest first, for a service or the tenant. Telemetry is drawn beside
         /// it from <c>/telemetry/service-stats</c> over the same window. Things in a line together aren't said to be related.
         /// </summary>
         private static async Task<IResult> TimelineAsync(Guid tenantId, Guid? serviceId, string? environment, DateTimeOffset? from, DateTimeOffset? to,
@@ -206,6 +216,20 @@ namespace Juice.Observability.Api.Endpoints
             var rules = await db.Rules.AsNoTracking().Where(r => r.TenantId == tenantId && ruleIds.Contains(r.Id)).ToDictionaryAsync(r => r.Id, r => r.Key, ct);
             entries.AddRange(transitions.Select(t => new TimelineEntryDto(t.At, "alert", $"Alert {rules.GetValueOrDefault(t.RuleId, "")} {t.ToState}", $"{t.SubjectKey}: {t.Reason}", t.ToState.ToString(), t.Id, t.SubjectId,
                 t.EnvironmentId is { } e ? environments.GetValueOrDefault(e) : null)));
+
+            // Incidents (H1): opened, state changes and assignments, from the incident's own events. With a service or an environment, only the incidents
+            // that hold an alert of it. Titles and names are the incident's own text, masked as it is written; never a note's.
+            var incidentEvents = db.IncidentEvents.AsNoTracking().Where(e => e.TenantId == tenantId && e.At >= start && e.At < end
+                && (e.Type == IncidentEventTypes.Created || e.Type == IncidentEventTypes.State || e.Type == IncidentEventTypes.Assigned));
+            if (serviceId is not null || key is not null)
+            {
+                var held = db.IncidentAlerts.AsNoTracking().Where(l => l.TenantId == tenantId).Join(alerts, l => l.AlertId, a => a.Id, (l, a) => l.IncidentId);
+                incidentEvents = incidentEvents.Where(e => held.Contains(e.IncidentId));
+            }
+            var incidentRows = await incidentEvents.Join(db.Incidents.AsNoTracking().Where(i => i.TenantId == tenantId), e => e.IncidentId, i => i.Id,
+                (e, i) => new { e.At, e.Type, e.FromState, e.ToState, e.Text, e.Actor, i.Id, i.Title }).OrderByDescending(r => r.At).Take(each).ToListAsync(ct);
+            entries.AddRange(incidentRows.Select(r => new TimelineEntryDto(r.At, "incident", IncidentTitle(r.Type, r.FromState, r.ToState, r.Text, r.Title), $"by {r.Actor}",
+                r.ToState?.ToString() ?? (r.Type == IncidentEventTypes.Created ? nameof(IncidentState.Open) : null), r.Id, null, null)));
 
             var truncated = entries.Count > MaxTimelineEntries;
             var kept = entries.OrderByDescending(e => e.At).Take(MaxTimelineEntries).OrderBy(e => e.At).ToList();

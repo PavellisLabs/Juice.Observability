@@ -43,6 +43,7 @@ GET /api/v1/tenants/{tenantId:guid}/environments | platform.read | -
 GET /api/v1/tenants/{tenantId:guid}/escalation-policies | platform.read | -
 GET /api/v1/tenants/{tenantId:guid}/health | platform.read | -
 GET /api/v1/tenants/{tenantId:guid}/incidents | platform.read | -
+GET /api/v1/tenants/{tenantId:guid}/incidents/assignees | platform.read | -
 GET /api/v1/tenants/{tenantId:guid}/incidents/{incidentId:guid} | platform.read | -
 GET /api/v1/tenants/{tenantId:guid}/incidents/{incidentId:guid}/suggestions | platform.read | -
 GET /api/v1/tenants/{tenantId:guid}/integrations/external-refs | platform.read | -
@@ -131,6 +132,7 @@ POST /notifications/api/v1/tenants/{tenantId:guid}/integrations/{key}/callbacks 
 POST /notifications/api/v1/tenants/{tenantId:guid}/mutes | (authenticated) | -
 POST /notifications/api/v1/tenants/{tenantId:guid}/templates/preview | (authenticated) | -
 PUT /api/v1/tenants/{tenantId:guid}/escalation-policies/{key} | platform.read | -
+PUT /api/v1/tenants/{tenantId:guid}/incidents/{incidentId:guid}/assignee | platform.read | -
 PUT /api/v1/tenants/{tenantId:guid}/integrations/external-refs/{refId:guid}/mappings/declared/{subjectType} | platform.read | -
 PUT /api/v1/tenants/{tenantId:guid}/integrations/instances/{id:guid} | platform.read | -
 PUT /api/v1/tenants/{tenantId:guid}/integrations/instances/{id:guid}/destinations | platform.read | -

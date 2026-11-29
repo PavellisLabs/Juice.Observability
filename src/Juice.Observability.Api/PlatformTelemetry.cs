@@ -78,7 +78,7 @@ namespace Juice.Observability.Api
         public static readonly IReadOnlySet<string> AllowedKeys = new HashSet<string>(StringComparer.Ordinal)
         {
             // the platform's own
-            "worker", "caller", "outcome", "kind", "state", "user", "disk", "table", "subject_type", "template", "queued", "reason",
+            "worker", "caller", "outcome", "kind", "state", "user", "disk", "table", "subject_type", "template", "queued", "reason", "type",
             // ASP.NET Core and HttpClient
             "http.request.method", "http.response.status_code", "http.route", "error.type",
             // the runtime and Npgsql

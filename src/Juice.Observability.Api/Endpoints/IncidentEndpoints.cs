@@ -3,7 +3,11 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Juice.Observability.Api.Endpoints
 {
-    public sealed record IncidentSummaryDto(Guid Id, string Title, string Severity, string State, string CreatedBy, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, DateTimeOffset? ResolvedAt);
+    /// <summary>Who an incident is assigned to: the sign-in subject and the name to show (no contact data).</summary>
+    public sealed record IncidentAssigneeDto(string Subject, string Name);
+
+    public sealed record IncidentSummaryDto(Guid Id, string Title, string Severity, string State, string CreatedBy, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, DateTimeOffset? ResolvedAt,
+        IncidentAssigneeDto? Assignee = null, DateTimeOffset? AssignedAt = null);
 
     public sealed record IncidentEventDto(DateTimeOffset At, string Actor, string Type, string? From, string? To, string? Text, Guid? AlertId);
 
@@ -58,12 +62,20 @@ namespace Juice.Observability.Api.Endpoints
             return tenant;
         }
 
-        internal static IncidentSummaryDto ToSummary(Incident i) => new(i.Id, i.Title, i.Severity.ToString(), i.State.ToString(), i.CreatedBy, i.CreatedAt, i.UpdatedAt, i.ResolvedAt);
+        internal static IncidentSummaryDto ToSummary(Incident i) => new(i.Id, i.Title, i.Severity.ToString(), i.State.ToString(), i.CreatedBy, i.CreatedAt, i.UpdatedAt, i.ResolvedAt,
+            i.AssigneeSubject is { } subject ? new IncidentAssigneeDto(subject, i.AssigneeName ?? subject) : null, i.AssignedAt);
 
         private static IResult NotFound() => Mutation.Problem(StatusCodes.Status404NotFound, "Incident not found", "No such incident.");
 
-        /// <summary>Newest first, filtered by <c>state</c>.</summary>
-        private static async Task<IResult> ListAsync(Guid tenantId, string? state, int? limit, string? cursor, PlatformDbContext db, CancellationToken ct)
+        /// <summary>
+        /// The incident's row, locked for the rest of the transaction (<c>SELECT … FOR UPDATE</c>), so two changes to one incident run one after the other and
+        /// a purge (<c>SKIP LOCKED</c>) leaves it alone. False when there is no such incident of the tenant: the caller answers 404.
+        /// </summary>
+        internal static async Task<bool> LockRowAsync(PlatformDbContext db, Guid tenantId, Guid incidentId, CancellationToken ct)
+            => (await db.Database.SqlQuery<Guid>($"SELECT id AS \"Value\" FROM incidents WHERE tenant_id = {tenantId} AND id = {incidentId} FOR UPDATE").ToListAsync(ct)).Count > 0;
+
+        /// <summary>Newest first, filtered by <c>state</c> and by <c>assignee</c> (<c>me</c>, <c>none</c> or a subject).</summary>
+        private static async Task<IResult> ListAsync(Guid tenantId, string? state, string? assignee, int? limit, string? cursor, HttpContext http, PlatformDbContext db, CancellationToken ct)
         {
             if (Cursor.Validate(limit, cursor, out var take, out var after) is { } invalid)
             {
@@ -77,6 +89,23 @@ namespace Juice.Observability.Api.Endpoints
                     return Mutation.Problem(StatusCodes.Status400BadRequest, "Invalid state", "state must be one of: open, investigating, mitigated, resolved.");
                 }
                 query = query.Where(i => i.State == parsed);
+            }
+            if (assignee is { Length: > 0 })
+            {
+                if (assignee.Length > IncidentAssignmentEndpoints.MaxSubject)
+                {
+                    return Mutation.Invalid(["assignee is me, none or a subject."]);
+                }
+                if (assignee == "none")
+                {
+                    query = query.Where(i => i.AssigneeSubject == null);
+                }
+                else
+                {
+                    // "me" is the caller's own subject; a caller with none (a client's token) is assigned nothing.
+                    var subject = assignee == "me" ? IncidentAssignmentEndpoints.SubjectOf(http.User) : assignee;
+                    query = subject is null ? query.Where(_ => false) : query.Where(i => i.AssigneeSubject == subject);
+                }
             }
             if (after is not null) query = query.Where(i => i.Id < after.After);
             var rows = await query.OrderByDescending(i => i.Id).Take(take + 1).ToListAsync(ct);
@@ -213,7 +242,7 @@ namespace Juice.Observability.Api.Endpoints
                 members = await db.IncidentAlerts.AsNoTracking().Where(l => l.IncidentId == incidentId).Select(l => l.AlertId).ToListAsync(ct);
                 await LockMembershipAsync(db, members, ct);
             }
-            await db.Database.ExecuteSqlAsync($"SELECT 1 FROM incidents WHERE id = {incidentId} FOR UPDATE", ct);
+            if (!await LockRowAsync(db, tenantId, incidentId, ct)) return NotFound();
             // Under the locks, so a retry sent while the first still runs gets its answer, not "not allowed from this state".
             if (await mutation.ReplayAsync($"POST incidents/{incidentId}/transitions", request, ct) is { } replay) return replay;
             var incident = await db.Incidents.SingleOrDefaultAsync(i => i.TenantId == tenantId && i.Id == incidentId, ct);
@@ -270,9 +299,10 @@ namespace Juice.Observability.Api.Endpoints
             var mutation = new Mutation(http, db, tenantId, "incident.note", "incident");
             if (await mutation.RequireAsync(incidentId.ToString(), ct, Roles.Operator, Roles.Admin) is { } denied) return denied;
             if (request is null) return Mutation.Invalid(["A body is required."]);
+            // In the incident's row lock (H1), and so in a transaction, as the event of a module listening commits with the note.
+            await using var transaction = await db.Database.BeginTransactionAsync(ct);
+            if (!await LockRowAsync(db, tenantId, incidentId, ct)) return NotFound();
             if (await mutation.ReplayAsync($"POST incidents/{incidentId}/notes", request, ct) is { } replay) return replay;
-            // With a module listening, the event commits with the note: one transaction. Otherwise it is one save, as it was.
-            await using var transaction = events.HasSubscribers<IncidentChangedEvent>() ? await db.Database.BeginTransactionAsync(ct) : null;
             var incident = await db.Incidents.SingleOrDefaultAsync(i => i.TenantId == tenantId && i.Id == incidentId, ct);
             if (incident is null) return NotFound();
             var text = ChangeSanitizer.Text(request.Text, MaxText);
@@ -286,7 +316,7 @@ namespace Juice.Observability.Api.Endpoints
             var result = mutation.Remember(StatusCodes.Status201Created, new IncidentEventDto(entry.At, entry.Actor, entry.Type, null, null, entry.Text, null), now);
             await db.SaveChangesAsync(ct);
             await EmitAsync(events, tenantId, incidentId, "comment", incident.State, now, ct);
-            if (transaction is not null) await transaction.CommitAsync(ct);
+            await transaction.CommitAsync(ct);
             return result;
         }
 
@@ -298,7 +328,7 @@ namespace Juice.Observability.Api.Endpoints
             await using var transaction = await db.Database.BeginTransactionAsync(ct);
             await LockMembershipAsync(db, [alertId], ct);
             // The incident's row too, after the alert's lock as accepting takes them: a reopen running now checks a fixed set of alerts.
-            await db.Database.ExecuteSqlAsync($"SELECT 1 FROM incidents WHERE id = {incidentId} FOR UPDATE", ct);
+            if (!await LockRowAsync(db, tenantId, incidentId, ct)) return NotFound();
             var incident = await db.Incidents.SingleOrDefaultAsync(i => i.TenantId == tenantId && i.Id == incidentId, ct);
             if (incident is null) return NotFound();
             if (await db.IncidentAlerts.AnyAsync(l => l.IncidentId == incidentId && l.AlertId == alertId, ct)) return Results.Ok(await DetailAsync(db, incident, ct));
@@ -318,6 +348,7 @@ namespace Juice.Observability.Api.Endpoints
             if (await mutation.RequireAsync(incidentId.ToString(), ct, Roles.Operator, Roles.Admin) is { } denied) return denied;
             await using var transaction = await db.Database.BeginTransactionAsync(ct);
             await LockMembershipAsync(db, [alertId], ct);
+            if (!await LockRowAsync(db, tenantId, incidentId, ct)) return NotFound();
             var incident = await db.Incidents.SingleOrDefaultAsync(i => i.TenantId == tenantId && i.Id == incidentId, ct);
             if (incident is null) return NotFound();
             var link = await db.IncidentAlerts.SingleOrDefaultAsync(l => l.IncidentId == incidentId && l.AlertId == alertId, ct);
@@ -334,7 +365,7 @@ namespace Juice.Observability.Api.Endpoints
         }
 
         /// <summary>The incident's change as an event for the modules that handle it, in the open transaction; nothing without one.</summary>
-        private static async Task EmitAsync(IPlatformEventPublisher events, Guid tenantId, Guid incidentId, string change, IncidentState state, DateTimeOffset at, CancellationToken ct)
+        internal static async Task EmitAsync(IPlatformEventPublisher events, Guid tenantId, Guid incidentId, string change, IncidentState state, DateTimeOffset at, CancellationToken ct)
         {
             if (events.HasSubscribers<IncidentChangedEvent>())
             {
