@@ -166,6 +166,8 @@ namespace Juice.Observability.Api.Integrations.Ingest
                         exporter.HttpClientFactory = () => client;
                         exporter.TimeoutMilliseconds = (int)_flush.TotalMilliseconds;
                         exporter.BatchExportProcessorOptions.ScheduledDelayMilliseconds = 1000;
+                        // Room for every span the cap lets in, so the queue never drops one the cap counted as recorded (spans_dropped stays honest).
+                        exporter.BatchExportProcessorOptions.MaxQueueSize = Math.Max(2048, max);
                     })
                     .Build()!;
             }

@@ -12,7 +12,7 @@ namespace Juice.Observability.Api.Integrations.Outbound
     /// connection is made by <see cref="SafeHttpClient"/>, which resolves once, checks every address with <see cref="DestinationPolicy"/> (loopback,
     /// link-local, metadata and reserved addresses are always refused; private ones unless the entry is internal) and connects to a checked address.
     /// Redirects are followed by hand, each hop checked against the list again, and a hop to another origin carries no credential. The client is made
-    /// for one run or validation from a snapshot of the list, and refuses everything once it is closed.
+    /// for one run or validation and reads the list again for every call (a removed host is refused on the next call), and refuses everything once it is closed.
     /// </summary>
     internal sealed class IntegrationHttpClient : IIntegrationHttpClient, IAsyncDisposable
     {
@@ -333,6 +333,11 @@ namespace Juice.Observability.Api.Integrations.Outbound
         {
             async Task<string> Secret(string name)
             {
+                // The ingest token belongs to the integration receiver: it is never sent to an outbound host.
+                if (string.Equals(name, Ingest.IntegrationOtlpToken.SecretName, StringComparison.OrdinalIgnoreCase))
+                {
+                    throw Refuse(IntegrationEgressRefusal.HeaderRefused, uri);
+                }
                 if (!_declaredSecrets.Contains(name))
                 {
                     throw new IntegrationSecretException(name, "not a declared secret");
