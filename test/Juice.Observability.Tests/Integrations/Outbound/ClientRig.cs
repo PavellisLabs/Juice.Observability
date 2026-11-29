@@ -64,7 +64,7 @@ namespace Juice.Observability.Tests.Integrations.Outbound
         public required IntegrationHttpMetrics Meter { get; init; }
 
         public static ClientRig Create(IReadOnlyList<IntegrationDestination>? list = null, IEnumerable<string>? declared = null, IReadOnlyDictionary<string, string>? secrets = null,
-            Action<IntegrationsHttpOptions>? configure = null)
+            Action<IntegrationsHttpOptions>? configure = null, Func<CancellationToken, ValueTask<IReadOnlyList<IntegrationDestination>>>? provider = null)
         {
             var options = new IntegrationsHttpOptions();
             configure?.Invoke(options);
@@ -74,7 +74,7 @@ namespace Juice.Observability.Tests.Integrations.Outbound
             var meterName = $"Juice.Tests.Outbound.{Guid.NewGuid():N}";
             var meter = new IntegrationHttpMetrics(meterName);
             var metrics = new MetricCapture(meterName);
-            var client = new IntegrationHttpClient(instance, "sample.jobs", list ?? [], new HashSet<string>(declared ?? [], StringComparer.Ordinal),
+            var client = new IntegrationHttpClient(instance, "sample.jobs", provider ?? (_ => ValueTask.FromResult(list ?? [])), new HashSet<string>(declared ?? [], StringComparer.Ordinal),
                 new FakeSecrets(secrets ?? new Dictionary<string, string>(), asked), options, meter, logs.CreateLogger("Juice.Integration.sample.jobs"));
             return new ClientRig { Client = client, Instance = instance, Metrics = metrics, Logs = logs, SecretsAsked = asked, Meter = meter };
         }

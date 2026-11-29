@@ -230,6 +230,43 @@ namespace Juice.Observability.Tests.Integrations.Outbound
         }
 
         [Fact]
+        public async Task Redirect_hops_are_counted_under_the_destination_each_hit()
+        {
+            await using var server = await StartAsync();
+            using var rig = ClientRig.Create(list: [server.Entry(), server.Entry(server.Other)]);
+            Assert.Equal(200, (await rig.Client.SendAsync(Get(server.Url("/redirect-cross")), Ct)).StatusCode);
+            var seen = rig.Metrics.Seen(rig.Instance);
+            Assert.Equal(2, seen.Count);
+            Assert.Contains(($"{server.Ip}:{server.Port}", "ok"), seen);
+            Assert.Contains(($"{server.Ip}:{server.Other}", "ok"), seen);
+        }
+
+        [Fact]
+        public async Task A_destination_removed_while_the_client_is_open_is_refused_on_the_next_call()
+        {
+            await using var server = await StartAsync();
+            IReadOnlyList<IntegrationDestination> current = [server.Entry(), server.Entry(server.Other)];
+            using var rig = ClientRig.Create(provider: _ => ValueTask.FromResult(current));
+            Assert.Equal(200, (await rig.Client.SendAsync(Get(server.Url("/ok")), Ct)).StatusCode);
+
+            // What an admin's PUT does while a run or a validation (that outlived its timeout) still holds the client.
+            current = [server.Entry(server.Other)];
+            var removed = await Assert.ThrowsAsync<IntegrationEgressException>(() => rig.Client.SendAsync(Get(server.Url("/ok")), Ct));
+            Assert.Equal(IntegrationEgressRefusal.NotListed, removed.Reason);
+            Assert.Equal(200, (await rig.Client.SendAsync(Get(server.Url("/echo", server.Other)), Ct)).StatusCode);
+
+            // A redirect hop is checked against the list as it is then too, and a list that can't be read allows nothing.
+            current = [server.Entry(), server.Entry(server.Other)];
+            Assert.Equal(200, (await rig.Client.SendAsync(Get(server.Url("/redirect-cross")), Ct)).StatusCode);
+            current = [server.Entry()];
+            var hop = await Assert.ThrowsAsync<IntegrationEgressException>(() => rig.Client.SendAsync(Get(server.Url("/redirect-cross")), Ct));
+            Assert.Equal(IntegrationEgressRefusal.RedirectRefused, hop.Reason);
+            using var broken = ClientRig.Create(provider: _ => throw new InvalidOperationException("db down"));
+            var unreadable = await Assert.ThrowsAsync<IntegrationEgressException>(() => broken.Client.SendAsync(Get(server.Url("/ok")), Ct));
+            Assert.Equal(IntegrationEgressRefusal.NotListed, unreadable.Reason);
+        }
+
+        [Fact]
         public async Task Redirect_303_turns_a_post_into_a_get_without_body()
         {
             await using var server = await StartAsync();

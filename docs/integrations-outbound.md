@@ -12,8 +12,8 @@ An entry is `host`, `port` (default 443), `internal` (default false) and `allowH
 
 - **At most 20 entries per instance.** One entry per host and port.
 - **Host** is a DNS name or an IP literal. Names are stored in lowercase punycode without a trailing dot; IP literals in their canonical form
-  (an IPv4-mapped IPv6 address is stored as the IPv4 address it carries). Wildcards, CIDR ranges, URLs, user-info and ports in the host are refused.
-- **Loopback, link-local (cloud metadata included), unspecified, multicast, documentation and other reserved addresses can never be listed**, and
+  (an IPv6 address that carries an IPv4 address is stored as that IPv4 address). Wildcards, CIDR ranges, URLs, user-info and ports in the host are refused.
+- **Loopback, link-local (cloud metadata included: 169.254.169.254, Azure's 168.63.129.16, Alibaba's 100.100.100.200), unspecified, multicast, documentation and other reserved addresses can never be listed**, and
   are refused at connection time even if a damaged row lists them. `localhost` can't be listed.
 - **`internal`** allows the entry to resolve to a private address (10/8, 172.16/12, 192.168/16, 100.64/10, fc00::/7 and similar). Without it a
   private address is refused. This is stricter than webhooks: a public host must be listed too.
@@ -49,7 +49,7 @@ For every `SendAsync`:
 7. The connection is made by the same SSRF guard as webhooks (`SafeHttpClient`): the name is resolved once, **every address** is classified, and
    one blocked address refuses the whole answer (so DNS that mixes public and internal answers can't be used to reach inside). The socket is
    opened to a checked address, so there is no second lookup. Private addresses need an `internal` entry (`PrivateNotInternal`); blocked ones are
-   never allowed (`BlockedAddress`). IPv4-mapped IPv6 addresses are judged as the IPv4 address.
+   never allowed (`BlockedAddress`). An IPv6 address that carries an IPv4 address (IPv4-mapped, NAT64 `64:ff9b::/96` and `64:ff9b:1::/48`, 6to4 `2002::/16`, IPv4-compatible `::a.b.c.d`, Teredo `2001::/32`) is judged as the IPv4 address it carries, so an AAAA record can't reach metadata or loopback.
 8. Redirects are followed by hand, at most `MaxRedirects` hops, **each one checked against the list again** (`RedirectRefused`). A hop to another
    origin (scheme, host or port) drops the credential and the plugin's own headers, keeping only the plain ones (`Accept`, `Accept-Language`,
    `User-Agent`, `Content-Type`). A 303, and a 301 or 302 of a POST, become a GET without a body.
@@ -94,4 +94,4 @@ list it or fix the plugin.
 
 - Database and broker drivers (SQL Server, PostgreSQL, AMQP) open sockets that neither the analyzer nor this client governs (W-27, Q1).
 - A plugin is trusted, compiled-in code: reflection and native code are left to review.
-- A change to the list is bounded by the run timeout for a plugin that ignores cancellation (it keeps the snapshot it was given).
+- The list is read as it is now for every call, every redirect hop and every new connection (not snapshotted), so a removed host is refused on the plugin's next call, even from a run or validation that outlived its timeout. A list that can't be read allows nothing. What a change does not do is stop a plugin that is already running: the run is cancelled, a validation that timed out keeps running until the plugin returns (its calls are refused meanwhile).

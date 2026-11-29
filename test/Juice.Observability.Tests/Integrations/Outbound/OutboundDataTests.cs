@@ -90,6 +90,34 @@ namespace Juice.Observability.Tests.Integrations.Outbound
         }
 
         [Fact]
+        public async Task Client_made_before_a_list_change_refuses_the_removed_host_on_its_next_call()
+        {
+            await using var host = await IntegrationHealthHost.StartAsync();
+            var id = await host.AddAsync();
+            await host.UpdateAsync(id, i => i.Destinations = """[{"host":"api.example.com","port":443,"internal":false,"allowHttp":false}]""");
+            var row = await host.GetAsync(id);
+            var factory = host.Services.GetRequiredService<IIntegrationHttpFactory>();
+            Assert.True(host.Services.GetRequiredService<IIntegrationPluginRegistry>().TryGet(row.PluginKey, out var descriptor));
+            // The client of a run or validation that is still going (a validation that timed out is never cancelled).
+            var client = (IIntegrationHttpClient)factory.Create(row, descriptor!, new NoSecrets());
+            try
+            {
+                // Listed: the call is not refused as unlisted (it fails somewhere else, or not at all, without a network).
+                var listed = await Record.ExceptionAsync(() => client.SendAsync(new IntegrationHttpRequest(HttpMethod.Get, new Uri("https://api.example.com/")) { Timeout = TimeSpan.FromSeconds(2) }, Ct));
+                Assert.False(listed is IntegrationEgressException { Reason: IntegrationEgressRefusal.NotListed });
+
+                await host.UpdateAsync(id, i => { i.Destinations = "[]"; i.Version++; });
+
+                var e = await Assert.ThrowsAsync<IntegrationEgressException>(() => client.SendAsync(new IntegrationHttpRequest(HttpMethod.Get, new Uri("https://api.example.com/")), Ct));
+                Assert.Equal(IntegrationEgressRefusal.NotListed, e.Reason);
+            }
+            finally
+            {
+                await ((IAsyncDisposable)client).DisposeAsync();
+            }
+        }
+
+        [Fact]
         public async Task Upgrade_existing_instances_get_empty_list_and_refuse()
         {
             LocalStack.RequireAvailable();
