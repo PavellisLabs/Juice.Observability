@@ -210,11 +210,32 @@ namespace Juice.Observability.Notifications
         }
     }
 
-    internal sealed class PipelineStartCheck(PipelineStart start) : IHealthCheck
+    /// <summary>
+    /// Ready when the pipeline started. Degraded (still a 200) while an enabled integration has no provider that sends through it: a core-only host that provisions the chat
+    /// integrations of the escalation module it doesn't install (the pipeline reports it as a warning for the host's readiness, never a reason to be unready).
+    /// </summary>
+    internal sealed class PipelineStartCheck(PipelineStart start, IServiceScopeFactory scopes) : IHealthCheck
     {
-        public Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default)
-            => Task.FromResult(start.Failure is { } failure
-                ? HealthCheckResult.Unhealthy($"The notification pipeline didn't start: {failure}")
-                : HealthCheckResult.Healthy());
+        public async Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default)
+        {
+            if (start.Failure is { } failure)
+            {
+                return HealthCheckResult.Unhealthy($"The notification pipeline didn't start: {failure}");
+            }
+            try
+            {
+                await using var scope = scopes.CreateAsyncScope();
+                var gap = (await scope.ServiceProvider.GetRequiredService<Juice.Notifications.INotificationsPipelineHealth>().ReadAsync(cancellationToken)).IntegrationsWithoutProvider;
+                if (gap is { Count: > 0 })
+                {
+                    return HealthCheckResult.Degraded($"{gap.Count} integration(s) have no provider installed: {string.Join(", ", gap.Keys)}");
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // The dead-man check owns the pipeline's health; a read that fails here doesn't make the start unready.
+            }
+            return HealthCheckResult.Healthy();
+        }
     }
 }

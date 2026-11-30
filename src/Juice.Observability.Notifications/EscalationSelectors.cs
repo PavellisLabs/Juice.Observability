@@ -1,5 +1,6 @@
 using Juice.Notifications.Api.Contracts;
 using Juice.Notifications.Embedded;
+using Juice.Notifications.Hosting;
 using Juice.Observability.Extensibility;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -67,6 +68,14 @@ namespace Juice.Observability.Notifications
             else if (!held && has)
             {
                 options.AdminPages.Remove(AdminPages.EscalationPolicies);
+            }
+            // The pipeline copied the pages into its hosting singleton when it was registered, before the modules composed: that copy is what maps the endpoints and what
+            // /access lists, so it is replaced (not yet resolved: modules compose while services are being added) by one with the options' pages.
+            var hosting = services.LastOrDefault(d => d.ServiceType == typeof(NotificationsHosting));
+            if (hosting?.ImplementationInstance is NotificationsHosting current && !(current.AdminPages ?? []).SequenceEqual(options.AdminPages))
+            {
+                services.Remove(hosting);
+                services.AddSingleton(new NotificationsHosting(current.Mode, current.EmbeddedTenantId, current.Inbox, options.AdminPages.ToList()));
             }
         }
     }
