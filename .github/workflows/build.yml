@@ -81,6 +81,57 @@ jobs:
           if [[ -n "$hits" ]]; then echo "$hits"; echo "::error::a private package or namespace name is in this repository (see .github/private-names.txt)"; exit 1; fi
           echo "No private names in the tracked tree."
 
+  # Gate 1 (W-34): the core builds with no secret at all. No `secrets` context, no `inherit`, a read-only token, nuget.org as the only source: restore,
+  # build, test, pack, the Console library and app, and the image (docker build with no --secret). The first step says plainly why it can't pass while
+  # the core pins Juice.Notifications alphas that only GitHub Packages serves: this job FAILS until Notifications 0.2.0 is stable and pinned (owner
+  # action O1), and is meant to: it is the check that proves the pin PR did its job. Pushes nothing; the image is pushed only by release.yml.
+  public-build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Needs nuget.org only and no prerelease pin
+        run: bash tools/gate/check-public-build.sh .
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet restore
+      - run: dotnet build --no-restore -c Release -warnaserror
+      - run: dotnet test --no-build -c Release
+      - run: dotnet pack --no-build -c Release
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: console/package-lock.json
+      - run: npm ci
+        working-directory: console
+      - run: npm run build:lib
+        working-directory: console
+      - run: npm run build
+        working-directory: console
+      - name: Image (no build secret)
+        run: docker build -t juice-observability:public-build .
+
+  # The gate scripts' own fixtures (tools/gate): the pin check, the image tags, the parity union and the moved-name scan.
+  gate-tools:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: bash tools/gate/selftest.sh
+      - run: docker pull -q postgres:17.10-alpine   # the table sums are tried on a throwaway server (deploy/local/tests/drill-lib.test.mjs)
+      - run: node --test deploy/local/scale/*.test.mjs deploy/local/tests/*.test.mjs deploy/local/e2e/*.test.mjs
+
   # Juice.Observability.* and the tests (integration tests skip themselves: no local stack on the runner)
   dotnet:
     uses: PavellisLabs/shared-workflows/.github/workflows/shared-build.yml@net8

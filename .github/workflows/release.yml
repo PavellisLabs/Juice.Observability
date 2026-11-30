@@ -3,17 +3,37 @@ name: Release
 # Create a GitHub release on main (or on release/* to patch an older line). The tag names the package and its version
 # (no "v"); each package has its own version and is released on its own:
 #   api-1.2.0       → Juice.Observability.*    → nuget.org
+#                   → the core image           → ghcr.io/pavellislabs/juice-observability (public, signed; W-34)
 #   console-1.4.0   → @juice-js/observability  → npmjs
 # A pre-release version (api-1.2.0-beta.1, console-1.4.0-rc.1) is published as a pre-release.
 # npm dist-tag: "latest" for a stable release, unless npm's latest is already a newer stable version (patching an older
 # line: then the branch name, such as "release-1.0"); for a pre-release, its label ("beta", "rc").
+# The tag, and so the release, is the owner's: nothing here publishes from a push or a pull request.
+#
+# The image job (W-34) is the only job with packages: write, and runs in the "release" environment. It builds from the tag's commit with no
+# build secret, pushes the exact version, signs it keyless with cosign (the GitHub OIDC identity of this file at refs/tags/api-*), attaches the
+# SBOM and the provenance, verifies all of it, and only then moves X.Y, X and latest (tools/gate/image-tags.sh: never backwards).
+#   cosign verify ghcr.io/pavellislabs/juice-observability@<digest> \
+#     --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+#     --certificate-identity-regexp '^https://github\.com/PavellisLabs/Juice\.Observability/\.github/workflows/release\.yml@refs/tags/api-[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'
 on:
   release:
     types:
       - published
+  # A dry run of the image job: build, SBOM and provenance into a throwaway local registry, checked; nothing is signed or pushed to ghcr.
+  workflow_dispatch:
+    inputs:
+      push:
+        description: "Must stay false: images are pushed only by a release tag"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
 
 jobs:
   check:
+    if: github.event_name == 'release'
     runs-on: ubuntu-latest
     outputs:
       package: ${{ steps.tag.outputs.package }}
@@ -51,6 +71,14 @@ jobs:
             echo "dist-tag=$tag"
           } >> "$GITHUB_OUTPUT"
           echo "Publishing $package $version from $TARGET; npm dist-tag $tag"
+      # A stable release pins no prerelease (W-34): refuses before anything is published. The tag's commit, as the release names it.
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: A stable tag pins nothing prerelease
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: bash tools/gate/check-stable-pins.sh "$TAG"
 
   # Trusted publishing: nuget.org matches its policy against this workflow file, so the push runs here.
   # Policy: owner PavellisLabs, repository Juice.Observability, workflow file release.yml.
@@ -81,6 +109,163 @@ jobs:
           user: ${{ secrets.NUGET_USER }}
       - name: Push ${{ env.VERSION }} to nuget.org
         run: dotnet nuget push "build/packages/*.nupkg" --source https://api.nuget.org/v3/index.json --api-key ${{ steps.login.outputs.NUGET_API_KEY }} --skip-duplicate
+
+  # The core image (W-34; owner decisions O5, O6). Public on ghcr, built from this tag's commit with no build secret (the Dockerfile needs none),
+  # the only job with packages: write. A rerun on the same tag builds nothing again: the exact-version tag it finds is checked against this commit,
+  # signed if it is not yet, verified, and the other tags set again by digest.
+  image:
+    needs: [check, nuget]
+    if: needs.check.outputs.package == 'api'
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: read
+      packages: write
+      id-token: write       # keyless cosign and the artifact attestation: the identity is this workflow at the tag
+      attestations: write
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+      IMAGE: ghcr.io/pavellislabs/juice-observability
+      OIDC_ISSUER: https://token.actions.githubusercontent.com
+      # Pinned to this repository, this file and an api-* tag: a signature from another workflow, branch or repository never verifies.
+      IDENTITY_REGEX: '^https://github\.com/PavellisLabs/Juice\.Observability/\.github/workflows/release\.yml@refs/tags/api-[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: The tag's version matches the pins
+        run: bash tools/gate/check-stable-pins.sh "api-$VERSION"
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Is this version already on ghcr?
+        id: existing
+        run: |
+          set -uo pipefail
+          if out=$(docker buildx imagetools inspect "$IMAGE:$VERSION" --format '{{.Manifest.Digest}}' 2>err.txt); then
+            raw=$(docker buildx imagetools inspect "$IMAGE:$VERSION" --raw)
+            rev=$(node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s).annotations?.["org.opencontainers.image.revision"]??""))' <<< "$raw")
+            if [[ "$rev" != "$GITHUB_SHA" ]]; then
+              echo "::error::$IMAGE:$VERSION already exists from commit '${rev:-unknown}', not $GITHUB_SHA. A released version is never rebuilt or moved."; exit 1
+            fi
+            echo "digest=$out" >> "$GITHUB_OUTPUT"; echo "rerun: reusing $out"
+          elif grep -qiE 'not found|manifest unknown|name unknown' err.txt; then
+            echo "digest=" >> "$GITHUB_OUTPUT"; echo "new version"
+          else
+            cat err.txt; echo "::error::could not tell whether $IMAGE:$VERSION exists"; exit 1
+          fi
+      - name: Build and push ${{ env.VERSION }} (no build secret; SBOM and provenance attached)
+        id: build
+        if: steps.existing.outputs.digest == ''
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          push: true
+          tags: ${{ env.IMAGE }}:${{ env.VERSION }}
+          sbom: true
+          provenance: mode=max
+          labels: |
+            org.opencontainers.image.source=https://github.com/PavellisLabs/Juice.Observability
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ env.VERSION }}
+            org.opencontainers.image.licenses=MIT
+          annotations: |
+            index:org.opencontainers.image.source=https://github.com/PavellisLabs/Juice.Observability
+            index:org.opencontainers.image.revision=${{ github.sha }}
+            index:org.opencontainers.image.version=${{ env.VERSION }}
+      - name: Sign (keyless), unless this exact digest already verifies
+        id: sign
+        env:
+          DIGEST: ${{ steps.existing.outputs.digest || steps.build.outputs.digest }}
+        run: |
+          set -euo pipefail
+          [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::no image digest"; exit 1; }
+          echo "digest=$DIGEST" >> "$GITHUB_OUTPUT"
+          verify() { cosign verify "$IMAGE@$DIGEST" --certificate-oidc-issuer "$OIDC_ISSUER" --certificate-identity-regexp "$IDENTITY_REGEX" >/dev/null 2>&1; }
+          if verify; then echo "already signed"; else cosign sign --yes "$IMAGE@$DIGEST"; fi
+      - name: Attest the provenance on GitHub too
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.sign.outputs.digest }}
+          push-to-registry: true
+      - name: Verify the signature, the SBOM and the provenance before anything else moves
+        env:
+          DIGEST: ${{ steps.sign.outputs.digest }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cosign verify "$IMAGE@$DIGEST" --certificate-oidc-issuer "$OIDC_ISSUER" --certificate-identity-regexp "$IDENTITY_REGEX"
+          bash tools/gate/check-attestations.sh "$IMAGE@$DIGEST"
+          gh attestation verify "oci://$IMAGE@$DIGEST" --repo PavellisLabs/Juice.Observability --signer-workflow PavellisLabs/Juice.Observability/.github/workflows/release.yml
+      - name: Move X.Y, X and latest, only forwards
+        env:
+          DIGEST: ${{ steps.sign.outputs.digest }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # The stable versions on ghcr (any failure of the listing stops the job: "could not read" must never mean "nothing newer").
+          listing=$(gh api --paginate "/orgs/PavellisLabs/packages/container/juice-observability/versions" --jq '.[].metadata.container.tags[]')
+          stable=$(grep -E '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$' <<< "$listing" || true)
+          tags=$(bash tools/gate/image-tags.sh "$VERSION" $stable)
+          echo "tags: $tags"
+          for t in $tags; do
+            [[ "$t" == "$VERSION" ]] && continue
+            docker buildx imagetools create --tag "$IMAGE:$t" "$IMAGE@$DIGEST"
+          done
+          {
+            echo "### Core image $VERSION"
+            echo "- digest: \`$DIGEST\`"
+            echo "- tags: $tags"
+            echo "- commit: $GITHUB_SHA"
+            echo "- verify: \`cosign verify $IMAGE@$DIGEST --certificate-oidc-issuer $OIDC_ISSUER --certificate-identity-regexp '$IDENTITY_REGEX'\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # The dry run of the image job: workflow_dispatch only. A throwaway registry on the runner takes the image; its SBOM and provenance are checked;
+  # nothing is signed and nothing reaches ghcr (no packages: write, no id-token).
+  image-dryrun:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    services:
+      registry:
+        image: registry:2
+        ports:
+          - 5000:5000
+    steps:
+      - name: Refuse push=true
+        env:
+          PUSH: ${{ inputs.push }}
+        run: |
+          if [[ "$PUSH" == "true" ]]; then echo "::error::Images are pushed only by a release tag (api-*), never by a dispatch."; exit 1; fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          driver-opts: network=host
+      - name: Build into the local registry, with SBOM and provenance
+        id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          push: true
+          tags: localhost:5000/juice-observability:dryrun
+          sbom: true
+          provenance: mode=max
+      - name: Check the attestations and the tag rules
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          set -euo pipefail
+          bash tools/gate/check-attestations.sh "localhost:5000/juice-observability@$DIGEST"
+          bash tools/gate/image-tags.sh 2.0.0 | grep -qx '2.0.0 2.0 2 latest'
+          echo "Dry run: built, SBOM and provenance present, nothing signed, nothing pushed to ghcr." >> "$GITHUB_STEP_SUMMARY"
 
   npm:
     needs: check
