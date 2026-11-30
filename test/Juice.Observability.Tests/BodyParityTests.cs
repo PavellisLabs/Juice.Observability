@@ -74,19 +74,29 @@ namespace Juice.Observability.Tests
             var model = new RenderModel(type, 1, "Alert", NotificationPriority.High, JsonSerializer.SerializeToElement(node), new Dictionary<string, string>(), links ?? new Dictionary<string, string>(),
                 Delivery: new RenderDelivery(deliveryId), Escalation: escalation is { } e ? new RenderEscalation(e.Step, e.Policy) : null);
             _ = legacyType;
-            // The renderer gives a template 200 ms. A warm render takes a few, but a suite's load can starve it past the budget: the render is a pure function
-            // of its input, so it is repeated (a bounded number of times) and the body that comes back is compared as ever. A template that is wrong fails every attempt.
-            for (var attempt = 1; ; attempt++)
+            // The renderer gives a template 200 ms (the package's budget; it is not exposed, so it is repeated here). A warm render takes a few, but a suite's load
+            // can starve a single one past the budget: the render is a pure function of its input, so a render the budget cut off is repeated. Three renders are
+            // taken (at most 8 attempts), all must give the same body, and their median time must be under the budget, so a consistent slow-down still fails.
+            var budget = TimeSpan.FromMilliseconds(200);
+            var times = new List<TimeSpan>();
+            string? body = null;
+            for (var attempt = 1; times.Count < 3; attempt++)
             {
+                var watch = System.Diagnostics.Stopwatch.StartNew();
                 try
                 {
-                    return await TemplateRenderer.RenderAsync(DeclaredTemplate(type, channel), model, Ct);
+                    var rendered = await TemplateRenderer.RenderAsync(DeclaredTemplate(type, channel), model, Ct);
+                    times.Add(watch.Elapsed);
+                    Assert.Equal(body ??= rendered, rendered);
                 }
-                catch (RenderException) when (attempt < 5)
+                catch (RenderException) when (attempt < 8)
                 {
                     await Task.Delay(100 * attempt, Ct);
                 }
             }
+            var median = times.Order().ElementAt(1);
+            Assert.True(median < budget, $"the median render took {median.TotalMilliseconds:0} ms, over the {budget.TotalMilliseconds:0} ms budget");
+            return body!;
         }
 
         [Theory]
