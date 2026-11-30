@@ -37,14 +37,20 @@ namespace Juice.Observability.Tests
             // The pipeline: the strip, then the deployment's stamp (never the reserved platform tenant's), then the redaction.
             var line = Assert.Single(site, l => l.Contains("processors: [") && l.Contains("transform/strip_scraped"));
             var order = line[(line.IndexOf('[') + 1)..line.IndexOf(']')].Split(',').Select(p => p.Trim()).ToList();
-            Assert.Equal(["memory_limiter", "transform/strip_scraped", "resource/stamp_tenant", "transform/redact"], order);
+            // transform/redact_integrations, not transform/redact: only it redacts the resource, where a target's labels can land.
+            Assert.Equal(["memory_limiter", "transform/strip_scraped", "resource/stamp_tenant", "transform/redact_integrations"], order);
+
+            // target_info is dropped before the receiver merges its labels into the resource (it would overwrite service.name and service.instance.id).
+            var drop = Array.FindIndex(site, l => l.Trim() == "regex: target_info");
+            Assert.True(drop > 0 && site[drop - 1].Contains("__name__") && site[drop + 1].Trim() == "action: drop", "the scrape must drop target_info");
+            Assert.Contains("(?i)^juice[._].*", text);
             Assert.DoesNotContain("stamp_platform", text);
             Assert.DoesNotContain("juice-platform", text);
             Assert.Contains("receivers: [prometheus/site]", text);
 
             // Every level of a metric: a label is a data point attribute, target_info becomes resource attributes.
             foreach (var context in new[] { "resource", "scope", "datapoint" }) Assert.Contains($"- context: {context}", text);
-            Assert.Contains(@"delete_matching_keys(attributes, ""^juice[._].*"")", text);
+            Assert.Contains(@"delete_matching_keys(attributes, ""(?i)^juice[._].*"")", text);
             Assert.Contains(@"delete_key(attributes, ""platform.tenant.id"")", text);
             Assert.Contains(@"delete_key(attributes, ""tenant.id"")", text);
 
@@ -172,9 +178,9 @@ namespace Juice.Observability.Tests
                 var row = await LocalStack.ClickHouseAsync($"""
                     SELECT count(),
                            countIf(ResourceAttributes['juice.platform_tenant_id'] != '{tenant}'),
-                           countIf(arrayExists(k -> match(k, '^juice[._]') AND k != 'juice.platform_tenant_id', mapKeys(ResourceAttributes))
+                           countIf(arrayExists(k -> match(k, '(?i)^juice[._]') AND k != 'juice.platform_tenant_id', mapKeys(ResourceAttributes))
                                    OR mapContains(ResourceAttributes, 'tenant.id') OR mapContains(ResourceAttributes, 'platform.tenant.id')),
-                           countIf(arrayExists(k -> match(k, '^juice[._]'), mapKeys(Attributes)) OR arrayExists(k -> match(k, '^juice[._]'), mapKeys(ScopeAttributes))
+                           countIf(arrayExists(k -> match(k, '(?i)^juice[._]'), mapKeys(Attributes)) OR arrayExists(k -> match(k, '(?i)^juice[._]'), mapKeys(ScopeAttributes))
                                    OR mapContains(Attributes, 'tenant.id') OR mapContains(Attributes, 'platform.tenant.id')),
                            countIf(has(mapValues(ResourceAttributes), 'evil-tenant') OR has(mapValues(ResourceAttributes), 'evil-collector')
                                    OR ResourceAttributes['juice.platform_tenant_id'] = 'juice-platform')
@@ -188,6 +194,18 @@ namespace Juice.Observability.Tests
                 Assert.Equal(0, cells[3]);   // a reserved attribute on a data point or scope
                 Assert.Equal(0, cells[4]);   // a hostile value reached the resource
             }
+
+            // The target's hostile target_info (another service's identity, a credential-like label) reaches nothing: no row of the victim service
+            // anywhere, the instance is the one the scrape names, and no credential-like attribute on any level of the target's rows.
+            foreach (var table in new[] { "otel_metrics_gauge", "otel_metrics_sum", "otel_metrics_histogram", "otel_metrics_summary" })
+            {
+                Assert.Equal("0", await LocalStack.ClickHouseAsync($"SELECT count() FROM otel.{table} WHERE ServiceName = 'victim-svc' OR ResourceAttributes['service.instance.id'] = 'victim-1' OR has(mapValues(ResourceAttributes), 's3cret')"));
+                Assert.Equal("0", await LocalStack.ClickHouseAsync($"""
+                    SELECT count() FROM otel.{table} WHERE ServiceName = '{Service}'
+                      AND (arrayExists(k -> match(k, '(?i)api[._-]?key'), mapKeys(ResourceAttributes)) OR arrayExists(k -> match(k, '(?i)api[._-]?key'), mapKeys(Attributes)))
+                    """));
+            }
+            Assert.Equal("0", await LocalStack.ClickHouseAsync($"SELECT count() FROM otel.otel_metrics_gauge WHERE ServiceName = '{Service}' AND {recent} AND ResourceAttributes['service.instance.id'] != '{Service}:9100'"));
 
             // Nothing of the target is stored under the reserved platform tenant or the hostile one, in any metric table.
             foreach (var table in new[] { "otel_metrics_gauge", "otel_metrics_sum", "otel_metrics_histogram", "otel_metrics_summary" })

@@ -8,7 +8,8 @@
 import http.server
 
 # Quoted names are the text format's way to write a label that isn't a plain identifier (a dot in it).
-HOSTILE = '"juice.platform_tenant_id"="evil-tenant",juice_platform_tenant_id="evil-tenant","tenant.id"="evil-tenant","juice.collector"="evil-collector"'
+HOSTILE = ('"juice.platform_tenant_id"="evil-tenant",juice_platform_tenant_id="evil-tenant","tenant.id"="evil-tenant",'
+           '"juice.collector"="evil-collector",JUICE_Collector="evil-upper",api_key="s3cret"')
 requests_total = 0
 
 
@@ -27,7 +28,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             f'demo_requests_total{{code="200"}} {requests_total}\n'
             "# TYPE demo_hostile gauge\n"
             f"demo_hostile{{{HOSTILE}}} 1\n"
-            f'target_info{{{HOSTILE},"deployment.environment.name"="prom-demo"}} 1\n'
+            # Hostile resource labels: another service's identity, a credential-like one, and a harmless one. The scrape drops the series.
+            f'target_info{{{HOSTILE},"service.name"="victim-svc","service.instance.id"="victim-1",'
+            '"deployment.environment.name"="prom-demo"} 1\n'
         ).encode()
         self.send_response(200)
         self.send_header("Content-Type", "text/plain; version=0.0.4; charset=utf-8")

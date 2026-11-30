@@ -8,12 +8,14 @@
 # single-tenant deployment: a host with several tenants must not use it (it would put every target in the one tenant).
 #
 # Security order (do not reorder):
-#   memory_limiter → transform/strip_scraped → resource/stamp_tenant → transform/redact → exporter
+#   memory_limiter → transform/strip_scraped → resource/stamp_tenant → transform/redact_integrations → exporter
+# (redact_integrations covers the resource as well as the data points)
 # transform/strip_scraped runs first and removes every juice.* attribute (and juice_*, the spelling a Prometheus name escaping gives it) and the
 # tenant spellings from the resource, the scope and each data point, so a target that exposes one (as a label, or in target_info, which becomes resource attributes) cannot set the tenant or any other
 # reserved attribute. The stamp comes after it, with action upsert, so what is stored is the deployment's tenant whatever the target sent.
 #
-# IDENTITY: the receiver's standard mapping: job → service.name, instance → service.instance.id (docs/prometheus.md).
+# IDENTITY: the receiver's standard mapping: job → service.name, instance → service.instance.id (docs/prometheus.md). It holds only because
+# target_info is dropped (below): a target's target_info would otherwise overwrite both.
 #
 # JUICE_PROMETHEUS_TARGET is one host:port. A site with more targets adds entries to static_configs, or other scrape_configs jobs (service
 # discovery included: the receiver takes a Prometheus scrape configuration unchanged).
@@ -24,6 +26,13 @@ receivers:
       scrape_configs:
         - job_name: ${env:JUICE_PROMETHEUS_JOB:-prometheus-site}
           scrape_interval: ${env:JUICE_PROMETHEUS_SCRAPE_INTERVAL:-15s}
+          # target_info is dropped before the receiver sees it: its labels would be merged into the resource and overwrite service.name and
+          # service.instance.id (the identity from job and instance), or add resource attributes of the target's choosing. Repeat this
+          # in every scrape job you add.
+          metric_relabel_configs:
+            - source_labels: [__name__]
+              regex: target_info
+              action: drop
           static_configs:
             - targets: ["${env:JUICE_PROMETHEUS_TARGET}"]
 
@@ -40,7 +49,7 @@ processors:
     metric_statements:
       - context: resource
         statements: &strip_scraped
-          - delete_matching_keys(attributes, "^juice[._].*")
+          - delete_matching_keys(attributes, "(?i)^juice[._].*")
           - delete_key(attributes, "platform.tenant.id")
           - delete_key(attributes, "tenant.id")
       - context: scope
@@ -52,5 +61,5 @@ service:
   pipelines:
     metrics/prometheus-site:
       receivers: [prometheus/site]
-      processors: [memory_limiter, transform/strip_scraped, resource/stamp_tenant, transform/redact]
+      processors: [memory_limiter, transform/strip_scraped, resource/stamp_tenant, transform/redact_integrations]
       exporters: [clickhouse/metrics]
