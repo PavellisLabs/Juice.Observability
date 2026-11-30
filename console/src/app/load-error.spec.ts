@@ -6,6 +6,7 @@ import { EMPTY, Observable, of, throwError } from 'rxjs';
 import { ApiService, OBSERVABILITY_CAN_ADMIN, OBSERVABILITY_CAN_OPERATE, OBSERVABILITY_OPTIONS } from '@juice-js/observability';
 import { OverviewPage } from '../../projects/juice-js/observability/src/lib/pages/overview.page';
 import { ServicesPage } from '../../projects/juice-js/observability/src/lib/pages/services.page';
+import { PlatformPanel } from '../../projects/juice-js/observability/src/lib/shared/platform-panel';
 import { AlertsPage } from '../../projects/juice-js/observability/src/lib/pages/alerts.page';
 import { SilencesPage } from '../../projects/juice-js/observability/src/lib/pages/silences.page';
 
@@ -15,12 +16,12 @@ import { SilencesPage } from '../../projects/juice-js/observability/src/lib/page
 type Calls = Record<string, number>;
 type Handlers = Record<string, (...args: never[]) => Observable<unknown>>;
 
-const failure = () => throwError(() => new HttpErrorResponse({ status: 500, error: { title: 'Internal error' } }));
+const failure = () => throwError(() => new HttpErrorResponse({ status: 500, error: { title: 'Internal error', detail: 'password=hunter2 at Npgsql.Connector' } }));
 
-function setup(api: Handlers) {
+function setup(api: Handlers, tenant: Observable<unknown> = EMPTY) {
   const calls: Calls = {};
   const fake = new Proxy({}, {
-    get: (_, name: string) => name === 'tenant$' ? EMPTY : (...args: unknown[]) => {
+    get: (_, name: string) => name === 'tenant$' ? tenant : (...args: unknown[]) => {
       calls[name] = (calls[name] ?? 0) + 1;
       return (api[name] as ((...a: unknown[]) => Observable<unknown>) | undefined)?.(...args) ?? EMPTY;
     },
@@ -51,6 +52,7 @@ describe('load_error_block (UX audit: error states)', () => {
     expect(errors(f).length).toBe(1);
     expect(errors(f)[0].textContent).toContain("Couldn't load service health");
     expect(errors(f)[0].textContent).toContain('Internal error');
+    expect(text(f)).not.toContain('hunter2');
     expect(errors(f)[0].querySelector('button')!.textContent).toContain('Retry');
     expect(f.nativeElement.querySelector('.jc-tile')).toBeNull();
     expect(text(f)).not.toContain('0 services');
@@ -143,5 +145,39 @@ describe('load_error_block (UX audit: error states)', () => {
 
     expect(errors(f)[0].textContent).toContain("Couldn't load silences");
     expect(text(f)).not.toContain('every matching alert notifies');
+  });
+});
+
+describe('platform_panel_retry', () => {
+  // The panel's one-second tick keeps the app unstable, so whenStable never settles: let the microtasks and the resource run instead.
+  const settle = async (f: Fx) => { for (let i = 0; i < 4; i++) { f.detectChanges(); await new Promise(r => setTimeout(r, 10)); } };
+  const overview = { status: 'ok', sampledAt: '2026-11-30T10:00:00Z', workers: [{ name: 'discovery', state: 'ok', level: 'ok', utilisation: null, lastPassEndedAt: null }], backlogs: [], ingestion: null, clickHouse: null, disk: null };
+
+  it('first_read_fails_retry_asks_again_and_renders_the_figures', async () => {
+    let fail = true;
+    const calls = setup({ platformOverview: () => fail ? failure() : of(overview) }, of({ id: 't1', canOperate: true }));
+    const f = TestBed.createComponent(PlatformPanel);
+    await settle(f);
+    expect(calls['platformOverview']).toBe(1);
+    expect(errors(f)[0].textContent).toContain("Couldn't load platform status");
+
+    fail = false;
+    errors(f)[0].querySelector<HTMLButtonElement>('button')!.click();
+    await settle(f);
+
+    expect(calls['platformOverview']).toBe(2);
+    expect(errors(f).length).toBe(0);
+    expect(text(f)).toContain('discovery');
+  });
+
+  it('retry_that_fails_again_shows_the_error_again', async () => {
+    const calls = setup({ platformOverview: failure }, of({ id: 't1', canOperate: true }));
+    const f = TestBed.createComponent(PlatformPanel);
+    await settle(f);
+    errors(f)[0].querySelector<HTMLButtonElement>('button')!.click();
+    await settle(f);
+
+    expect(calls['platformOverview']).toBe(2);
+    expect(errors(f).length).toBe(1);
   });
 });

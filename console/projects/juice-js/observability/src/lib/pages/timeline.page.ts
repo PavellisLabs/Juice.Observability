@@ -8,7 +8,7 @@ import { ApiService } from '../core/api.service';
 import { ContextService } from '../core/context.service';
 import { isIncidentEntry } from '../core/incident-assignment-api';
 import { apiResource } from '../shared/resource';
-import { ServiceStatsCharts, problemText } from '../shared/telemetry';
+import { ServiceStatsCharts, loadErrorText } from '../shared/telemetry';
 import { ContextBar } from '../shared/ui';
 
 /**
@@ -58,7 +58,7 @@ export class TimelinePage {
     params: () => ({ service: this.service(), env: this.ctx.environment(), range: this.ctx.range(), abs: this.ctx.absolute() }),
     stream: ({ params }) => this.api.timeline({ serviceId: params.service ?? null, environment: params.env, ...this.ctx.window(7 * 24 * 3_600_000) }),
   });
-  protected readonly error = computed(() => problemText(this.timeline.error()));
+  protected readonly error = computed(() => loadErrorText(this.timeline.error()));
 
   protected incident(e: { type: string }): boolean { return isIncidentEntry(e); }
   protected label(type: string): string { return ({ change: 'Change', health: 'Health', alert: 'Alert', incident: 'Incident' } as Record<string, string>)[type] ?? type; }
