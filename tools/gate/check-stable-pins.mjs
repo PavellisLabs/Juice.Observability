@@ -9,11 +9,15 @@ const m = tagRe.exec(tag);
 if (!m) { console.error(`check-stable-pins: '${tag}' is not api-X.Y.Z[-label] or console-X.Y.Z[-label]`); process.exit(2); }
 if (m[3]) { console.log(`${tag} is a prerelease: pins not checked`); process.exit(0); }
 
-const skip = new Set(['node_modules', 'bin', 'obj', 'dist', '.angular', '.git', 'build', '.claude', 'fixtures']);
+// Generated or foreign folders, by name anywhere (a restore or a build makes them); and by path from the repo root only the repo's own build output and the
+// test fixtures: a folder merely called "build" or "fixtures" elsewhere is scanned, so a pin can't hide in one.
+const skip = new Set(['node_modules', 'bin', 'obj', 'dist', '.angular', '.git']);
+const skipPaths = new Set(['build', '.claude', 'tools/gate/fixtures', 'deploy/local/scale/fixtures']);
 function* walk(dir) {
   for (const name of readdirSync(dir)) {
     if (skip.has(name)) continue;
     const p = join(dir, name);
+    if (skipPaths.has(relative(root, p).replaceAll('\\', '/'))) continue;
     if (statSync(p).isDirectory()) yield* walk(p); else yield p;
   }
 }
@@ -27,7 +31,8 @@ for (const file of walk(root)) {
   if (!/\.(props|csproj|targets)$/i.test(file)) continue;
   // CRLF files, and the XML declaration (its version="1.0" is not a package).
   const text = readFileSync(file, 'utf8').replace(/\r/g, '').replace(/<\?xml[^>]*\?>/i, '');
-  const pins = [...text.matchAll(/\b(Version|VersionOverride)\s*=\s*"([^"]*)"/gi)].map(x => [x[1], x[2].trim()])
+  // Double or single quotes, with space (or a line break) around the "=".
+  const pins = [...text.matchAll(/\b(Version|VersionOverride)\s*=\s*(["'])(.*?)\2/gis)].map(x => [x[1], x[3].trim()])
     .concat([...text.matchAll(/<(Version|VersionOverride)>\s*([^<]*?)\s*<\/\1>/gi)].map(x => [x[1], x[2]]));
   for (const [kind, v] of pins) {
     if (!plainNuget.test(v)) bad.push(`${here(file)}: ${kind}="${v}" is not a stable, literal version`);

@@ -26,10 +26,15 @@ concurrency:
   group: build-${{ github.event_name }}-${{ github.head_ref || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# Nothing is granted by default (W-34): each job names what it needs. No job here has packages: write; the alpha pushes use the org PAT, not the token.
+permissions: {}
+
 jobs:
   # Which side the push changed, for the alpha jobs. A new branch is compared with where it left main.
   changes:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     outputs:
       nuget: ${{ steps.diff.outputs.nuget }}
       npm: ${{ steps.diff.outputs.npm }}
@@ -61,6 +66,8 @@ jobs:
   # files, docs, workflows and the root files. The step first plants a name in a folder of its own and fails unless the scan finds it (Leak_check_fails_on_planted_private_name).
   leak-check:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v4
       - name: No private names, and the check finds one that is planted
@@ -160,6 +167,8 @@ jobs:
 
   # Juice.Observability.* and the tests (integration tests skip themselves: no local stack on the runner)
   dotnet:
+    permissions:
+      contents: read
     uses: PavellisLabs/shared-workflows/.github/workflows/shared-build.yml@net8
     with:
        Stage: alpha
@@ -170,6 +179,8 @@ jobs:
   # @juice-js/observability and the Console app that uses it
   console:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     defaults:
       run:
         working-directory: console
@@ -192,6 +203,8 @@ jobs:
   alpha-nuget:
     needs: [ changes, dotnet, console ]
     if: startsWith(github.ref, 'refs/heads/release/') && needs.changes.outputs.nuget == 'true'
+    permissions:
+      contents: read
     uses: PavellisLabs/shared-workflows/.github/workflows/shared-pack.yml@net8
     with:
        Stage: alpha
