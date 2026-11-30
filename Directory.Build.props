@@ -6,7 +6,7 @@
     <Authors>$(Company)</Authors>
     <Description>$(Product): discovery, health, rules and alerts over OpenTelemetry for Juice services.</Description>
     <PackageTags>$(PackageTags); $(Company); Juice; Observability; OpenTelemetry</PackageTags>
-    <RepositoryUrl>https://github.com/creatorflow-io/Juice.Observability</RepositoryUrl>
+    <RepositoryUrl>https://github.com/PavellisLabs/Juice.Observability</RepositoryUrl>
 
     <!-- CI sets the suffix (alpha.N, beta.N) or, for a release, the whole version from the release tag -->
     <VersionPrefix>2.0.0</VersionPrefix>
