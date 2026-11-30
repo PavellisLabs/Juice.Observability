@@ -12,6 +12,7 @@ import { ApiService, Query } from '../core/api.service';
 import { ContextService, MAX_SEARCH_MS } from '../core/context.service';
 import { DurationPipe } from './format';
 import { cursorList } from './paging';
+import { LoadError } from './load-error';
 import { Chart, withGaps } from './ui';
 
 /** Shows a request's failure as a short line instead of a broken page. */
@@ -32,10 +33,10 @@ export function problemText(error: unknown): string {
 @Component({
   selector: 'jc-trace-table',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [LinkPipe, RouterLink, DatePipe, DurationPipe, MatProgressBarModule, MatButtonModule],
+  imports: [LinkPipe, RouterLink, DatePipe, DurationPipe, MatProgressBarModule, MatButtonModule, LoadError],
   template: `
     @if (traces.first.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
-    @if (traces.first.error()) { <p class="jc-error">{{ error() }}</p> }
+    @if (traces.first.error()) { <jc-load-error what="traces" [detail]="error()" (retry)="traces.first.reload()" /> }
     @if (traces.first.hasValue()) {
       @if (rows().length === 0) { <p class="jc-muted">No traces match in this window.</p> }
       @else {
@@ -92,10 +93,10 @@ export class TraceTable {
 @Component({
   selector: 'jc-log-table',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [LinkPipe, RouterLink, DatePipe, MatProgressBarModule, MatButtonModule],
+  imports: [LinkPipe, RouterLink, DatePipe, MatProgressBarModule, MatButtonModule, LoadError],
   template: `
     @if (logs.first.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
-    @if (logs.first.error()) { <p class="jc-error">{{ error() }}</p> }
+    @if (logs.first.error()) { <jc-load-error what="logs" [detail]="error()" (retry)="logs.first.reload()" /> }
     @if (logs.first.hasValue()) {
       @if (rows().length === 0) { <p class="jc-muted">No log records match in this window.</p> }
       @else {

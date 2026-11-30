@@ -116,6 +116,8 @@ $_layout-tokens: (bg: bg, surface: surface, border: border, text: text, muted: m
   .jc-nowrap { white-space: nowrap; }
   .jc-bad { color: var(--jc-bad); }
   .jc-error { color: var(--jc-bad); }
+  // A failed read, in place of the list or panel it would have filled (jc-load-error).
+  .jc-load-error { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; padding: 8px 0; p { margin: 0; } }
   // Under a paged list: how many rows are shown, and the button for the next page.
   .jc-more { display: flex; align-items: center; gap: 12px; padding: 8px 0; font-size: 13px; }
   .jc-notice { padding: 8px 12px; border-left: 3px solid var(--jc-warn); background: var(--jc-warn-bg); font-size: 13px; }

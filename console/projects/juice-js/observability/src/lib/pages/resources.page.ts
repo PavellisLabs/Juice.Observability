@@ -5,6 +5,7 @@ import { MatPaginatorModule } from '@angular/material/paginator';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { RouterLink } from '@angular/router';
 import { SearchablePage } from '@juice-js/layout';
+import { LoadError } from '../shared/load-error';
 import { ApiService } from '../core/api.service';
 import { ContextService } from '../core/context.service';
 import { AgoPipe } from '../shared/format';
@@ -20,7 +21,7 @@ const TYPES = ['host', 'container', 'k8s-pod', 'database', 'messaging-destinatio
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [LinkPipe, RouterLink, MatPaginatorModule, MatProgressBarModule, ContextBar, AgoPipe],
+  imports: [LinkPipe, RouterLink, MatPaginatorModule, MatProgressBarModule, ContextBar, AgoPipe, LoadError],
   template: `
     <jc-context-bar><h1>Resources</h1>
       @for (t of types; track t) {
@@ -28,7 +29,7 @@ const TYPES = ['host', 'container', 'k8s-pod', 'database', 'messaging-destinatio
       }
     </jc-context-bar>
     @if (resources.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
-    @if (resources.error()) { <p class="jc-error">{{ error() }}</p> }
+    @if (resources.error()) { <jc-load-error what="resources" [detail]="error()" (retry)="resources.reload()" /> }
     @if (capped()) { <p class="jc-notice">Showing the first 5,000 only. Narrow the list with the search box or a filter.</p> }
     <table class="jc-table">
       <thead><tr><th>Name</th><th>Key</th><th>First seen</th><th>Last seen</th></tr></thead>
@@ -36,7 +37,7 @@ const TYPES = ['host', 'container', 'k8s-pod', 'database', 'messaging-destinatio
         @for (r of pages.visible(); track r.id) {
           <tr><td><a [routerLink]="['resources', r.id] | jcLink" [queryParams]="ctx.keep()">{{ r.displayName }}</a></td>
               <td class="jc-mono jc-small">{{ r.key }}</td><td>{{ r.firstSeen | ago }}</td><td>{{ r.lastSeen | ago }}</td></tr>
-        } @empty { <tr><td colspan="4" class="jc-muted">None seen.</td></tr> }
+        } @empty { @if (resources.hasValue()) { <tr><td colspan="4" class="jc-muted">None seen.</td></tr> } }
       </tbody>
     </table>
     @if (pages.needed()) {

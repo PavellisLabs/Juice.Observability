@@ -7,6 +7,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSelectModule } from '@angular/material/select';
+import { LoadError } from '../shared/load-error';
 import { ApiService } from '../core/api.service';
 import { Silence } from '../core/models';
 import { parseSubjectKeys, subjectKeysOf } from '../core/silence-subjects';
@@ -21,7 +22,7 @@ import { ContextBar } from '../shared/ui';
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, FormsModule, MatButtonModule, MatCheckboxModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, MatSelectModule, ContextBar, FieldError],
+  imports: [DatePipe, FormsModule, MatButtonModule, MatCheckboxModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, MatSelectModule, ContextBar, FieldError, LoadError],
   template: `
     <jc-context-bar>
       <h1>Silences</h1>
@@ -29,7 +30,7 @@ import { ContextBar } from '../shared/ui';
       <mat-checkbox [ngModel]="showAll()" (ngModelChange)="showAll.set($event)" data-testid="silences-all">Include ended</mat-checkbox>
     </jc-context-bar>
     @if (silences.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
-    @if (silences.error()) { <p class="jc-error">{{ error() }}</p> }
+    @if (silences.error()) { <jc-load-error what="silences" [detail]="error()" (retry)="silences.reload()" /> }
 
     <section class="jc-card">
       <h2>New</h2>
@@ -73,7 +74,7 @@ import { ContextBar } from '../shared/ui';
             <td>{{ s.createdBy }}</td>
             <td class="jc-row-actions">@if (!s.cancelledAt && !over(s)) { <button mat-button type="button" [attr.data-testid]="'silence-cancel-' + s.id" (click)="cancel(s)">End now</button> }</td>
           </tr>
-        } @empty { <tr><td colspan="6" class="jc-muted">No silences: every matching alert notifies.</td></tr> }
+        } @empty { @if (silences.hasValue()) { <tr><td colspan="6" class="jc-muted">No silences: every matching alert notifies.</td></tr> } }
       </tbody>
     </table>`,
 })
