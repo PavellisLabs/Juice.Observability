@@ -41,6 +41,13 @@ overrides it). Alert transitions and acknowledgements become its requests, in th
 escalations (`Notifications:HoldPassInterval`, 15 s, for silences that start or end by time; what a silence held is decided every
 `Notifications:ReleasePassInterval`, 2 s).
 
+**Upgrading from a build with escalation selection and chat (core 2.0 M5, D3).** Escalation selection and the Slack and Teams providers are the escalation module's. With
+no module, the upgrade changes no data (no migration; `escalation_policies` stays, unread, and `/api/v1/modules` lists `escalation` in `unclaimed`), but behaviour changes:
+no alert escalates from this build on (an escalation already running continues until its alert is acknowledged or resolved), a Slack or Teams integration reads unavailable and
+its deliveries fail with "provider not installed", and the pipeline's Escalation policies page and the core's selection endpoints are gone. Add the module to get them back
+(it adopts the table as it is); a provisioning file that names a chat integration keeps working, and should hold its URL in `addressRef`. The old
+`Modules:escalation:Internal` switch is removed and ignored.
+
 **Upgrading to a build with integration instances (the `integrations` module).** The module owns the database schema `integrations`
 (its own `__ef_migrations_history`), migrated with the platform's when `Database:Migrate` is on. A site that applies migrations outside
 the app (`Database:Migrate` false) can't start the new build until that schema exists, and the refusal names the module and the
@@ -115,6 +122,16 @@ Secrets are `env:NAME` or `file:/path`, never in the file. A route's `match` use
 }
 ```
 
+A chat integration (the escalation module's channels, `slack` and `teams`) is declared the same way, with its secret webhook URL behind `addressRef`, never `address`
+(a core-only site keeps it and reads it as unavailable, "provider not installed"; the escalation module's providers check the URL when they send):
+
+```json
+"ops-slack": {
+  "channel": "slack", "kind": "slack-webhook", "settings": {},
+  "targets": { "ops-chat": { "addressRef": "env:OPS_SLACK_WEBHOOK_URL" } }
+}
+```
+
 `Notifications:ConsoleUrl` is the Console's address for the links in notifications: an absolute `http` or `https` URL with no user
 information, query, fragment, whitespace or control character, at most 2,048 characters; a value that isn't refuses the start (the message never
 repeats it). The link is the address as written, without its trailing `/`, then `/` and the page (`https://Console.Example.com:443/alerts/<id>`):
@@ -172,7 +189,7 @@ What the platform would have sent is kept and sent once a restart brings the pip
 | Endpoints, routes and allowlist | the provisioning file (`Notifications:Provisioning:Path`), or the Notifications admin pages | secrets as `env:NAME` or `file:/path`, never in the file; the file's rows are read-only on the pages |
 | Secrets for integrations set on the admin pages | environment variables named `Notifications:Delivery:ApiSecretEnvPrefix` (default `NOTIFICATIONS_SECRET_`) + a name, or files directly in `Notifications:Delivery:ApiSecretDirectory` | the pages refuse any other reference, so an admin can't name other secrets on the host; the file may name any |
 | Email channels | `Notifications:Delivery:SmtpServers:<name>`: `Host`, `Port` (587), `Security` (`StartTls`, `SslOnConnect`, `None`), `Username`, `PasswordRef` | an email integration names the server; without it, email is refused |
-| Slack and Teams | The integration's URL behind a secret reference | they post only to Slack and Teams hosts, plus what the allowlist lists |
+| Slack and Teams | The integration's URL behind a secret reference (`addressRef`, never `address`) | the escalation module's providers send them (they post only to Slack and Teams hosts, plus what the allowlist lists); a core-only site keeps such an integration but reads it as unavailable ("provider not installed"), and still starts |
 | Links in notifications | `Notifications:ConsoleUrl` | optional; unset means no links; checked at start; required when the inbox is on |
 | The Console's bell | `Notifications:Inbox:Enabled` (off), `Notifications:Inbox:Roles` (`operator`, `admin`), and `"inbox": true` in the Console's `config.json` | opt-in; people recorded from their own sign-in; see [the Console's bell](#the-consoles-bell-the-embedded-inbox) |
 | Health policy | `Health` section (environment `Health__…`) | grace, thresholds, critical dependencies, service weights |
@@ -265,14 +282,23 @@ above), or the same on the Notifications admin pages.
 
 ### Escalation
 
-An escalation policy is two halves under one key. The pipeline's policy (its steps, who is told after how long, whether acknowledging stops
-it) is made on the Notifications admin pages. The platform's selection of it (`GET`, `POST` and `PUT` on `/api/v1/tenants/{id}/escalation-policies`, admin
-only) says which alerts escalate by it: `minimumSeverity`, `ruleKeys` and `environments` (a host alert has no environment). Of the
-policies that match an alert, the first by key (ordinal) is used, and more than one is logged. A body with `steps` or `stopOnAcknowledge` is
-refused (`422`, `steps_moved`), and so is a selection whose key the pipeline has no policy for (`422`, `no_pipeline_policy`). A policy deleted
-from the pipeline later leaves the selection (`pipelinePolicyExists: false`); its alerts are still notified, without escalating, and a warning says so.
-A silence still holds an alert's escalation (the pipeline's hold). One alert's notifications, deliveries and escalation are read on the admin
-page of its correlation, `alert:{id}` (`GET /api/v1/tenants/{id}/alerts/{alertId}/notifications` returns that key, the silences covering it and its incidents).
+Escalation, with the Slack and Teams channels that go with it, is the escalation module's (core 2.0 M5, W-29; the private Pro distribution). A core-only
+site has none of it:
+
+- **Nothing escalates.** An alert still fires, sends and resolves exactly as before; the alert types' `escalate` step finds no `escalationPolicy` label (the core never sets
+  it) and the engine notes that at Debug, not as a warning per notification. Escalations that were already running in the pipeline continue until the alert is acknowledged or
+  resolved.
+- **No policy page.** The pipeline's Escalation policies admin page is not offered: its endpoints answer 404, `GET /notifications/api/v1/access` doesn't list it, and the
+  Console's menu has no entry for it. The core's own selection endpoints (`/api/v1/tenants/{id}/escalation-policies`) and the Console's Escalation selection page are gone.
+- **The data stays.** The `escalation_policies` table and its rows are kept, never read, and listed in `/api/v1/modules` `unclaimed` while they hold rows; no migration
+  drops it. Add the escalation module and it adopts them as they are.
+- **Chat integrations stay.** A provisioning file (or the admin pages' rows) naming a Slack or Teams integration is kept: it reads unavailable ("provider not installed"), a
+  delivery to it fails with that reason, and the host starts and is ready. Keep its secret URL in `addressRef`.
+
+With the module, which policy an alert escalates by is the module's selection (its own routes and Console page); the pipeline's policy (its steps, who is told after how
+long, whether acknowledging stops it) is made on the Notifications admin pages as before. A silence still holds an alert's escalation (the pipeline's hold). One alert's
+notifications, deliveries and escalation are read on the admin page of its correlation, `alert:{id}` (`GET /api/v1/tenants/{id}/alerts/{alertId}/notifications` returns that key,
+the silences covering it and its incidents).
 
 ### The notification pipeline's dead-man alarm
 

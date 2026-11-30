@@ -472,7 +472,6 @@ namespace Juice.Observability.Tests.Incidents
             LocalStack.RequireAvailable();
             await using var database = await LocalStack.CreateDatabaseAsync();
             var settings = InboxHostTests.On();
-            settings["Modules:escalation:Internal"] = "false";   // nothing escalates: no module carries it
             settings["Incidents:Notifications:PollInterval"] = "00:00:01";
             await using var factory = new ApiFactory(database, settings: settings);
             using var client = factory.CreateClient();

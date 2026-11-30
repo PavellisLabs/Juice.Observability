@@ -58,18 +58,19 @@ The SLO code has left the core, so the core composes no SLO routes, workers, Con
 # Core 2.0 M5: the seams for correlation, capacity, escalation and agents (W-29)
 
 These features move to modules. Everything below is additive, for the platform tenant only (the tenant is the deployment's, never a parameter), and a module-aware
-service resolves only keyed by the module's name: there is no unkeyed form to resolve by mistake. The core keeps its own code behind the switches below until the
-private modules are green; the switches are temporary.
+service resolves only keyed by the module's name: there is no unkeyed form to resolve by mistake.
 
-## The switches
+## No switches: the core carries none of the four
 
-`Modules:escalation:Internal` (default `true`). Correlation and capacity (D1) and agents (D2) have no switch: their code, routes, Console pages, calibration
-file and reserved names are gone from the core, `correlation`, `capacity` and `agents` are module names anyone may take, and their rows are reported in `unclaimed` until a module
-adopts them. For the others, off, the core composes none of that feature: its routes, hosted services, Console
-pages and menu entries, notification types, chat providers and templates, and listener are gone, its tenant-root route segments and its reserved module name are
-free, and the module that took it over registers them. Rows stay: with a feature off and no module for it, `/api/v1/modules` lists it in `unclaimed`. While a
-feature is on the core carries it and nothing is unclaimed. The `agents` switch is gone with its code (D2): the core carries no agents, so `agents` has no switch and is
-unclaimed whenever its tables hold rows and no `agents` module is added. `Agents:Enabled=true` with no `agents` module refuses the host's start and says so.
+The core carries none of the moved features. Correlation and capacity (D1), agents (D2), and escalation with its chat (D3) have no code, routes, Console pages,
+notification types, chat providers or templates, listener, reserved names or tenant-root route segments in the core: `correlation`, `capacity`, `agents` and
+`escalation` are module names anyone may take, and the temporary `Modules:<feature>:Internal` switches are gone (a site that still sets one changes nothing). Their rows
+stay, and are reported in `/api/v1/modules` `unclaimed` while a table holds rows and no module of that name is added. `Agents:Enabled=true` with no `agents` module
+refuses the host's start and says so.
+
+With no escalation module nothing escalates: the alert types keep their `escalate` step, which reads the `escalationPolicy` label, and the core never sets it (the engine
+notes the missing label at Debug). The pipeline's Escalation policies admin page is not offered either (see "The pipeline's admin pages" below), and a provisioning file
+may still name Slack and Teams integrations, which are kept and read as unavailable.
 
 ## Reads, merges and telemetry
 
@@ -117,9 +118,8 @@ unclaimed whenever its tables hold rows and no `agents` module is added. `Agents
 
 - `AddEscalationSelector<T>()`: one `IAlertEscalationSelector` per host; it returns only a policy key, and the core checks the pipeline has that policy
   (`IPipelineEscalationPolicies`) and sets the `escalationPolicy` label. A key the pipeline lacks, or a selector that throws, sends the alert unescalated and logs.
-  Refused while the core selects itself. With the core's selection off and no module, nothing escalates.
-- `AddMovedChannels(register, "slack", "teams")` claims the chat channels (`CoreMovedChannels`): exactly one module per channel, refused while the core's chat is on,
-  and its providers serve only what it claimed. `AddAlertChannelTemplates(channel, byType)` adds that channel's templates to `observability.alert.firing` or
+  With no module, nothing escalates. Registering the selector also brings the pipeline's Escalation policies admin page back (see below).
+- `AddMovedChannels(register, "slack", "teams")` claims the chat channels (`CoreMovedChannels`): exactly one module per channel, and its providers serve only what it claimed. `AddAlertChannelTemplates(channel, byType)` adds that channel's templates to `observability.alert.firing` or
   `.resolved` and nothing else; a refused module's templates go back with it.
 - `IModuleNotifications` (keyed): `Enqueue` queues a request of a type the module declared or claimed (`AddNotificationTypes`); it is sent when the module saves
   (`IModuleSystemWrites.SaveAsync` or `IModuleMutation.SaveAsync`), in that transaction. A refusal by the pipeline rolls the save back.
@@ -128,6 +128,18 @@ unclaimed whenever its tables hold rows and no `agents` module is added. `Agents
   `juice.observability.notifications.refused{call=send,code=inbox_off}`, and the module's other sends and rows still commit. Every other refusal of it, and every refusal of `Enqueue`, still fails the save.
 - `AddInboxDecisions<T>()`: the core keeps the one inbox handler and its check of the token and the tenant (403 before any module is called); it passes a decision
   only to the module that declared the type. A type nobody decides (the approval with no agents module) answers `interaction_unhandled`.
+
+### The pipeline's admin pages and optional channels (D3)
+
+The host gives the pipeline's embedded options (`Juice.Notifications` 0.2) two things for a core-only site:
+
+- `AdminPages` starts as `AdminPages.Embedded` less `EscalationPolicies`. The endpoints of a page that isn't offered are not mapped (404), and `GET /notifications/api/v1/access`
+  lists only the offered pages. `AddEscalationSelector<T>()` adds the page back, in menu order, and a module refused after it takes it back. The Console builds its menu once,
+  at nav-menu init, so a Console build passes the same page list as `pages` to `notificationsAdminMenus` (the core's Console omits `escalation-policies`; a build that carries the escalation library
+  passes `NOTIFICATIONS_ADMIN_PAGES.embedded`).
+- `OptionalChannels` lists `slack` and `teams`. A provisioning file may name an integration of one with no provider installed: it is kept, reads `available: false`
+  ("provider not installed"), and the pipeline starts. Targets of those integrations belong in `addressRef` (a secret reference), never `address`; they are validated when
+  a provider is installed, at send time.
 
 ## Listeners
 

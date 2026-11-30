@@ -11,7 +11,7 @@ Turns telemetry from Juice services into a resource model, health, rules, alerts
 | `src/Juice.Observability.Discovery` | Discovery: reads Collector-stamped telemetry from ClickHouse and reconciles services, instances, environments, resources and dependencies |
 | `src/Juice.Observability.Health` | Health evaluation: instances, services and applications per environment, and hosts, from ClickHouse evidence |
 | `src/Juice.Observability.Rules` | Typed scheduled rules over ClickHouse templates and the alert lifecycle |
-| `src/Juice.Observability.Notifications` | The platform as a producer of the embedded Juice.Notifications pipeline: alert transitions and acknowledgements become its requests in the same transaction; silences hold them; the default templates reproduce the 1.x webhook, Slack, Teams and email bodies |
+| `src/Juice.Observability.Notifications` | The platform as a producer of the embedded Juice.Notifications pipeline: alert transitions and acknowledgements become its requests in the same transaction; silences hold them; the default templates reproduce the 1.x webhook and email bodies (Slack and Teams, and which alerts escalate, are the escalation module's) |
 | `src/Juice.Observability.Api` | `/api/v1` (OIDC, tenant-scoped) and the background workers, as a library (`AddJuiceObservability`, `MapJuiceObservability`) |
 | `src/Juice.Observability.Host` | The reference host (the image): the API library and the Console on one origin |
 | `test/Juice.Observability.Tests` | Unit tests, and integration tests against the running local stack |
@@ -106,7 +106,6 @@ page's `nextCursor`).
 | `GET /api/v1/tenants/{tenantId}/rules` | the rules, each with who owns it (`managedBy`) and its `etag` |
 | `POST …/rules`, `PUT …/rules/{key}` | create or change a rule (admin); a typed template, never a query. `If-Match` with the `etag` refuses a change over someone else's. Disabling or rescoping resolves its open alerts |
 | `GET`, `POST …/silences`, `DELETE …/silences/{id}` | silences and maintenance windows (operator or admin to change); `?all=true` includes those over |
-| `GET`, `POST …/escalation-policies`, `PUT …/escalation-policies/{key}` | which alerts escalate by the Notifications policy of that key (admin to change); its steps are edited on the Notifications admin pages (`422` otherwise) |
 | `GET …/alerts/{alertId}/notifications` | an alert's deliveries with their attempts, escalations, active silences and incidents |
 | `GET`, `POST …/incidents`, `GET …/incidents/{id}` | incidents with their alerts and record (operator or admin to change) |
 | `POST …/incidents/{id}/transitions`, `…/notes`, `…/alerts`, `DELETE …/incidents/{id}/alerts/{alertId}` | moving an incident, noting, and its alerts; each audited |
@@ -269,7 +268,7 @@ a threshold and a recovery threshold (hysteresis), minimum samples, `ForDuration
 
 Rules can be changed through the API and the Console, by admins, with an audit record; the deployment's files still work: a rule belongs to whichever side created it, and the [runbook](docs/runbook.md#change-rules-endpoints-or-the-allowlist) has the details. Endpoints, routes and the allowlist belong to the embedded notification pipeline (Juice.Notifications): a provisioning file (`Notifications:Provisioning:Path`) and its admin pages, under `/notifications`. Since 2.0 it is the only way the platform notifies, and the 1.x `Webhooks:*` configuration is refused at start ([deployment](docs/deployment.md#configuration)).
 
-A route chooses what it takes by type, rule, environment and severity. A **silence** or maintenance window holds notifications, not alerts, and what it held goes out when it ends if it still matters. An **escalation policy** (made on the pipeline's admin pages; the platform keeps which alerts select it) tells more people as an alert stays open, and stops when the alert resolves or, if the policy says so, when it's acknowledged. An **incident** groups alerts into a piece of work with its own record, and doesn't change them.
+A route chooses what it takes by type, rule, environment and severity. A **silence** or maintenance window holds notifications, not alerts, and what it held goes out when it ends if it still matters. An **escalation policy** tells more people as an alert stays open, and stops when the alert resolves or, if the policy says so, when it's acknowledged; escalation is the escalation module's (core 2.0): a core-only site has no policy page, selects no alert for escalation and sends Slack and Teams nowhere (see the [deployment guide](docs/deployment.md#escalation)). An **incident** groups alerts into a piece of work with its own record, and doesn't change them.
 
 **Status:** see [Phase 6 acceptance](docs/phase-6-acceptance.md), including what hasn't been tried against real Slack, Teams and TLS mail servers.
 
