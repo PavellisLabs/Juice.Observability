@@ -102,7 +102,8 @@ namespace Juice.Observability.Tests.Integrations.Refs
         public async Task Sweep_bounded_per_pass()
         {
             await using var host = await IntegrationHealthHost.StartAsync(EveryPass);
-            var instance = await host.AddAsync();
+            // Not due: a pass that starts a run goes on with one more iteration when the run ends, and each iteration purges (the interval here is every pass).
+            var instance = await host.AddAsync(nextRunAt: DateTimeOffset.UtcNow.AddHours(1));
             await SqlAsync(host, $"""
                 INSERT INTO integrations.external_refs (id, tenant_id, instance_id, kind, external_id, display_name, attributes, first_seen, last_seen, stale_at, row_version)
                 SELECT gen_random_uuid(), '{host.Host.TenantId}', '{instance}', 'sample.job', 'j' || n, 'Job ' || n, jsonb_build_object(), now(), now(), now() - interval '40 days', 1
