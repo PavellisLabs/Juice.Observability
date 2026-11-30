@@ -162,7 +162,7 @@ Resolved on 9 November:
     - `console/e2e/agent-custom.mjs` installed the sample build with `sample.file_info`, ran it, and saw a file the host doesn't list
       refused with `400`.
     - `agents-console.mjs` ran the custom action from the browser, and showed an agent from before reports with its note.
-  - **The `Juice.Observability.Agent` package:** the agent project is now packable, so customers can reference it. CI publishes it with
+  - **The agent package:** the agent project is now packable, so customers can reference it. CI publishes it with
     the other packages.
 
 Resolved on 8 November, each with a test that fails without the fix:
