@@ -169,7 +169,18 @@ namespace Juice.Observability.Tests.Integrations.Ingest
             if (args.Length > 0 && args[0] is "issue" or "revoke")
             {
                 RequireIsolated();
+                // The script's revoke reads the file and writes it back (grep, then cat), so an issue that lands between the two is lost: one
+                // writer at a time, the lock EnsureToken holds (re-entrant) when it issues.
+                lock (Http)
+                {
+                    return RunScript(args);
+                }
             }
+            return RunScript(args);
+        }
+
+        private static string RunScript(string[] args)
+        {
             var (code, output, error) = Run("bash", ["scripts/integration-token.sh", .. args]);
             Assert.True(code == 0, error);
             return output;

@@ -131,18 +131,25 @@ namespace Juice.Observability.Tests.Integrations.Ingest
         {
             IngestStack.RequireAvailable();
             var instance = "0c" + Guid.NewGuid().ToString("N")[..30];
-            var before = File.ReadAllText(IngestStack.TokenFile);
+            // The token file is shared with every other test of the stack: EnsureToken appends the instances A and B's tokens (and restarts the Collector)
+            // whenever one of them asks first. So the file as a whole is not compared (an entry another test added between two reads is not this test's):
+            // only this instance's lines are, and that every line that was there before is still there after (a revoke that took more than its own fails).
+            var before = ReadLines();
 
             var token = IngestStack.Script("issue", "sample.jobs", instance).Trim();
 
             Assert.Matches($"^jit_sample\\.jobs_{instance}_[0-9a-f]{{64}}$", token);
-            Assert.Contains(token, File.ReadAllText(IngestStack.TokenFile));
+            Assert.Single(ReadLines(), l => l.StartsWith(token + " ", StringComparison.Ordinal));
             Assert.Contains($"sample.jobs {instance}", IngestStack.Script("list"));
             Assert.DoesNotContain(token.Split('_')[^1], IngestStack.Script("list"));
 
             IngestStack.Script("revoke", instance);
 
-            Assert.Equal(before, File.ReadAllText(IngestStack.TokenFile));
+            var after = ReadLines();
+            Assert.DoesNotContain(after, l => l.Contains(instance, StringComparison.Ordinal));
+            Assert.Empty(before.Except(after));
         }
+
+        private static string[] ReadLines() => File.ReadAllLines(IngestStack.TokenFile);
     }
 }
