@@ -51,10 +51,10 @@ namespace Juice.Observability.Tests
             { NotificationPlan.Escalated, "service:[click](http://evil)", "Orders errors", 0.25, "x" },
         };
 
-        private static string DeclaredTemplate(string type, string channel)
+        internal static string DeclaredTemplate(string type, string channel)
             => ObservabilityTypes.Core().Single(t => t.Key == type).Templates!.Value.GetProperty(channel).GetString()!;
 
-        private static (string Payload, Guid Id, (string Policy, int Step)? Escalation) Frozen(string @event, string subject, string ruleName, double? value, string reason)
+        internal static (string Payload, Guid Id, (string Policy, int Step)? Escalation) Frozen(string @event, string subject, string ruleName, double? value, string reason)
         {
             var (rule, alert, transition) = Alert(@event == NotificationPlan.Resolved ? AlertState.Resolved : AlertState.Firing, subject, ruleName, value, reason,
                 new() { ["slo"] = "orders-availability", ["sloName"] = "Orders <available> & \"fast\"" });
@@ -74,19 +74,18 @@ namespace Juice.Observability.Tests
             var model = new RenderModel(type, 1, "Alert", NotificationPriority.High, JsonSerializer.SerializeToElement(node), new Dictionary<string, string>(), links ?? new Dictionary<string, string>(),
                 Delivery: new RenderDelivery(deliveryId), Escalation: escalation is { } e ? new RenderEscalation(e.Step, e.Policy) : null);
             _ = legacyType;
-            // The renderer gives a template 200 ms (the package's budget; it is not exposed, so it is repeated here). A warm render takes a few, but a suite's load
-            // can starve a single one past the budget: the render is a pure function of its input, so a render the budget cut off is repeated. Three renders are
-            // taken (at most 8 attempts), all must give the same body, and their median time must be under the budget, so a consistent slow-down still fails.
-            var budget = TimeSpan.FromMilliseconds(200);
-            var times = new List<TimeSpan>();
+            // The renderer enforces its own 200 ms budget (a render over it throws RenderException), so this test does not time anything: what a
+            // render costs is measured alone, in RenderTimingTests, because under a suite's load a timing here says nothing about the renderer (a median of
+            // three took 361 ms once). The render is a pure function of its input, so one the budget cut off is repeated (at most 8 attempts, so a
+            // renderer that is consistently over its budget still fails here, with its exception), and three renders must give the same body.
+            var count = 0;
             string? body = null;
-            for (var attempt = 1; times.Count < 3; attempt++)
+            for (var attempt = 1; count < 3; attempt++)
             {
-                var watch = System.Diagnostics.Stopwatch.StartNew();
                 try
                 {
                     var rendered = await TemplateRenderer.RenderAsync(DeclaredTemplate(type, channel), model, Ct);
-                    times.Add(watch.Elapsed);
+                    count++;
                     Assert.Equal(body ??= rendered, rendered);
                 }
                 catch (RenderException) when (attempt < 8)
@@ -94,8 +93,6 @@ namespace Juice.Observability.Tests
                     await Task.Delay(100 * attempt, Ct);
                 }
             }
-            var median = times.Order().ElementAt(1);
-            Assert.True(median < budget, $"the median render took {median.TotalMilliseconds:0} ms, over the {budget.TotalMilliseconds:0} ms budget");
             return body!;
         }
 
