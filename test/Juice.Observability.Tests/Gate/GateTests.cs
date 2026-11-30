@@ -184,9 +184,9 @@ namespace Juice.Observability.Tests.Gate
         [Fact]
         public void Image_runs_as_non_root_and_ready()
         {
-            LocalStack.RequireAvailable();
+            // Needs docker and the image only; that it becomes ready on the e2e stack is proved by deploy/local/e2e/run-all.sh with API_IMAGE.
             RequireTools("docker");
-            Assert.SkipUnless(!string.IsNullOrEmpty(GateImage), "JUICE_GATE_IMAGE names the image to inspect (deploy/local/e2e/run-all.sh with API_IMAGE proves it becomes ready)");
+            Assert.SkipUnless(!string.IsNullOrEmpty(GateImage), "JUICE_GATE_IMAGE names the image to inspect");
             var r = Run("docker", ["image", "inspect", GateImage!, "--format", "{{json .Config}}"]);
             Assert.Equal(0, r.Code);
             using var config = JsonDocument.Parse(r.Out);
@@ -198,7 +198,6 @@ namespace Juice.Observability.Tests.Gate
         [Fact]
         public void Image_has_no_token_in_any_layer()
         {
-            LocalStack.RequireAvailable();
             RequireTools("docker");
             Assert.SkipUnless(!string.IsNullOrEmpty(GateImage), "JUICE_GATE_IMAGE names the image to scan");
             var needles = new List<string> { "GITHUB_PACKAGE_TOKEN", "GITHUB_PACKAGE_USERNAME", "ClearTextPassword" };

@@ -60,6 +60,15 @@ Journeys and tests find the stack through environment variables, whose defaults 
 `JUICE_STACK_POSTGRES_PORT`, `JUICE_STACK_CLICKHOUSE_PORT`, `JUICE_STACK_TEST_COLLECTOR_PORT`, `JUICE_STACK_INTEGRATIONS_PORT`, `JUICE_STACK_TEST_INTEGRATIONS_PORT`, `JUICE_STACK_KEYCLOAK`, `JUICE_STACK_DEPLOY`
 (`LocalStack`). `JUICE_STACK_DEPLOY` wins over every other way of finding a stack, so a run never falls back to the shared stack's secrets.
 
+## Another image under the same journeys (`API_IMAGE`, `E2E_OVERLAY`)
+
+`API_IMAGE=<image>` runs platform-api from that image (the published core image, or a distribution built from it) and skips the `Dockerfile.e2e` build; an image
+`docker image inspect` can't find is refused before anything starts. `E2E_OVERLAY=<compose file>` lays one more compose file over the stack (listener ports, TLS
+secrets, module settings). Both are plain environment variables: nothing about a module is named here. The journeys that need the test module `sample`
+(`core-host-only.txt`) are reported `core-host-only` and not run on a given image; they belong to the e2e image.
+
+    API_IMAGE=juice-observability:local E2E_PROJECT=juice-obs-e2e-m6a bash deploy/local/e2e/run-all.sh
+
 ## The test plugin stays out of the release
 
 `sample.jobs` lives in `test/Juice.Observability.TestPlugins`. Only `test/Juice.Observability.E2EHost` (a copy of the Host's composition plus the
