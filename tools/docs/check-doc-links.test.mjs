@@ -1,4 +1,4 @@
-// node --test build/check-doc-links.test.mjs
+// node --test tools/docs/check-doc-links.test.mjs
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

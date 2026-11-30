@@ -2,7 +2,7 @@
 // Checks the documentation of this repository (core 2.0 M6, slice B):
 //   1. every relative link and #anchor in README.md and docs/**/*.md (and the other tracked READMEs) resolves;
 //   2. every feature README.md lists under "## Features" is named in docs/public-core.md (README features are a subset of the public core's).
-// Run from anywhere: node build/check-doc-links.mjs [root]
+// Run from anywhere: node tools/docs/check-doc-links.mjs [root]
 // Links inside code spans and fenced code are ignored. An anchor matches the way GitHub makes it from a heading, compared without regard to case.
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
@@ -175,6 +175,6 @@ export function run(root) {
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const root = resolve(process.argv[2] ?? join(dirname(fileURLToPath(import.meta.url)), '..'));
+  const root = resolve(process.argv[2] ?? join(dirname(fileURLToPath(import.meta.url)), '..', '..'));
   process.exit(run(root));
 }

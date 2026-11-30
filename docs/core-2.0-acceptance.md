@@ -44,8 +44,8 @@ recorded against the 17 November 2026 row of [scale tests](scale-tests.md), whic
 
 | Check | Command | Pass when |
 |---|---|---|
-| Every relative link and anchor in the Markdown files resolves, and every feature in the README is named in [what's in the public core](public-core.md) | `node build/check-doc-links.mjs` | exit 0 |
-| The checker's own tests | `node --test build/check-doc-links.test.mjs` | all pass |
+| Every relative link and anchor in the Markdown files resolves, and every feature in the README is named in [what's in the public core](public-core.md) | `node tools/docs/check-doc-links.mjs` | exit 0 |
+| The checker's own tests | `node --test tools/docs/check-doc-links.test.mjs` | all pass |
 | No private package or namespace name in any tracked file | the `leak-check` job of `build.yml` | green |
 
 ## Evidence

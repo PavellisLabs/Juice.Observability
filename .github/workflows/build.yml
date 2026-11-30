@@ -175,8 +175,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - run: node --test build/check-doc-links.test.mjs
-      - run: node build/check-doc-links.mjs
+      - run: node --test tools/docs/check-doc-links.test.mjs
+      - run: node tools/docs/check-doc-links.mjs
 
   # Juice.Observability.* and the tests (integration tests skip themselves: no local stack on the runner)
   dotnet:
