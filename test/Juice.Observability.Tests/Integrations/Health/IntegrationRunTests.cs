@@ -271,20 +271,25 @@ namespace Juice.Observability.Tests.Integrations.Health
 
             // The platform calls a pass stuck once it has run past max(3 x interval, 60 s) and shows its heartbeat's running_since: the pass of a long run
             // stays open, so what it reports (the pass in progress, and the last one's end) must keep moving instead.
+            // Sampled until enough samples saw the worker report, within a bounded wait (a loaded machine delays passes, so a fixed number of samples in a fixed
+            // time proves nothing). A stuck pass would show a pass running for the whole 60 s of the run, or a last end that no longer moves: the bound is
+            // far under that, and over what a loaded machine delays a 0.3 s poll by.
+            var bound = TimeSpan.FromSeconds(10);
             var watched = 0;
-            for (var i = 0; i < 10; i++)
+            var deadline = DateTime.UtcNow.AddSeconds(45);
+            while (watched < 5)
             {
+                Assert.True(DateTime.UtcNow < deadline, $"only {watched} of 5 samples saw the worker report within 45 s");
                 await Task.Delay(300, Ct);
                 var pulse = Data.WorkerPulse.Snapshot().Single(w => w.Worker == "integrations");
-                Assert.True(pulse.RunningFor is null || pulse.RunningFor < TimeSpan.FromSeconds(2), $"pass running for {pulse.RunningFor}");
+                Assert.True(pulse.RunningFor is null || pulse.RunningFor < bound, $"pass running for {pulse.RunningFor}");
                 if (pulse.SinceLastEnd is { } since)
                 {
-                    Assert.True(since < TimeSpan.FromSeconds(2), $"last pass ended {since} ago");
+                    Assert.True(since < bound, $"last pass ended {since} ago");
                     watched++;
                 }
             }
             Assert.True(host.State.HasRuns);
-            Assert.True(watched > 5);
         }
 
         [Fact]
