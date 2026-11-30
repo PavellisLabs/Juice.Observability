@@ -41,8 +41,14 @@ with `prom-demo`, a target that serves a `/metrics` page and nothing else.
 | `job` | `service.name` of the resource. A `job` of `team/api` is `service.namespace` `team` and `service.name` `api`, so the service is `team/api` |
 | `instance` | `service.instance.id`, one instance per target |
 | a sample's other labels | attributes of the data point, as Prometheus wrote them |
-| `target_info` labels | attributes of the resource |
+| `target_info` | **dropped.** The receiver would merge its labels into the resource, where a target could overwrite `service.name` and `service.instance.id` (and so write into another service) or add resource attributes of its own choosing |
 | the metric name | kept as Prometheus wrote it (`demo_queue_depth`). Counters keep `_total`; a histogram arrives as a histogram |
+
+Because `target_info` is dropped, the identity is always the job and instance, as above. **An exporter that publishes `target_info` (an
+OpenTelemetry SDK with a Prometheus exporter does) loses those resource attributes on this path** (`deployment.environment.name`, `service.version`,
+and so on). Send such a service over OTLP instead. Credential-like attributes (names containing `password`, `secret`, `api_key`, `token` and the
+like) are removed from the resource and the data points before storage, as on the other pipelines. Repeat the `metric_relabel_configs` drop in every
+scrape job you add to `prometheus-site.yaml`.
 
 A service found this way is an ordinary service: it is discovered from its metrics (no span is needed), its instance is Healthy while its points
 are fresh (and Offline when they stop), it can be the Service of a MetricThreshold rule, and it appears in Services and in the Metrics catalog.
@@ -59,8 +65,8 @@ Scraped data carries no token, so Juice can't tell whose it is from the request.
 tenant** (`JUICE_PLATFORM_TENANT_ID`), the same one the application pipelines stamp, and never the reserved `juice-platform` tenant.
 The rules are these (W-33):
 
-- The tenant is never taken from the target. A label or `target_info` entry named `juice.platform_tenant_id`, `tenant.id` or `platform.tenant.id`,
-  and every attribute starting with `juice.` or `juice_` (the reserved names, and the spelling Prometheus escaping gives them), is removed from the resource, the scope and each data point **before** the stamp,
+- The tenant is never taken from the target. A label named `juice.platform_tenant_id`, `tenant.id` or `platform.tenant.id`,
+  and every attribute starting with `juice.` or `juice_`, in any case (the reserved names, and the spelling Prometheus escaping gives them), is removed from the resource, the scope and each data point **before** the stamp,
   and the stamp overwrites whatever is left. A target can't put its data in another tenant or write a reserved attribute.
 - A scrape is for a **single-tenant deployment**, which is the default. A deployment that hosts several tenants (Enterprise multi-tenant hosting,
   Cloud) must not use this file: every target would land in the one tenant. Scoping a source per tenant is part of the SRC track.
