@@ -19,7 +19,15 @@ const problems = [];
 const browser = await launch();
 const step = steps('platform', problems);
 
-const operator = await signIn(browser, 'erin', problems);
+// The bell's hub connection (SignalR, the same for every signed-in person, a viewer's included: the inbox is each person's own) reconnects by design,
+// and the client logs a console error while it is down or retrying. On a loaded machine a socket may fail (ERR_NO_BUFFER_SPACE, a refused upgrade): that is
+// the hub's transport, retried by the client, not what this journey checks, so it is noted, not failed. What stays a failure: any other console error, and a
+// hub that refused the person (401/403, kept by lib.mjs) or never held an open socket by the end (checked below).
+const hubTransport = /Failed to start the connection|Failed to complete negotiation|Connection disconnected|WebSocket connection to .*\/notifications\/hubs\/|ERR_NO_BUFFER_SPACE|WebSocket failed to connect/;
+const hubNoise = [];
+const onError = e => (hubTransport.test(e) ? hubNoise : problems).push(e);
+
+const operator = await signIn(browser, 'erin', problems, onError);
 const op = step(operator, 'operator');
 await op('panel', async () => {
   await operator.waitForSelector('#jc-platform-title', { timeout: 30000 });
@@ -29,12 +37,20 @@ await op('panel', async () => {
   for (const part of ['workers', 'ingestion', 'clickhouse', 'disk', 'discovery']) expect(text.toLowerCase().includes(part), `the panel shows ${part}`);
 });
 
-const viewer = await signIn(browser, 'victor', problems);
+const viewer = await signIn(browser, 'victor', problems, onError);
 const view = step(viewer, 'viewer');
 await view('no panel', async () => {
   await viewer.waitForSelector('h1:has-text("Overview")', { timeout: 30000 });
   await viewer.waitForTimeout(2000);
   expect(await viewer.locator('#jc-platform-title').count() === 0, 'a viewer has no Platform panel');
+});
+
+// The viewer has an inbox like everyone (its roles are the inbox's), so its hub connection is meant to be there: never refused, and held open (a dropped
+// socket is reopened by the client; the wait covers its slow retries).
+await view('hub held', async () => {  const until = Date.now() + 90000;
+  while (viewer.hub.open === 0 && Date.now() < until && viewer.hub.refused.length === 0) await viewer.waitForTimeout(1000);
+  expect(viewer.hub.refused.length === 0, `the hub refused the viewer: ${viewer.hub.refused.join(', ')}`);
+  expect(viewer.hub.open > 0, `the viewer's hub has no open socket (${viewer.hub.opened} opened, ${hubNoise.length} transport errors, last: ${hubNoise.at(-1) ?? 'none'})`);
 });
 
 // The health worker held from psql: red (unheld), then green once let go.
@@ -60,4 +76,5 @@ await op('lease released', async () => {
 if (psql && psql.exitCode === null) psql.kill();
 
 await browser.close();
+if (hubNoise.length) console.log(`hub transport errors tolerated (the client reconnects): ${hubNoise.length}\n  ${hubNoise.join('\n  ')}`);
 finish(problems);

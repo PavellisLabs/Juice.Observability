@@ -67,6 +67,15 @@ export async function signIn(browser, user, problems, onError = e => problems.pu
   page.on('pageerror', e => problems.push(`${user} pageerror: ${e.message}`));
   page.on('console', m => { if (m.type() === 'error') onError(`${user} console: ${m.text()}`); });
   page.on('response', r => { if (r.url().includes('/api/') && r.status() >= 400) onError(`${user} http ${r.status()} ${r.url()}`); });
+  // The inbox hub (the bell's SignalR connection), seen from outside: how many of its WebSockets are open now, how many were ever opened, and the
+  // answers that refused the person (401/403: a transport failure is not one). A journey that tolerates the hub's reconnecting reads this instead.
+  const hub = page.hub = { opened: 0, open: 0, refused: [] };
+  page.on('websocket', ws => {
+    if (!ws.url().includes('/notifications/hubs/')) return;
+    hub.opened++; hub.open++;
+    ws.on('close', () => hub.open--);
+  });
+  page.on('response', r => { if (r.url().includes('/notifications/hubs/') && (r.status() === 401 || r.status() === 403)) hub.refused.push(`${r.status()} ${r.url().split('?')[0]}`); });
   await page.goto(`${base}/`);
   await page.waitForURL(/realms\/juice/, { timeout: 30000 });
   await page.fill('#username', user);
