@@ -83,12 +83,16 @@ namespace Juice.Observability.Tests
             }
 
             // The provider listens to the process's meters, so what a test running in parallel records reaches it too. The incident notice counter is the one
-            // instrument allowed a key beyond the list (`type`, kept by its own view: IncidentMetricKeyTests), and every other test's notice sender feeds it.
-            var keys = exported.Where(m => m.Name != PlatformTelemetry.IncidentNoticeMetric).SelectMany(m => Points([m], m.Name)).SelectMany(p => Tags(p.Point).Keys).ToHashSet();
+            // instrument allowed a key beyond the list (`type`, kept by its own view: IncidentMetricKeyTests), and every other test's notice sender feeds it:
+            // it is checked against the list plus `type`, every other instrument against the list alone.
+            string[] KeysOf(IEnumerable<MetricSnapshot> metrics) => [.. metrics.SelectMany(m => Points([m], m.Name)).SelectMany(p => Tags(p.Point).Keys).Distinct()];
+            var keys = KeysOf(exported.Where(m => m.Name != PlatformTelemetry.IncidentNoticeMetric)).ToHashSet();
+            var noticeKeys = KeysOf(exported.Where(m => m.Name == PlatformTelemetry.IncidentNoticeMetric));
             Assert.Contains("http.request.method", keys);
             Assert.Contains("db.client.connection.state", keys);
             Assert.Contains("worker", keys);
             Assert.All(keys, key => Assert.Contains(key, PlatformTelemetry.AllowedKeys));
+            Assert.All(noticeKeys, key => Assert.True(key == "type" || PlatformTelemetry.AllowedKeys.Contains(key), $"incident notice key {key}"));
             Assert.DoesNotContain("server.address", keys);
             Assert.DoesNotContain("url.full", keys);
             Assert.DoesNotContain("db.client.connection.pool.name", keys);
