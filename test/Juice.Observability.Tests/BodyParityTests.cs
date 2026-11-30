@@ -101,7 +101,7 @@ namespace Juice.Observability.Tests
 
         [Theory]
         [MemberData(nameof(Variants))]
-        public async Task BodyParity_SlackTeamsEmailWebhook_FrozenFormatter_BytesOrContentEqual(string @event, string subject, string ruleName, double? value, string reason)
+        public async Task BodyParity_EmailWebhook_FrozenFormatter_BytesEqual(string @event, string subject, string ruleName, double? value, string reason)
         {
             var (payload, id, escalation) = Frozen(@event, subject, ruleName, value, reason);
             var type = @event == NotificationPlan.Resolved ? ObservabilityTypes.AlertResolved : ObservabilityTypes.AlertFiring;
@@ -110,7 +110,6 @@ namespace Juice.Observability.Tests
 
             // The delivery's id is the one the legacy payload carries: the whole body is legacy's, byte for byte.
             Assert.Equal(payload, body);
-            await SlackTeamsContentAsync(@event, subject, ruleName, value, reason);
             await EmailBytesAsync(@event, subject, ruleName, value, reason);
         }
 
@@ -125,37 +124,7 @@ namespace Juice.Observability.Tests
         private static string LinkOf(string payload)
             => $"{ConsoleUrl}alerts/{JsonDocument.Parse(payload).RootElement.GetProperty("alert").GetProperty("id").GetString()}";
 
-        /// <summary>
-        /// Content parity: the same title and text, and the alert's link (legacy's, from the ConsoleUrl's address) as the content's url. The
-        /// provider presents the link as its own (Slack's button for legacy's inline link, a card action), so only the content is compared.
-        /// </summary>
-        private static async Task SlackTeamsContentAsync(string @event, string subject, string ruleName, double? value, string reason)
-        {
-            var (payload, id, escalation) = Frozen(@event, subject, ruleName, value, reason);
-            var type = @event == NotificationPlan.Resolved ? ObservabilityTypes.AlertResolved : ObservabilityTypes.AlertFiring;
-            var view = NotificationView.Parse(payload);
-            var link = LinkOf(payload);
-            var links = new Dictionary<string, string> { ["self"] = link };
-
-            var slack = JsonSerializer.Deserialize<ChatContent>(ChannelContent.Chat(await RenderAsync(type, "slack", payload, id, escalation, links), "x", links, null))!;
-            var teams = JsonSerializer.Deserialize<ChatContent>(ChannelContent.Chat(await RenderAsync(type, "teams", payload, id, escalation, links), "x", links, null))!;
-
-            var blocks = JsonDocument.Parse(ChannelFormatter.SlackBody(view, ConsoleUrl)).RootElement.GetProperty("blocks");
-            var legacyLine = blocks[1].GetProperty("text").GetProperty("text").GetString()!;
-            Assert.Equal(Bound(blocks[0].GetProperty("text").GetProperty("text").GetString()), slack.Title);
-            Assert.Contains($"<{link}|", legacyLine);
-            Assert.Equal(System.Text.RegularExpressions.Regex.Replace(legacyLine, @"<https?://[^|>]*\|([^>]*)>", "$1"),
-                slack.Text.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;"));
-            Assert.Equal(link, slack.Url);
-
-            var card = JsonDocument.Parse(ChannelFormatter.TeamsBody(view, ConsoleUrl)).RootElement.GetProperty("attachments")[0].GetProperty("content");
-            Assert.Equal(Bound(card.GetProperty("body")[0].GetProperty("text").GetString()), teams.Title);
-            Assert.Equal(card.GetProperty("body")[1].GetProperty("text").GetString(), teams.Text);
-            Assert.Equal(link, card.GetProperty("actions")[0].GetProperty("url").GetString());
-            Assert.Equal(link, teams.Url);
-            // A subject can't write a link of its own into the card.
-            Assert.DoesNotContain("](", teams.Text);
-        }
+        // The Slack and Teams content parity is the escalation module's (core 2.0 M5 D3): BodyParity_SlackTeams_FrozenFormatter_ContentEqual in its parity list.
 
         private static async Task EmailBytesAsync(string @event, string subject, string ruleName, double? value, string reason)
         {

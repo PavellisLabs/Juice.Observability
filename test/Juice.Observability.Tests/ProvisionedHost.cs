@@ -93,6 +93,15 @@ namespace Juice.Observability.Tests
             return new TempFile(path);
         }
 
+        /// <summary>A file with these integrations (each an object with channel, kind, settings and targets) for the platform's tenant, and no route.</summary>
+        public static TempFile WriteIntegrations(Dictionary<string, object> integrations)
+        {
+            var file = new { tenants = new Dictionary<string, object> { [LocalStack.TenantKey] = new { integrations } } };
+            var path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"juice-obs-m50-provisioning-{Guid.NewGuid():N}.json");
+            File.WriteAllText(path, JsonSerializer.Serialize(file));
+            return new TempFile(path);
+        }
+
         /// <summary>A host that runs the pipeline's stages quickly, sends once, and may send over http to what the file allowlists (the receiver is http on a private address).</summary>
         public static Dictionary<string, string> Settings(string path) => new()
         {

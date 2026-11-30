@@ -1,10 +1,7 @@
-using Juice.Observability.Data;
+using Juice.Notifications.Api.Contracts;
+using Juice.Notifications.Embedded;
 using Juice.Observability.Extensibility;
-using Juice.Observability.Rules.Notifications;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
-using Microsoft.Extensions.Logging;
 
 namespace Juice.Observability.Notifications
 {
@@ -18,41 +15,7 @@ namespace Juice.Observability.Notifications
         Task<bool> ExistsAsync(string key, CancellationToken ct);
     }
 
-    /// <summary>
-    /// The core's own selection while it carries escalation (<c>Modules:escalation:Internal</c>): the enabled policies of the platform's own table that match the alert
-    /// (<see cref="EscalationSelection"/>), the first by key. It is the selector of the host, as a module's is once the core's is off, so the adapter asks one thing.
-    /// </summary>
-    internal sealed class BuiltInEscalationSelector(PlatformDbContext db, ILogger<BuiltInEscalationSelector> logger) : IAlertEscalationSelector
-    {
-        public async Task<string?> SelectAsync(AlertEscalationContext alert, CancellationToken ct)
-        {
-            var row = await db.Alerts.AsNoTracking().Where(a => a.Id == alert.AlertId).Select(a => new { a.TenantId, a.Severity }).SingleOrDefaultAsync(ct);
-            if (row is null)
-            {
-                return null;
-            }
-            return await PickAsync(db, logger, alert.AlertId, row.TenantId, new AlertContext(alert.RuleKey, alert.SubjectKey, row.Severity), row.Severity, ct);
-        }
-
-        /// <summary>The first matching enabled policy's key; more than one is logged.</summary>
-        internal static async Task<string?> PickAsync(PlatformDbContext db, ILogger logger, Guid alertId, Guid tenantId, AlertContext context, AlertSeverity severity, CancellationToken ct)
-        {
-            var enabled = await db.EscalationPolicies.AsNoTracking().Where(p => p.TenantId == tenantId && p.Enabled).ToListAsync(ct);
-            var matching = EscalationSelection.Match(enabled, context, severity);
-            if (matching.Count == 0)
-            {
-                return null;
-            }
-            if (matching.Count > 1)
-            {
-                logger.LogWarning("Alert {Alert} matches {Count} escalation policies ({Policies}); the notification pipeline escalates by {Policy} only",
-                    alertId, matching.Count, string.Join(", ", matching.Select(p => p.Key)), matching[0].Key);
-            }
-            return matching[0].Key;
-        }
-    }
-
-    /// <summary>The host's selector while the core has none and no module took escalation over: nothing escalates (alerts still fire and send).</summary>
+    /// <summary>The host's selector while no module took escalation over: nothing escalates (alerts still fire and send; the alert types' escalate step finds no label).</summary>
     internal sealed class NoEscalationSelector : IAlertEscalationSelector
     {
         public Task<string?> SelectAsync(AlertEscalationContext alert, CancellationToken ct) => Task.FromResult<string?>(null);
@@ -61,8 +24,9 @@ namespace Juice.Observability.Notifications
     public static class EscalationSelectorExtensions
     {
         /// <summary>
-        /// The module's selector of the escalation policy of a firing alert (<see cref="IAlertEscalationSelector"/>): one per host. Refused while the core selects itself
-        /// (<c>Modules:escalation:Internal</c>), and when another module's selector is registered. It is a scoped service, built from the container.
+        /// The module's selector of the escalation policy of a firing alert (<see cref="IAlertEscalationSelector"/>): one per host. Refused when another module's selector is
+        /// registered. It is a scoped service, built from the container. The core offers no escalation policy page (<c>AdminPages.EscalationPolicies</c>) until a module has a
+        /// selector: registering one adds the page to the pipeline's admin pages (its endpoints are mapped and <c>/access</c> lists it), and a refused module takes it back.
         /// </summary>
         public static IModuleServicesBuilder AddEscalationSelector<T>(this IModuleServicesBuilder b) where T : class, IAlertEscalationSelector
         {
@@ -74,10 +38,6 @@ namespace Juice.Observability.Notifications
             {
                 throw new ModuleCompositionException($"Module '{module}' escalation selector is refused: the notification pipeline isn't registered (AddJuiceObservability registers it).");
             }
-            if (current.ImplementationType == typeof(BuiltInEscalationSelector))
-            {
-                throw new ModuleCompositionException($"Module '{module}' escalation selector is refused: the core selects escalation policies itself ({Data.CoreMovedFeatures.SwitchKey(Data.CoreMovedFeatures.Escalation)} is true).");
-            }
             if (current.ImplementationType != typeof(NoEscalationSelector))
             {
                 var by = b.Services.Where(d => d.ServiceType == typeof(ModuleEscalationSelector)).Select(d => d.ImplementationInstance).OfType<ModuleEscalationSelector>().FirstOrDefault()?.Module;
@@ -86,7 +46,28 @@ namespace Juice.Observability.Notifications
             b.Services.Remove(current);
             b.Services.AddScoped<IAlertEscalationSelector, T>();
             b.Services.AddSingleton(new ModuleEscalationSelector(module));
+            SyncAdminPages(NotificationModuleExtensions.Options(b), b.Services);
             return b;
+        }
+
+        /// <summary>
+        /// Puts the pipeline's escalation policy page back in the admin pages while a module holds the host's selector, and takes it out otherwise (a refused module's selector goes with its
+        /// services; the options are the host's own object and need this, as the types' templates do). The page keeps its place in the menu order.
+        /// </summary>
+        internal static void SyncAdminPages(NotificationsEmbeddedOptions options, IServiceCollection services)
+        {
+            var held = services.Any(d => d.ServiceType == typeof(ModuleEscalationSelector));
+            var has = options.AdminPages.Contains(AdminPages.EscalationPolicies);
+            if (held && !has)
+            {
+                var offered = AdminPages.Embedded.Where(p => p == AdminPages.EscalationPolicies || options.AdminPages.Contains(p)).ToList();
+                options.AdminPages.Clear();
+                options.AdminPages.AddRange(offered);
+            }
+            else if (!held && has)
+            {
+                options.AdminPages.Remove(AdminPages.EscalationPolicies);
+            }
         }
     }
 

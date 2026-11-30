@@ -33,17 +33,14 @@ namespace Juice.Observability.Notifications
         /// <summary><c>observability.action.request.created</c> for the platform's <c>action.request.created</c>.</summary>
         public static string ForPlatformEvent(string type) => $"{NotificationsRegistration.ApplicationKey}.{type}";
 
-        /// <summary>The core's own types: the alerts'. Declared by <c>AddPlatformNotifications</c>.</summary>
-        public static IEnumerable<TypeDeclaration> Core() => Core(chat: true);
-
-        /// <summary>The core's types; without <paramref name="chat"/> the alert types hold no Slack or Teams template (the module that took chat over adds them).</summary>
-        public static IEnumerable<TypeDeclaration> Core(bool chat)
+        /// <summary>The core's own types: the alerts'. Declared by <c>AddPlatformNotifications</c>. They hold no Slack or Teams template: the module that took chat over adds them.</summary>
+        public static IEnumerable<TypeDeclaration> Core()
         {
             yield return new TypeDeclaration(AlertFiring, "Alert firing", "alerts", null, null, null, ExternalRecipients: true,
                 Json(AlertSchema), CorrelationRules.Required, null,
-                Json($$"""[{"step":"send"},{"step":"escalate","policyFrom":"labels.{{EscalationPolicyLabel}}"}]"""), DefaultTemplates.Declaration(chat));
+                Json($$"""[{"step":"send"},{"step":"escalate","policyFrom":"labels.{{EscalationPolicyLabel}}"}]"""), DefaultTemplates.Declaration());
             yield return new TypeDeclaration(AlertResolved, "Alert resolved", "alerts", null, null, null, ExternalRecipients: true,
-                Json(AlertSchema), CorrelationRules.Optional, null, Json(TypeRules.SendOnlyWorkflow), DefaultTemplates.Declaration(chat));
+                Json(AlertSchema), CorrelationRules.Optional, null, Json(TypeRules.SendOnlyWorkflow), DefaultTemplates.Declaration());
         }
 
         private static JsonElement Json(string json) => JsonDocument.Parse(json).RootElement.Clone();

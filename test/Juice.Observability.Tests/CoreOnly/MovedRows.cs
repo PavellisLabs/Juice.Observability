@@ -36,6 +36,20 @@ namespace Juice.Observability.Tests.CoreOnly
             return id;
         }
 
+        /// <summary>
+        /// An escalation selection as a 1.x or alpha build wrote it, in <c>escalation_policies</c>: the core's model has no entity for it since D3, and the escalation module
+        /// adopts the table as it is.
+        /// </summary>
+        public static async Task<Guid> AddEscalationPolicyAsync(PlatformDbContext db, Guid tenant, string key, CancellationToken ct, bool enabled = true)
+        {
+            var id = Guid.CreateVersion7();
+            await db.Database.ExecuteSqlAsync($"""
+                INSERT INTO escalation_policies (id, tenant_id, key, name, enabled, rule_keys, environments, minimum_severity, updated_at)
+                VALUES ({id}, {tenant}, {key}, {key}, {enabled}, ARRAY[]::text[], ARRAY[]::text[], 'Info', now())
+                """, ct);
+            return id;
+        }
+
         public static async Task<Guid> AddLoadRunAsync(PlatformDbContext db, Guid tenant, string name, CancellationToken ct)
         {
             var id = Guid.CreateVersion7();

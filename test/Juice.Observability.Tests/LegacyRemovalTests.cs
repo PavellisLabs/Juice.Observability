@@ -309,12 +309,15 @@ namespace Juice.Observability.Tests
             }
 
             await AssertLegacyGoneAsync(database);
-            await using var check = database.Context();
-            // The selection stays as it was: which alerts select the policy, not what it does.
-            var kept = await check.EscalationPolicies.AsNoTracking().SingleAsync(p => p.Id == policy, Ct);
-            Assert.Equal(("pager", "Pager", true, "Warning"), (kept.Key, kept.Name, kept.Enabled, kept.MinimumSeverity.ToString()));
-            Assert.Equal(["orders-errors"], kept.RuleKeys);
-            Assert.Equal(["production"], kept.Environments);
+            // The selection stays as it was, in the table the escalation module adopts (the core's model has no entity for it since D3): which alerts select the policy, not what it does.
+            await using var connection = new Npgsql.NpgsqlConnection(database.ConnectionString);
+            await connection.OpenAsync(Ct);
+            await using var command = new Npgsql.NpgsqlCommand($"SELECT key, name, enabled, minimum_severity, rule_keys, environments FROM escalation_policies WHERE id = '{policy}'", connection);
+            await using var reader = await command.ExecuteReaderAsync(Ct);
+            Assert.True(await reader.ReadAsync(Ct));
+            Assert.Equal(("pager", "Pager", true, "Warning"), (reader.GetString(0), reader.GetString(1), reader.GetBoolean(2), reader.GetString(3)));
+            Assert.Equal(["orders-errors"], reader.GetFieldValue<string[]>(4));
+            Assert.Equal(["production"], reader.GetFieldValue<string[]>(5));
         }
 
         [Fact]

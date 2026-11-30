@@ -42,23 +42,13 @@ namespace Juice.Observability.Api.Modules
         /// <summary>The probe in progress or done, for tests; null before the host has started.</summary>
         public Task? Probed { get; set; }
 
-        /// <summary>
-        /// The moved features the core still carries itself (<c>Modules:&lt;feature&gt;:Internal</c>, default true; temporary, core 2.0 M5): <c>escalation</c> (<c>correlation</c> and
-        /// <c>capacity</c> left the core in D1 and <c>agents</c> in D2, and have no switch). Off, the core composes none of that feature's routes, workers, manifest entries, types, templates,
-        /// listener or reserved names, and the name is free for the module that takes it over.
-        /// </summary>
-        public IReadOnlySet<string> InternalFeatures { get; init; } = new HashSet<string>(Juice.Observability.Data.CoreMovedFeatures.Switched, StringComparer.Ordinal);
-
-        /// <summary>Whether the core carries the feature itself.</summary>
-        public bool On(string feature) => InternalFeatures.Contains(feature);
-
-        /// <summary>The feature has a module, or the core carries it: either way its rows are read by something.</summary>
-        public bool Claims(string feature) => Has(feature) || InternalFeatures.Contains(feature);
+        /// <summary>The feature has a module: the core carries none of the moved features since core 2.0 M5, so only a module reads their rows.</summary>
+        public bool Claims(string feature) => Has(feature);
 
         public bool Has(string name) => _entries.Any(e => e.Info.Name == name);
 
-        /// <summary>The tenant-root segments of the core's own routes now: <see cref="CoreRouteSegments.All"/> without those of the features switched off.</summary>
-        public IReadOnlySet<string> CoreSegments => CoreRouteSegments.For(InternalFeatures);
+        /// <summary>The tenant-root segments of the core's own routes.</summary>
+        public IReadOnlySet<string> CoreSegments => CoreRouteSegments.All;
 
         /// <summary>First segments of Console routes the core's composed internal manifests use, the sign-in callback and the old notification pages' redirect.</summary>
         public bool IsReservedSegment(string segment)
@@ -81,18 +71,8 @@ namespace Juice.Observability.Api.Modules
         // Pinned to the real routes by CoreRouteSegments_matches_real_tenant_root_segments.
         public static readonly IReadOnlySet<string> All = new HashSet<string>(StringComparer.Ordinal)
         {
-            "alerts", "applications", "changes", "environments", "escalation-policies", "health", "incidents", "integrations",
+            "alerts", "applications", "changes", "environments", "health", "incidents", "integrations",
             "resources", "rules", "search", "silences", "telemetry", "timeline", "topology",
         };
-
-        // The segments each moved feature owns while the core carries it (core 2.0 M5): with its switch off they are free.
-        private static readonly IReadOnlyDictionary<string, string[]> OfFeature = new Dictionary<string, string[]>(StringComparer.Ordinal)
-        {
-            [Juice.Observability.Data.CoreMovedFeatures.Escalation] = ["escalation-policies"],
-        };
-
-        /// <summary>The core's segments with the features not in <paramref name="on"/> left out.</summary>
-        public static IReadOnlySet<string> For(IReadOnlySet<string> on)
-            => new HashSet<string>(All.Except(OfFeature.Where(f => !on.Contains(f.Key)).SelectMany(f => f.Value)), StringComparer.Ordinal);
     }
 }

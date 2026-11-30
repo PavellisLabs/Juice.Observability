@@ -181,30 +181,18 @@ namespace Juice.Observability.Tests
         }
 
         [Fact]
-        public async Task A_firing_names_the_first_matching_policy_by_key_Async()
+        public async Task A_firing_names_the_policy_the_hosts_selector_returns_Async()
         {
             LocalStack.RequireAvailable();
             await using var database = await LocalStack.CreateDatabaseAsync();
-            await using var factory = Factory(database);
+            // The escalation module's selector (here a test's): the core selects nothing itself since D3.
+            await using var factory = Factory(database, services => services.UseEscalationSelector("pager-a"));
             _ = factory.Server;
-            await using (var db = database.Context())
-            {
-                var tenant = await TenantAsync(database);
-                foreach (var (key, minimum) in new[] { ("pager-b", AlertSeverity.Info), ("pager-a", AlertSeverity.Warning), ("pager-0", AlertSeverity.Critical) })
-                {
-                    db.EscalationPolicies.Add(new EscalationPolicy
-                    {
-                        TenantId = tenant, Key = key, Name = key, MinimumSeverity = minimum, Enabled = key != "pager-0",
-                    });
-                }
-                await db.SaveChangesAsync(Ct);
-            }
-            foreach (var key in new[] { "pager-b", "pager-a", "pager-0" }) await PipelinePolicyAsync(factory, key);
+            await PipelinePolicyAsync(factory, "pager-a");
             var (_, transition) = await FireAsync(database);
 
             await PlanAsync(factory, database, transition);
 
-            // pager-0 is disabled; of the two that match, the first by key.
             Assert.Equal("pager-a", Assert.Single(await RequestsAsync(database)).Labels[ObservabilityTypes.EscalationPolicyLabel]);
         }
 

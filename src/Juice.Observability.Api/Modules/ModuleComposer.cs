@@ -14,14 +14,12 @@ namespace Juice.Observability.Api.Modules
         /// <summary>Creates the registry with <c>core</c>, then composes <c>integrations</c> in the slot the platform always gave it.</summary>
         public static IServiceCollection AddInternalModules(this IServiceCollection services, IConfiguration configuration)
         {
-            // Modules:<feature>:Internal (default true; temporary, core 2.0 M5): off, the core composes none of that feature and its name is free for the module that takes it over.
-            var on = CoreMovedFeatures.Switched.Where(f => configuration.GetValue(CoreMovedFeatures.SwitchKey(f), true)).ToHashSet(StringComparer.Ordinal);
-            var registry = new ModuleRegistry { InternalFeatures = on };
+            var registry = new ModuleRegistry();
             services.AddSingleton(registry);
             services.AddScoped<ModuleMutations>();
             services.AddScoped<IModuleMutations>(sp => sp.GetRequiredService<ModuleMutations>());
             CoreServices.CoreServicesComposition.Add(services);
-            ComposeInternal(services, configuration, registry, new CoreModule(), InternalConsoleManifests.CoreFor(on));
+            ComposeInternal(services, configuration, registry, new CoreModule(), InternalConsoleManifests.Core);
             // The host's composers for module data and alert sources, before any module composes.
             services.AddSingleton<IModuleDataComposer>(new Modules.ModuleData.ModuleDataComposerService());
             services.AddSingleton<IAlertSourceComposer>(new Modules.AlertSources.AlertSourceComposerService());
@@ -47,8 +45,7 @@ namespace Juice.Observability.Api.Modules
             var info = module.Info ?? throw new ModuleCompositionException($"Module {typeof(T).FullName} has no Info.");
             var name = info.Name ?? "";
 
-            // Reserved names stay refused but those of a moved feature the core has switched off (Modules:<feature>:Internal=false): that module is the one that took it over.
-            if (ModuleValidation.Info(info, allowReserved: CoreMovedFeatures.Switched.Contains(name) && !registry.On(name)) is { } invalid)
+            if (ModuleValidation.Info(info) is { } invalid)
             {
                 throw new ModuleCompositionException($"Module '{name}' is refused: {invalid}");
             }

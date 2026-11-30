@@ -703,63 +703,6 @@ namespace Juice.Observability.Data.Migrations
                     b.ToTable("environments", (string)null);
                 });
 
-            modelBuilder.Entity("Juice.Observability.Data.EscalationPolicy", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid")
-                        .HasColumnName("id");
-
-                    b.Property<bool>("Enabled")
-                        .HasColumnType("boolean")
-                        .HasColumnName("enabled");
-
-                    b.PrimitiveCollection<string[]>("Environments")
-                        .IsRequired()
-                        .HasColumnType("text[]")
-                        .HasColumnName("environments");
-
-                    b.Property<string>("Key")
-                        .IsRequired()
-                        .HasMaxLength(63)
-                        .HasColumnType("character varying(63)")
-                        .HasColumnName("key");
-
-                    b.Property<string>("MinimumSeverity")
-                        .IsRequired()
-                        .HasMaxLength(20)
-                        .HasColumnType("character varying(20)")
-                        .HasColumnName("minimum_severity");
-
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)")
-                        .HasColumnName("name");
-
-                    b.PrimitiveCollection<string[]>("RuleKeys")
-                        .IsRequired()
-                        .HasColumnType("text[]")
-                        .HasColumnName("rule_keys");
-
-                    b.Property<Guid>("TenantId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("tenant_id");
-
-                    b.Property<DateTimeOffset>("UpdatedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("updated_at");
-
-                    b.HasKey("Id")
-                        .HasName("pk_escalation_policies");
-
-                    b.HasIndex("TenantId", "Key")
-                        .IsUnique()
-                        .HasDatabaseName("ix_escalation_policies_tenant_id_key");
-
-                    b.ToTable("escalation_policies", (string)null);
-                });
-
             modelBuilder.Entity("Juice.Observability.Data.HealthSnapshot", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2002,16 +1945,6 @@ namespace Juice.Observability.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_environments_platform_tenants_tenant_id");
-                });
-
-            modelBuilder.Entity("Juice.Observability.Data.EscalationPolicy", b =>
-                {
-                    b.HasOne("Juice.Observability.Data.PlatformTenant", null)
-                        .WithMany()
-                        .HasForeignKey("TenantId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired()
-                        .HasConstraintName("fk_escalation_policies_platform_tenants_tenant_id");
                 });
 
             modelBuilder.Entity("Juice.Observability.Data.HealthSnapshot", b =>

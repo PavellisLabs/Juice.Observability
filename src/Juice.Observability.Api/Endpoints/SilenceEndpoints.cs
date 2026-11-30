@@ -14,51 +14,26 @@ namespace Juice.Observability.Api.Endpoints
     public sealed record SilenceRequest(string? Kind, string? Comment, List<string>? RuleKeys, string? Service, string? Environment, string? Host, string? MaximumSeverity, bool? AllAlerts,
         DateTimeOffset? StartsAt, DateTimeOffset? EndsAt, bool? RepeatWeekly, List<string>? SubjectKeys = null);
 
-    /// <summary>
-    /// The selection of an escalation policy: which alerts escalate by the policy of this key in the notification pipeline, which keeps what it does.
-    /// <see cref="PipelinePolicyExists"/> is false when the pipeline has no such policy (deleted since): such an alert is still notified, and doesn't escalate.
-    /// </summary>
-    public sealed record EscalationPolicyDto(Guid Id, string Key, string Name, bool Enabled, IReadOnlyList<string> RuleKeys, IReadOnlyList<string> Environments, string MinimumSeverity,
-        bool PipelinePolicyExists, DateTimeOffset UpdatedAt);
-
-    public sealed record EscalationPolicyRequest(string? Key, string? Name, bool? Enabled, List<string>? RuleKeys, List<string>? Environments, string? MinimumSeverity)
-    {
-        /// <summary>Whatever else the body carried: a <c>steps</c> or <c>stopOnAcknowledge</c> is refused (they are the pipeline's now).</summary>
-        [JsonExtensionData]
-        public Dictionary<string, JsonElement>? Extra { get; set; }
-    }
-
     /// <summary>One alert's notifications: its correlation in the notification pipeline (<c>alert:{id}</c>, whose deliveries and escalation its admin page shows), and what holds or groups it here.</summary>
     public sealed record AlertNotificationsDto(string CorrelationKey, IReadOnlyList<SilenceDto> Silences, IReadOnlyList<IncidentSummaryDto> Incidents);
 
     /// <summary>
-    /// Silences and maintenance windows (operator or admin: stopping noise during an outage shouldn't need an admin), escalation policies (admin, since they say who
-    /// is woken), and one alert's notifications. A silence changes what is sent, never an alert. Cancelling keeps it as history.
+    /// Silences and maintenance windows (operator or admin: stopping noise during an outage shouldn't need an admin), and one alert's notifications. A silence changes
+    /// what is sent, never an alert. Cancelling keeps it as history. The escalation selection is the escalation module's (core 2.0 M5, W-29).
     /// </summary>
     public static partial class SilenceEndpoints
     {
         public const int MaxActive = 200;
-        public const int MaxPolicies = 100;
         public static readonly TimeSpan MaxLength = TimeSpan.FromDays(7);
         /// <summary>Beyond this it would come round continuously, or nearly: a weekly window is for maintenance, not a permanent mute.</summary>
         public static readonly TimeSpan MaxWeeklyLength = TimeSpan.FromHours(72);
         public static readonly TimeSpan MaxAhead = TimeSpan.FromDays(90);
 
-        public static RouteGroupBuilder MapSilenceEndpoints(this RouteGroupBuilder tenant) => tenant.MapSilenceEndpoints(escalationPolicies: true);
-
-        /// <summary>Silences and, while the core carries escalation (<paramref name="escalationPolicies"/>, core 2.0 M5), the escalation policies.</summary>
-        public static RouteGroupBuilder MapSilenceEndpoints(this RouteGroupBuilder tenant, bool escalationPolicies)
+        public static RouteGroupBuilder MapSilenceEndpoints(this RouteGroupBuilder tenant)
         {
             tenant.MapGet("/silences", ListAsync);
             tenant.MapPost("/silences", CreateAsync);
             tenant.MapDelete("/silences/{silenceId:guid}", CancelAsync);
-            if (escalationPolicies)
-            {
-                tenant.MapGet("/escalation-policies", ListPoliciesAsync);
-                tenant.MapPost("/escalation-policies", CreatePolicyAsync);
-                tenant.MapPut("/escalation-policies/{key}", UpdatePolicyAsync);
-                tenant.MapDelete("/escalation-policies/{key}", DeletePolicyAsync);
-            }
             tenant.MapGet("/alerts/{alertId:guid}/notifications", ForAlertAsync);
             return tenant;
         }
@@ -197,111 +172,6 @@ namespace Juice.Observability.Api.Endpoints
             return Results.NoContent();
         }
 
-        private static EscalationPolicyDto ToDto(EscalationPolicy p, bool pipelinePolicyExists) => new(p.Id, p.Key, p.Name, p.Enabled, p.RuleKeys, p.Environments,
-            p.MinimumSeverity.ToString(), pipelinePolicyExists, p.UpdatedAt);
-
-        /// <summary>A refusal the caller can act on: 422, with the code the Console and scripts tell it by.</summary>
-        private static IResult Unprocessable(string code, string title, string detail)
-            => Results.Problem(statusCode: StatusCodes.Status422UnprocessableEntity, title: title, detail: detail, extensions: new Dictionary<string, object?> { ["code"] = code });
-
-        private static async Task<IResult> ListPoliciesAsync(Guid tenantId, PlatformDbContext db, PipelinePolicies pipeline, CancellationToken ct)
-        {
-            var rows = await db.EscalationPolicies.AsNoTracking().Where(p => p.TenantId == tenantId).OrderBy(p => p.Key).ToListAsync(ct);
-            var items = new List<EscalationPolicyDto>();
-            foreach (var row in rows)
-            {
-                items.Add(ToDto(row, await pipeline.ExistsAsync(row.Key, ct)));
-            }
-            return Results.Ok(new Page<EscalationPolicyDto>(items, null));
-        }
-
-        /// <summary>
-        /// The selection's fields, checked. What a policy does (steps, whether acknowledging stops it) is the notification pipeline's: a body that
-        /// still carries those is refused, naming where they are edited.
-        /// </summary>
-        private static (AlertSeverity Severity, IResult? Problem) Validate(EscalationPolicyRequest? request)
-        {
-            var errors = new List<string>();
-            if (request is null) return (default, Mutation.Invalid(["A body is required."]));
-            if (request.Extra is { } extra && extra.Keys.Any(k => k.Equals("steps", StringComparison.OrdinalIgnoreCase) || k.Equals("stopOnAcknowledge", StringComparison.OrdinalIgnoreCase)))
-            {
-                return (default, Unprocessable("steps_moved", "Steps are the notification pipeline's",
-                    "An escalation policy's steps and its stop on acknowledge are edited on the Notifications Escalation Policies page, not here: this takes only which alerts select the policy."));
-            }
-            if (request.Name is not { Length: > 0 and <= 200 }) errors.Add("name is required (at most 200 characters).");
-            var severity = AlertSeverity.Info;
-            if (request.MinimumSeverity is { Length: > 0 } && (!Enum.TryParse(request.MinimumSeverity, ignoreCase: true, out severity) || !Enum.IsDefined(severity))) errors.Add("minimumSeverity is info, warning or critical.");
-            if ((request.Environments ?? []).Any(e => e != e.ToLowerInvariant())) errors.Add("environments are lowercase keys.");
-            return (severity, errors.Count > 0 ? Mutation.Invalid(errors) : null);
-        }
-
-        /// <summary>The selection needs the policy it selects: the embedded tenant's policy of that key in the pipeline (a read in the same process).</summary>
-        private static async Task<IResult?> RequirePipelinePolicyAsync(string key, PipelinePolicies pipeline, CancellationToken ct)
-            => await pipeline.ExistsAsync(key, ct) ? null
-                : Unprocessable("no_pipeline_policy", "No such pipeline policy", $"The notification pipeline has no escalation policy '{key}': create it on the Notifications Escalation Policies page first, then select it here.");
-
-        private static async Task<IResult> CreatePolicyAsync(Guid tenantId, EscalationPolicyRequest? request, HttpContext http, PlatformDbContext db, PipelinePolicies pipeline,
-            TimeProvider clock, CancellationToken ct)
-        {
-            var mutation = new Mutation(http, db, tenantId, "escalation.create", "escalation_policy");
-            if (await mutation.RequireAsync(null, ct, Roles.Admin) is { } denied) return denied;
-            var (severity, problem) = Validate(request);
-            if (problem is not null) return problem;
-            // Also notifications' key rule (Q14): a leading digit has no notifications policy.
-            if (request!.Key is not { } key || !PolicyKey().IsMatch(key) || !char.IsAsciiLetterLower(key[0]))
-            {
-                return Mutation.Invalid(["key is lowercase letters, digits and dashes, 2 to 63 long, starting with a letter."]);
-            }
-            if (await RequirePipelinePolicyAsync(key, pipeline, ct) is { } missing) return missing;
-            if (await db.EscalationPolicies.AnyAsync(p => p.TenantId == tenantId && p.Key == key, ct)) return Mutation.Problem(StatusCodes.Status409Conflict, "Policy exists", $"A policy with the key '{key}' exists.");
-            if (await db.EscalationPolicies.CountAsync(p => p.TenantId == tenantId, ct) >= MaxPolicies) return Mutation.Problem(StatusCodes.Status409Conflict, "Too many policies", $"A tenant has at most {MaxPolicies} policies.");
-            var policy = new EscalationPolicy
-            {
-                TenantId = tenantId, Key = key, Name = request.Name!, Enabled = request.Enabled ?? true, RuleKeys = [.. request.RuleKeys ?? []], Environments = [.. request.Environments ?? []],
-                MinimumSeverity = severity, UpdatedAt = clock.GetUtcNow(),
-            };
-            db.EscalationPolicies.Add(policy);
-            mutation.Audit(AuditOutcome.Succeeded, key);
-            await db.SaveChangesAsync(ct);
-            return Results.Created($"{http.Request.Path}/{key}", ToDto(policy, true));
-        }
-
-        private static async Task<IResult> UpdatePolicyAsync(Guid tenantId, string key, EscalationPolicyRequest? request, HttpContext http, PlatformDbContext db, PipelinePolicies pipeline,
-            TimeProvider clock, CancellationToken ct)
-        {
-            var mutation = new Mutation(http, db, tenantId, "escalation.update", "escalation_policy");
-            if (await mutation.RequireAsync(key, ct, Roles.Admin) is { } denied) return denied;
-            var policy = await db.EscalationPolicies.SingleOrDefaultAsync(p => p.TenantId == tenantId && p.Key == key, ct);
-            if (policy is null) return Mutation.Problem(StatusCodes.Status404NotFound, "Policy not found", $"No policy '{key}'.");
-            var (severity, problem) = Validate(request);
-            if (problem is not null) return problem;
-            // A selection of a pipeline policy that is gone can still be switched off (and deleted): only a change that keeps it on needs the policy.
-            var exists = await pipeline.ExistsAsync(key, ct);
-            if (!exists && request!.Enabled != false && await RequirePipelinePolicyAsync(key, pipeline, ct) is { } missing) return missing;
-            policy.Name = request!.Name!;
-            policy.Enabled = request.Enabled ?? true;
-            policy.RuleKeys = [.. request.RuleKeys ?? []];
-            policy.Environments = [.. request.Environments ?? []];
-            policy.MinimumSeverity = severity;
-            policy.UpdatedAt = clock.GetUtcNow();
-            mutation.Audit(AuditOutcome.Succeeded, key, new() { ["enabled"] = policy.Enabled ? "true" : "false" });
-            await db.SaveChangesAsync(ct);
-            return Results.Ok(ToDto(policy, exists));
-        }
-
-        /// <summary>Removes the selection (the pipeline's policy, whether it still exists or not, is untouched).</summary>
-        private static async Task<IResult> DeletePolicyAsync(Guid tenantId, string key, HttpContext http, PlatformDbContext db, CancellationToken ct)
-        {
-            var mutation = new Mutation(http, db, tenantId, "escalation.delete", "escalation_policy");
-            if (await mutation.RequireAsync(key, ct, Roles.Admin) is { } denied) return denied;
-            var policy = await db.EscalationPolicies.SingleOrDefaultAsync(p => p.TenantId == tenantId && p.Key == key, ct);
-            if (policy is null) return Mutation.Problem(StatusCodes.Status404NotFound, "Policy not found", $"No policy '{key}'.");
-            db.EscalationPolicies.Remove(policy);
-            mutation.Audit(AuditOutcome.Succeeded, key);
-            await db.SaveChangesAsync(ct);
-            return Results.NoContent();
-        }
-
         /// <summary>
         /// One alert's notifications: the silences that cover it now, the incidents it's in, and the correlation the notification pipeline keeps
         /// its deliveries and escalation under (read on the admin page <c>/notifications/.../correlations/{key}</c>).
@@ -326,8 +196,5 @@ namespace Juice.Observability.Api.Endpoints
 
         [GeneratedRegex("^(?:(?:service|host):.+|integration:[0-9a-f]{32})$", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 200)]
         private static partial Regex SubjectKeyFormat();
-
-        [GeneratedRegex("^[a-z0-9][a-z0-9-]{1,62}$")]
-        private static partial Regex PolicyKey();
     }
 }

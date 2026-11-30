@@ -60,10 +60,6 @@
             "policy": null
           },
           {
-            "path": "escalation",
-            "policy": null
-          },
-          {
             "path": "silences",
             "policy": null
           },
@@ -180,15 +176,6 @@
             "icon": "notifications_paused",
             "policy": null,
             "order": 310,
-            "group": "configure"
-          },
-          {
-            "key": "escalation",
-            "label": "Escalation selection",
-            "route": "escalation",
-            "icon": "campaign",
-            "policy": null,
-            "order": 320,
             "group": "configure"
           }
         ]

@@ -42,7 +42,6 @@ namespace Juice.Observability.Data
         public DbSet<WorkerHeartbeat> WorkerHeartbeats => Set<WorkerHeartbeat>();
         public DbSet<ChangeEvent> ChangeEvents => Set<ChangeEvent>();
         public DbSet<Silence> Silences => Set<Silence>();
-        public DbSet<EscalationPolicy> EscalationPolicies => Set<EscalationPolicy>();
         public DbSet<NotificationHold> NotificationHolds => Set<NotificationHold>();
         public DbSet<AlertHold> AlertHolds => Set<AlertHold>();
         public DbSet<NotificationParkedCall> NotificationParkedCalls => Set<NotificationParkedCall>();
@@ -249,16 +248,6 @@ namespace Juice.Observability.Data
                 e.Property(x => x.CancelledBy).HasMaxLength(256);
                 e.Property(x => x.SubjectKeys).HasColumnType("text[]").HasDefaultValueSql("'{}'");
                 e.HasIndex(x => new { x.TenantId, x.EndsAt });
-            });
-
-            model.Entity<EscalationPolicy>(e =>
-            {
-                e.ToTable("escalation_policies");
-                Tenant(e);
-                e.Property(x => x.Key).HasMaxLength(63);
-                e.Property(x => x.Name).HasMaxLength(200);
-                e.Property(x => x.MinimumSeverity).HasConversion<string>().HasMaxLength(20);
-                e.HasIndex(x => new { x.TenantId, x.Key }).IsUnique();
             });
 
             // The notification pipeline's adapter (phase 5, M45): what a silence held, and the alerts whose correlation it holds.

@@ -11,112 +11,47 @@ using Microsoft.Extensions.Hosting;
 namespace Juice.Observability.Tests.M5Seams
 {
     /// <summary>
-    /// The switches <c>Modules:{escalation}:Internal</c> (core 2.0 M5, W-29; correlation and capacity left the core in D1 and have none): with one off, the core
-    /// composes none of that feature, and its name is free for the module that took it over. No database.
+    /// The moved features' names and routes (core 2.0 M5, W-29): the temporary switches <c>Modules:{feature}:Internal</c> are gone with D3, which took the last feature
+    /// (escalation and chat) out of the core, so every moved feature's name, tenant-root segment and Console route is the module's from the start. No database.
     /// </summary>
     [Trait("Milestone", "C2-M5")]
     public sealed class SwitchTests
     {
-        private const string Tenant = "/api/v1/tenants/{tenantId:guid}/";
-
-        // What each feature adds to the base host's routes and hosted services: the lines a switch off must take out, and no others.
-        private static readonly Dictionary<string, Func<string, bool>> RouteLines = new()
-        {
-            [CoreMovedFeatures.Escalation] = r => r.Contains(" " + Tenant + "escalation-policies"),
-        };
-
-        private static readonly Dictionary<string, Func<string, bool>> ServiceLines = new()
-        {
-            [CoreMovedFeatures.Escalation] = _ => false,
-        };
-
-        private static string Snapshot(string file, [System.Runtime.CompilerServices.CallerFilePath] string here = "")
-            => File.ReadAllText(Path.Combine(Path.GetDirectoryName(here)!, "..", "Modules", file)).ReplaceLineEndings("\n");
-
-        private static string[] Lines(string text) => text.Split('\n', StringSplitOptions.RemoveEmptyEntries);
-
-        public static TheoryData<string> Features => new(CoreMovedFeatures.Switched);
-
-        [Theory]
-        [MemberData(nameof(Features))]
-        public void Switch_off_feature_snapshots_equal_base_minus_feature(string feature)
-        {
-            var builder = CoreHost.CreateBuilder(M5.Off(feature));
-            builder.Services.AddJuiceObservability(builder.Configuration);
-            var services = builder.Services;
-            using var app = builder.Build();
-            app.MapJuiceObservability();
-
-            // The routes: the base snapshot (switches on), less exactly this feature's lines.
-            var expected = Lines(Snapshot("core-routes.snapshot.txt")).Where(l => !RouteLines[feature](l)).ToList();
-            Assert.NotEmpty(expected);
-            Assert.Equal(expected, CoreHost.Routes(app).Where(r => !r.Contains(" /api/v1/modules |")));
-            // The base has the feature's lines at all: the snapshot is the proof the filter takes something out (escalation has routes).
-            Assert.Contains(Lines(Snapshot("core-routes.snapshot.txt")), l => RouteLines[feature](l));
-
-            // The hosted services, in order.
-            Assert.Equal(Lines(Snapshot("hosted-services.snapshot.txt")).Where(l => !ServiceLines[feature](l)), CoreHost.HostedServices(services, app.Services));
-
-            // The Console's manifests: the feature's pages and entries are the module's, so they are gone from the core's.
-            var registry = app.Services.GetRequiredService<ModuleRegistry>();
-            Assert.DoesNotContain(feature, registry.InternalFeatures);
-            var core = registry.Entries.Single(e => e.Info.Name == "core").Manifest!;
-            var all = InternalConsoleManifests.CoreFor(CoreMovedFeatures.Switched);
-            var gone = feature switch
-            {
-                CoreMovedFeatures.Escalation => new[] { "escalation" },
-                _ => [],
-            };
-            Assert.Equal(all.Routes.Select(r => r.Path).Where(p => !gone.Contains(p)), core.Routes.Select(r => r.Path));
-            Assert.Equal(all.Menu.Select(m => m.Key).Where(k => !gone.Contains(k)), core.Menu.Select(m => m.Key));
-            // The core carries no agents any more (D2): its modules are the core and integrations, with any feature on or off.
-            Assert.False(registry.Has("agents"));
-            Assert.Equal(2, registry.Entries.Count);
-            // Its reserved segments are free, and the others still the core's.
-            foreach (var other in CoreMovedFeatures.Switched.Where(f => f != feature))
-            {
-                Assert.Contains(other, registry.InternalFeatures);
-            }
-        }
-
         [Fact]
-        public void Switches_on_leave_the_base_host_as_it_was()
+        public void The_core_carries_no_moved_feature_and_its_tenant_roots_match_the_routes()
         {
             using var app = CoreHost.Build();
             var registry = app.Services.GetRequiredService<ModuleRegistry>();
-            Assert.Equal(CoreMovedFeatures.Switched.Order(), registry.InternalFeatures.Order());
             Assert.Equal(CoreRouteSegments.All.Order(), registry.CoreSegments.Order());
-            Assert.Equal(CoreHost.TenantRootSegments(app).Order(), registry.CoreSegments.Order());
-            // Carried by the core, so they count as claimed: nothing is reported unclaimed for a feature the core still reads.
-            Assert.All(CoreMovedFeatures.Switched, f => Assert.True(registry.Claims(f)));
-        }
-
-        [Fact]
-        public void Switched_off_segments_are_free_and_the_tenant_roots_still_match()
-        {
-            using var app = CoreHost.Build(settings: M5.Off(CoreMovedFeatures.Escalation));
-            var registry = app.Services.GetRequiredService<ModuleRegistry>();
             Assert.Equal(CoreHost.TenantRootSegments(app).Order(), registry.CoreSegments.Order());
             Assert.DoesNotContain("agents", registry.CoreSegments);
             Assert.DoesNotContain("action-requests", registry.CoreSegments);
             Assert.DoesNotContain("escalation-policies", registry.CoreSegments);
-            Assert.All(CoreMovedFeatures.Switched, f => Assert.False(registry.Claims(f)));
+            // Nothing is carried by the core: a moved feature counts as claimed only by a module, so its rows are reported unclaimed until one adopts them.
+            Assert.All(CoreMovedFeatures.All.Where(f => f.Name != "slos"), f => Assert.False(registry.Claims(f.Name)));
+            // The core and integrations: the only modules the core composes itself.
+            Assert.Equal(2, registry.Entries.Count);
         }
 
-        // ─── The names are free only when the core has let go ──────────────────
-
         [Fact]
-        public void A_moved_feature_name_is_refused_while_the_core_carries_it()
+        public void Escalation_names_and_the_escalation_console_route_are_free_for_the_module()
         {
-            foreach (var compose in new Action<WebApplicationBuilder>[]
-            {
-                b => b.AddObservabilityModule<EscalationStub>(),
-            })
-            {
-                var builder = CoreHost.CreateBuilder();
-                builder.Services.AddJuiceObservability(builder.Configuration);
-                Assert.Contains("reserved", Assert.Throws<ModuleCompositionException>(() => compose(builder)).Message);
-            }
+            // D3: the core has no escalation page and no selection endpoints, so the module's name, its tenant-root routes and its Console route and menu key are free.
+            var builder = CoreHost.CreateBuilder();
+            builder.Services.AddJuiceObservability(builder.Configuration);
+            builder.AddObservabilityModule<EscalationStub>();
+            using var app = builder.Build();
+            app.MapJuiceObservability();
+            var registry = app.Services.GetRequiredService<ModuleRegistry>();
+            Assert.False(registry.Entries.Single(e => e.Info.Name == "escalation").IsInternal);
+            Assert.True(registry.Claims("escalation"));
+
+            // And the Console route and menu key of the page, in a module of another name (the module's own manifest can't be named for it: a route can't start with another module's name).
+            var page = CoreHost.CreateBuilder();
+            page.Services.AddJuiceObservability(page.Configuration);
+            page.AddObservabilityModule<EscalationPage>();
+            using var withPage = page.Build();
+            Assert.Contains(withPage.Services.GetRequiredService<ModuleRegistry>().Entries, e => e.Info.Name == "escpage" && e.Manifest!.Routes.Any(r => r.Path == "escalation"));
         }
 
         [Fact]
@@ -147,17 +82,8 @@ namespace Juice.Observability.Tests.M5Seams
         }
 
         [Fact]
-        public void Core_console_route_is_free_for_a_module_only_when_its_page_is_gone()
+        public void Core_console_routes_of_the_moved_pages_are_free_for_modules()
         {
-            var on = CoreHost.CreateBuilder();
-            on.Services.AddJuiceObservability(on.Configuration);
-            Assert.Contains("which a core page uses", Assert.Throws<ModuleCompositionException>(() => on.AddObservabilityModule<EscalationPage>()).Message);
-            var off = CoreHost.CreateBuilder(M5.Off(CoreMovedFeatures.Escalation));
-            off.Services.AddJuiceObservability(off.Configuration);
-            off.AddObservabilityModule<EscalationPage>();
-            using var app = off.Build();
-            Assert.Contains(app.Services.GetRequiredService<ModuleRegistry>().Entries, e => e.Info.Name == "escpage" && e.Manifest!.Routes.Any(r => r.Path == "escalation"));
-
             // The load runs page left the core in D1: its route and menu key are free with no switch.
             var free = CoreHost.CreateBuilder();
             free.Services.AddJuiceObservability(free.Configuration);

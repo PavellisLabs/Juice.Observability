@@ -41,7 +41,7 @@ namespace Juice.Observability.Notifications
         /// adds to a scratch collection first, as <see cref="NotificationModuleExtensions.AddNotificationChannels"/> does. Refused when:
         /// <list type="bullet">
         /// <item>a channel isn't a moved one, or is named twice;</item>
-        /// <item>another module holds it, or the core still provides chat (<c>Modules:escalation:Internal</c> is true);</item>
+        /// <item>another module holds it;</item>
         /// <item>the call adds a channel that isn't one of <paramref name="channels"/>, or a provider that serves another one.</item>
         /// </list>
         /// Then the descriptors are copied over. The providers are the module's own trusted code and keep their own destination checks.
@@ -57,10 +57,6 @@ namespace Juice.Observability.Notifications
             if (channels.Length == 0 || channels.Any(c => c is null || !CoreMovedChannels.All.Contains(c)) || channels.Distinct(StringComparer.Ordinal).Count() != channels.Length)
             {
                 throw new ModuleCompositionException(Refused($"name each of {string.Join(" and ", CoreMovedChannels.All.Order(StringComparer.Ordinal))} at most once."));
-            }
-            if (b.Configuration.GetValue(CoreMovedFeatures.SwitchKey(CoreMovedFeatures.Escalation), true))
-            {
-                throw new ModuleCompositionException(Refused($"the core still provides them ({CoreMovedFeatures.SwitchKey(CoreMovedFeatures.Escalation)} is true)."));
             }
             var claims = Claims(b.Services);
             if (claims.FirstOrDefault(c => c.Channels.Intersect(channels, StringComparer.Ordinal).Any()) is { } held)
