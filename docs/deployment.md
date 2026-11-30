@@ -289,7 +289,7 @@ site has none of it:
   it) and the engine notes that at Debug, not as a warning per notification. Escalations that were already running in the pipeline continue until the alert is acknowledged or
   resolved.
 - **No policy page.** The pipeline's Escalation policies admin page is not offered: its endpoints answer 404, `GET /notifications/api/v1/access` doesn't list it, and the
-  Console's menu has no entry for it. The core's own selection endpoints (`/api/v1/tenants/{id}/escalation-policies`) and the Console's Escalation selection page are gone.
+  Console's menu has no entry for it. The core's own selection endpoints (`/api/v1/tenants/{id}/escalation-policies`) and the Console's escalation page are gone.
 - **The data stays.** The `escalation_policies` table and its rows are kept, never read, and listed in `/api/v1/modules` `unclaimed` while they hold rows; no migration
   drops it. Add the escalation module and it adopts them as they are.
 - **Chat integrations stay.** A provisioning file (or the admin pages' rows) naming a Slack or Teams integration is kept: it reads unavailable ("provider not installed"), a

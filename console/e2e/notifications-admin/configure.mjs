@@ -25,7 +25,7 @@ try {
   };
 
   await step('reached-from-the-old-address-and-the-menu', async () => {
-    // /notifications (the old webhooks address) redirects to Alerts (the escalation selection page is the escalation module's); the menu's group has the offered pages.
+    // /notifications (the old webhooks address) redirects to Alerts (the escalation page is the escalation module's); the menu's group has the offered pages.
     await alice.waitForURL(u => u.pathname.endsWith('/alerts'), { timeout: 15000 });
     expect(new URL(alice.url()).pathname.endsWith('/alerts'), 'the old webhooks address redirects to /alerts');
     await alice.goto(`${base}${tenantPage('')}`);
