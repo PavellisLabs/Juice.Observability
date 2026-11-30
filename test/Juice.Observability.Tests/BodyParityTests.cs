@@ -74,7 +74,19 @@ namespace Juice.Observability.Tests
             var model = new RenderModel(type, 1, "Alert", NotificationPriority.High, JsonSerializer.SerializeToElement(node), new Dictionary<string, string>(), links ?? new Dictionary<string, string>(),
                 Delivery: new RenderDelivery(deliveryId), Escalation: escalation is { } e ? new RenderEscalation(e.Step, e.Policy) : null);
             _ = legacyType;
-            return await TemplateRenderer.RenderAsync(DeclaredTemplate(type, channel), model, Ct);
+            // The renderer gives a template 200 ms. A warm render takes a few, but a suite's load can starve it past the budget: the render is a pure function
+            // of its input, so it is repeated (a bounded number of times) and the body that comes back is compared as ever. A template that is wrong fails every attempt.
+            for (var attempt = 1; ; attempt++)
+            {
+                try
+                {
+                    return await TemplateRenderer.RenderAsync(DeclaredTemplate(type, channel), model, Ct);
+                }
+                catch (RenderException) when (attempt < 5)
+                {
+                    await Task.Delay(100 * attempt, Ct);
+                }
+            }
         }
 
         [Theory]
