@@ -4,11 +4,19 @@ import { PageComponent, PageNotfoundComponent } from '@juice-js/layout';
 import { MenuModule } from '@juice-js/core';
 import { AuthGuard } from '@juice-js/auth';
 import { observabilityModuleRoutes } from '@juice-js/observability';
-import { NOTIFICATIONS_ADMIN_ROUTES } from '@juice-js/notifications-admin';
+import { NOTIFICATIONS_ADMIN_PAGES, NOTIFICATIONS_ADMIN_ROUTES } from '@juice-js/notifications-admin';
 import { CONSOLE_MODULES } from './console-modules';
 
 /** Where the notification pages (`@juice-js/notifications-admin`, phase 5 M48) are mounted: Alerts › Notifications. */
 export const NOTIFICATIONS_BASE_PATH = '/alerts/notifications';
+
+/**
+ * The notification pages this Console offers: the embedded ones less the escalation policies, as the core's server offers them (`AdminPages` on its embedded
+ * options, core 2.0 M5 D3: the escalation policy page comes with the escalation module). juice-layout builds the menu once, at nav-menu init, so the list is
+ * passed to the menu builder as `pages` rather than left to the server's `/access`. A build that carries the escalation library passes
+ * `NOTIFICATIONS_ADMIN_PAGES.embedded` instead.
+ */
+export const NOTIFICATIONS_PAGES: readonly string[] = NOTIFICATIONS_ADMIN_PAGES.embedded.filter(page => page !== 'escalation-policies');
 
 /**
  * Juice Console is the observability pages (`@juice-js/observability`) mounted at the root of a juice-layout shell,

@@ -10,14 +10,14 @@ import { LocalizeModule } from '@juice-js/localize';
 import { AuthModule } from '@juice-js/auth';
 import { AppRoutingModule } from './app-routing.module';
 import { OBSERVABILITY_CAN_ADMIN, OBSERVABILITY_CAN_OPERATE, provideJuiceObservability, provideObservabilityModules } from '@juice-js/observability';
-import { NOTIFICATIONS_ADMIN_PAGES, notificationsAdminMenus, provideNotificationsAdmin } from '@juice-js/notifications-admin';
+import { notificationsAdminMenus, provideNotificationsAdmin } from '@juice-js/notifications-admin';
 import { CONSOLE_MODULES } from './console-modules';
 import { authOptions, settings } from './core/settings';
 import { ShowKeyHandler } from './core/show-key.handler';
 import { signedIn } from './core/signed-in';
 import { canAdmin, canOperate } from './core/can-admin';
 import { inboxProviders } from './core/inbox';
-import { NOTIFICATIONS_BASE_PATH } from './app-routing.module';
+import { NOTIFICATIONS_BASE_PATH, NOTIFICATIONS_PAGES } from './app-routing.module';
 
 @Component({
   selector: 'app-root',
@@ -50,7 +50,7 @@ export class AppComponent { }
     // The menu, routes and slots of the libraries in this build (console-modules.ts), as the server's /modules lists them installed.
     provideObservabilityModules(CONSOLE_MODULES, {
       signedIn: () => inject(OAuthService).hasValidAccessToken(),
-      alertNotifications: notificationsAdminMenus(NOTIFICATIONS_BASE_PATH, 1, NOTIFICATIONS_ADMIN_PAGES.embedded),
+      alertNotifications: notificationsAdminMenus(NOTIFICATIONS_BASE_PATH, 1, NOTIFICATIONS_PAGES),
     }),
     // The notification pages: the host maps their API under /notifications (Juice.Notifications.Admin), on the API's origin.
     { provide: OBSERVABILITY_CAN_ADMIN, useFactory: canAdmin },

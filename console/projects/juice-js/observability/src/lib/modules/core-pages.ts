@@ -27,9 +27,8 @@ export const PAGES: readonly { module: PageModule; route: Routes[number] }[] = [
   { module: 'core', route: page('alerts', 'Alerts', () => import('../pages/alerts.page').then(m => m.AlertsPage)) },
   { module: 'core', route: page('alerts/:id', 'Alert', () => import('../pages/alert.page').then(m => m.AlertPage)) },
   { module: 'core', route: page('rules', 'Rules', () => import('../pages/rules.page').then(m => m.RulesPage)) },
-  { module: 'core', route: page('escalation', 'Escalation selection', () => import('../pages/notifications.page').then(m => m.NotificationsPage)) },
-  // The old Webhooks page and any deep link under it open Escalation selection, under the host's base path.
-  { module: 'core', route: { path: 'notifications', children: [{ path: '**', redirectTo: () => { const base = normalizeBasePath(inject(OBSERVABILITY_OPTIONS).basePath); return `${base === '/' ? '' : base}/escalation`; } }] } },
+  // The old Webhooks page and any deep link under it open Alerts, under the host's base path (the escalation selection page is the escalation library's, core 2.0 M5 D3).
+  { module: 'core', route: { path: 'notifications', children: [{ path: '**', redirectTo: () => { const base = normalizeBasePath(inject(OBSERVABILITY_OPTIONS).basePath); return `${base === '/' ? '' : base}/alerts`; } }] } },
   { module: 'core', route: page('silences', 'Silences', () => import('../pages/silences.page').then(m => m.SilencesPage)) },
   { module: 'core', route: page('incidents', 'Incidents', () => import('../pages/incidents.page').then(m => m.IncidentsPage)) },
   { module: 'core', route: page('incidents/:id', 'Incident', () => import('../pages/incident.page').then(m => m.IncidentPage)) },

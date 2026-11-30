@@ -109,12 +109,6 @@
           "routerLink": "/alerts/notifications/go/mutes"
         },
         {
-          "id": "notifications-admin-escalation-policies",
-          "label": "Escalation policies",
-          "icon": "escalator_warning",
-          "routerLink": "/alerts/notifications/go/escalation-policies"
-        },
-        {
           "id": "notifications-admin-allowlist",
           "label": "Destination allowlist",
           "icon": "shield",
@@ -190,12 +184,6 @@
           "label": "Silences",
           "icon": "notifications_paused",
           "routerLink": "/silences"
-        },
-        {
-          "id": "escalation",
-          "label": "Escalation selection",
-          "icon": "campaign",
-          "routerLink": "/escalation"
         },
         {
           "id": "integrations",
@@ -312,12 +300,6 @@
           "routerLink": "/silences"
         },
         {
-          "id": "escalation",
-          "label": "Escalation selection",
-          "icon": "campaign",
-          "routerLink": "/escalation"
-        },
-        {
           "id": "integrations",
           "label": "Integrations",
           "icon": "extension",
@@ -430,12 +412,6 @@
           "label": "Silences",
           "icon": "notifications_paused",
           "routerLink": "/observability/silences"
-        },
-        {
-          "id": "escalation",
-          "label": "Escalation selection",
-          "icon": "campaign",
-          "routerLink": "/observability/escalation"
         },
         {
           "id": "integrations",

@@ -72,10 +72,6 @@ export interface Rule {
   templateInstalled?: boolean;
 }
 
-export interface EscalationPolicy {
-  /** Which alerts take the policy; its steps live in Notifications, and `pipelinePolicyExists` says whether a policy with this key is there. */
-  id: string; key: string; name: string; enabled: boolean; ruleKeys: string[]; environments: string[]; minimumSeverity: string; pipelinePolicyExists: boolean; updatedAt: string;
-}
 export interface Silence {
   id: string; kind: string; comment: string; ruleKeys: string[]; service: string | null; environment: string | null; host: string | null; maximumSeverity: string | null; allAlerts: boolean;
   startsAt: string; endsAt: string; repeatWeekly: boolean; active: boolean; createdBy: string; createdAt: string; cancelledAt: string | null; cancelledBy: string | null; held: number;

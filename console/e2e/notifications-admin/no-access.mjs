@@ -20,7 +20,7 @@ const walk = [
   ['overview', '', 'overview'], ['deliveries', 'deliveries', 'deliveries'], ['notifications', 'notifications', 'notifications'],
   ['correlations', 'correlations', 'correlations'], ['storms', 'storms', 'storms'], ['integrations', 'integrations', 'integrations'],
   ['integrations', `integrations/${keys.integration}`, 'integrations'], ['routes', 'routes', 'routes'], ['mutes', 'mutes', 'mutes'],
-  ['escalation-policies', 'escalation-policies', 'escalation-policies'], ['allowlist', 'allowlist', 'allowlist'], ['types', 'types', 'types'],
+  ['allowlist', 'allowlist', 'allowlist'], ['types', 'types', 'types'],
   ['settings', 'settings', 'settings'],
   ...(delivery ? [['deliveries', `deliveries/${delivery.id}`, `deliveries/${delivery.id}`]] : []),
   ...(notification ? [['notifications', `notifications/${notification.id}`, `notifications/${notification.id}`]] : []),
