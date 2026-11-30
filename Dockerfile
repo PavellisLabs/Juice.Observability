@@ -1,8 +1,11 @@
 # syntax=docker/dockerfile:1.10
-# Juice Observability: Platform API (and its workers) serving Juice Console. Build from the repository root, with the GitHub Packages
-# credentials nuget.config names (the Juice.Notifications alphas are published there) as build secrets, never in a layer:
-#   docker build --secret id=github_package_username,env=GITHUB_PACKAGE_USERNAME --secret id=github_package_token,env=GITHUB_PACKAGE_TOKEN \
-#     -t juice-observability-api .
+# Juice Observability: Platform API (and its workers) serving Juice Console. Build from the repository root, with no secrets:
+#   docker build -t juice-observability .
+# The release image (ghcr.io/pavellislabs/juice-observability, W-34) is built exactly so, by release.yml's image job.
+# Until the Juice.Notifications alphas are replaced by stable packages (they sit on GitHub Packages, which nuget.config lists), a build can still be
+# given the credentials as OPTIONAL build secrets, never in a layer:
+#   docker build --secret id=github_package_username,env=GITHUB_PACKAGE_USERNAME --secret id=github_package_token,env=GITHUB_PACKAGE_TOKEN -t juice-observability .
+# The pin PR that makes every dependency stable deletes the two mount lines below with the github source of nuget.config.
 FROM node:24.22.0-alpine AS console
 WORKDIR /console
 COPY console/package.json console/package-lock.json ./
@@ -14,8 +17,8 @@ FROM mcr.microsoft.com/dotnet/sdk:10.0.402 AS build
 WORKDIR /src
 COPY Directory.Build.props Directory.Packages.props nuget.config ./
 COPY src/ src/
-RUN --mount=type=secret,id=github_package_username,env=GITHUB_PACKAGE_USERNAME \
-    --mount=type=secret,id=github_package_token,env=GITHUB_PACKAGE_TOKEN \
+RUN --mount=type=secret,id=github_package_username,env=GITHUB_PACKAGE_USERNAME,required=false \
+    --mount=type=secret,id=github_package_token,env=GITHUB_PACKAGE_TOKEN,required=false \
     dotnet publish src/Juice.Observability.Host -c Release -o /app --no-self-contained
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0.9-alpine3.24
