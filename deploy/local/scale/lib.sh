@@ -8,9 +8,40 @@ SCALE_FILES=(-f docker-compose.yml -f scale/compose.scale.yml)
 [[ -n "${CEILING:-}" ]] && SCALE_FILES+=(-f "scale/compose.ceiling-$CEILING.yml")
 # SCALE_OVERRIDE=<file> adds one more compose file last, for a one-off (crash dumps, a setting tried before it's committed).
 [[ -n "${SCALE_OVERRIDE:-}" ]] && SCALE_FILES+=(-f "$SCALE_OVERRIDE")
+# Hooks for a stack that carries more than the core (core 2.0 M6; generic, all optional, unset is today's behaviour). A relative path is relative to deploy/local.
+#   API_IMAGE=<ref>             platform-api runs this image and nothing is built for it; refused (exit 2) unless the image exists locally
+#   SCALE_OVERLAY=<file>        one more compose file (a distribution's listener ports, module settings); refused unless it exists
+#   SCALE_EXTRA_CONFIG=<script> run after config.mjs, and after a stack start (a .mjs or .js by node, anything else by bash); must exist; it fails the start if it exits non-zero
+#   SCALE_EXTRA_LAGS=<json>     more lag lines for the report (scale/extra-lags.mjs); refused unless valid
+# Checked here, so every script that sources this refuses before it starts, stops or builds anything.
+if [[ -n "${API_IMAGE+x}" ]]; then
+  [[ -n "$API_IMAGE" ]] && docker image inspect "$API_IMAGE" >/dev/null 2>&1 || { echo "API_IMAGE '${API_IMAGE}' is not an image on this machine: build or pull it first" >&2; exit 2; }
+  mkdir -p ../../build/scale
+  printf 'services:\n  platform-api:\n    image: %s\n    build: !reset null\n' "$API_IMAGE" > "../../build/scale/api-image-$SCALE_PROJECT.yml"
+  SCALE_FILES+=(-f "../../build/scale/api-image-$SCALE_PROJECT.yml")
+fi
+if [[ -n "${SCALE_OVERLAY+x}" ]]; then
+  [[ -n "$SCALE_OVERLAY" && -f "$SCALE_OVERLAY" ]] || { echo "SCALE_OVERLAY '${SCALE_OVERLAY}' does not exist" >&2; exit 2; }
+  SCALE_FILES+=(-f "$SCALE_OVERLAY")
+fi
+if [[ -n "${SCALE_EXTRA_CONFIG+x}" ]]; then
+  [[ -n "$SCALE_EXTRA_CONFIG" && -f "$SCALE_EXTRA_CONFIG" ]] || { echo "SCALE_EXTRA_CONFIG '${SCALE_EXTRA_CONFIG}' does not exist" >&2; exit 2; }
+fi
+if [[ -n "${SCALE_EXTRA_LAGS+x}" ]]; then
+  [[ -n "$SCALE_EXTRA_LAGS" && -f "$SCALE_EXTRA_LAGS" ]] || { echo "SCALE_EXTRA_LAGS '${SCALE_EXTRA_LAGS}' does not exist" >&2; exit 2; }
+  node scale/extra-lags.mjs "$SCALE_EXTRA_LAGS" >/dev/null || exit 2
+fi
+# run_extra_config [<config dir>]: SCALE_EXTRA_CONFIG, with SCALE_PROJECT and SCALE_CONFIG_DIR (the workers ceiling's rules folder, when there is one) set.
+run_extra_config() {
+  [[ -n "${SCALE_EXTRA_CONFIG:-}" ]] || return 0
+  case "$SCALE_EXTRA_CONFIG" in
+    *.mjs | *.js) SCALE_PROJECT="$SCALE_PROJECT" SCALE_CONFIG_DIR="${1:-}" node "$SCALE_EXTRA_CONFIG" ;;
+    *) SCALE_PROJECT="$SCALE_PROJECT" SCALE_CONFIG_DIR="${1:-}" bash "$SCALE_EXTRA_CONFIG" ;;
+  esac
+}
 # The workers overlay mounts these; a missing file would be mounted as an empty directory.
 WORKERS_CONFIG=../../build/scale/workers-config
-if [[ "${CEILING:-}" == workers && ! -f $WORKERS_CONFIG/rules.json ]]; then node scale/config.mjs --factor 1 --out "$WORKERS_CONFIG" >/dev/null; fi
+if [[ "${CEILING:-}" == workers && ! -f $WORKERS_CONFIG/rules.json ]]; then node scale/config.mjs --factor 1 --out "$WORKERS_CONFIG" >/dev/null; run_extra_config "$WORKERS_CONFIG" || exit 1; fi
 dc() { docker compose -p "$SCALE_PROJECT" "${SCALE_FILES[@]}" --profile platform "$@"; }
 # Each query gives up after 20 s: a stalled stack leaves a missing sample, which the report judges, rather than a hung run.
 ch() { timeout 20 docker compose -p "$SCALE_PROJECT" "${SCALE_FILES[@]}" --profile platform exec -T clickhouse clickhouse client --user admin --password "$CLICKHOUSE_ADMIN_PASSWORD" -q "$1" </dev/null; }

@@ -16,6 +16,7 @@ case "${1:-}" in
       exit 3
     fi
     dc up -d --wait --build
+    run_extra_config "" || { echo "SCALE_EXTRA_CONFIG failed: the stack is up without the module settings" >&2; exit 1; }
     dc ps --format '{{.Service}}\t{{.Status}}' ;;
   down) dc down ;;
   destroy) dc down -v ;;

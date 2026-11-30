@@ -56,6 +56,22 @@ storage() {
   echo "$t,postgres,$(pg "SELECT pg_database_size('juice_observability')"),0" >> "$OUT/storage.csv"
 }
 
+# Extra lag lines (SCALE_EXTRA_LAGS, core 2.0 M6): per line, the lag past its configured interval of the oldest live heartbeat of its worker (a row that holds the
+# lease, or any row of a worker with none). No live row gives an empty sample: the report counts that as a miss, never as zero.
+extra_workers=()
+if [[ -n "${SCALE_EXTRA_LAGS:-}" ]]; then
+  echo "time,line,seconds" > "$OUT/extra-lag.csv"
+  mapfile -t extra_workers < <(node scale/extra-lags.mjs "$SCALE_EXTRA_LAGS" | tr -d '\r' | cut -d' ' -f2)
+fi
+extra_lags() {
+  local t=$1 i=0 w s
+  for w in "${extra_workers[@]}"; do
+    s=$(pg "SELECT round(max(extract(epoch FROM now() - last_ended_at) - interval_seconds)::numeric, 1) FROM worker_heartbeats
+            WHERE worker = '$w' AND enabled AND (held OR NOT leased) AND last_ended_at IS NOT NULL AND seen_at > now() - interval '1 minute'")
+    echo "$t,$i,$s" >> "$OUT/extra-lag.csv"; i=$((i + 1))
+  done
+}
+
 end=$(( $(date +%s) + SECONDS_TOTAL ))
 n=0
 while (( $(date +%s) < end )); do
@@ -65,6 +81,7 @@ while (( $(date +%s) < end )); do
     echo "$t,${name#"$SCALE_PROJECT"-},${cpu%\%},$(bytes "${mem%% /*}")"
   done >> "$OUT/resources.csv"
   pg "$LAG_SQL" >> "$OUT/lag.csv"
+  (( ${#extra_workers[@]} )) && extra_lags "$t"
   collector "$t" >> "$OUT/collector.csv"
   (( n % 30 == 0 )) && storage "$t"
   n=$((n + 1))

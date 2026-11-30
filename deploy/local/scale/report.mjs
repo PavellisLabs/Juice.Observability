@@ -7,6 +7,7 @@
 // - at 1× a target is met or missed; above 1× there is no pass mark (P3), so it is within or over the line, and the first line crossed
 //   is the limit.
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { parseExtraLags } from './extra-lags.mjs';
 
 const dir = process.argv[2];
 const read = f => (existsSync(`${dir}/${f}`) ? readFileSync(`${dir}/${f}`, 'utf8') : '');
@@ -112,6 +113,20 @@ const lags = [
   return { what, k, delay, line, p95: pct(values, 0.95), max: mx, excess, ok: line === null ? null : within(excess, line) && values.every(v => v !== null) && lagCovered,
     growing: line === null ? null : growing(values, floor), note };
 });
+// Extra lag lines (SCALE_EXTRA_LAGS, core 2.0 M6: a module's workers), judged like the built-in ones: the worst sample past the line is a miss, and a line
+// with no samples, or with a slot in the window left empty, is a miss too, never a zero. Absent file: nothing added, the report is what it always was.
+if (existsSync(`${dir}/extra-lags.json`)) {
+  let extras;
+  try { extras = parseExtraLags(read('extra-lags.json')); } catch (e) { console.error(`extra-lags.json: ${e.message}`); process.exit(2); }
+  const samples = csv('extra-lag.csv');
+  extras.forEach((e, i) => {
+    const rows = samples.filter(r => r.line === String(i) && inWindow(r));
+    const values = rows.map(r => num(r.seconds));
+    const mx = max(values);
+    lags.push({ what: `${e.label}: oldest live pass past its interval`, k: `extra:${e.worker}`, delay: 0, line: e.lineSeconds, p95: pct(values, 0.95), max: mx, excess: mx,
+      ok: within(mx, e.lineSeconds) && values.every(v => v !== null) && covered(rows), growing: null, note: `worker ${e.worker}${mx === null ? '; no samples' : ''}` });
+  });
+}
 const counts = [['Outbox: rows not yet published (retries included)', 'outbox_pending', 50], ['Outbox: failed, waiting for a retry', 'outbox_failed', 20],
   ['Notifications: transitions not yet planned', 'planning_pending', 20]]
   .map(([what, k, floor]) => ({ what, p95: pct(col(k), 0.95), max: max(col(k)), growing: growing(col(k), floor) }));

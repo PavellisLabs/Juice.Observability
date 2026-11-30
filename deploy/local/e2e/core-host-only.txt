@@ -1,0 +1,4 @@
+# Journeys (console/e2e/<name>.mjs) that need the test-only module `sample` (its plugin sample.jobs), which only the e2e image (Dockerfile.e2e) carries.
+# run-all.sh with API_IMAGE reports them as core-host-only and does not run them; they run on the core's own e2e image. One name per line.
+integrations
+integration-refs
