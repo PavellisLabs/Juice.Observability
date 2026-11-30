@@ -65,7 +65,8 @@ export async function signIn(browser, user, problems, onError = e => problems.pu
   if (consoleDist) await serveConsoleDist(context);
   const page = await context.newPage();
   page.on('pageerror', e => problems.push(`${user} pageerror: ${e.message}`));
-  page.on('console', m => { if (m.type() === 'error') onError(`${user} console: ${m.text()}`); });
+  // The resource a console error is about (a failed load names none in its text) goes after it, so a journey can tell the hub's from any other URL's.
+  page.on('console', m => { if (m.type() === 'error') onError(`${user} console: ${m.text()}${m.location()?.url ? ` [at ${m.location().url}]` : ''}`); });
   page.on('response', r => { if (r.url().includes('/api/') && r.status() >= 400) onError(`${user} http ${r.status()} ${r.url()}`); });
   // The inbox hub (the bell's SignalR connection), seen from outside: how many of its WebSockets are open now, how many were ever opened, and the
   // answers that refused the person (401/403: a transport failure is not one). A journey that tolerates the hub's reconnecting reads this instead.
@@ -108,7 +109,17 @@ export function steps(journey, problems) {
   };
 }
 
-export const expect = (cond, what) => { if (!cond) throw new Error(what); };
+/**
+ * Whether a console error (as signIn passes it to onError) is the inbox hub's transport failing, which SignalR's client retries by itself: a message about
+ * a resource under /notifications/hubs/ (its `[at url]`), or SignalR's own log line (`[timestamp] Error|Warning: ...`) about starting, negotiating or losing
+ * the connection. The same wording about any other URL (a failed /api/ fetch with ERR_NO_BUFFER_SPACE) is not the hub's, and stays an error.
+ */
+export function isHubTransportError(text) {
+  if (/\[at [^\]]*\/notifications\/hubs\/[^\]]*\]$/.test(text)) return true;
+  return /console: \[\d{4}-[^\]]*\] (Error|Warning): (Failed to start the connection|Failed to complete negotiation|Connection disconnected|WebSocket failed to connect)/.test(text);
+}
+
+export const expect =(cond, what) => { if (!cond) throw new Error(what); };
 
 /** Prints the problems and exits 1 if there are any. */
 export function finish(problems) {

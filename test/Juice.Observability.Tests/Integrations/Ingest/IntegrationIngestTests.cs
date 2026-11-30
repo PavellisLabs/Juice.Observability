@@ -134,6 +134,9 @@ namespace Juice.Observability.Tests.Integrations.Ingest
             // The token file is shared with every other test of the stack: EnsureToken appends the instances A and B's tokens (and restarts the Collector)
             // whenever one of them asks first. So the file as a whole is not compared (an entry another test added between two reads is not this test's):
             // only this instance's lines are, and that every line that was there before is still there after (a revoke that took more than its own fails).
+            // The reads here are outside IngestStack's writer lock. That is safe today: a read can only see a file another test's issue appended to (never
+            // a half-written revoke, because every revoke, this one included, runs under the lock and no other test revokes), and the assertions below
+            // hold whatever others append. A test that revokes someone else's instance would need these reads under the lock too.
             var before = ReadLines();
 
             var token = IngestStack.Script("issue", "sample.jobs", instance).Trim();
