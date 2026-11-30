@@ -6,6 +6,7 @@ import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { apiResource } from '../shared/resource';
 import { RouterLink } from '@angular/router';
 import { distinctUntilChanged, forkJoin, map, skip } from 'rxjs';
+import { LoadError } from '../shared/load-error';
 import { ApiService } from '../core/api.service';
 import { ContextService } from '../core/context.service';
 import { Rule } from '../core/models';
@@ -20,7 +21,7 @@ import { RuleEditor, TEMPLATES } from './rule-editor';
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [LinkPipe, RouterLink, MatButtonModule, MatProgressBarModule, ContextBar, AgoPipe, RuleEditor],
+  imports: [LinkPipe, RouterLink, MatButtonModule, MatProgressBarModule, ContextBar, AgoPipe, RuleEditor, LoadError],
   template: `
     <jc-context-bar>
       <h1>Rules</h1>
@@ -28,7 +29,7 @@ import { RuleEditor, TEMPLATES } from './rule-editor';
       @if (admin()) { <button mat-flat-button type="button" data-testid="rule-new" (click)="startNew()">New rule</button> }
     </jc-context-bar>
     @if (data.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
-    @if (data.error()) { <p class="jc-error">{{ error() }}</p> }
+    @if (data.error()) { <jc-load-error what="rules" [detail]="error()" (retry)="data.reload()" /> }
     @if (open(); as o) {
       @for (e of [o]; track e.id) {
         <jc-rule-editor [rule]="o.rule" [templates]="templates()" [packs]="data.value()?.packs ?? []" (saved)="saved()" (closed)="close()" />

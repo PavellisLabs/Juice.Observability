@@ -12,6 +12,7 @@ export * from './lib/observability.routes';
 export { apiResource, type ApiResource } from './lib/shared/resource';
 export { problemText } from './lib/shared/telemetry';
 export { ContextBar } from './lib/shared/ui';
+export { LoadError } from './lib/shared/load-error';
 // What the pages that move to their own libraries (core 2.0 M5: correlation, capacity, escalation and agents) build on: the badges and tables, the
 // charts and their theme, the formatting pipes, the cursor and screen paging, and the form-error helpers.
 export { HealthBadge, ConfidenceBadge, KeyValueTable, Chart, withGaps, type ChartSeries } from './lib/shared/ui';

@@ -9,6 +9,7 @@ import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSelectModule } from '@angular/material/select';
 import { Router, RouterLink } from '@angular/router';
+import { LoadError } from '../shared/load-error';
 import { ApiService } from '../core/api.service';
 import { ContextService } from '../core/context.service';
 import { assigneeLabel, assigneeQuery } from '../core/incident-assignment-api';
@@ -21,7 +22,7 @@ import { ContextBar } from '../shared/ui';
 /** Operational work grouped across alerts: what's being handled, by state, and starting a new one, usually from an alert. */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [LinkPipe, RouterLink, DatePipe, FormsModule, MatButtonModule, MatCheckboxModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, MatSelectModule, ContextBar],
+  imports: [LinkPipe, RouterLink, DatePipe, FormsModule, MatButtonModule, MatCheckboxModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, MatSelectModule, ContextBar, LoadError],
   template: `
     <jc-context-bar>
       <h1>Incidents</h1>
@@ -34,7 +35,7 @@ import { ContextBar } from '../shared/ui';
       <mat-checkbox [ngModel]="mine()" (ngModelChange)="mine.set($event)" name="mine" data-testid="incidents-mine">Mine</mat-checkbox>
     </jc-context-bar>
     @if (incidents.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
-    @if (incidents.error()) { <p class="jc-error">{{ error() }}</p> }
+    @if (incidents.error()) { <jc-load-error what="incidents" [detail]="error()" (retry)="incidents.reload()" /> }
     <section class="jc-card">
       <h2>New incident</h2>
       <form class="jc-form" data-testid="incident-form" (ngSubmit)="create()">
@@ -63,7 +64,7 @@ import { ContextBar } from '../shared/ui';
             <td>{{ i.createdBy }}</td>
             <td class="jc-nowrap">{{ i.updatedAt | date: 'MMM d, HH:mm' }}</td>
           </tr>
-        } @empty { <tr><td colspan="7" class="jc-muted">No incidents.</td></tr> }
+        } @empty { @if (incidents.hasValue()) { <tr><td colspan="7" class="jc-muted">No incidents.</td></tr> } }
       </tbody>
     </table>`,
 })

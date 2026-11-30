@@ -3,6 +3,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, input } from '@an
 import { MatButtonModule } from '@angular/material/button';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { RouterLink } from '@angular/router';
+import { LoadError } from '../shared/load-error';
 import { ApiService } from '../core/api.service';
 import { ContextService } from '../core/context.service';
 import { AgoPipe } from '../shared/format';
@@ -13,7 +14,7 @@ import { problemText } from '../shared/telemetry';
 /** Alerts, newest first (Console requirements §14), filtered by state; 100 at a time, with the next on request. */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [LinkPipe, RouterLink, MatButtonModule, MatProgressBarModule, ContextBar, AgoPipe],
+  imports: [LinkPipe, RouterLink, MatButtonModule, MatProgressBarModule, ContextBar, AgoPipe, LoadError],
   template: `
     <jc-context-bar><h1>Alerts</h1>
       @for (s of states; track s) {
@@ -21,7 +22,7 @@ import { problemText } from '../shared/telemetry';
       }
     </jc-context-bar>
     @if (alerts.first.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
-    @if (alerts.first.error()) { <p class="jc-error">{{ error() }}</p> }
+    @if (alerts.first.error()) { <jc-load-error what="alerts" [detail]="error()" (retry)="alerts.first.reload()" /> }
     <table class="jc-table">
       <thead><tr><th>Severity</th><th>Rule</th><th>Subject</th><th>State</th><th>Value</th><th>Fired</th><th>Acknowledged</th></tr></thead>
       <tbody>

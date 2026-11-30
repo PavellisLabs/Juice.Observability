@@ -5,6 +5,7 @@ import { EMPTY, catchError, interval, map, of, throwError, switchMap, takeWhile,
 import { ApiService } from '../core/api.service';
 import { PlatformLevel } from '../core/models';
 import { formatAgo, formatBytes, formatDuration, formatPercent } from './format';
+import { LoadError } from './load-error';
 import { apiResource } from './resource';
 import { problemText } from './telemetry';
 
@@ -27,7 +28,7 @@ export function formatRate(perSecond: number | null | undefined): string {
 @Component({
   selector: 'jc-platform-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DecimalPipe],
+  imports: [DecimalPipe, LoadError],
   template: `
     @if (!hidden()) {
       <section class="jc-card jc-platform" aria-labelledby="jc-platform-title">
@@ -38,7 +39,7 @@ export function formatRate(perSecond: number | null | undefined): string {
             <span class="jc-muted" title="When this replica last sampled the Collector, ClickHouse and PostgreSQL (every 15 s)">{{ o.sampledAt ? 'sampled ' + ago(o.sampledAt) : 'not sampled yet' }}</span>
           }
         </div>
-        @if (error()) { <p class="jc-error">{{ error() }}</p> }
+        @if (error()) { <jc-load-error what="platform status" [detail]="error()" (retry)="retry()" /> }
         @if (o(); as o) {
           <div class="jc-grid-2">
             <div>
@@ -139,6 +140,9 @@ export class PlatformPanel {
   /** A viewer isn't an operator: no panel (and a 403 from a role changed since sign-in hides it too, without an error). */
   protected readonly hidden = computed(() => !this.canOperate() || (this.failed() as { status?: number } | undefined)?.status === 403);
   protected readonly error = computed(() => this.failed() && !this.hidden() ? problemText(this.failed()) : '');
+
+  /** Reads again now, rather than at the next 15 s tick. */
+  protected retry() { this.failed.set(undefined); this.overview.reload(); }
 
   /** A tick a second, so "sampled … ago" counts up between the 15 s reads instead of standing at the read's figure. */
   private readonly tick = toSignal(interval(1000), { initialValue: 0 });

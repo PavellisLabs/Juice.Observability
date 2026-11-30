@@ -11,6 +11,7 @@ import { AgoPipe, ReasonPipe } from '../shared/format';
 import { ContextBar, HealthBadge } from '../shared/ui';
 import { problemText } from '../shared/telemetry';
 import { PlatformPanel } from '../shared/platform-panel';
+import { LoadError } from '../shared/load-error';
 import { ModuleSlots } from '../modules/module-slots';
 
 const ORDER: HealthState[] = ['Critical', 'Unhealthy', 'Degraded', 'Offline', 'Unknown', 'Healthy'];
@@ -24,39 +25,47 @@ const SHOWN = 10;
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [LinkPipe, RouterLink, MatProgressBarModule, ContextBar, HealthBadge, AgoPipe, PlatformPanel, ModuleSlots],
+  imports: [LinkPipe, RouterLink, MatProgressBarModule, ContextBar, HealthBadge, AgoPipe, PlatformPanel, ModuleSlots, LoadError],
   template: `
     <jc-context-bar><h1>Overview</h1></jc-context-bar>
     @if (health.isLoading() || alerts.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
-    @if (health.error()) { <p class="jc-error">{{ error() }}</p> }
 
-    <div class="jc-tiles">
-      @for (s of order; track s) {
-        <a class="jc-card jc-tile" [routerLink]="['services'] | jcLink" [queryParams]="ctx.keep({ state: s })">
-          <jc-health [state]="s" /><strong>{{ counts()[s] ?? 0 }}</strong><span class="jc-muted">services</span>
-        </a>
-      }
-    </div>
+    @if (health.error()) {
+      <section class="jc-card"><jc-load-error what="service health" [detail]="error()" (retry)="health.reload()" /></section>
+    } @else if (health.hasValue()) {
+      <div class="jc-tiles">
+        @for (s of order; track s) {
+          <a class="jc-card jc-tile" [routerLink]="['services'] | jcLink" [queryParams]="ctx.keep({ state: s })">
+            <jc-health [state]="s" /><strong>{{ counts()[s] ?? 0 }}</strong><span class="jc-muted">services</span>
+          </a>
+        }
+      </div>
+    }
 
     <section class="jc-card">
       <div class="jc-row">
         <h2>Firing alerts @if (firing().length) { <span class="jc-muted">({{ firing().length }}@if (criticalCount()) { · {{ criticalCount() }} critical})</span> }</h2>
         @if (firing().length) { <a [routerLink]="['alerts'] | jcLink" [queryParams]="ctx.keep({ state: 'firing' })">All firing alerts</a> }
       </div>
-      @for (a of firingShown(); track a.id) {
-        <div class="jc-list-row">
-          <span class="jc-badge" [class.jc-health-unhealthy]="a.severity === 'Critical'" [class.jc-health-degraded]="a.severity !== 'Critical'">{{ a.severity }}</span>
-          <a [routerLink]="['alerts', a.id] | jcLink" [queryParams]="ctx.keep()">{{ a.rule }}</a>
-          <span>{{ a.subjectKey }}</span>
-          <span class="jc-muted">fired {{ a.firedAt | ago }}@if (a.acknowledgedBy) { · acknowledged by {{ a.acknowledgedBy }} }</span>
-        </div>
-      } @empty { <p class="jc-muted">Nothing firing.</p> }
-      @if (firing().length > shown) {
-        <p class="jc-more"><span class="jc-muted">Critical first, then the newest; {{ firing().length - shown }} more.</span>
-          <a [routerLink]="['alerts'] | jcLink" [queryParams]="ctx.keep({ state: 'firing' })">See all {{ firing().length }}</a></p>
+      @if (alerts.error()) {
+        <jc-load-error what="firing alerts" [detail]="alertsError()" (retry)="alerts.reload()" />
+      } @else if (alerts.hasValue()) {
+        @for (a of firingShown(); track a.id) {
+          <div class="jc-list-row">
+            <span class="jc-badge" [class.jc-health-unhealthy]="a.severity === 'Critical'" [class.jc-health-degraded]="a.severity !== 'Critical'">{{ a.severity }}</span>
+            <a [routerLink]="['alerts', a.id] | jcLink" [queryParams]="ctx.keep()">{{ a.rule }}</a>
+            <span>{{ a.subjectKey }}</span>
+            <span class="jc-muted">fired {{ a.firedAt | ago }}@if (a.acknowledgedBy) { · acknowledged by {{ a.acknowledgedBy }} }</span>
+          </div>
+        } @empty { <p class="jc-muted">Nothing firing.</p> }
+        @if (firing().length > shown) {
+          <p class="jc-more"><span class="jc-muted">Critical first, then the newest; {{ firing().length - shown }} more.</span>
+            <a [routerLink]="['alerts'] | jcLink" [queryParams]="ctx.keep({ state: 'firing' })">See all {{ firing().length }}</a></p>
+        }
       }
     </section>
 
+    @if (health.hasValue()) {
     <section class="jc-card">
       <h2>Services needing attention @if (attention().length) { <span class="jc-muted">({{ attention().length }})</span> }</h2>
       @for (h of attention().slice(0, shown); track h.subjectId + h.environment) {
@@ -75,6 +84,7 @@ const SHOWN = 10;
           } }</p>
       }
     </section>
+    }
 
     <jc-platform-panel />
     <jc-module-slots kind="overview" />`,
@@ -96,6 +106,7 @@ export class OverviewPage {
     stream: ({ params }) => this.api.allAlerts({ state: 'firing', environment: params }).pipe(map(p => p.items)),
   });
   protected readonly error = computed(() => problemText(this.health.error()));
+  protected readonly alertsError = computed(() => problemText(this.alerts.error()));
   /** Critical first, then the newest. */
   protected readonly firing = computed(() => [...(this.alerts.value() ?? [])].sort((a, b) =>
     Number(b.severity === 'Critical') - Number(a.severity === 'Critical')

@@ -3,6 +3,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, input } from '@an
 import { DatePipe } from '@angular/common';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { RouterLink } from '@angular/router';
+import { LoadError } from '../shared/load-error';
 import { ApiService } from '../core/api.service';
 import { ContextService } from '../core/context.service';
 import { isIncidentEntry } from '../core/incident-assignment-api';
@@ -16,14 +17,14 @@ import { ContextBar } from '../shared/ui';
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [LinkPipe, RouterLink, DatePipe, MatProgressBarModule, ContextBar, ServiceStatsCharts],
+  imports: [LinkPipe, RouterLink, DatePipe, MatProgressBarModule, ContextBar, ServiceStatsCharts, LoadError],
   template: `
     <jc-context-bar>
       @if (service()) { <a [routerLink]="['services', service()] | jcLink" [queryParams]="ctx.keep()" class="jc-crumb">Service</a><span class="jc-crumb-sep">›</span> }
       <h1>Timeline</h1>
     </jc-context-bar>
     @if (timeline.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
-    @if (timeline.error()) { <p class="jc-error">{{ error() }}</p> }
+    @if (timeline.error()) { <jc-load-error what="the timeline" [detail]="error()" (retry)="timeline.reload()" /> }
     @if (service(); as id) { <jc-service-stats [query]="{ serviceId: id }" /> }
     @if (timeline.value(); as t) {
       @if (t.truncated) { <p class="jc-muted">Showing the newest entries only. Choose a shorter window.</p> }
