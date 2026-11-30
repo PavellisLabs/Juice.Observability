@@ -1,0 +1,1 @@
+# Baseline names accounted for by retirement: "name<TAB>reason" (tools/gate/parity-union.sh). Empty until gate 2 is run.

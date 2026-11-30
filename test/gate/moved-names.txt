@@ -1,0 +1,39 @@
+# The names of what moved out of the core (OBSERVABILITY-CORE-2.0-PLAN.md section 2), one whole identifier per line (tools/gate/moved-residue.sh).
+# Derived from the types the moves deleted from src/ between 6c235c4^ and the 2.0 branch; no package id appears here (the leak check scans this file too).
+# A name is matched as a whole identifier: SloBurn does not match SloBurnRate. Generic words (Enrollment, Packages, Program, Launcher) are left out.
+SloBurn
+SloBudget
+SloBurnAlerts
+SloCounter
+SloDefinition
+SloEndpoints
+SloEntities
+SloProvisioner
+SloStatusCache
+CorrelationRanker
+CorrelationEntities
+CorrelationSuggestions
+SuggestionEndpoints
+CapacityEstimate
+LoadRunAnalysis
+LoadRunEndpoints
+EscalationSelection
+ActionApproval
+ActionEvidence
+ActionRequestEndpoints
+ActionRequestNotices
+ActionSchema
+AgentActionPlugins
+AgentApi
+AgentAuthority
+AgentEndpoints
+AgentEntities
+AgentListener
+AgentOptions
+AgentPackageCatalog
+AgentStore
+AgentWakeups
+BundleEndpoints
+CommandMemory
+CommandVerifier
+DiagnosticBundle
