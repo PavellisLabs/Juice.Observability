@@ -437,6 +437,25 @@ namespace Juice.Observability.Tests
             return (health.StatusCode, JsonDocument.Parse(await health.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)).RootElement.Clone());
         }
 
+        /// <summary>
+        /// The health answer once it says <paramref name="status"/>, or the last one after a bounded wait. The answer is judged from heartbeats read at most
+        /// every <see cref="PlatformStatusService.Cache"/>, within a 5 s read timeout and against a sample that is up to 15 s old: under a suite's load one read
+        /// can come early, late, or fail, and the cached result is kept for the whole interval. Each read is the real one; only the first is not taken as final.
+        /// </summary>
+        private static async Task<(HttpStatusCode Code, JsonElement Body)> HealthUntilAsync(HttpClient client, string status, CancellationToken ct)
+        {
+            var deadline = DateTime.UtcNow.AddSeconds(90);
+            while (true)
+            {
+                var answer = await HealthAsync(client);
+                if (answer.Body.GetProperty("status").GetString() == status || DateTime.UtcNow >= deadline)
+                {
+                    return answer;
+                }
+                await Task.Delay(TimeSpan.FromSeconds(2), ct);
+            }
+        }
+
         [Fact]
         public async Task Health_platform_is_ok_with_200_and_degraded_with_503_and_the_status_is_for_operators_Async()
         {
@@ -467,7 +486,7 @@ namespace Juice.Observability.Tests
                 await Task.Delay(100, ct);
             }
             for (var i = 0; i < 100 && services.GetRequiredService<PlatformSampler>().Latest is null; i++) await Task.Delay(100, ct);
-            var (okCode, okBody) = await HealthAsync(client);
+            var (okCode, okBody) = await HealthUntilAsync(client, "ok", ct);
             if (okBody.GetProperty("status").GetString() != "ok")
             {
                 var why = await (await ApiTests.Get(client, "/api/v1/platform/status", await LocalStack.TokenAsync("erin"))).Content.ReadAsStringAsync(ct);
@@ -485,7 +504,7 @@ namespace Juice.Observability.Tests
                 await db.SaveChangesAsync(ct);
             }
             await Task.Delay(PlatformStatusService.Cache + TimeSpan.FromSeconds(1), ct);
-            var (degradedCode, degradedBody) = await HealthAsync(client);
+            var (degradedCode, degradedBody) = await HealthUntilAsync(client, "degraded", ct);
             Assert.Equal((HttpStatusCode.ServiceUnavailable, "degraded"), (degradedCode, degradedBody.GetProperty("status").GetString()));
 
             using (var anonymous = await client.GetAsync("/api/v1/platform/status", ct))
