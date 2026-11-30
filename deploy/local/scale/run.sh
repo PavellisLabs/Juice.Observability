@@ -23,6 +23,7 @@ case "$CEILING" in
   search) SEARCH_RATE=$MULTIPLIER; LOAD=${SEARCH_LOAD:-1}; skipped=(breach) ;;
   workers) LOAD=1; skipped=(query-mix)
     read -r RULES < <(node scale/config.mjs --factor "$MULTIPLIER" --copy-from "${COPY_FROM:-2}" --out "$WORKERS_CONFIG") || { echo "config.mjs failed" >&2; exit 1; }
+    run_extra_config "$WORKERS_CONFIG" || { echo "SCALE_EXTRA_CONFIG failed" >&2; exit 1; }
     dc up -d --wait --no-deps --force-recreate platform-api >/dev/null 2>&1 || { echo "platform-api didn't restart with $RULES rules" >&2; exit 1; } ;;
   *) echo "unknown CEILING $CEILING" >&2; exit 2 ;;
 esac
@@ -31,6 +32,8 @@ skips() { [[ " ${skipped[*]} " == *" $1 "* ]]; }
 root=$(cd ../.. && { pwd -W 2>/dev/null || pwd; })
 [[ "$CEILING" == search ]] && out="$root/build/scale/$(date -u +%Y%m%dT%H%M)-search-${MULTIPLIER}per-s" || out="$root/build/scale/$(date -u +%Y%m%dT%H%M)-${CEILING:+$CEILING-}${MULTIPLIER}x"
 mkdir -p "$out"
+# The extra lag lines (SCALE_EXTRA_LAGS, validated by lib.sh) travel with the run: the report reads them from here.
+[[ -n "${SCALE_EXTRA_LAGS:-}" ]] && cp "$SCALE_EXTRA_LAGS" "$out/extra-lags.json"
 dc ps --status running --services 2>/dev/null | grep -qx platform-api || { echo "the scale stack isn't running: scale/stack.sh up" >&2; exit 1; }
 # Stopped or failed early: nothing keeps running behind it, and an interrupt ends the run (a trap alone would carry on after it).
 trap 'kill $(jobs -p) 2>/dev/null' EXIT

@@ -1,0 +1,5 @@
+time,metric,value
+2026-11-17T02:46:33Z,otelcol_receiver_refused_metric_points,0
+2026-11-17T02:46:33Z,otelcol_receiver_accepted_metric_points,1029
+2026-11-17T02:46:33Z,otelcol_exporter_sent_metric_points,1029
+2026-11-17T02:46:33Z,otelcol_exporter_queue_size,0

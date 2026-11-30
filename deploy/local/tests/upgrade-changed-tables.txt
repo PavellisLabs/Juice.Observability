@@ -1,0 +1,4 @@
+# Platform tables whose rows may differ between the release before the upgrade and this one, taken with the API stopped (tests/upgrade-drill.sh).
+# One per line: "<schema>.<table>  <reason>". A table that is not listed must be identical row for row; a table that disappears fails whether it is listed or not.
+# Filled in from the first real drill runs (gate 3), with the reason each time: a migration that adds a column, a worker that wrote in the seconds between
+# the start and the stop. Never a moved table (those are the point of the check).

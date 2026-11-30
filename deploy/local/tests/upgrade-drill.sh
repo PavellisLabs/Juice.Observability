@@ -4,11 +4,24 @@
 # secrets and volumes kept), scripts/init.sh, compose up, scripts/apply-clickhouse-access.sh. Then: nothing lost, every migration applied,
 # the new pieces working on the old data (the resource columns on parts written before them, the row policies, platform_monitor, the
 # platform pipeline, the heartbeats), and telemetry still flowing.
-#   tests/upgrade-drill.sh [--keep]            FROM=api-1.2.0 (the release tag), MINUTES=10 (of 1× load before the upgrade)
+#   tests/upgrade-drill.sh [--keep]            FROM=api-1.2.0 (a release tag, any ref or a commit), MINUTES=10 (of 1× load before the upgrade)
+# Hooks (core 2.0 M6; all optional, unset is the drill above):
+#   TO_IMAGE=<image>        upgrade to this image (the core image, or a distribution image built from it) instead of `up --build` at HEAD. It must
+#                           exist locally: checked, with the other hooks' files, before anything is removed or started. The rest of the stack
+#                           (compose file, scripts) is still this checkout's.
+#   TO_OVERLAY=<file>       a compose file laid over the upgraded stack (listener ports, TLS secrets, module settings); must exist.
+#   SEED_HOOK=<script>      run once at FROM after the load, before the "before" counts: a bash script, with DRILL_API_URL, DRILL_TOKEN (an admin's),
+#                           DRILL_TENANT_ID, DRILL_PSQL (a script that runs psql in the stack's database, arguments passed on), DRILL_FROM, DRILL_DIR
+#                           and DRILL_OUT in its environment. It must exit 0, or the drill stops before the upgrade.
+#   EXPECT_MODULES="a b"    after the upgrade /api/v1/modules lists exactly these external modules (set and empty: core only).
+#   EXPECT_UNCLAIMED="x y"  after the upgrade its unclaimed list is exactly these (the core-only path).
+# Always: an md5 of every platform table (ordered by its primary key; sums_sql in drill-lib.sh) before and after the upgrade, taken with the API stopped. Any
+# difference fails unless the table is in tests/upgrade-changed-tables.txt ("<schema>.<table>  <reason>"); a table that disappears always fails.
 # Runs as its own compose project (juice-upgrade), from a git worktree under build/upgrade-drill, on the stack's usual ports: the working
 # stack (and anything else on those ports) must be stopped first. The drill's own stack and volumes are removed at the end unless --keep.
 # Writes build/upgrade-drill-<time>/: drill.log, before.tsv and after.tsv (rows and records), result.md. Exit 0 when every check passed.
 set -uo pipefail
+START_DIR=$(pwd)
 cd "$(dirname "$0")/.."
 here=$(pwd)
 root=$(cd ../.. && pwd)
@@ -23,6 +36,12 @@ tree="$root/build/upgrade-drill"
 export COMPOSE_PROJECT_NAME=juice-upgrade
 log="$out/drill.log"
 source tests/drill-lib.sh
+
+# The hooks' inputs, checked first: a missing image or file is refused here, before the stack of an earlier run is removed or anything starts.
+to_image=${TO_IMAGE:-}; to_overlay=${TO_OVERLAY:-}; seed_hook=${SEED_HOOK:-}
+if [[ -n "${TO_IMAGE+x}" ]]; then require_image "$to_image"; fi
+if [[ -n "$to_overlay" ]]; then to_overlay=$(abs_path "$to_overlay"); require_file TO_OVERLAY "$to_overlay"; fi
+if [[ -n "$seed_hook" ]]; then seed_hook=$(abs_path "$seed_hook"); require_file SEED_HOOK "$seed_hook"; fi
 
 cleanup() {
   if ! $keep && [[ -d "$tree/deploy/local" ]]; then
@@ -87,7 +106,19 @@ snapshot() {
   fi
   echo -e "pg.migrations\t$(pg 'SELECT count(*) FROM __ef_migrations_history')"
 }
+if [[ -n "$seed_hook" ]]; then
+  # The seed (what the 1.x APIs at FROM are given before the upgrade: SLOs, agents...) goes in before anything is counted, so the counts and sums include it.
+  printf '#!/usr/bin/env bash\ncd "%s" && COMPOSE_PROJECT_NAME=juice-upgrade docker compose --profile platform exec -T postgres psql -U juice -d juice_observability "$@"\n' "$tree/deploy/local" > "$out/psql.sh"
+  seed_token=$(admin_token "$(env_of KEYCLOAK_DEMO_PASSWORD)")
+  seed_tenant=$(tenant_id "$seed_token" upgrade-drill)
+  say "seed hook: $seed_hook"
+  run_seed_hook "$seed_hook" "$seed_token" "$seed_tenant" || { say "the seed hook failed (exit $?): the drill stops before the upgrade"; exit 1; }
+fi
 snapshot > "$out/before.tsv"
+# The sums of every platform table, with the API stopped so that nothing writes while they are taken (the upgrade starts it again).
+dc stop platform-api >> "$log" 2>&1 || { say "could not stop platform-api to take the table sums"; exit 1; }
+table_sums "$out/sums-before.tsv" || { say "the table sums before the upgrade could not be taken"; exit 1; }
+say "table sums before: $(wc -l < "$out/sums-before.tsv") tables"
 spans_before=$(awk -F'\t' '$1 == "otel_traces" { print $2 + 0 }' "$out/before.tsv")
 (( spans_before > 0 )) || { say "no spans stored before the upgrade: the drill would test nothing"; exit 1; }
 say "before: $(tr '\t\n' '= ' < "$out/before.tsv")"
@@ -96,11 +127,31 @@ say "upgrading in place to $to"
 git -C "$tree" checkout --detach "$to" >> "$log" 2>&1 || { say "checkout of $to failed"; exit 1; }
 bash scripts/init.sh >> "$log" 2>&1 || { say "init.sh at $to failed"; exit 1; }
 sed -i 's/^COMPOSE_PROJECT_NAME=.*/COMPOSE_PROJECT_NAME=juice-upgrade/' .env
+if [[ -n "${TO_IMAGE+x}" || -n "$to_overlay" ]]; then
+  # The stack is this checkout's compose file with the image given in place of its build, and the overlay on top. Exported, so the stack's own scripts see it too.
+  files=(docker-compose.yml)
+  if [[ -n "${TO_IMAGE+x}" ]]; then
+    printf 'services:\n  platform-api:\n    image: %s\n    build: !reset null\n' "$to_image" > docker-compose.to-image.yml
+    files+=(docker-compose.to-image.yml)
+  fi
+  [[ -n "$to_overlay" ]] && files+=("$to_overlay")
+  COMPOSE_FILE=$(for f in "${files[@]}"; do case "$f" in /* | [A-Za-z]:*) echo "$f" ;; *) echo "$(pwd -W 2>/dev/null || pwd)/$f" ;; esac; done | paste -sd,)
+  export COMPOSE_FILE COMPOSE_PATH_SEPARATOR=,
+  say "upgraded stack from: $COMPOSE_FILE"
+fi
 started=$(date +%s)
 dc up -d --build --wait --remove-orphans >> "$log" 2>&1 || { say "$to didn't start: see $log"; exit 1; }
 up_in=$(( $(date +%s) - started ))
 check "scripts/apply-clickhouse-access.sh ran (step 5 of the runbook)" 'bash scripts/apply-clickhouse-access.sh >> "$log" 2>&1'
 say "compose up to the stack up again: $up_in s"
+# The sums again, API stopped (the migrations are done: it migrates as it starts), then the API back.
+dc stop platform-api >> "$log" 2>&1 || { say "could not stop platform-api to take the table sums"; exit 1; }
+table_sums "$out/sums-after.tsv" || { say "the table sums after the upgrade could not be taken"; exit 1; }
+dc up -d --no-deps --wait platform-api >> "$log" 2>&1 || { say "platform-api didn't start again after the sums: see $log"; exit 1; }
+changes_file="$here/tests/upgrade-changed-tables.txt"
+sums_diff "$out/sums-before.tsv" "$out/sums-after.tsv" "$changes_file" > "$out/sums-diff.tsv"
+sums_fails=$(grep -c '^FAIL' "$out/sums-diff.tsv")
+check "every platform table the same row for row after the upgrade, or allowed with a reason ($(wc -l < "$out/sums-after.tsv") tables, $sums_fails failing: $(grep '^FAIL' "$out/sums-diff.tsv" | cut -f2,3 | tr '\t\n' ': ' | head -c 600))" '[[ "$sums_fails" == 0 ]]'
 
 say "sending 2 min of 1× load through the upgraded stack"
 check "the load after the upgrade sent" 'JUICE_LOCAL_DIR="$tree/deploy/local/" node "$here/scale/generate.mjs" --multiplier 1 --duration 120 --out "$out/after-load" >> "$log" 2>&1'
@@ -149,6 +200,24 @@ for _ in $(seq 1 24); do
   status=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:5180/health/platform); [[ "$status" == 200 ]] && break; sleep 5
 done
 check "/health/platform ok (HTTP $status)" '[[ "$status" == 200 ]]'
+# What the upgraded stack runs (core 2.0 M6): the external modules, and the moved features whose data has no module (unclaimed, null until the start check has answered).
+if [[ -n "${EXPECT_MODULES+x}" || -n "${EXPECT_UNCLAIMED+x}" ]]; then
+  modules_json=""; unclaimed=null
+  for _ in $(seq 1 24); do
+    modules_json=$(curl -s -H "Authorization: Bearer $token" http://localhost:5180/api/v1/modules)
+    unclaimed=$(echo "$modules_json" | json 'm => m.unclaimed == null ? "null" : [...m.unclaimed].sort().join(" ")')
+    [[ -n "$modules_json" && "$unclaimed" != null ]] && break; sleep 5
+  done
+  if [[ -n "${EXPECT_MODULES+x}" ]]; then
+    have=$(echo "$modules_json" | json 'm => m.items.filter(i => i.kind === "module").map(i => i.name).sort().join(" ")')
+    want=$(tr ' ' '\n' <<< "$EXPECT_MODULES" | sed '/^$/d' | LC_ALL=C sort | paste -sd' ')
+    check "/api/v1/modules lists exactly the expected modules (${have:-none}; expected ${want:-none})" '[[ "$have" == "$want" ]]'
+  fi
+  if [[ -n "${EXPECT_UNCLAIMED+x}" ]]; then
+    want=$(tr ' ' '\n' <<< "$EXPECT_UNCLAIMED" | sed '/^$/d' | LC_ALL=C sort | paste -sd' ')
+    check "unclaimed is exactly the expected moved features (${unclaimed/null/not answered}; expected ${want:-none})" '[[ "$unclaimed" == "$want" ]]'
+  fi
+fi
 # The API reports as service.name juice-observability-platform (PlatformTelemetry.ServiceName), the Collector's self-scrape as otel-collector.
 leaked=$(pg "SELECT count(*) FROM services WHERE name LIKE 'juice-observability%' OR name LIKE 'otel%' OR namespace LIKE 'juice%'")
 check "the platform's own telemetry isn't in the tenant's inventory ($leaked services)" '[[ "$leaked" == 0 ]]'

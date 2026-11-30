@@ -1,0 +1,117 @@
+// node --test deploy/local/tests/drill-lib.test.mjs : the upgrade drill's table sums and hooks (drill-lib.sh, upgrade-drill.sh), without a stack.
+// The sums_sql test starts a throwaway PostgreSQL container of its own (never the stack's) and is skipped when docker can't.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, writeFileSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const lib = join(here, 'drill-lib.sh').replaceAll('\\', '/');
+const bash = (script, env = {}) => spawnSync('bash', ['-c', script], { encoding: 'utf8', env: { ...process.env, ...env } });
+const tmp = () => mkdtempSync(join(tmpdir(), 'drill-')).replaceAll('\\', '/');
+const tsv = rows => rows.map(r => r.join('\t')).join('\n') + '\n';
+function diff(before, after, allow = '') {
+  const d = tmp();
+  writeFileSync(`${d}/b.tsv`, before); writeFileSync(`${d}/a.tsv`, after); writeFileSync(`${d}/allow.txt`, allow);
+  const r = bash(`log=/dev/null; source ${lib}; sums_diff ${d}/b.tsv ${d}/a.tsv ${d}/allow.txt`);
+  return { code: r.status, lines: r.stdout.trim().split('\n').filter(Boolean), err: r.stderr };
+}
+
+test('Table_sum_changed_row_fails', () => {
+  const r = diff(tsv([['public.a', '2', 'aaa'], ['public.b', '1', 'bbb']]), tsv([['public.a', '2', 'aaa'], ['public.b', '1', 'bbX']]));
+  assert.equal(r.code, 1); assert.deepEqual(r.lines, ['FAIL\tCHANGED\tpublic.b']);
+  const same = diff(tsv([['public.a', '2', 'aaa']]), tsv([['public.a', '2', 'aaa']]));
+  assert.equal(same.code, 0); assert.deepEqual(same.lines, []);
+});
+test('Table_dropped_fails_even_if_allowlisted', () => {
+  const r = diff(tsv([['public.a', '2', 'aaa'], ['public.gone', '1', 'g']]), tsv([['public.a', '2', 'aaa']]), 'public.gone  the table was removed on purpose\n');
+  assert.equal(r.code, 1); assert.deepEqual(r.lines, ['FAIL\tDROPPED\tpublic.gone']);
+});
+test('New_table_ok', () => {
+  const r = diff(tsv([['public.a', '2', 'aaa']]), tsv([['public.a', '2', 'aaa'], ['public.new', '0', '']]));
+  assert.equal(r.code, 0); assert.deepEqual(r.lines, ['OK\tNEW\tpublic.new']);
+});
+test('Allowlisted_change_ok_with_crlf_and_trailing_space', () => {
+  const r = diff(tsv([['public.a', '2', 'aaa']]).replaceAll('\n', '\r\n'), tsv([['public.a', '3', 'bbb']]).replaceAll('\n', ' \r\n'),
+    '# why\r\npublic.a  a column was added by the 2.0 migrations   \r\n');
+  assert.equal(r.code, 0, r.lines.join('|')); assert.deepEqual(r.lines, ['OK\tALLOWED\tpublic.a\ta column was added by the 2.0 migrations']);
+});
+test('An_allow_entry_with_no_reason_fails_and_an_empty_sum_is_unreadable', () => {
+  assert.equal(diff(tsv([['public.a', '2', 'aaa']]), tsv([['public.a', '3', 'bbb']]), 'public.a\n').code, 1);
+  const r = diff(tsv([['public.a', '2', 'aaa']]), tsv([['public.a', '2', '']]));
+  assert.equal(r.code, 1); assert.deepEqual(r.lines, ['FAIL\tUNREADABLE\tpublic.a']);
+});
+test('Mixed_case_quoted_table_names_compared_exactly', () => {
+  // "Public.Users" and public.users are different tables; an allow entry for one doesn't cover the other.
+  const r = diff(tsv([['public.Users', '1', 'a'], ['public.users', '1', 'b']]), tsv([['public.Users', '1', 'a'], ['public.users', '1', 'c']]), 'public.Users  not this one\n');
+  assert.equal(r.code, 1); assert.deepEqual(r.lines, ['FAIL\tCHANGED\tpublic.users']);
+});
+
+test('Seed_hook_nonzero_stops_drill_before_upgrade', () => {
+  const d = tmp();
+  writeFileSync(`${d}/ok.sh`, 'echo "seen $DRILL_API_URL $DRILL_TOKEN $DRILL_TENANT_ID"\n');
+  writeFileSync(`${d}/bad.sh`, 'echo failing; exit 7\n');
+  const run = hook => bash(`out=${d}; log=${d}/log; tree=${d}/t; from=api-1.3.1; source ${lib}; run_seed_hook ${d}/${hook} tok ten; echo "code=$?"`);
+  assert.match(run('ok.sh').stdout, /code=0/);
+  assert.match(readFileSync(`${d}/log`, 'utf8'), /seen http:\/\/localhost:5180 tok ten/);
+  assert.match(run('bad.sh').stdout, /code=7/);
+  // The drill treats a non-zero code as a stop, and does it before the upgrade begins.
+  const drill = readFileSync(join(here, 'upgrade-drill.sh'), 'utf8');
+  const hook = drill.indexOf('run_seed_hook'), fail = drill.indexOf('the seed hook failed'), upgrade = drill.indexOf('upgrading in place to');
+  assert.ok(hook > 0 && hook < fail && fail < upgrade, 'hook, then the stop, then the upgrade');
+  assert.match(drill.slice(fail, fail + 120), /exit 1/);
+});
+
+test('TO_IMAGE_missing_refused_before_teardown', () => {
+  const r = spawnSync('bash', [join(here, 'upgrade-drill.sh')], { encoding: 'utf8', env: { ...process.env, TO_IMAGE: 'juice-drill-test-no-such-image:never', FROM: 'HEAD' } });
+  assert.equal(r.status, 2, r.stdout + r.stderr);
+  assert.match(r.stdout, /TO_IMAGE juice-drill-test-no-such-image:never is not an image/);
+  // Refused before the drill removed an earlier run's project or touched a worktree or a port.
+  assert.doesNotMatch(r.stdout, /upgrade drill:|removed|starting/);
+  const drill = readFileSync(join(here, 'upgrade-drill.sh'), 'utf8');
+  assert.ok(drill.indexOf('require_image') < drill.indexOf('remove_project juice-upgrade'));
+});
+test('TO_OVERLAY_and_SEED_HOOK_missing_are_refused', () => {
+  for (const env of [{ TO_OVERLAY: '/no/such/overlay.yml' }, { SEED_HOOK: '/no/such/seed.sh' }]) {
+    const r = spawnSync('bash', [join(here, 'upgrade-drill.sh')], { encoding: 'utf8', env: { ...process.env, FROM: 'HEAD', ...env } });
+    assert.equal(r.status, 2, r.stdout + r.stderr); assert.match(r.stdout, /does not exist/);
+  }
+});
+
+const dockerOk = spawnSync('docker', ['image', 'inspect', 'postgres:17.10-alpine'], { encoding: 'utf8' }).status === 0;
+test('sums_sql_covers_nulls_bytea_order_and_mixed_case_in_real_postgres', { skip: !dockerOk && 'no docker or postgres:17.10-alpine image' }, () => {
+  const name = `juice-gate-sums-${process.pid}`;
+  const dk = (...a) => spawnSync('docker', a, { encoding: 'utf8' });
+  assert.equal(dk('run', '-d', '--rm', '--name', name, '-e', 'POSTGRES_PASSWORD=x', 'postgres:17.10-alpine').status, 0);
+  try {
+    for (let i = 0; i < 60 && dk('exec', name, 'pg_isready', '-U', 'postgres').status !== 0; i++) spawnSync('sleep', ['1']);
+    const psql = (sql, ...flags) => { const r = dk('exec', '-i', name, 'psql', '-U', 'postgres', '-v', 'ON_ERROR_STOP=1', ...flags, '-c', sql); assert.equal(r.status, 0, r.stderr); return r.stdout; };
+    const sums = () => {
+      const q = psql(bash(`source ${lib}; sums_sql`).stdout, '-At').trim();
+      return Object.fromEntries(psql(q, '-At', '-F', '\t').trim().split('\n').map(l => l.split('\t')).map(([t, n, m]) => [t, `${n}:${m}`]));
+    };
+    psql(`CREATE TABLE a (id int PRIMARY KEY, v text, b bytea);
+          CREATE TABLE "Mixed" (id int PRIMARY KEY, v text);
+          CREATE TABLE mixed (id int PRIMARY KEY, v text);
+          CREATE TABLE nopk (v text);
+          CREATE TABLE outbox (id int PRIMARY KEY);
+          INSERT INTO a VALUES (1, NULL, '\\x00ff'), (2, '', '\\x00ff');
+          INSERT INTO "Mixed" VALUES (1, 'x'); INSERT INTO mixed VALUES (1, 'x');
+          INSERT INTO nopk VALUES ('p'), ('q');`);
+    const one = sums();
+    assert.ok('public.a' in one && 'public.Mixed' in one && 'public.mixed' in one && 'public.nopk' in one, JSON.stringify(Object.keys(one)));
+    assert.ok(!('public.outbox' in one), 'transient tables are left out');
+    // Re-inserting in another order changes nothing: ordered by the key (or the row's own md5 without one).
+    psql('DELETE FROM a; INSERT INTO a VALUES (2, $$$$, $$\\x00ff$$::bytea), (1, NULL, $$\\x00ff$$::bytea); DELETE FROM nopk; INSERT INTO nopk VALUES ($$q$$), ($$p$$);');
+    assert.deepEqual(sums(), one);
+    // NULL vs empty string, a bytea byte, and one mixed-case table change only that table.
+    psql(`UPDATE a SET v = '' WHERE id = 1;`); const nullVsEmpty = sums();
+    assert.notEqual(nullVsEmpty['public.a'], one['public.a']); assert.equal(nullVsEmpty['public.nopk'], one['public.nopk']);
+    psql(`UPDATE a SET b = '\\x00fe' WHERE id = 2;`); assert.notEqual(sums()['public.a'], nullVsEmpty['public.a']);
+    psql(`UPDATE "Mixed" SET v = 'y';`); const m = sums();
+    assert.notEqual(m['public.Mixed'], one['public.Mixed']); assert.equal(m['public.mixed'], one['public.mixed']);
+  } finally { dk('rm', '-f', name); }
+});

@@ -1,0 +1,24 @@
+{
+  "multiplier": 1,
+  "duration": 2520,
+  "endpoint": "https://localhost:4318",
+  "workers": 2,
+  "seconds": 2106,
+  "spans": 2105585,
+  "points": 21065736,
+  "logs": 2105585,
+  "requests": 33690,
+  "failed": 0,
+  "refused": 0,
+  "skipped": 0,
+  "skippedLocal": 0,
+  "pointsSkipped": 0,
+  "pending": 0,
+  "crashed": 0,
+  "rates": {
+    "spans": 999.8760593129792,
+    "points": 10003.455143443538,
+    "logs": 999.8760593129792
+  },
+  "errors": {}
+}

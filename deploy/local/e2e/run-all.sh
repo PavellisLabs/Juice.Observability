@@ -5,6 +5,11 @@
 #   ONLY="rule-editor modules" ...              only these journeys (the names of console/e2e/*.mjs); SKIP_DOTNET=1 skips the .NET tests
 #   E2E_DOTNET_FULL=1 ...                       the whole test project against this stack, not only HostCollector_* and SampleService_*
 #   E2E_PROJECT=juice-obs-e2e-2 ...             the compose project name (default juice-obs-e2e; never juice-observability)
+#   API_IMAGE=<image> ...                       core 2.0 M6: platform-api runs this image (the core image, or a distribution image built from it) and the
+#                                               Dockerfile.e2e build is skipped. Refused, before the stack starts, unless `docker image inspect` finds it.
+#                                               Journeys listed in core-host-only.txt need the test module `sample`, which only the e2e build has: they are
+#                                               reported "core-host-only" and not run (never counted as passed, and not as failed either).
+#   E2E_OVERLAY=<compose file> ...              one more compose file over the stack (listener ports, TLS secrets, module settings); must exist.
 #
 # What it does:
 #   1. copies deploy/local (without .env and secrets) into build/e2e/<project>/ and runs scripts/init.sh there: the stack's secrets, its CA and its
@@ -27,6 +32,14 @@ repo_native="$(cd "$repo" && (pwd -W 2>/dev/null || pwd))"
 project="${E2E_PROJECT:-juice-obs-e2e}"
 [[ "$project" =~ ^[a-z0-9][a-z0-9_-]*$ ]] || { echo "bad E2E_PROJECT: $project" >&2; exit 2; }
 [[ "$project" != juice-observability && "$project" != juice-dev ]] || { echo "E2E_PROJECT $project is the shared stack's: refusing" >&2; exit 2; }
+# The hooks, checked before anything is created or started.
+if [[ -n "${API_IMAGE+x}" ]]; then
+  [[ -n "$API_IMAGE" ]] && docker image inspect "$API_IMAGE" >/dev/null 2>&1 || { echo "API_IMAGE '${API_IMAGE}' is not an image on this machine (docker image inspect failed): build or pull it first" >&2; exit 2; }
+fi
+if [[ -n "${E2E_OVERLAY+x}" ]]; then
+  [[ -n "$E2E_OVERLAY" && -f "$E2E_OVERLAY" ]] || { echo "E2E_OVERLAY '${E2E_OVERLAY}' does not exist" >&2; exit 2; }
+  E2E_OVERLAY="$(cd "$(dirname "$E2E_OVERLAY")" && pwd)/$(basename "$E2E_OVERLAY")"
+fi
 run="$repo/build/e2e/$project"
 run_native="$(mkdir -p "$run" && cd "$run" && (pwd -W 2>/dev/null || pwd))"
 logs="$run/logs"
@@ -51,9 +64,15 @@ find_realm() {
 }
 realm="$(find_realm)"
 [[ -f "$realm" ]] || { echo "dev-infra's keycloak/juice-realm.json not found: set JUICE_DEV_INFRA" >&2; exit 2; }
-: "${GITHUB_PACKAGE_USERNAME:?the image build needs GITHUB_PACKAGE_USERNAME and GITHUB_PACKAGE_TOKEN}"
-: "${GITHUB_PACKAGE_TOKEN:?the image build needs GITHUB_PACKAGE_USERNAME and GITHUB_PACKAGE_TOKEN}"
-export GITHUB_PACKAGE_USERNAME GITHUB_PACKAGE_TOKEN
+# The image build and the gated .NET tests restore the GitHub Packages feed (until every pin is stable); with API_IMAGE and SKIP_DOTNET=1 neither runs.
+if [[ -z "${API_IMAGE+x}" || "${SKIP_DOTNET:-}" != 1 ]]; then
+  : "${GITHUB_PACKAGE_USERNAME:?the image build needs GITHUB_PACKAGE_USERNAME and GITHUB_PACKAGE_TOKEN}"
+  : "${GITHUB_PACKAGE_TOKEN:?the image build needs GITHUB_PACKAGE_USERNAME and GITHUB_PACKAGE_TOKEN}"
+  export GITHUB_PACKAGE_USERNAME GITHUB_PACKAGE_TOKEN
+else
+  # The compose file names both as secrets of the API build: values the image-only run never reads.
+  export GITHUB_PACKAGE_USERNAME=unused GITHUB_PACKAGE_TOKEN=unused
+fi
 
 mkdir -p "$logs"
 : > "$summary"
@@ -152,6 +171,19 @@ fs.writeFileSync(dst, JSON.stringify(realm, null, 2));' "$(native "$realm")" "$r
 
 # ── 2. Start it ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
+# The hooks as compose files: the stack folder's own pair, then the image in place of the build, then the overlay. COMPOSE_FILE (exported) is what every
+# `docker compose` in this run sees, the journeys' and scripts' included; absolute paths, and a separator that can't clash with a drive letter.
+if [[ -n "${API_IMAGE+x}" || -n "${E2E_OVERLAY+x}" ]]; then
+  compose_files=("$run_native/docker-compose.yml" "$run_native/docker-compose.override.yml")
+  if [[ -n "${API_IMAGE+x}" ]]; then
+    printf 'services:\n  platform-api:\n    image: %s\n    build: !reset null\n' "$API_IMAGE" > "$run/docker-compose.api-image.yml"
+    compose_files+=("$run_native/docker-compose.api-image.yml")
+    echo "== platform-api runs $API_IMAGE (no build)"
+  fi
+  [[ -n "${E2E_OVERLAY+x}" ]] && { compose_files+=("$(native "$E2E_OVERLAY")"); echo "== overlay $E2E_OVERLAY"; }
+  export COMPOSE_PATH_SEPARATOR='|' COMPOSE_FILE="$(IFS='|'; echo "${compose_files[*]}")"
+fi
+
 echo "== docker compose up (project $project; the first build takes minutes)"
 stack --profile platform --profile host --profile sample --profile test --profile grafana up -d --build --wait --wait-timeout 900 >"$logs/up.log" 2>&1
 if [[ $? -ne 0 ]]; then
@@ -221,6 +253,11 @@ say ""
 say "== journeys (exit code; 0 = pass)"
 for j in "${journeys[@]}"; do
   [[ -f "e2e/$j.mjs" ]] || { say "$j exit=missing"; fails=$((fails+1)); continue; }
+  # On a given image (API_IMAGE) the test module `sample` isn't there: its journeys are the e2e image's, listed in core-host-only.txt. Said, never counted as a pass.
+  if [[ -n "${API_IMAGE+x}" ]] && grep -qxF "$j" <(sed -e 's/[[:space:]]*#.*//' -e 's/[[:space:]]*$//' "$here/core-host-only.txt"); then
+    say "$j exit=core-host-only (needs the test module sample, which a given image does not carry)"
+    continue
+  fi
   started=$SECONDS
   timeout 1500 node "e2e/$j.mjs" >"$logs/$j.log" 2>&1
   code=$?

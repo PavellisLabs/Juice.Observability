@@ -1,0 +1,2 @@
+{ "multiplier": 1, "ceiling": "", "search_rate": 2, "rules": 50, "slos": 50, "skipped": [""], "seconds": 1800, "warmup": 300, "run": "dad8251e", "project": "juice-scale", "commit": "5967929",
+  "host_cores": 24, "docker_cpus": 24, "docker_mem_bytes": 33427488768 }
