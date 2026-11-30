@@ -94,7 +94,7 @@ export class LinkPipe implements PipeTransform {
 }
 
 /**
- * Whether the signed-in user has the admin role, which the API requires to change a rule or an integration, and a module's pages (the escalation selection) ask for too. The host answers it from its
+ * Whether the signed-in user has the admin role, which the API requires to change a rule or an integration, and a module's pages (such as the escalation module's) ask for too. The host answers it from its
  * sign-in (Console: the access token's role claim, `auth.roleClaim` in `config.json`, default `roles`, which must match the API's
  * `Auth:RoleClaim`); the default is
  * true, which hides nothing, and the API still refuses a non-admin with 403.
