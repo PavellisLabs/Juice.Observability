@@ -58,7 +58,10 @@ export const ALERT_NOTIFICATIONS_MENU_ID = 'observability-alert-notifications';
  */
 export function alertNotificationsGroup(items: Menus): Menus[number] {
   const flat = items.flatMap(item => (item.children?.length ? item.children : [item]));
-  const children: Menus = flat.map(({ shortcut: _, children: __, ...item }) => ({ ...item, id: `notifications-admin-${item.id}` }));
+  // `canDisplay` goes too: @juice-js/notifications-admin 0.2 items carry function guards, which juice-core 2.4.1 cannot evaluate (it takes every
+  // function for a class to inject, and the whole menu fails with NG0201). The host narrows the pages with `pages` (notificationsAdminMenus), and
+  // the page guard still refuses a page the deployment lacks.
+  const children: Menus = flat.map(({ shortcut: _, children: __, canDisplay: ___, ...item }) => ({ ...item, id: `notifications-admin-${item.id}` }));
   return { id: ALERT_NOTIFICATIONS_MENU_ID, label: 'Alert notifications', icon: 'campaign', routerLink: children[0].routerLink,
     replaceChildRouterLink: false, children };
 }
