@@ -165,6 +165,19 @@ jobs:
       - run: docker pull -q postgres:17.10-alpine   # the table sums are tried on a throwaway server (deploy/local/tests/drill-lib.test.mjs)
       - run: node --test deploy/local/scale/*.test.mjs deploy/local/tests/*.test.mjs deploy/local/e2e/*.test.mjs
 
+  # The documentation: every relative link and anchor resolves, and every feature the README lists is named in docs/public-core.md.
+  docs:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node --test build/check-doc-links.test.mjs
+      - run: node build/check-doc-links.mjs
+
   # Juice.Observability.* and the tests (integration tests skip themselves: no local stack on the runner)
   dotnet:
     permissions:

@@ -64,7 +64,7 @@ folder `Modules:integrations:SecretDirectory`, links resolved). Resolved values 
 not a value inside a larger encoded blob, a partial echo, or one the plugin splits or hashes, and a plugin that injects its own `ILogger<T>`
 instead of using the context's logger bypasses it. Do not give a plugin a secret you would not give its author.
 
-**Upgrading from 1.x.** 2.0 removes the legacy webhooks, the shadow run and the migration tool on purpose, so nothing in the old
+**Upgrading from 1.x** (the whole upgrade, with and without the private modules, is [below](#upgrading-from-1x-to-20)). 2.0 removes the legacy webhooks, the shadow run and the migration tool on purpose, so nothing in the old
 configuration is ignored: each of these refuses the start, with a message that names the key that replaces it.
 
 | Refused | Use instead |
@@ -328,6 +328,98 @@ pipeline stops getting notifications out. The alarm never goes through the pipel
   - **Reconcile:** whichever replica takes the alarm's lease (at start, or on a failover) first tells every cause as it stands, `firing` or
     `resolved`, with `reconcile: true`. A `resolved` for a cause that isn't open is a no-op, so a receiver can always act on it.
   - Each post has a fresh `webhook-id`: dedupe on it, as for webhooks.
+
+## Images
+
+Two kinds of image carry 2.0. Neither holds a secret, and neither loads code at run time: the host lists its modules in code, so what an image
+runs is what was compiled into it.
+
+| Image | Holds | Where | Who can pull |
+|---|---|---|---|
+| **Core image** | the public core, no modules | `ghcr.io/pavellislabs/juice-observability` | anyone |
+| **Distribution image** | the core plus the private modules of the editions you license, compiled in | a private package of the edition's registry | licensed customers |
+
+**Tags.** A stable release carries `X.Y.Z`, `X.Y` and `latest`; `latest` and `X.Y` move only when that release is the newest stable one, so
+a patch of an older line never takes them back. A prerelease (`2.0.0-rc.1`) carries only its exact version. The release notes of each release give its
+image digests, and a production deployment should pin the digest, not a tag.
+
+**Verify before you run.** The core image is built from the commit of its `api-*` release tag by the release workflow and signed keyless with
+cosign: the signature names that workflow and tag, not a person or a key.
+
+```bash
+cosign verify ghcr.io/pavellislabs/juice-observability:2.0.0 \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  --certificate-identity-regexp '^https://github\.com/PavellisLabs/Juice\.Observability/\.github/workflows/release\.yml@refs/tags/api-'
+```
+
+The SBOM (SPDX) and the build provenance (SLSA) are attached to the image and can be read from the registry:
+
+```bash
+docker buildx imagetools inspect ghcr.io/pavellislabs/juice-observability:2.0.0 --format '{{ json .SBOM }}'
+docker buildx imagetools inspect ghcr.io/pavellislabs/juice-observability:2.0.0 --format '{{ json .Provenance }}'
+```
+
+A distribution image is signed with a key the edition publishes (a keyless signature would name a private repository in a public log), so it is
+verified with `cosign verify --key <the edition's public key> <image>`; the key comes with your licence (`TBD (owner)`: where it is published).
+Its labels give the version of every component, the core's included: read them with `docker inspect --format '{{ json .Config.Labels }}' <image>`.
+
+**What the images share.** Both run as a non-root user, listen on 8080, serve the Console from the same origin and answer `/health/ready`. The
+image is the API and its workers; ClickHouse, PostgreSQL, the Collector and the identity provider stay outside it, as in [Install](#install).
+A site mounts its own `wwwroot/config.json` over the Console's ([configuration](#configuration)). `GET /api/v1/modules` says which image it is: the core
+image lists no module but `core` and `integrations`.
+
+Building the image yourself from this repository is `docker build .` at the root. While the Juice.Notifications packages are prereleases, the build
+needs the GitHub Packages credentials that [Install](#install) names; the published core image is built from stable pins only.
+
+## Upgrading from 1.x to 2.0
+
+2.0 removes features from the public core on purpose (see the [release notes](release-notes-2.0.md)), so there are two ways to upgrade a 1.x
+installation, and the choice is whether it uses what moved: SLOs, correlation suggestions, the capacity view and load runs, escalation with Slack and
+Teams, and agents. Both keep every row of the platform database.
+
+**Before either:** take a backup (`scripts/backup.sh` and `scripts/backup-telemetry.sh`), read the table of refused 1.x keys under
+[Install](#install) and fix your configuration, run `scripts/init.sh` for the integration token file ([below](#upgrading-to-20-the-integration-token-file)), and
+read [Upgrading and rolling back](#upgrading-and-rolling-back). The API applies its migrations on start (`Database:Migrate`), and a database that belongs to another
+tenant is refused.
+
+### With the modules
+
+Run a **distribution image** from the edition you license, or your own host that adds the modules' packages (`builder.AddObservabilityModule<T>()`,
+[extensibility](extensibility.md)). A module declares the core versions it supports, and a host outside the range refuses to start before it is built.
+
+- Each module's first migration **adopts** the tables 1.x created, keeping their names and data. It does nothing to a table that exists and creates it when it
+  doesn't, so the same migration serves an upgrade and a fresh install. Ownership of the tables moves to the module; the bytes don't.
+- `GET /api/v1/modules` lists the modules, and `unclaimed` is empty.
+- **Agents.** Agents already enrolled keep working against a distribution that includes the agents module: the agent protocol and its port are the
+  module's and unchanged, so there is no re-enrolment.
+- **Settings keep their names.** `Capacity:*`, `Agents:*`, `ActionApproval:*` and `Notifications:*` mean what they meant. The `Modules:<name>:Internal` switches of
+  the 2.0 alphas are removed and ignored.
+- **URLs.** The API routes of the moved features changed ([release notes](release-notes-2.0.md#url-changes)); the Console's routes did not.
+
+### Without the modules
+
+Run the **core image**, or a host built from the core's packages alone. It starts and runs, and leaves the moved features' tables untouched:
+
+- **Nothing is dropped, read or changed.** `slos`, `slo_versions`, `slo_buckets`, `slo_days`, `slo_hours`, `correlation_decisions`, `load_runs`,
+  `escalation_policies`, `agents`, `agent_enrollment_tokens`, `agent_enrollment_failures`, `agent_commands`, `agent_bundles` and `action_requests` stay as 1.x left them.
+- **`unclaimed`.** `GET /api/v1/modules` lists each moved feature that has rows under `unclaimed` (`slos`, `correlation`, `capacity`, `escalation`, `agents`),
+  and the log says so once at start, naming the tables. The list is null until the check at start has answered, and when the database could not be read: unknown, not empty.
+- **Rules of a template no module runs** (an SLO burn rule, for example) are kept, shown as *template not installed*, and not evaluated; their open alerts are
+  held as they are. Route or silence them, or add the module.
+- **Escalation and chat.** No alert escalates, and a Slack or Teams integration reads unavailable ("provider not installed") and fails its deliveries;
+  see [Escalation](#escalation).
+- **Agents: the refusal.** A host with `Agents:Enabled=true` and no agents module **refuses to start**, so an enrolled agent is never left half-trusted. The
+  message reads: *Agents:Enabled is true and this host has no 'agents' module. Install and add the agents module, or set Agents:Enabled to false.* Take
+  `Agents:Enabled` out of the configuration, or add the module. See [Juice Agents](#juice-agents).
+- **Approvals** in the Console's inbox answer `interaction_unhandled`; pending action requests stay pending.
+
+Adding a module later is the first path: the module adopts the rows as they are. Going the other way costs no data either, but the moved features stop.
+
+### Rolling back to 1.x
+
+Roll back by restoring the backup you took before upgrading. 2.0's migrations drop the legacy notification tables (`RemoveLegacyNotifications`,
+[above](#install)), so a 1.x build can't run on an upgraded database. 1.x stays MIT, and the 1.x support window is `TBD (owner)` (recommendation: six
+months of security fixes after 2.0.0, from the last 1.x branch).
 
 ## Upgrading to 2.0: the integration token file
 

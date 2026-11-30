@@ -1,7 +1,8 @@
 # Load testing with the platform
 
-A guide for teams that want to know how much traffic their services can take and what breaks first. The
-[README](../README.md#load-test-runs) has the API and the exact limit conditions; this page explains the idea and how to use it well.
+A guide for teams that want to know how much traffic their services can take and what breaks first. It is kept here as the 1.x guide: load runs
+moved out of the public core in 2.0 (see [what's in the public core](public-core.md)), and the capacity module's own guide has the API under
+`/capacity/` and the exact limit conditions. This page explains the idea and how to use it well.
 
 ## The idea in one paragraph
 

@@ -2,9 +2,36 @@
 
 Turns telemetry from Juice services into a resource model, health, rules, alerts and investigation workflows.
 
+This repository is the **public core** (MIT) of Juice Observability 2.0: what one site needs to collect telemetry, see health, be alerted and stay
+secure, offline, plus the extension points that private modules plug into. See [what's in the public core](docs/public-core.md) and the
+[2.0 release notes](docs/release-notes-2.0.md). Releases up to the last 1.x stay MIT and include the features that 2.0 moved out.
+
+## Features
+
+- **Telemetry ingest**: OTLP through the Collector, the only ingestion point, with tenant stamping and redaction.
+- **Discovery and the resource model**: applications, services, instances, environments, hosts, containers, pods, messaging destinations and databases, found from telemetry.
+- **Health**: instances, services, applications and hosts, with reasons and freshness.
+- **Topology**: observed and inferred dependencies, with their evidence.
+- **Rules and alerts**: ErrorRate, LatencyP95, ThroughputAbsent, HostMemory, HostCpu, HostDisk, MetricThreshold and the Juice signal pack's rules, with a rule editor; alert lifecycle and acknowledgement.
+- **Silences**: silences and maintenance windows.
+- **Incidents**: basic incidents that group alerts.
+- **Change events and the timeline**: changes from telemetry or a pipeline, and the related changes on an alert.
+- **Notifications**: signed webhook and email through the embedded Juice.Notifications pipeline, with its admin pages and the Console's inbox.
+- **Telemetry search**: traces, logs and metrics.
+- **Console**: the product UI, built from the installed modules.
+- **Platform self-observation**: self-metrics, worker heartbeats and `/health/platform`.
+- **Security basics**: any OpenID Connect provider, roles, tenant isolation and audit records.
+- **Operations**: backup and restore, the compose deployment, the upgrade drill and the scale harness.
+- **Integration instances**: instances, external references and mappings, ingest and an outbound client for integration plugins.
+- **Grafana integration**: optional links to a Grafana overview.
+
+SLOs, correlation suggestions, the capacity view and load runs, escalation with Slack and Teams, and agents with approvals are not in this repository: they
+are modules of the private Observability Pro and Observability Agent editions, compiled into a distribution's image. `GET /api/v1/modules` lists what a
+site runs.
+
 | Path | Contents |
 |---|---|
-| [`docs/`](docs) | [Architecture diagram](docs/architecture.md), [requirements and architecture](docs/observability-platform-requirements.md), [phased roadmap](docs/observability-platform-roadmap.md), [Phase 0 decisions](docs/phase-0-decisions.md), [deployment guide](docs/deployment.md), [runbook](docs/runbook.md), [load testing guide](docs/load-testing.md), [MVP acceptance](docs/mvp-acceptance.md), [Juice 10.8 telemetry baseline](docs/juice-opentelemetry-10.8-current-state.md), [telemetry requirements for any OpenTelemetry service](docs/telemetry-requirements.md), [signal packs](docs/signal-packs.md) |
+| [`docs/`](docs) | [Architecture diagram](docs/architecture.md), [what's in the public core](docs/public-core.md), [2.0 release notes](docs/release-notes-2.0.md), [2.0 acceptance](docs/core-2.0-acceptance.md), [requirements and architecture](docs/observability-platform-requirements.md), [phased roadmap](docs/observability-platform-roadmap.md), [Phase 0 decisions](docs/phase-0-decisions.md), [deployment guide](docs/deployment.md), [runbook](docs/runbook.md), [MVP acceptance](docs/mvp-acceptance.md), [Juice 10.8 telemetry baseline](docs/juice-opentelemetry-10.8-current-state.md), [telemetry requirements for any OpenTelemetry service](docs/telemetry-requirements.md), [signal packs](docs/signal-packs.md), [extending with modules](docs/extensibility.md) |
 | [`console/`](console) | **Juice Console**, the product UI (Angular 22, `juice-layout`): services, operations, traces, logs, metrics, topology, resources, alerts, rules. The pages are the `@juice-js/observability` library (`console/projects`); served by the API image; reads only the Juice API |
 | [`deploy/local/`](deploy/local/README.md) | Local single-tenant stack: OpenTelemetry Collector, ClickHouse, PostgreSQL, Keycloak, optional Grafana, with integration and load tests |
 | `src/Juice.Observability.Data` | PostgreSQL domain model (EF Core) and migrations |
@@ -43,7 +70,7 @@ Besides the image, the platform ships as libraries for a host app of the custome
 
 | Package | Feed | Contents |
 |---|---|---|
-| `Juice.Observability.Api` (NuGet) | nuget.org; alpha/beta on GitHub Packages | `AddJuiceObservabilityFiles()`, `AddJuiceObservability()`, `MapJuiceObservability()`: the API, the workers, auth and health checks. Depends on `.Data`, `.Discovery`, `.Health`, `.Rules`, `.Notifications`, also published |
+| `Juice.Observability.Api` (NuGet) | nuget.org; alpha/beta on GitHub Packages | `AddJuiceObservabilityFiles()`, `AddJuiceObservability()`, `MapJuiceObservability()`: the API, the workers, auth and health checks. Depends on `.Extensibility` (the module contracts), `.Data`, `.Discovery`, `.Health`, `.Rules`, `.Notifications`, also published |
 | `@juice-js/observability` (npm) | npmjs | `provideJuiceObservability()`, `OBSERVABILITY_ROUTES`, `observabilityMenus()` and the page styles ([usage](console/projects/juice-js/observability/README.md)) |
 
 `src/Juice.Observability.Host` and `console/src` are the reference host and app: they use the packages the way a
@@ -97,6 +124,7 @@ page's `nextCursor`).
 |---|---|
 | `GET /api/v1/tenants` | the caller's tenant (from its `platform_tenant` claim) |
 | `GET /api/v1/signal-packs` | the [signal packs](docs/signal-packs.md) the deployment reads, whether each is on, and the names it reads |
+| `GET /api/v1/modules` | the core's version and the modules this site runs, with the moved features that hold rows and have no module (`unclaimed`); any platform role |
 | `GET /api/v1/tenants/{tenantId}/applications` | applications with their service counts |
 | `GET /api/v1/tenants/{tenantId}/resources?type=&retired=` | services first, then hosts, containers, pods, messaging destinations and databases; retired services only with `retired=true`, with their `retiredAt` |
 | `GET /api/v1/tenants/{tenantId}/resources/{id}` | a service with its instances (and `retiredAt` once retired), or a resource (a host lists the instances on it) |
@@ -221,12 +249,12 @@ It writes one current snapshot per subject, and a transition only when the state
 
 ## Rules and alerts
 
-Rules are deployment configuration. `Rules:File` names a JSON file (`deploy/local/rules.json`) that is validated and
-loaded at startup:
+Rules come from deployment configuration, or from admins through the API and the Console. `Rules:File` names a JSON file
+(`deploy/local/rules.json`) that is validated and loaded at startup:
 
 - an invalid rule stops the host;
 - each create, update or disable writes an audit record (actor `deployment-config`);
-- the API only reads rules.
+- a rule belongs to the side that created it ([runbook](docs/runbook.md#change-rules-endpoints-or-the-allowlist)).
 
 | Template | Value (fires above, except ThroughputAbsent) |
 |---|---|
@@ -235,6 +263,9 @@ loaded at startup:
 | `ThroughputAbsent` | requests in the window, for services with traffic in the hour before (fires at or below) |
 | `DeliveryFailureRate` | increase of `juice.delivery.failures` / `juice.delivery.attempts`; from a service on Juice before 10.14.0, of `delivery_failure_total` / `delivery_attempt_total` |
 | `HostMemory` | used / total memory from host metrics |
+| `HostCpu` | CPU use of a host, from the host Collector's `cpu` scraper |
+| `HostDisk` | the fullest read-write mount of a host, from the host Collector's `filesystem` scraper |
+| `MetricThreshold` | any gauge, sum or histogram a service sends, against a fixed threshold |
 | `MediatorErrors` | errors in the window: increase of `juice.mediator.errors` |
 | `ConsumerFailures` | failed messages in the window: increase of `juice.messaging.consumed` with `juice.dispatch.result = failure` |
 
@@ -301,47 +332,6 @@ curl -X POST "$PLATFORM_URL/api/v1/tenants/$TENANT_ID/changes" -H "Authorization
 
 This is a reading order, not a diagnosis. Being close in time is correlation, and the API and the Console say so wherever these are shown.
 
-## Load test runs
-
-Load runs, with the capacity calculator and the capacity panel, are the capacity module's (core 2.0): `GET /api/v1/modules` lists whether this site has it. A core-only
-site has no `/capacity/…` routes and no Load runs page, and keeps its `load_runs` rows untouched, listed as unclaimed. With the module, the API lives under
-`/api/v1/tenants/{tenantId}/capacity/` (`load-runs`, `load-runs/{id}/end`, `load-runs/{id}/results`, `services/{serviceId}`, and `platform`).
-
-The platform generates no load. A load test marks its window, and the Console's Load runs page reads each service's telemetry from it,
-compares runs, and shows where a service started to struggle, which everyday traffic can't reveal. Marking needs a token with the
-operator or admin role. The [load testing guide](docs/load-testing.md) explains how to scope and write tests. With k6:
-
-```javascript
-import http from 'k6/http';
-
-const runs = `${__ENV.PLATFORM_URL}/api/v1/tenants/${__ENV.TENANT_ID}/capacity/load-runs`;
-const headers = { Authorization: `Bearer ${__ENV.PLATFORM_TOKEN}`, 'Content-Type': 'application/json' };
-
-export const options = { stages: [{ duration: '5m', target: 50 }, { duration: '5m', target: 200 }] };
-
-export function setup() {
-  const body = JSON.stringify({ name: 'checkout, up to 200 users', environment: 'staging' });
-  return http.post(runs, body, { headers }).json();
-}
-
-export default function () { http.get(__ENV.TARGET_URL); }
-
-export function teardown(run) { http.post(`${runs}/${run.id}/end`, null, { headers }); }
-```
-
-A run with no end, because the test died, is read up to now. A limit is the first time step of two in a row where one of these holds:
-
-| Limit | Condition |
-|---|---|
-| `latency` | p95 at least twice the fastest step in the quieter half of the run, and at least 50 ms more |
-| `consumer-busy` | an instance spent at least 90 % of the time handling messages. A message's wait in its queue isn't in its span, so this limit doesn't show in latency |
-| `queue` | at least 10 work items waiting for a thread (`dotnet.thread_pool.queue.length`) |
-| `errors` | error rate at least 5 %, and 4 points above the quiet quarter's |
-| `backlog` | outbox messages created but not delivered still growing, at least 10 and 5 % of those created. Includes rolled-back messages |
-
-Figures come from spans, so they undercount if traces are sampled. Steps the window cuts short are left out, and a step runs from 15 s
-to an hour by the run's length. The broker's own queue depth and the database aren't measured.
-
 ## Webhooks
 
 When an alert fires, or resolves after firing, the platform writes one request to the embedded notification pipeline in the same
@@ -357,9 +347,19 @@ twice. The pipeline routes it to the endpoints its routes name.
 
 Configuration, secrets and receiver guidance are in [docs/deployment.md](docs/deployment.md).
 
-## Juice Agent
+## Modules
 
-Agents, action requests, approvals, remediation and diagnostic bundles are the `agents` module (core 2.0), in a separate private repository: the agent API's listener, the `juice-agent` binary and its Console pages are not in this one. A host with `Agents:Enabled=true` and no `agents` module refuses to start. The tables keep their rows ([docs/deployment.md](docs/deployment.md#juice-agents)).
+What 2.0 moved out of this repository is built in the private editions, as modules a distribution compiles in. A site's modules are listed by
+`GET /api/v1/modules`, and a moved feature whose tables hold rows but has no module is listed under `unclaimed`: the core keeps the rows and never
+reads, changes or drops them.
+
+| Feature | Edition |
+|---|---|
+| SLOs and burn alerts, correlation suggestions, the capacity view and load runs, escalation with Slack and Teams | Observability Pro |
+| Agents, action requests, approvals, remediation and diagnostic bundles | Observability Agent |
+
+A host with `Agents:Enabled=true` and no agents module refuses to start ([deployment](docs/deployment.md#upgrading-from-1x-to-20)). The
+[2.0 release notes](docs/release-notes-2.0.md) say what moved where and how to upgrade, with and without the modules.
 
 ## License
 
