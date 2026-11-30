@@ -5,7 +5,7 @@
 //   node e2e/platform.mjs
 // Needs the stack with the platform profile up. Screenshots land in e2e/shots/.
 import { spawn } from 'node:child_process';
-import { launch, signIn, steps, expect, finish } from './lib.mjs';
+import { launch, signIn, steps, expect, finish, isHubTransportError } from './lib.mjs';
 
 /** WorkerLease.KeyOf: FNV-1a over "juice.observability.worker:" + the worker, as a signed 64-bit number. */
 function leaseKey(worker) {
@@ -23,9 +23,14 @@ const step = steps('platform', problems);
 // and the client logs a console error while it is down or retrying. On a loaded machine a socket may fail (ERR_NO_BUFFER_SPACE, a refused upgrade): that is
 // the hub's transport, retried by the client, not what this journey checks, so it is noted, not failed. What stays a failure: any other console error, and a
 // hub that refused the person (401/403, kept by lib.mjs) or never held an open socket by the end (checked below).
-const hubTransport = /Failed to start the connection|Failed to complete negotiation|Connection disconnected|WebSocket connection to .*\/notifications\/hubs\/|ERR_NO_BUFFER_SPACE|WebSocket failed to connect/;
 const hubNoise = [];
-const onError = e => (hubTransport.test(e) ? hubNoise : problems).push(e);
+const onError = e => (isHubTransportError(e) ? hubNoise : problems).push(e);
+
+// The tolerance is the hub's alone: the same words about another URL must still fail.
+expect(!isHubTransportError('erin console: Failed to load resource: net::ERR_NO_BUFFER_SPACE [at http://localhost/api/v1/alerts]'), 'an /api/ load error is not hub noise');
+expect(!isHubTransportError('erin console: Connection disconnected. [at http://localhost/api/v1/alerts]'), 'a /api/ "Connection disconnected" is not hub noise');
+expect(isHubTransportError('erin console: Failed to load resource: net::ERR_NO_BUFFER_SPACE [at http://localhost/notifications/hubs/inbox?x=1]'), 'a hub load error is hub noise');
+expect(isHubTransportError('victor console: [2026-11-30T17:23:35.051Z] Error: Failed to start the connection: Error: x [at http://localhost/main.js]'), "SignalR's own line is hub noise");
 
 const operator = await signIn(browser, 'erin', problems, onError);
 const op = step(operator, 'operator');
@@ -74,6 +79,11 @@ await op('lease released', async () => {
   await rowIs('jc-health-healthy');
 });
 if (psql && psql.exitCode === null) psql.kill();
+
+// Whole journey, every signed-in user: the hub never refused anyone.
+for (const [who, page] of [['erin', operator], ['victor', viewer]]) {
+  if (page.hub.refused.length) problems.push(`the hub refused ${who}: ${page.hub.refused.join(', ')}`);
+}
 
 await browser.close();
 if (hubNoise.length) console.log(`hub transport errors tolerated (the client reconnects): ${hubNoise.length}\n  ${hubNoise.join('\n  ')}`);
