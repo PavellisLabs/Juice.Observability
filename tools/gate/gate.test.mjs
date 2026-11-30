@@ -128,6 +128,10 @@ test('Workflows_grant_nothing_by_default_and_pin_the_actions_of_the_release_jobs
   for (const j of jobs) assert.match(j, /permissions:/, j.split('\n')[0]);
   const release = wf('release.yml');
   assert.doesNotMatch(release, /uses: [^\n#]*@v\d/);
+  // build.yml pins by commit SHA too; only our own org's shared-workflows may stay on a ref
+  const external = [...build.matchAll(/^\s*(?:- )?uses: (\S+)/gm)].map(m => m[1]).filter(u => !u.startsWith('PavellisLabs/shared-workflows/'));
+  assert.ok(external.length > 0);
+  for (const u of external) assert.match(u, /^[\w.-]+\/[\w./-]+@[0-9a-f]{40}$/, `${u} is not pinned to a commit SHA`);
   assert.equal([...release.matchAll(/^\s*packages: write/gm)].length, 1);
 });
 
