@@ -116,9 +116,8 @@ namespace Juice.Observability.Tests
             var model = new RenderModel(ObservabilityTypes.AlertFiring, 1, "Alert firing", NotificationPriority.High, Data(firing),
                 new Dictionary<string, string>(), new Dictionary<string, string>(), Delivery: new RenderDelivery(id), Escalation: new RenderEscalation(2, "paging"));
 
+            // (The chat half is the escalation module's: An_escalated_chat_title_has_its_step.)
             Assert.Equal(legacy, await TemplateRenderer.RenderAsync(DefaultTemplates.Webhook, model, TestContext.Current.CancellationToken));
-            var chat = JsonSerializer.Deserialize<ChatContent>(ChannelContent.Chat(await TemplateRenderer.RenderAsync(DefaultTemplates.Slack, model, TestContext.Current.CancellationToken), "x", null, null))!;
-            Assert.Equal(JsonDocument.Parse(ChannelFormatter.SlackBody(NotificationView.Parse(legacy), null)).RootElement.GetProperty("blocks")[0].GetProperty("text").GetProperty("text").GetString(), chat.Title);
         }
 
         [Fact]
@@ -134,9 +133,6 @@ namespace Juice.Observability.Tests
             Assert.Equal(legacy, await TemplateRenderer.RenderAsync(DefaultTemplates.Webhook, model, TestContext.Current.CancellationToken));
         }
 
-        private static async Task<ChatContent> ChatAsync(string template, string payload)
-            => JsonSerializer.Deserialize<ChatContent>(ChannelContent.Chat(await RenderAsync(template, payload), "Alert firing", null, null))!;
-
         public static TheoryData<string, double?, string?> Cases => new()
         {
             { NotificationPlan.Firing, 0.25, null },
@@ -144,37 +140,7 @@ namespace Juice.Observability.Tests
             { NotificationPlan.Firing, 1234567.0, null },
         };
 
-        [Theory]
-        [MemberData(nameof(Cases))]
-        public async Task Slack_says_what_the_formatter_says(string @event, double? value, string? slo)
-        {
-            var (rule, alert, transition) = Alert(@event == NotificationPlan.Firing ? AlertState.Firing : AlertState.Resolved, value,
-                evidence: slo is null ? null : new() { ["slo"] = slo });
-            var payload = NotificationPlan.Payload(Guid.CreateVersion7(), @event, "t", rule, alert, transition, null);
-            var legacy = JsonDocument.Parse(ChannelFormatter.SlackBody(NotificationView.Parse(payload), null)).RootElement.GetProperty("blocks");
-
-            var chat = await ChatAsync(DefaultTemplates.Slack, payload);
-
-            Assert.Equal(legacy[0].GetProperty("text").GetProperty("text").GetString(), chat.Title);
-            // Legacy escapes for mrkdwn itself; the Slack provider escapes the plain text the same way.
-            Assert.Equal(legacy[1].GetProperty("text").GetProperty("text").GetString(), chat.Text.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;"));
-        }
-
-        [Theory]
-        [MemberData(nameof(Cases))]
-        public async Task Teams_says_what_the_formatter_says(string @event, double? value, string? slo)
-        {
-            var (rule, alert, transition) = Alert(@event == NotificationPlan.Firing ? AlertState.Firing : AlertState.Resolved, value,
-                evidence: slo is null ? null : new() { ["slo"] = slo });
-            var payload = NotificationPlan.Payload(Guid.CreateVersion7(), @event, "t", rule, alert, transition, null);
-            var card = JsonDocument.Parse(ChannelFormatter.TeamsBody(NotificationView.Parse(payload), null)).RootElement
-                .GetProperty("attachments")[0].GetProperty("content").GetProperty("body");
-
-            var chat = await ChatAsync(DefaultTemplates.Teams, payload);
-
-            Assert.Equal(card[0].GetProperty("text").GetString(), chat.Title);
-            Assert.Equal(card[1].GetProperty("text").GetString(), chat.Text);
-        }
+        // The Slack and Teams templates are the escalation module's (core 2.0 M5 D3): Slack_says_what_the_formatter_says and Teams_says_what_the_formatter_says are in its parity list.
 
         [Theory]
         [MemberData(nameof(Cases))]
@@ -206,24 +172,23 @@ namespace Juice.Observability.Tests
         }
 
         [Fact]
-        public async Task A_rule_name_cant_add_a_mail_header_or_a_second_chat_title()
+        public async Task A_rule_name_cant_add_a_mail_header()
         {
             var (rule, alert, transition) = Alert(ruleName: "Errors\r\nBcc: evil@example.com");
             var payload = NotificationPlan.Payload(Guid.CreateVersion7(), NotificationPlan.Firing, "t", rule, alert, transition, null);
 
             var email = JsonSerializer.Deserialize<EmailContent>(ChannelContent.Email(await RenderAsync(DefaultTemplates.Email, payload), "x"))!;
-            var chat = await ChatAsync(DefaultTemplates.Slack, payload);
 
+            // (The second chat title is the escalation module's: A_rule_name_cant_add_a_second_chat_title.)
             Assert.Equal("[Juice] Firing: Errors  Bcc: evil@example.com", email.Subject);
-            Assert.Equal("Firing: Errors  Bcc: evil@example.com", chat.Title);
         }
 
         [Fact]
-        public void The_declaration_has_a_template_per_legacy_channel()
+        public void The_declaration_has_a_template_per_core_channel_and_none_for_chat()
         {
             var templates = DefaultTemplates.Declaration();
-            // And the inbox's, for the people an alert names when the host's inbox is on (M54).
-            Assert.Equal(["webhook", "slack", "teams", "email", "inbox"], templates.EnumerateObject().Select(p => p.Name));
+            // And the inbox's, for the people an alert names when the host's inbox is on (M54). Slack and Teams are the escalation module's, added with AddAlertChannelTemplates.
+            Assert.Equal(["webhook", "email", "inbox"], templates.EnumerateObject().Select(p => p.Name));
         }
     }
 }

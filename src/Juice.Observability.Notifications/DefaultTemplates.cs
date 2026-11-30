@@ -1,7 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Juice.Notifications;
-using Juice.Notifications.Providers.Chat;
 
 namespace Juice.Observability.Notifications
 {
@@ -48,9 +47,6 @@ namespace Juice.Observability.Notifications
             {{~ func plain(t) ~}}
             {{~ ret clean(t).size > 300 ? ((clean(t) | string.truncate 300 "") + "…") : clean(t) ~}}
             {{~ end ~}}
-            {{~ func teams(t) ~}}
-            {{~ ret plain(t) | string.replace "[" "(" | string.replace "]" ")" ~}}
-            {{~ end ~}}
             {{~ func title_raw() ~}}
             {{~ ret (escalation ? ("Escalated (step " + escalation.step + ")") : (data.type == "alert.resolved" ? "Resolved" : "Firing")) + ": " + data.alert.ruleName ~}}
             {{~ end ~}}
@@ -68,21 +64,6 @@ namespace Juice.Observability.Notifications
             {{~ ret data.alert.rule + (data.alert.slo ? ", SLO " + data.alert.slo.key : "") ~}}
             {{~ end ~}}
 
-            """;
-
-        /// <summary>
-        /// Slack: the formatter's header and its line, <c>• *Severity* subject: value (rule)</c>. Plain text: the provider escapes it for mrkdwn,
-        /// and puts the alert's link (<c>links.self</c>) beside it.
-        /// </summary>
-        public static readonly string Slack = Functions + """
-            Title: {{ title() }}
-            • *{{ plain(data.alert.severity) }}* {{ plain(data.alert.subject) }}: {{ value() }} ({{ plain(rule_and_slo()) }})
-            """;
-
-        /// <summary>Teams: the formatter's card title and its line, <c>Severity subject: value (rule)</c>; the link is the card's action.</summary>
-        public static readonly string Teams = Functions + """
-            Title: {{ teams(title_raw()) }}
-            {{ teams(data.alert.severity) }} {{ teams(data.alert.subject) }}: {{ value() }} ({{ teams(rule_and_slo()) }})
             """;
 
         /// <summary>Email: the formatter's subject (<c>[Juice] …</c>) and body, the alert's link last when there is one.</summary>
@@ -110,23 +91,18 @@ namespace Juice.Observability.Notifications
         public static IReadOnlyDictionary<string, string> ByChannel { get; } = new Dictionary<string, string>
         {
             [Channels.Webhook] = Webhook,
-            [ChatChannels.Slack] = Slack,
-            [ChatChannels.Teams] = Teams,
             [Channels.Email] = Email,
             [Channels.Inbox] = Inbox,
         };
 
-        /// <summary><see cref="ByChannel"/> as a declaration's <c>templates</c>.</summary>
-        public static JsonElement Declaration() => Declaration(chat: true);
-
         /// <summary>
-        /// As <see cref="Declaration()"/>; without <paramref name="chat"/> the Slack and Teams templates are left out: the module that took the chat channels over
-        /// adds them (<c>AddAlertChannelTemplates</c>, core 2.0 M5).
+        /// <see cref="ByChannel"/> as a declaration's <c>templates</c>. The Slack and Teams templates are the escalation module's: it adds them to the alert types
+        /// (<c>AddAlertChannelTemplates</c>, core 2.0 M5).
         /// </summary>
-        public static JsonElement Declaration(bool chat)
+        public static JsonElement Declaration()
         {
             var templates = new JsonObject();
-            foreach (var (channel, body) in ByChannel.Where(c => chat || (c.Key != ChatChannels.Slack && c.Key != ChatChannels.Teams)))
+            foreach (var (channel, body) in ByChannel)
             {
                 templates[channel] = body;
             }

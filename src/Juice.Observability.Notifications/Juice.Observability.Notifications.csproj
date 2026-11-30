@@ -10,7 +10,6 @@
   <ItemGroup>
     <PackageReference Include="Juice.Notifications.Abstractions" />
     <PackageReference Include="Juice.Notifications.Embedded" />
-    <PackageReference Include="Juice.Notifications.Providers.Chat" />
     <!-- Hears of alert transitions from the outbox's local route. -->
     <PackageReference Include="Juice.Messaging.Local" />
   </ItemGroup>

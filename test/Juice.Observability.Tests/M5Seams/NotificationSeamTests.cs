@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using System.Text.Json;
 using Juice.Notifications;
+using Juice.Notifications.Api.Contracts;
 using Juice.Notifications.Embedded;
 using Juice.Notifications.Inbox;
 using Juice.Notifications.Types;
@@ -29,9 +30,9 @@ namespace Juice.Observability.Tests.M5Seams
     {
         private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-        private static WebApplicationBuilder Core(bool escalationOff = true)
+        private static WebApplicationBuilder Core()
         {
-            var builder = CoreHost.CreateBuilder(escalationOff ? M5.Off(CoreMovedFeatures.Escalation) : null);
+            var builder = CoreHost.CreateBuilder();
             builder.Services.AddJuiceObservability(builder.Configuration);
             return builder;
         }
@@ -129,18 +130,7 @@ namespace Juice.Observability.Tests.M5Seams
         }
 
         [Fact]
-        public void Moved_channel_is_the_cores_while_its_chat_is_on()
-        {
-            var builder = Core(escalationOff: false);
-            Assert.Contains("still provides them", Refused<SlackA>(builder));
-            // The core's own: the chat providers are registered and the alert types hold the chat templates.
-            Assert.Contains(builder.Services, d => d.ServiceType == typeof(INotificationProvider));
-            Assert.All(Embedded(builder.Services).Types.Where(t => t.Key!.StartsWith("observability.alert.", StringComparison.Ordinal)),
-                t => Assert.True(t.Templates!.Value.TryGetProperty("slack", out _) && t.Templates.Value.TryGetProperty("teams", out _)));
-        }
-
-        [Fact]
-        public void With_the_core_chat_off_the_core_registers_no_provider_and_no_chat_template()
+        public void The_core_registers_no_chat_provider_and_no_chat_template()
         {
             var builder = Core();
             Assert.DoesNotContain(builder.Services, d => d.ServiceType == typeof(INotificationProvider) && d.ImplementationType?.Namespace?.Contains("Chat", StringComparison.Ordinal) == true);
@@ -286,11 +276,50 @@ namespace Juice.Observability.Tests.M5Seams
             Assert.Contains("already registered by module 'sel-a'", Refused<SelectorB>(builder));
             Assert.Equal(before, builder.Services.Count);
             Assert.Single(builder.Services, d => d.ServiceType == typeof(IAlertEscalationSelector));
+        }
 
-            // While the core selects by its own policies, a module's selector would take over its job: refused.
-            var core = Core(escalationOff: false);
-            Assert.Equal(typeof(BuiltInEscalationSelector), core.Services.Last(d => d.ServiceType == typeof(IAlertEscalationSelector)).ImplementationType);
-            Assert.Contains("the core selects escalation policies itself", Refused<SelectorA>(core));
+        // ─── N1 and N3: the pipeline's admin pages and optional channels ───────
+
+        [Fact]
+        public void The_core_offers_no_escalation_policy_page_and_lists_the_chat_channels_as_optional()
+        {
+            var options = Embedded(Core().Services);
+            // N1: the embedded pages less the escalation policies (their endpoints are unmapped, /access lists only these).
+            Assert.Equal(AdminPages.Embedded.Where(p => p != AdminPages.EscalationPolicies), options.AdminPages);
+            Assert.DoesNotContain(AdminPages.EscalationPolicies, options.AdminPages);
+            // N3: slack and teams are the escalation module's; an integration of one is kept, unavailable, and the pipeline still starts.
+            Assert.Equal(["slack", "teams"], options.OptionalChannels.Order());
+        }
+
+        [Fact]
+        public void A_module_with_the_selector_brings_the_escalation_policy_page_back_in_menu_order()
+        {
+            var builder = Core();
+            builder.AddObservabilityModule<SelectorA>();
+            Assert.Equal(AdminPages.Embedded, Embedded(builder.Services).AdminPages);
+            // A refused second selector changes nothing: the page stays, once.
+            Refused<SelectorB>(builder);
+            Assert.Equal(AdminPages.Embedded, Embedded(builder.Services).AdminPages);
+        }
+
+        public sealed class SelectorThenBad : IObservabilityModule
+        {
+            public ModuleInfo Info { get; } = new("sel-bad", "Sel bad", "2.0.0", "[2.0.0,3.0.0)");
+
+            public void ConfigureServices(IModuleServicesBuilder module)
+            {
+                module.AddEscalationSelector<FixedSelector>();
+                throw new ModuleCompositionException("the module fails after its selector");
+            }
+        }
+
+        [Fact]
+        public void A_module_refused_after_its_selector_takes_the_escalation_policy_page_back()
+        {
+            var builder = Core();
+            Refused<SelectorThenBad>(builder);
+            Assert.DoesNotContain(AdminPages.EscalationPolicies, Embedded(builder.Services).AdminPages);
+            Assert.Equal(typeof(NoEscalationSelector), builder.Services.Last(d => d.ServiceType == typeof(IAlertEscalationSelector)).ImplementationType);
         }
 
         // ─── Inbox decisions ───────────────────────────────────────────────────

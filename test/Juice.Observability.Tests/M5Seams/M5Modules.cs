@@ -19,15 +19,10 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Juice.Observability.Tests.M5Seams
 {
-    // The modules of the M5 seam tests (core 2.0 M5, W-29): each is what a module that took a moved feature over would register. They are named for the features, so a
-    // test composes one only with the feature's switch off (Modules:<feature>:Internal=false).
+    // The modules of the M5 seam tests (core 2.0 M5, W-29): each is what a module that took a moved feature over would register. They are named for the features.
 
     internal static class M5
     {
-        /// <summary>The switches off for the features named.</summary>
-        public static Dictionary<string, string?> Off(params string[] features)
-            => features.ToDictionary(f => CoreMovedFeatures.SwitchKey(f), _ => (string?)"false");
-
         /// <summary>A throwaway server certificate: the listener's TLS is only checked, never connected to.</summary>
         public static X509Certificate2 Certificate()
         {

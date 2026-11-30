@@ -15,7 +15,7 @@ namespace Juice.Observability.Tests.M5Seams
 {
     /// <summary>
     /// The escalation selector of the host (core 2.0 M5, W-29): a module's returns only a policy key, and the core checks the pipeline has it and sets the label. On the local
-    /// stack, through the producer adapter. The core's own selection (switch on) is the existing adapter tests, which run on the same seam.
+    /// stack, through the producer adapter. The core selects nothing itself since D3: the adapter tests that need a policy name one with a test selector.
     /// </summary>
     [Trait("Milestone", "C2-M5")]
     public sealed class EscalationSelectorTests
@@ -46,7 +46,7 @@ namespace Juice.Observability.Tests.M5Seams
         private static WebApplicationFactory<Program> Factory(ScratchDatabase database, LogCapture logs, Action<IServiceCollection>? selector)
             => new ApiTests.ApiFactory(database, settings: new Dictionary<string, string>(Quiet())
             {
-                ["Notifications:ConsoleUrl"] = "https://console.example/", [CoreMovedFeatures.SwitchKey(CoreMovedFeatures.Escalation)] = "false",
+                ["Notifications:ConsoleUrl"] = "https://console.example/",
             }).WithWebHostBuilder(builder => builder.ConfigureServices(services =>
             {
                 services.AddSingleton<ILoggerProvider>(logs);
@@ -132,21 +132,19 @@ namespace Juice.Observability.Tests.M5Seams
             Assert.False(Assert.Single(await RequestsAsync(database)).Labels.ContainsKey(ObservabilityTypes.EscalationPolicyLabel));
             Assert.Contains(logs.At(LogLevel.Error), e => e.Message.Contains("selector failed", StringComparison.Ordinal));
 
-            // With the core's selection off and no module's selector: policies in the platform's own table and in the pipeline select nothing.
+            // With no module's selector (the core selects nothing itself): a policy in the pipeline, and rows in the platform's own (unread) table, select nothing.
             await using var database2 = await LocalStack.CreateDatabaseAsync();
             await using var core = Factory(database2, new LogCapture(), selector: null);
             _ = core.Server;
-            await using (var db = database2.Context())
+            await using (var seed = database2.Context())
             {
-                db.EscalationPolicies.Add(new EscalationPolicy { TenantId = await TenantAsync(database2), Key = "pager-a", Name = "pager-a", MinimumSeverity = AlertSeverity.Info });
-                await db.SaveChangesAsync(Ct);
+                await CoreOnly.MovedRows.AddEscalationPolicyAsync(seed, await TenantAsync(database2), "pager-a", Ct);
             }
             await PipelinePolicyAsync(core, "pager-a");
             var (_, second) = await FireAsync(database2);
             await PlanAsync(core, database2, second);
             Assert.False(Assert.Single(await RequestsAsync(database2)).Labels.ContainsKey(ObservabilityTypes.EscalationPolicyLabel));
             Assert.IsType<NoEscalationSelector>(core.Services.CreateScope().ServiceProvider.GetRequiredService<IAlertEscalationSelector>());
-            Assert.False(core.Services.GetRequiredService<ModuleRegistry>().On(CoreMovedFeatures.Escalation));
         }
     }
 }

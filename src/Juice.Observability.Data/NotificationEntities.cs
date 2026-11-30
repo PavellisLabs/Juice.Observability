@@ -50,21 +50,4 @@ namespace Juice.Observability.Data
         public DateTimeOffset? CancelledAt { get; set; }
         public string? CancelledBy { get; set; }
     }
-
-    /// <summary>
-    /// Which escalation policy an alert escalates by: the severity, rules and environments that select it. The policy of that key in the
-    /// notification pipeline says what it does (its steps), so the platform keeps no steps of its own.
-    /// </summary>
-    public sealed class EscalationPolicy
-    {
-        public Guid Id { get; init; } = Guid.CreateVersion7();
-        public Guid TenantId { get; init; }
-        public required string Key { get; init; }
-        public required string Name { get; set; }
-        public bool Enabled { get; set; } = true;
-        public string[] RuleKeys { get; set; } = [];
-        public string[] Environments { get; set; } = [];
-        public AlertSeverity MinimumSeverity { get; set; }
-        public DateTimeOffset UpdatedAt { get; set; }
-    }
 }

@@ -341,18 +341,10 @@ namespace Juice.Observability.Tests
             await using var factory = new ApiTests.ApiFactory(database, settings: new Dictionary<string, string>
             {
                 ["Notifications:Stages:Planner:Poll"] = "00:00:00.2", ["Notifications:Stages:Escalation:Poll"] = "00:00:00.2",
-            });
+            }, services: services => services.UseEscalationSelector("pager"));
             _ = factory.Server;
             var tenant = await TenantAsync(database);
-            // The policy: the platform's (so the firing names it) and the pipeline's, its first step a minute after the firing.
-            await using (var db = database.Context())
-            {
-                db.EscalationPolicies.Add(new EscalationPolicy
-                {
-                    TenantId = tenant, Key = "pager", Name = "pager", MinimumSeverity = AlertSeverity.Info,
-                });
-                await db.SaveChangesAsync(Ct);
-            }
+            // The policy: the selector's (so the firing names it) and the pipeline's, its first step a minute after the firing.
             await using (var scope = factory.Services.CreateAsyncScope())
             {
                 using var context = PlatformMessageContext.Begin("test");

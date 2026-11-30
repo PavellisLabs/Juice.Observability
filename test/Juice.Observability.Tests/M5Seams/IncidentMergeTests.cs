@@ -20,7 +20,7 @@ namespace Juice.Observability.Tests.M5Seams
         private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
         private static Task<ModuleTestHost> HostAsync(ScratchDatabase database)
-            => ModuleTestHost.StartAsync(b => b.AddObservabilityModule<CorrelationStub>(), database, hostedServices: true, M5.Off());
+            => ModuleTestHost.StartAsync(b => b.AddObservabilityModule<CorrelationStub>(), database, hostedServices: true);
 
         /// <summary>Firing alerts of the platform tenant (and as many of another tenant's, for the ids a module must not reach).</summary>
         internal static async Task<(List<Guid> Mine, List<Guid> Theirs)> SeedAsync(ScratchDatabase database, int count)

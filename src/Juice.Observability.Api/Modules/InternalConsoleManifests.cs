@@ -20,20 +20,17 @@ namespace Juice.Observability.Api.Modules
         private static ConsoleRoute Route(string path) => new(path, null);
 
         /// <summary>Overview, the investigation pages, alerts and rules: the pages that need no other module.</summary>
-        public static ConsoleManifest Core { get; } = CoreFor(CoreMovedFeatures.Switched);
+        /// <remarks>
+        /// The moved features' pages (correlation, capacity, escalation, agents; core 2.0 M5) are not here: the module that took a feature over declares them.
+        /// </remarks>
+        public static ConsoleManifest Core { get; } = BuildCore();
 
-        /// <summary>
-        /// The core's manifest with the features whose switch is off (<c>Modules:&lt;feature&gt;:Internal</c>, core 2.0 M5) left out: with <c>escalation</c> off, the <c>escalation</c> page and entry.
-        /// The module that took the feature over declares them. Correlation and capacity have no switch since D1: the core has none of their pages.
-        /// </summary>
-        public static ConsoleManifest CoreFor(IEnumerable<string> on)
+        private static ConsoleManifest BuildCore()
         {
-            var features = on.ToHashSet(StringComparer.Ordinal);
-            var escalation = features.Contains(CoreMovedFeatures.Escalation);
             IEnumerable<ConsoleRoute> routes =
             [
                 Route(""), Route("services"), Route("services/:id"), Route("traces"), Route("traces/:id"), Route("topology"), Route("logs"), Route("metrics"),
-                Route("resources"), Route("resources/:id"), Route("alerts"), Route("alerts/:id"), Route("rules"), .. escalation ? [Route("escalation")] : Array.Empty<ConsoleRoute>(),
+                Route("resources"), Route("resources/:id"), Route("alerts"), Route("alerts/:id"), Route("rules"),
                 Route("silences"), Route("incidents"), Route("incidents/:id"), Route("timeline"),
             ];
             IEnumerable<ConsoleMenuEntry> menu =
@@ -50,7 +47,6 @@ namespace Juice.Observability.Api.Modules
                 Entry("timeline", "Timeline", "timeline", "history", 130, ConsoleMenuGroups.Explore),
                 Entry("rules", "Rules", "rules", "rule", 300, ConsoleMenuGroups.Configure),
                 Entry("silences", "Silences", "silences", "notifications_paused", 310, ConsoleMenuGroups.Configure),
-                .. escalation ? [Entry("escalation", "Escalation selection", "escalation", "campaign", 320, ConsoleMenuGroups.Configure)] : Array.Empty<ConsoleMenuEntry>(),
             ];
             return new ConsoleManifest(Package, [.. routes], [.. menu]);
         }

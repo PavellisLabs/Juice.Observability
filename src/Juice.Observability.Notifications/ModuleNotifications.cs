@@ -264,6 +264,8 @@ namespace Juice.Observability.Notifications
                 TakeBack(options, services.Where(d => d.ServiceType == typeof(ModuleNotificationTypes)).Select(d => d.ImplementationInstance).OfType<ModuleNotificationTypes>().ToList());
                 // The templates a refused module added to the alert types go with its records too.
                 MovedChannelExtensions.Rebuild(options, services);
+                // And the escalation policy page of a refused module's selector.
+                EscalationSelectorExtensions.SyncAdminPages(options, services);
             }
         }
 

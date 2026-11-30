@@ -293,13 +293,13 @@ namespace Juice.Observability.Notifications
         }
 
         /// <summary>
-        /// The policy the pipeline escalates by: the pipeline runs one escalation per notification, so of the policies the platform's own selection
-        /// matches (<see cref="EscalationSelection"/>), the first by key (ordinal). More than one is logged. A selected policy the pipeline no longer
-        /// has (deleted since) is logged too, and the notification goes out without escalating.
+        /// The policy the pipeline escalates by: the pipeline runs one escalation per notification, so it is the one key the host's selector returns (a module's,
+        /// <see cref="IAlertEscalationSelector"/>; none, and nothing escalates). A selected policy the pipeline no longer has (deleted since) is logged, and the
+        /// notification goes out without escalating.
         /// </summary>
         private async Task<string?> PolicyAsync(Rule rule, Alert alert, AlertContext context, CancellationToken cancellationToken)
         {
-            // The host's selector (core 2.0 M5): the core's own while it carries escalation, a module's once that took it over, none otherwise. It returns a key and
+            // The host's selector (core 2.0 M5): a module's once one took escalation over, none otherwise. It returns a key and
             // nothing else: the pipeline's having a policy of that key, and the label, are this adapter's.
             if (_selector is not null)
             {
@@ -326,24 +326,7 @@ namespace Juice.Observability.Notifications
                 }
                 return picked;
             }
-            var enabled = await db.EscalationPolicies.AsNoTracking().Where(p => p.TenantId == alert.TenantId && p.Enabled).ToListAsync(cancellationToken);
-            var matching = EscalationSelection.Match(enabled, context, alert.Severity);
-            if (matching.Count == 0)
-            {
-                return null;
-            }
-            if (matching.Count > 1)
-            {
-                logger.LogWarning("Alert {Alert} matches {Count} escalation policies ({Policies}); the notification pipeline escalates by {Policy} only",
-                    alert.Id, matching.Count, string.Join(", ", matching.Select(p => p.Key)), matching[0].Key);
-            }
-            var key = matching[0].Key;
-            if (!await policies.ExistsAsync(key, cancellationToken))
-            {
-                logger.LogWarning("Alert {Alert} is selected for escalation policy {Policy}, which the notification pipeline doesn't have; it is sent without escalating", alert.Id, key);
-                return null;
-            }
-            return key;
+            return null;
         }
 
         private static Dictionary<string, string> Labels(Rule rule, Alert alert, AlertContext context, string @event)

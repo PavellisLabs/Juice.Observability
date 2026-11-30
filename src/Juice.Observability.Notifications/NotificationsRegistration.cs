@@ -1,6 +1,6 @@
 using Juice.Notifications;
 using Juice.Notifications.Embedded;
-using Juice.Notifications.Providers.Chat;
+using Juice.Notifications.Api.Contracts;
 using Juice.Observability.Data;
 using Juice.Observability.Discovery;
 using Juice.Observability.Extensibility;
@@ -44,8 +44,6 @@ namespace Juice.Observability.Notifications
             var before = services.Where(s => s.ServiceType == typeof(Microsoft.Extensions.Hosting.IHostedService)).ToList();
             var settings = PipelineSettings(section);
             var tenantId = PlatformOptions.TenantId(configuration[$"{PlatformOptions.Section}:{nameof(PlatformOptions.TenantKey)}"]);
-            // Modules:escalation:Internal (default true; temporary, core 2.0 M5): the core's escalation selection and chat providers. Off, a module's own are registered.
-            var chatInCore = configuration.GetValue(CoreMovedFeatures.SwitchKey(CoreMovedFeatures.Escalation), true);
             services.AddJuiceNotificationsEmbedded(settings, embedded =>
             {
                 embedded.ConnectionString = configuration.GetConnectionString("Platform") ?? throw new InvalidOperationException("ConnectionStrings:Platform is required");
@@ -54,8 +52,14 @@ namespace Juice.Observability.Notifications
                 embedded.ApplicationKey = ApplicationKey;
                 embedded.ApplicationName = ApplicationName;
                 // The core's own types; the action requests' are the agents module's (it declares them as it composes, after these).
-                // With escalation (and the chat that goes with it) a module's now, the alert types hold no chat template: that module adds its own.
-                embedded.Types.AddRange(ObservabilityTypes.Core(chat: chatInCore));
+                // Escalation and the chat that goes with it are a module's (core 2.0 M5, D3): the alert types hold no chat template, and that module adds its own.
+                embedded.Types.AddRange(ObservabilityTypes.Core());
+                // The core offers no escalation policy page: the escalation module adds it back with its selector (EscalationSelectorExtensions.AddEscalationSelector).
+                embedded.AdminPages.Remove(AdminPages.EscalationPolicies);
+                // The chat channels are the escalation module's too: a provisioning file naming an integration of one is kept and reads unavailable
+                // ("provider not installed"), and the pipeline starts. Its secret URL belongs in addressRef, never in address.
+                embedded.OptionalChannels.Add(CoreMovedChannels.Slack);
+                embedded.OptionalChannels.Add(CoreMovedChannels.Teams);
                 // The incident notices (hardening H1): core, send-only, with no escalation and no actions.
                 embedded.Types.AddRange(IncidentTypes.All());
                 // The inbox, when opted in (M54): the three Console roles are recorded from people's sign-ins, and the alerts name the configured ones.
@@ -66,16 +70,8 @@ namespace Juice.Observability.Notifications
                     embedded.Inbox.Roles.AddRange(InboxNotificationsOptions.KnownRoles);
                 }
             });
-            if (chatInCore)
-            {
-                services.AddChatProviders();
-                services.AddScoped<IAlertEscalationSelector, BuiltInEscalationSelector>();
-            }
-            else
-            {
-                // Nothing escalates until the module that took escalation over registers its selector (AddEscalationSelector replaces this one).
-                services.AddScoped<IAlertEscalationSelector, NoEscalationSelector>();
-            }
+            // Nothing escalates until the module that took escalation over registers its selector (AddEscalationSelector replaces this one).
+            services.AddScoped<IAlertEscalationSelector, NoEscalationSelector>();
             // What the modules send and decide (core 2.0 M5): their queued requests of a scope, sent when they save.
             services.AddScoped<ModuleNotificationQueue>();
             // Its changes to the setup, as the platform's audit records, in the change's transaction (I62).

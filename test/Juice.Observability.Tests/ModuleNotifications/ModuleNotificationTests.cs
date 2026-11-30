@@ -236,7 +236,8 @@ namespace Juice.Observability.Tests.ModuleNotifications
         }
 
         // The SHA-256 of ObservabilityTypes.Core() serialized one declaration a line.
-        private const string BaseHash = "85738FA952A6DADB20DDDA841C1B564E66EFDBCCC5AF90147BD46A3423725612";
+        // D3 (core 2.0 M5): the alert types lost their Slack and Teams templates (the escalation module adds them), so the pin moved on purpose.
+        private const string BaseHash = "56D0EC1A9EB4B8AE1A897C404F08EC921B636A7A566139444341D11CC9DDEE5C";
 
         // ─── Channels ──────────────────────────────────────────────────────────
 

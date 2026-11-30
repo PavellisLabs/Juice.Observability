@@ -2,8 +2,8 @@ namespace Juice.Observability.Data
 {
     /// <summary>
     /// The notification channels that moved out of the core (core 2.0 M5, W-29): <c>slack</c> and <c>teams</c>, the chat providers. Exactly one module may
-    /// claim them, both or one, with <c>AddMovedChannels</c>; a claim is refused while the core's own chat providers are on
-    /// (<c>Modules:escalation:Internal</c>). Their integrations stay in the pipeline's schema: with no provider, their deliveries fail with a reason.
+    /// claim them, both or one, with <c>AddMovedChannels</c>. The core has no chat provider since D3. Their integrations stay in the pipeline's schema, listed as
+    /// optional channels (<c>Provisioning:OptionalChannels</c>): with no provider they read unavailable ("provider not installed") and the pipeline still starts.
     /// </summary>
     public static class CoreMovedChannels
     {

@@ -112,16 +112,12 @@ namespace Juice.Observability.Tests
         [Fact]
         public async Task BellAck_Alert_SamePath_CorrelationAcknowledged_AuditViaInbox_ViewerItem_403_ResolvedAlert_409()
         {
-            await using var rig = await Rig.StartAsync(new() { ["Notifications:Inbox:Roles:0"] = "viewer", ["Notifications:Inbox:Roles:1"] = "operator" });
+            // The alert escalates: a policy the escalation module's selector (here a test's) selects and the pipeline has.
+            await using var rig = await Rig.StartAsync(new() { ["Notifications:Inbox:Roles:0"] = "viewer", ["Notifications:Inbox:Roles:1"] = "operator" },
+                services: services => services.UseEscalationSelector("pager-a"));
             var (erin, victor) = (await Rig.CallerAsync(rig, "erin"), await Rig.CallerAsync(rig, "victor"));
             Assert.Empty(await rig.ItemsAsync(erin));
             Assert.Empty(await rig.ItemsAsync(victor));
-            // The alert escalates: a policy the platform selects and the pipeline has.
-            await using (var policies = rig.Database.Context())
-            {
-                policies.EscalationPolicies.Add(new EscalationPolicy { TenantId = rig.Tenant, Key = "pager-a", Name = "pager-a", MinimumSeverity = AlertSeverity.Info, Enabled = true });
-                await policies.SaveChangesAsync(Ct);
-            }
             await PipelinePolicyAsync(rig.Factory, "pager-a");
             var (alert, firing) = await FireAsync(rig.Database);
             await PlanAsync(rig.Factory, rig.Database, firing);

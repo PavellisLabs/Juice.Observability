@@ -30,7 +30,7 @@ namespace Juice.Observability.Tests.M5Seams
         }
 
         private static Task<ModuleTestHost> HostAsync(ScratchDatabase database)
-            => ModuleTestHost.StartAsync(b => { b.AddObservabilityModule<CapacityStub>(); }, database, hostedServices: false, With(M5.Off()));
+            => ModuleTestHost.StartAsync(b => { b.AddObservabilityModule<CapacityStub>(); }, database, hostedServices: false, With([]));
 
         private sealed record Seeded(Guid Alert, Guid Acknowledged, Guid Pending, Guid Resolved, Guid Incident, Guid ResolvedIncident, Guid Service, Guid Other, Guid Host, Guid ServiceOfOther,
             Guid AlertOfOther, Guid IncidentOfOther, Guid EdgeTarget, Guid Environment);
