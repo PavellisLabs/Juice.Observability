@@ -47,7 +47,8 @@ with `prom-demo`, a target that serves a `/metrics` page and nothing else.
 Because `target_info` is dropped, the identity is always the job and instance, as above. **An exporter that publishes `target_info` (an
 OpenTelemetry SDK with a Prometheus exporter does) loses those resource attributes on this path** (`deployment.environment.name`, `service.version`,
 and so on). Send such a service over OTLP instead. Credential-like attributes (names containing `password`, `secret`, `api_key`, `token` and the
-like) are removed from the resource and the data points before storage, as on the other pipelines. Repeat the `metric_relabel_configs` drop in every
+like) are removed from the resource and the data points before storage, as on the other pipelines. **Warning:** a scrape job without the drop, or with `honor_labels: true`, lets a target set `service.name` and `service.instance.id`. Never set
+`honor_labels: true` on a site scrape job. Repeat the `metric_relabel_configs` drop in every
 scrape job you add to `prometheus-site.yaml`.
 
 A service found this way is an ordinary service: it is discovered from its metrics (no span is needed), its instance is Healthy while its points

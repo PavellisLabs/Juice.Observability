@@ -44,6 +44,7 @@ namespace Juice.Observability.Tests
             var drop = Array.FindIndex(site, l => l.Trim() == "regex: target_info");
             Assert.True(drop > 0 && site[drop - 1].Contains("__name__") && site[drop + 1].Trim() == "action: drop", "the scrape must drop target_info");
             Assert.Contains("(?i)^juice[._].*", text);
+            Assert.DoesNotContain("honor_labels: true", text);   // would let a target's own job and instance labels win over the scrape's
             Assert.DoesNotContain("stamp_platform", text);
             Assert.DoesNotContain("juice-platform", text);
             Assert.Contains("receivers: [prometheus/site]", text);
