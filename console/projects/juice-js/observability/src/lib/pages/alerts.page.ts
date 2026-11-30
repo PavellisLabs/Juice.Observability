@@ -9,7 +9,7 @@ import { ContextService } from '../core/context.service';
 import { AgoPipe } from '../shared/format';
 import { ContextBar } from '../shared/ui';
 import { cursorList } from '../shared/paging';
-import { problemText } from '../shared/telemetry';
+import { loadErrorText, problemText } from '../shared/telemetry';
 
 /** Alerts, newest first (Console requirements §14), filtered by state; 100 at a time, with the next on request. */
 @Component({
@@ -56,6 +56,6 @@ export class AlertsPage {
   readonly state = input<string>();
   protected readonly alerts = cursorList(
     () => ({ state: this.state() ?? 'firing', environment: this.ctx.environment() }), params => params, q => this.api.alerts(q));
-  protected readonly error = computed(() => problemText(this.alerts.first.error()));
+  protected readonly error = computed(() => loadErrorText(this.alerts.first.error()));
   protected readonly moreError = computed(() => problemText(this.alerts.moreError()));
 }

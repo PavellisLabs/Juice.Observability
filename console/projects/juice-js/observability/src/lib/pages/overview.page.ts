@@ -9,7 +9,7 @@ import { ContextService } from '../core/context.service';
 import { HealthState } from '../core/models';
 import { AgoPipe, ReasonPipe } from '../shared/format';
 import { ContextBar, HealthBadge } from '../shared/ui';
-import { problemText } from '../shared/telemetry';
+import { loadErrorText } from '../shared/telemetry';
 import { PlatformPanel } from '../shared/platform-panel';
 import { LoadError } from '../shared/load-error';
 import { ModuleSlots } from '../modules/module-slots';
@@ -105,8 +105,8 @@ export class OverviewPage {
     params: () => this.ctx.environment(),
     stream: ({ params }) => this.api.allAlerts({ state: 'firing', environment: params }).pipe(map(p => p.items)),
   });
-  protected readonly error = computed(() => problemText(this.health.error()));
-  protected readonly alertsError = computed(() => problemText(this.alerts.error()));
+  protected readonly error = computed(() => loadErrorText(this.health.error()));
+  protected readonly alertsError = computed(() => loadErrorText(this.alerts.error()));
   /** Critical first, then the newest. */
   protected readonly firing = computed(() => [...(this.alerts.value() ?? [])].sort((a, b) =>
     Number(b.severity === 'Critical') - Number(a.severity === 'Critical')

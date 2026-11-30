@@ -27,6 +27,18 @@ export function problemText(error: unknown): string {
 }
 
 /**
+ * The reason shown in a "Couldn't load …" block: the problem's `title` only. Its `detail` may carry server internals, so it isn't shown for
+ * a failed read (forms and actions still show it through {@link problemText}, where the detail is the validation message the user needs).
+ */
+export function loadErrorText(error: unknown): string {
+  const e = error as { status?: number; error?: { title?: string } } | undefined;
+  if (!e) return '';
+  if (e.status === 0) return 'The Juice API cannot be reached.';
+  if (!e.error?.title && e.status === 503) return 'Busy, try again: the platform is answering as many queries as it allows.';
+  return e.error?.title || `Request failed (${e.status}).`;
+}
+
+/**
  * Traces matching a query in the current context, newest first (Console requirements §5): enough per row to pick a
  * useful one, and one click to its waterfall.
  */
@@ -82,7 +94,7 @@ export class TraceTable {
   protected readonly longest = computed(() => Math.max(1, ...this.rows().map(t => t.durationMs)));
   /** Pixels, not a percentage: an auto-sized cell ignores a percentage width, so a full bar pushed the time into the next column. */
   protected barWidth(ms: number) { return Math.max(2, 80 * ms / this.longest()); }
-  protected readonly error = computed(() => problemText(this.traces.first.error()));
+  protected readonly error = computed(() => loadErrorText(this.traces.first.error()));
   protected readonly moreError = computed(() => problemText(this.traces.moreError()));
 }
 
@@ -141,7 +153,7 @@ export class LogTable {
     p => ({ environment: p.env, ...this.ctx.window(MAX_SEARCH_MS), limit: 200, ...p.query }),
     q => this.api.logs(q));
   protected readonly rows = this.logs.items;
-  protected readonly error = computed(() => problemText(this.logs.first.error()));
+  protected readonly error = computed(() => loadErrorText(this.logs.first.error()));
   protected readonly moreError = computed(() => problemText(this.logs.moreError()));
 
   severityClass(n: number) {

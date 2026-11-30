@@ -12,7 +12,7 @@ import { ContextService } from '../core/context.service';
 import { Health, HealthState } from '../core/models';
 import { AgoPipe, ReasonPipe } from '../shared/format';
 import { ContextBar, HealthBadge } from '../shared/ui';
-import { problemText } from '../shared/telemetry';
+import { loadErrorText } from '../shared/telemetry';
 import { screenPages } from '../shared/paging';
 
 const SEVERITY: HealthState[] = ['Critical', 'Unhealthy', 'Degraded', 'Offline', 'Unknown', 'Healthy'];
@@ -79,7 +79,7 @@ export class ServicesPage implements SearchablePage {
     }))),
   });
   protected readonly capped = computed(() => this.data.value()?.capped ?? false);
-  protected readonly error = computed(() => problemText(this.data.error()));
+  protected readonly error = computed(() => loadErrorText(this.data.error()));
 
   protected readonly rows = computed(() => {
     const data = this.data.value();

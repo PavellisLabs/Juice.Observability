@@ -10,7 +10,7 @@ import { ApiService } from '../core/api.service';
 import { ContextService } from '../core/context.service';
 import { AgoPipe } from '../shared/format';
 import { ContextBar } from '../shared/ui';
-import { problemText } from '../shared/telemetry';
+import { loadErrorText } from '../shared/telemetry';
 import { screenPages } from '../shared/paging';
 
 const TYPES = ['host', 'container', 'k8s-pod', 'database', 'messaging-destination'];
@@ -56,7 +56,7 @@ export class ResourcesPage implements SearchablePage {
     params: () => this.type() ?? 'host',
     stream: ({ params }) => this.api.resources(params),
   });
-  protected readonly error = computed(() => problemText(this.resources.error()));
+  protected readonly error = computed(() => loadErrorText(this.resources.error()));
   protected readonly capped = computed(() => (this.resources.value()?.nextCursor ?? null) !== null);
   protected readonly rows = computed(() => (this.resources.value()?.items ?? [])
     .filter(r => !this.filter() || `${r.displayName} ${r.key}`.toLowerCase().includes(this.filter().toLowerCase())));

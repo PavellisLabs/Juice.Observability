@@ -12,7 +12,7 @@ import { ContextService } from '../core/context.service';
 import { Rule } from '../core/models';
 import { AgoPipe } from '../shared/format';
 import { ContextBar } from '../shared/ui';
-import { problemText } from '../shared/telemetry';
+import { loadErrorText } from '../shared/telemetry';
 import { RuleEditor, TEMPLATES } from './rule-editor';
 
 /**
@@ -78,7 +78,7 @@ export class RulesPage {
       packs: this.api.signalPacks(),
     }),
   });
-  protected readonly error = computed(() => problemText(this.data.error()));
+  protected readonly error = computed(() => loadErrorText(this.data.error()));
   /**
    * What a rule can be made from: SloBurn is described, but its rules are the platform's own, made for SLOs. A template of a signal pack that is
    * off is left out, except the one the rule being changed has, which it can still be saved with while disabled.

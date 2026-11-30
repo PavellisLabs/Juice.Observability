@@ -7,7 +7,7 @@ import { PlatformLevel } from '../core/models';
 import { formatAgo, formatBytes, formatDuration, formatPercent } from './format';
 import { LoadError } from './load-error';
 import { apiResource } from './resource';
-import { problemText } from './telemetry';
+import { loadErrorText } from './telemetry';
 
 /** How often the panel reads again: the platform samples every 15 s, so faster shows nothing new. */
 const REFRESH_MS = 15_000;
@@ -122,10 +122,13 @@ export class PlatformPanel {
 
   /** The last read's failure, cleared by the next that succeeds: a failed read keeps the last figures and the 15 s reads going. */
   private readonly failed = signal<unknown>(undefined);
+  /** Bumped by Retry: the stream below depends on it, so it subscribes afresh (a stream whose read failed completed without a value, which `reload()` can't restart). */
+  private readonly attempt = signal(0);
   protected readonly overview = apiResource({
+    params: () => this.attempt(),
     // Only for operators and admins (the tenant says so): a viewer never asks, so never gets the 403.
     // A new tenant answer starts afresh: a 403 before it doesn't stop the reads it allows.
-    stream: () => this.api.tenant$.pipe(tap(() => this.failed.set(undefined)), switchMap(t => t.canOperate
+    stream: ({ params: _attempt }) => this.api.tenant$.pipe(tap(() => this.failed.set(undefined)), switchMap(t => t.canOperate
       ? timer(0, REFRESH_MS).pipe(
         // Refused (a role taken away since sign-in): stop asking, rather than be refused every 15 s.
         takeWhile(() => (this.failed() as { status?: number } | undefined)?.status !== 403),
@@ -139,10 +142,10 @@ export class PlatformPanel {
   private readonly canOperate = toSignal(this.api.tenant$.pipe(map(t => !!t.canOperate), catchError(e => (e as { status?: number })?.status === 403 ? of(false) : throwError(() => e))), { initialValue: false });
   /** A viewer isn't an operator: no panel (and a 403 from a role changed since sign-in hides it too, without an error). */
   protected readonly hidden = computed(() => !this.canOperate() || (this.failed() as { status?: number } | undefined)?.status === 403);
-  protected readonly error = computed(() => this.failed() && !this.hidden() ? problemText(this.failed()) : '');
+  protected readonly error = computed(() => this.failed() && !this.hidden() ? loadErrorText(this.failed()) : '');
 
   /** Reads again now, rather than at the next 15 s tick. */
-  protected retry() { this.failed.set(undefined); this.overview.reload(); }
+  protected retry() { this.failed.set(undefined); this.attempt.update(n => n + 1); }
 
   /** A tick a second, so "sampled … ago" counts up between the 15 s reads instead of standing at the read's figure. */
   private readonly tick = toSignal(interval(1000), { initialValue: 0 });

@@ -13,7 +13,7 @@ import { Silence } from '../core/models';
 import { parseSubjectKeys, subjectKeysOf } from '../core/silence-subjects';
 import { FieldError, FormMarks, SILENCE_FIELDS, ruleFieldErrors } from '../shared/form-errors';
 import { apiResource } from '../shared/resource';
-import { problemText } from '../shared/telemetry';
+import { loadErrorText, problemText } from '../shared/telemetry';
 import { ContextBar } from '../shared/ui';
 
 /**
@@ -107,7 +107,7 @@ export class SilencesPage implements OnInit {
   protected all = false;
 
   protected readonly silences = apiResource({ params: () => ({ all: this.showAll() }), stream: ({ params }) => this.api.silences({ all: params.all || null }) });
-  protected readonly error = computed(() => problemText(this.silences.error()));
+  protected readonly error = computed(() => loadErrorText(this.silences.error()));
 
   ngOnInit() {
     this.serviceField = this.service() ?? '';

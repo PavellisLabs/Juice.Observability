@@ -16,7 +16,7 @@ import { assigneeLabel, assigneeQuery } from '../core/incident-assignment-api';
 import { IncidentSummary } from '../core/models';
 import { OBSERVABILITY_OPTIONS } from '../core/options';
 import { apiResource } from '../shared/resource';
-import { problemText } from '../shared/telemetry';
+import { loadErrorText, problemText } from '../shared/telemetry';
 import { ContextBar } from '../shared/ui';
 
 /** Operational work grouped across alerts: what's being handled, by state, and starting a new one, usually from an alert. */
@@ -91,7 +91,7 @@ export class IncidentsPage implements OnInit {
     stream: ({ params }) => this.api.incidents({ state: params.state, ...assigneeQuery(params.mine) }),
   });
   protected label(i: IncidentSummary): string { return assigneeLabel(i); }
-  protected readonly error = computed(() => problemText(this.incidents.error()));
+  protected readonly error = computed(() => loadErrorText(this.incidents.error()));
 
   ngOnInit() { this.titleField = this.title() ?? ''; }
 
