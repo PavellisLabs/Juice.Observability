@@ -42,14 +42,26 @@ namespace Juice.Observability.Api.Integrations.Health
             {
                 // Every iteration is a pass of its own, timed over its own work only (its duration, its age while it runs, its failure if it throws): the pass the
                 // service times stays open for as long as a run does, so it ends Idle and neither counts that length nor counts a failure a second time.
+                // The pass goes on while a run is in flight, and for one more iteration after any run ends: an admin's change (a list, a disable) stops a run and
+                // makes the instance due, and only an iteration that comes after the run's end can start it again. Judging by whether a run is still in flight
+                // when the wait ends is a race (the set drops a run on a continuation of its own), and a run that ended during an iteration is not seen at all.
+                var seen = state.RunsEnded;
                 await TimedIterateAsync(pass.Worker, runs, first: true, ct);
-                while (state.HasRuns && !runs.IsCancellationRequested && !ct.IsCancellationRequested)
+                while (!runs.IsCancellationRequested && !ct.IsCancellationRequested)
                 {
-                    await Task.WhenAny(state.WhenRunsDoneAsync(), Task.Delay(Interval, ct));
-                    if (!state.HasRuns || runs.IsCancellationRequested || ct.IsCancellationRequested)
+                    if (state.RunsEnded == seen)
                     {
-                        break;
+                        if (!state.HasRuns)
+                        {
+                            break;
+                        }
+                        await Task.WhenAny(state.WhenRunsDoneAsync(), Task.Delay(Interval, ct));
+                        if (runs.IsCancellationRequested || ct.IsCancellationRequested)
+                        {
+                            break;
+                        }
                     }
+                    seen = state.RunsEnded;
                     try
                     {
                         await TimedIterateAsync(pass.Worker, runs, first: false, ct);

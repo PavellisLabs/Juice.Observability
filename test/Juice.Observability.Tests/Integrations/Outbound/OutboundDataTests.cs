@@ -89,6 +89,64 @@ namespace Juice.Observability.Tests.Integrations.Outbound
             Assert.Equal("Succeeded", after.LastOutcome);
         }
 
+        /// <summary>
+        /// The run that a PUT stops can end, and leave the set of runs in flight, before the iteration that started it has returned (or before the pass looks
+        /// again). The pass must still make one more iteration, or the rerun waits for the next pass. Here the first iteration is held at the purge's lock
+        /// (a plain monitor on the sweep state) until the run is gone, so the order is the same on every run, loaded or not.
+        /// </summary>
+        [Fact]
+        public async Task Put_that_stops_a_run_which_ends_before_the_iteration_returns_still_runs_the_instance_again()
+        {
+            await using var host = await IntegrationHealthHost.StartAsync();
+            var id = await host.AddAsync();
+            using var admin = host.Host.As("admin");
+            var url = $"/api/v1/tenants/{host.Host.TenantId}/integrations/instances/{id}/destinations";
+            using var read = await admin.GetAsync(url, Ct);
+            host.Control.CollectDelay = TimeSpan.FromSeconds(60);
+
+            var sweep = host.State.Sweep;
+            var held = new ManualResetEventSlim();
+            var release = new ManualResetEventSlim();
+            var holder = new Thread(() =>
+            {
+                lock (sweep)
+                {
+                    held.Set();
+                    release.Wait();
+                }
+            }) { IsBackground = true };
+            holder.Start();
+            Assert.True(held.Wait(TimeSpan.FromSeconds(10), Ct));
+            try
+            {
+                var pass = Task.Run(() => host.OnePassAsync(), Ct);
+                await WaitUntilAsync(async () => host.Control.Collections == 1 && (await host.GetAsync(id)).RunToken is not null);
+
+                using var request = new HttpRequestMessage(HttpMethod.Put, url) { Content = JsonContent.Create(new { destinations = new[] { new { host = "api.example.com" } } }) };
+                request.Headers.TryAddWithoutValidation("If-Match", read.Headers.ETag!.Tag);
+                using var put = await admin.SendAsync(request, Ct);
+                Assert.Equal(HttpStatusCode.OK, put.StatusCode);
+
+                // The stopped run is over and gone, and the first iteration is still held.
+                await WaitUntilAsync(() => Task.FromResult(!host.State.HasRuns && host.State.InFlight().Count == 0));
+                Assert.False(pass.IsCompleted);
+                host.Control.CollectDelay = TimeSpan.Zero;
+                release.Set();
+                await pass.WaitAsync(TimeSpan.FromSeconds(30), Ct);
+            }
+            finally
+            {
+                release.Set();
+            }
+            await host.State.WhenRunsDoneAsync();
+
+            // No other pass was made: the one that was held made the iteration that ran the instance again, on the new list.
+            var after = await host.GetAsync(id);
+            Assert.Equal(2, host.Control.Collections);
+            Assert.Contains("api.example.com", after.Destinations);
+            Assert.Equal("Succeeded", after.LastOutcome);
+        }
+
         [Fact]
         public async Task Client_made_before_a_list_change_refuses_the_removed_host_on_its_next_call()
         {

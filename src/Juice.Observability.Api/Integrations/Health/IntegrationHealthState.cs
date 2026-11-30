@@ -76,6 +76,7 @@ namespace Juice.Observability.Api.Integrations.Health
         {
             if (_running.TryRemove(id, out var entry))
             {
+                Interlocked.Increment(ref _runsEnded);
                 entry.Cts.Dispose();
             }
         }
@@ -114,8 +115,22 @@ namespace Juice.Observability.Api.Integrations.Health
         public void Track(Task run)
         {
             _started.TryAdd(run, 0);
-            _ = run.ContinueWith(t => _started.TryRemove(t, out _), TaskScheduler.Default);
+            _ = run.ContinueWith(t =>
+            {
+                // Counted before the run leaves the set, so a pass that finds no run in flight can always tell that one ended since it last looked.
+                Interlocked.Increment(ref _runsEnded);
+                _started.TryRemove(t, out _);
+            }, TaskScheduler.Default);
         }
+
+        private long _runsEnded;
+
+        /// <summary>
+        /// How many runs have ended on this replica (and how many instances freed after a plugin outlived its run). A pass reads it before each iteration: a
+        /// change since means an instance may have become free or due meanwhile (an admin's change stops a run and makes the instance due), so one more
+        /// iteration is owed, whether or not any run is still in flight.
+        /// </summary>
+        public long RunsEnded => Interlocked.Read(ref _runsEnded);
 
         private CancellationTokenSource _lease = new();
         private readonly object _leaseGate = new();
