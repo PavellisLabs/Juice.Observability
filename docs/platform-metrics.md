@@ -145,7 +145,7 @@ The rule scheduler has no single pass: it shows as busy slots instead.
 
 The `slos` worker and its lease come from the SLOs module, not the core, and keep the legacy lease name `slos` so a rolling upgrade has one counter. A core-only site has neither: the worker is not in the known list and `juice.observability.worker.lease` has no `slos` series.
 
-The action request sweeper is the agents module's too (core 2.0 M5 D2): its worker, `agents-action-requests`, keeps the legacy lease and lock key `action-requests`, so a rolling upgrade runs one sweeper. A core-only site has no `action-requests` worker in the known list and no `action-requests` series.
+The action request sweeper is the agents module's too (private Observability Agent edition) (core 2.0 M5 D2): its worker, `agents-action-requests`, keeps the legacy lease and lock key `action-requests`, so a rolling upgrade runs one sweeper. A core-only site has no `action-requests` worker in the known list and no `action-requests` series.
 
 ### ClickHouse queries the platform makes
 
@@ -292,7 +292,7 @@ replica's last sample, never a query of its own, and the Console reads it again 
 | The platform's reads, p95 by caller | `query_log`, `platform_reader`, by `log_comment` | an API search past 500 ms (§9's API line) | past 5 s; the workers' have no line |
 | Disk: used, free, a day, at retention, days until full | `system.disks`; each table's last whole UTC day's partition (or today's, scaled, once an hour has passed: an estimate) and its TTL. Days until full only while the tables still have more to grow, to reach their retention, than is free | under 30 days, or the retention needs more than the disk | under 7 days |
 
-**The capacity view (R9) is the capacity module's since core 2.0 M5 (W-29).** The core's overview carries no `capacity` member: the view (the load as a multiple of
+**The capacity view (R9) is the capacity module's since core 2.0 M5 (W-29), from the private Observability Pro edition.** The core's overview carries no `capacity` member: the view (the load as a multiple of
 §9's reference, the headroom, each resource beside what the scale steps measured, the calibration file `Capacity:CalibrationFile` and the calibration shipped with it)
 belongs to the module that took capacity over, which serves it from its own route and shows it as a panel on the Overview. It reads the same last sample and the
 workers' status through the core's read-only platform snapshot, so its figures are these. Without the module, the panel above is all there is, and ClickHouse's CPU

@@ -188,7 +188,7 @@ Use the Silences page, or `Silence this` on an alert. Operators and admins can d
 
 ## Escalation
 
-Escalation is the escalation module's (core 2.0): a core-only site has no Escalation policies page and no alert escalates. It sends and resolves as before (no warning
+Escalation (policies that tell more people as an alert stays open, with Slack and Teams delivery) is the escalation module's, from the private Observability Pro edition (core 2.0): a core-only site has no Escalation policies page and no alert escalates. It sends and resolves as before (no warning
 per alert), keeps its `escalation_policies` rows untouched, and lists the feature in `GET /api/v1/modules` `unclaimed` while they exist; a Slack or Teams integration is kept and
 reads unavailable ("provider not installed"). What follows is for a site with the module.
 
@@ -209,16 +209,16 @@ Use `Open an incident` on an alert, or the Incidents page. Operators and admins 
 
 ## SLOs
 
-SLOs are the `slos` module's, not the core's: their definitions, counting, pages and burn alerts are in that module's own documentation. A site without it keeps the SLO tables and the three burn rules (`slo-fast-burn`, `slo-slow-burn`, `slo-slow-burn-3d`) as they are: `GET /api/v1/modules` lists `slos` under `unclaimed` while the tables hold rows, the rules read *template not installed* and are never evaluated, and their open alerts stay as they were until the module is back (or you resolve them by hand).
+SLOs (error budgets and burn-rate alerts) are the `slos` module's, from the private Observability Pro edition, not the core's: their definitions, counting, pages and burn alerts are in that module's own documentation. A site without it keeps the SLO tables and the three burn rules (`slo-fast-burn`, `slo-slow-burn`, `slo-slow-burn-3d`) as they are: `GET /api/v1/modules` lists `slos` under `unclaimed` while the tables hold rows, the rules read *template not installed* and are never evaluated, and their open alerts stay as they were until the module is back (or you resolve them by hand).
 
 
 ## Correlation suggestions, capacity and load runs
 
-These are the `correlation` and `capacity` modules', not the core's (core 2.0 M5): suggested alert pairs and their accept and dismiss, the capacity calculator and panel, and load runs are in those modules' own documentation. A site without them has no suggestions card on the alert and incident pages, no Capacity tab or Overview panel, and no Load runs page or menu entry; the alert page still lists what changed around the alert (the related changes). It keeps the `correlation_decisions` and `load_runs` tables as they are, and `GET /api/v1/modules` lists `correlation` and `capacity` under `unclaimed` while they hold rows. Nothing reads them, nothing is deleted, and a module that takes either over adopts its table with its rows. The core's retention still deletes finished incidents: a decision that named one keeps its row, with the incident cleared.
+These are the `correlation` and `capacity` modules' from the private Observability Pro edition, not the core's (core 2.0 M5): suggested alert pairs and their accept and dismiss, the capacity calculator and panel, and load runs are in those modules' own documentation. A site without them has no suggestions card on the alert and incident pages, no Capacity tab or Overview panel, and no Load runs page or menu entry; the alert page still lists what changed around the alert (the related changes). It keeps the `correlation_decisions` and `load_runs` tables as they are, and `GET /api/v1/modules` lists `correlation` and `capacity` under `unclaimed` while they hold rows. Nothing reads them, nothing is deleted, and a module that takes either over adopts its table with its rows. The core's retention still deletes finished incidents: a decision that named one keeps its row, with the incident cleared.
 
 ## Juice Agents
 
-Agents, action requests, approvals, remediation and diagnostic bundles are the `agents` module's, not the core's: enrolling a host, running a diagnostic, requesting and approving an action, rotating the command key and the agent CA, updating and revoking an agent are in that module's own guide (`docs/agents.md` in its repository), and the Agents and Approvals pages are its Console library's.
+Agents, action requests, approvals, remediation and diagnostic bundles are the `agents` module's, from the private Observability Agent edition, not the core's: enrolling a host, running a diagnostic, requesting and approving an action, rotating the command key and the agent CA, updating and revoking an agent are in that module's own guide (`docs/agents.md` in its repository), and the Agents and Approvals pages are its Console library's.
 
 A site without the module keeps the six agent tables (`agents`, `agent_enrollment_tokens`, `agent_enrollment_failures`, `agent_commands`, `agent_bundles`, `action_requests`) and their rows as they are: `GET /api/v1/modules` lists `agents` under `unclaimed` while they hold any, and the core reads, expires and signs nothing from them. Pending action requests stay **Pending**: when the module returns, its sweeper expires the ones past their time, once. Approval items already in the inbox answer `interaction_unhandled`. Agents that were enrolled get no answer from the platform (the agent API is the module's): a host that sets `Agents:Enabled=true` without the module refuses to start, so this is a choice made by taking the module away, not a half-installed state.
 
