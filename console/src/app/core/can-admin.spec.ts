@@ -7,20 +7,20 @@ function jwt(payload: object): string {
 
 describe('tokenHasRole', () => {
   it('reads the default roles claim as an array or a string', () => {
-    expect(tokenHasRole(jwt({ roles: ['viewer', 'admin'] }), 'roles', ['admin'])).toBeTrue();
-    expect(tokenHasRole(jwt({ roles: 'operator' }), 'roles', ['admin', 'operator'])).toBeTrue();
-    expect(tokenHasRole(jwt({ roles: ['viewer'] }), 'roles', ['admin'])).toBeFalse();
+    expect(tokenHasRole(jwt({ roles: ['viewer', 'admin'] }), 'roles', ['admin'])).toBe(true);
+    expect(tokenHasRole(jwt({ roles: 'operator' }), 'roles', ['admin', 'operator'])).toBe(true);
+    expect(tokenHasRole(jwt({ roles: ['viewer'] }), 'roles', ['admin'])).toBe(false);
   });
 
   it('reads the configured claim and nothing else', () => {
-    expect(tokenHasRole(jwt({ groups: ['admin'] }), 'groups', ['admin'])).toBeTrue();
-    expect(tokenHasRole(jwt({ groups: 'Admin' }), 'groups', ['admin'])).toBeTrue();
-    expect(tokenHasRole(jwt({ roles: ['admin'] }), 'groups', ['admin'])).toBeFalse();
-    expect(tokenHasRole(jwt({ groups: ['admin'], roles: [] }), 'roles', ['admin'])).toBeFalse();
+    expect(tokenHasRole(jwt({ groups: ['admin'] }), 'groups', ['admin'])).toBe(true);
+    expect(tokenHasRole(jwt({ groups: 'Admin' }), 'groups', ['admin'])).toBe(true);
+    expect(tokenHasRole(jwt({ roles: ['admin'] }), 'groups', ['admin'])).toBe(false);
+    expect(tokenHasRole(jwt({ groups: ['admin'], roles: [] }), 'roles', ['admin'])).toBe(false);
   });
 
   it('is false for a token it cannot read', () => {
-    expect(tokenHasRole('', 'roles', ['admin'])).toBeFalse();
-    expect(tokenHasRole('a.b.c', 'roles', ['admin'])).toBeFalse();
+    expect(tokenHasRole('', 'roles', ['admin'])).toBe(false);
+    expect(tokenHasRole('a.b.c', 'roles', ['admin'])).toBe(false);
   });
 });
