@@ -52,7 +52,7 @@ These weren't in the roadmap, so they're mine to justify and yours to overrule.
 
 ## Fixed along the way
 
-- **Notifications now hear of alerts through the Juice outbox** (7 November). Before, the rule code opened its own transaction and wrote the channel deliveries itself. Now every command that changes an alert runs under the framework's `TransactionBehavior`, which commits the alert with an `AlertTransitionedIntegrationEvent` in the outbox. The notification module plans the deliveries from that event, once per transition. See [architecture](architecture.md#data-flow) and the [runbook](runbook.md#webhook-deliveries).
+- **Notifications now hear of alerts through the Juice outbox** (7 November). Before, the rule code opened its own transaction and wrote the channel deliveries itself. Now every command that changes an alert runs under the framework's `TransactionBehavior`, which commits the alert with an `AlertTransitionedIntegrationEvent` in the outbox. The notification module plans the deliveries from that event, once per transition. See [architecture](architecture.md#data-flow) and the [runbook](runbook.md#notification-deliveries).
 
 - **The allowlist was read across tenants** when connecting. It's now per tenant, with one HTTP client per tenant so a pooled connection can't skip the check.
 - **An incident's record could show "Alert added" before "Opened".** Both had the same time and sorted by an id that's random within a millisecond, which also made one test fail now and then. They're now a microsecond apart. The test then passed in 8 repeat runs and the full suite; the cause is reasoned from the code, not observed directly.

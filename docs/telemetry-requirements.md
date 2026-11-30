@@ -5,6 +5,9 @@ standard [semantic conventions](https://opentelemetry.io/docs/specs/semconv/) fr
 ClickHouse, so what you get depends on what your services send. This page lists what each feature reads, what happens
 when it is missing, and what only Juice services provide.
 
+Rows marked **(module)** are read by a feature that moved out of the public core in 2.0 and comes from the private Observability Pro edition
+(see [what's in the public core](public-core.md)). A core-only site doesn't read them, and a site with the module needs what the row says.
+
 ## 1. Getting telemetry in
 
 - Send OTLP (gRPC `4317` or HTTP `4318`) to **the platform's Collector**, over TLS, with `Authorization: Bearer <token>`
@@ -46,7 +49,7 @@ Set them through the SDK (`OTEL_SERVICE_NAME`, `OTEL_RESOURCE_ATTRIBUTES`) or wi
 |---|---|---|
 | `service.name` | everything about a service | the telemetry belongs to no service (host-only) |
 | `service.namespace` | grouping services into an **application** | the service goes in the application `default` |
-| `deployment.environment.name` | per-environment health, rules, topology and SLOs | the environment is `unspecified`. The older `deployment.environment` is **not** read |
+| `deployment.environment.name` | per-environment health, rules and topology (and the SLOs of the SLO module) | the environment is `unspecified`. The older `deployment.environment` is **not** read |
 | `service.instance.id` | instances and instance health | the instance is `host.name:process.pid`, or `host.name`, marked *derived*; several replicas on one host without a pid merge into one |
 | `service.version` | version-change events on the timeline | no change events from deployments |
 | `host.name`, `host.id` | hosts and which instances run on them | no host resource |
@@ -63,12 +66,12 @@ Renamed services are mapped with `Discovery:Aliases`.
 
 | What the platform does | What it reads |
 |---|---|
-| Counts requests and messages (health, error rate, latency, throughput, SLOs, operations) | spans of kind **Server** or **Consumer** |
+| Counts requests and messages (health, error rate, latency, throughput, operations; and SLOs, in the SLO module) | spans of kind **Server** or **Consumer** |
 | Counts errors (health, ErrorRate) | span status `Error` on those spans |
 | Draws a service → service dependency (*observed*) | a **Client** or **Producer** span whose child **Server** or **Consumer** span is in another service: needs W3C trace context propagated between services (and across queues) |
 | Draws a dependency on a database (*inferred*) | Client spans with `db.system.name` (or the older `db.system`), and `db.namespace` (or `db.name`), `server.address` |
 | Draws a dependency on a queue or topic (*inferred*) | Producer or Consumer spans with `messaging.system` and `messaging.destination.name` |
-| SLO good/bad and health-check exclusion | `http.response.status_code` (or the older `http.status_code`), `http.route`, `url.path` |
+| **(module)** SLO good/bad and health-check exclusion | `http.response.status_code` (or the older `http.status_code`), `http.route`, `url.path` |
 
 Set span kinds correctly. A service that marks its incoming requests as *Internal* has no requests and no error rate;
 one that marks outgoing calls as *Internal* has no dependencies. Calls to a service that isn't instrumented show only
@@ -82,9 +85,9 @@ as a resource dependency when they are a database or a queue.
 | HostCpu rule | `system.cpu.time` (with `state`), or `system.cpu.utilization` (with `state`) when there is no `cpu.time` | the `hostmetrics` receiver's `cpu` scraper |
 | HostDisk rule | `system.filesystem.usage` (with `state`, `mode`, `mountpoint`, `type`), or `system.filesystem.utilization` | the `hostmetrics` receiver's `filesystem` scraper; the shipped config leaves out pseudo and virtual filesystems and the kernel's and the container runtime's mounts |
 | MetricThreshold rule | any gauge, sum or histogram your service sends: the rule names the metric, its type and attribute filters | the service's own instrumentation, no Juice code needed (the [sample service](../deploy/local/tests/sample-service/app.py) is plain Python) |
-| Capacity view: requests | `http.server.request.duration` | most HTTP server instrumentations |
-| Capacity view: CPU, memory and cores per instance | `dotnet.process.cpu.time`, `dotnet.process.memory.working_set`, `dotnet.process.cpu.count` | .NET 9+ runtime metrics **only**: the generic `process.cpu.time` and `process.memory.usage` are not read, so a non-.NET service has no CPU or memory in the capacity view |
-| Capacity view and load runs: thread pool queue | `dotnet.thread_pool.queue.length` | .NET 9+ runtime metrics only |
+| **(module)** Capacity view: requests | `http.server.request.duration` | most HTTP server instrumentations |
+| **(module)** Capacity view: CPU, memory and cores per instance | `dotnet.process.cpu.time`, `dotnet.process.memory.working_set`, `dotnet.process.cpu.count` | .NET 9+ runtime metrics **only**: the generic `process.cpu.time` and `process.memory.usage` are not read, so a non-.NET service has no CPU or memory in the capacity view |
+| **(module)** Capacity view and load runs: thread pool queue | `dotnet.thread_pool.queue.length` | .NET 9+ runtime metrics only |
 
 ## 5. Logs
 
@@ -101,12 +104,13 @@ These are the Juice [signal pack](signal-packs.md), version 2; a deployment with
 | MediatorErrors rule | `juice.mediator.errors`, `juice.mediator.requests` | the rule observes nothing |
 | ConsumerFailures rule | `juice.messaging.consumed` with `juice.dispatch.result` | the rule observes nothing |
 | DeliveryFailureRate rule | `juice.delivery.failures`, `juice.delivery.attempts` (Juice 10.14.0), or the older `delivery_failure_total`, `delivery_attempt_total` | the rule observes nothing |
-| Outbox backlog and delivery delay (capacity view, load runs) | Juice's `create` and `deliver` spans (`ScopeName = 'Juice'`, `juice.delivery.outcome`) | no backlog line; the rest of the view works |
-| A failed message dispatch counted as a bad SLO request | `juice.dispatch.result = failure` on a Consumer span | only the span status counts |
+| **(module)** Outbox backlog and delivery delay (capacity view, load runs) | Juice's `create` and `deliver` spans (`ScopeName = 'Juice'`, `juice.delivery.outcome`) | no backlog line; the rest of the view works |
+| **(module)** A failed message dispatch counted as a bad SLO request | `juice.dispatch.result = failure` on a Consumer span | only the span status counts |
 
 Everything else (discovery, topology, health, the ErrorRate, LatencyP95, ThroughputAbsent, HostMemory, HostCpu, HostDisk,
-MetricThreshold and SloBurn rules, alerts, incidents, notifications, search, change correlation and the agent) works on any service that meets
-sections 2–5.
+and MetricThreshold rules, alerts, incidents, notifications, search and the related changes on an alert) works on any service that meets
+sections 2–5. The moved features (SLOs and their burn rules, correlation suggestions, the capacity view, load runs, escalation and agents) are the
+private modules'; the agents need no telemetry from your services.
 
 ## 7. Checking a service
 
@@ -138,7 +142,7 @@ written in Go, Java, .NET, Node.js, Python, C++, Rust, Ruby and PHP; none use Ju
 | Topology | the demo's real call graph: 25 *observed* service calls (checkout → cart, currency, email, payment, product-catalog, shipping; frontend → seven services; shipping → quote; …), the Kafka topic `orders` (checkout publishes; accounting and fraud-detection consume) and the PostgreSQL and Valkey databases, *inferred* |
 | Health | every service evaluated in every language; the application rolled up (*Degraded*, one service failing) |
 | Logs | linked to their traces for every service except Kafka's broker (no trace id at all) and about half of checkout's |
-| Capacity view | the .NET services (cart, accounting) have CPU and memory per instance; the others have requests and latency only (section 4) |
+| Capacity view (a 1.x feature, now the capacity module's) | the .NET services (cart, accounting) have CPU and memory per instance; the others have requests and latency only (section 4) |
 
 What it showed:
 
@@ -149,5 +153,5 @@ What it showed:
   forwards to the platform, or give it a namespace of its own.
 - **Error status without an HTTP code counts as an error.** About 7 % of the Envoy proxy's server spans had status
   `Error` and no `http.response.status_code`, and health made it *Unhealthy* (and its caller, the load generator,
-  `dependency_failed`). Health counts span status only; SLOs also look at the code. If a proxy marks client resets or
+  `dependency_failed`). Health counts span status only; the SLO module also looks at the code. If a proxy marks client resets or
   cancellations as errors, filter or fix those spans in your Collector.
