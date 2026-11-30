@@ -72,6 +72,21 @@ services:
       timeout: 3s
       retries: 60
 
+  # The second identity provider, for console/e2e/oidc-portability.mjs (W-31): a standards OIDC server that isn't Keycloak, with roles in `groups`, the
+  # name in `email`, and the API's audience. Profile `oidc2` only, and only in this overlay: never in the default deploy, the release images or CI.
+  # Its issuer is http://oidc2:<port>/juice on both sides: the API reaches it by service name, and the journey's browser maps the name `oidc2` to
+  # loopback (the port is the same inside and outside, so the issuer URL is the same for both).
+  oidc2:
+    profiles: [oidc2]
+    image: ghcr.io/navikt/mock-oauth2-server:6.1.5
+    environment:
+      SERVER_PORT: ${E2E_OIDC2_PORT}
+      JSON_CONFIG_PATH: /config/mock.json
+    volumes:
+      - ./oidc2/mock.json:/config/mock.json:ro
+    ports:
+      - "127.0.0.1:${E2E_OIDC2_PORT}:${E2E_OIDC2_PORT}"
+
   grafana:
     environment:
       GF_SERVER_ROOT_URL: http://${PUBLIC_HOST:-localhost}:${E2E_GRAFANA_PORT}
@@ -97,6 +112,11 @@ services:
       Modules__integrations__PollInterval: "00:00:05"
       # The fixture of console/e2e/integration-refs.mjs: sample.jobs reports a reference, a mapping and a relationship (E2EHost only, never the release image).
       SampleJobs__E2eFixture: "true"
+      # The identity provider: Keycloak, unless run-all.sh's second phase (console/e2e/oidc-portability.mjs, W-31) recreates this service with the
+      # second provider's settings in these variables, then recreates it again without them.
+      Auth__Authority: ${E2E_API_AUTHORITY:-http://keycloak:8080/realms/juice}
+      Auth__RoleClaim: ${E2E_API_ROLE_CLAIM:-roles}
+      Auth__NameClaim: ${E2E_API_NAME_CLAIM:-preferred_username}
     ports: !override
       - "127.0.0.1:${E2E_API_PORT}:8080"
     depends_on:

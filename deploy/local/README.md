@@ -13,6 +13,11 @@ read-only Grafana with a provisioned data source and dashboard.
 | Platform API | built from `Dockerfile` (profile `platform`) | `/api/v1` and the platform workers; `docker compose --profile platform up -d --build --wait` |
 | Keycloak | shared, from `../../../dev-infra` | OIDC identity provider (realm `juice`), one sign-in for every Juice app; start it first (`docker compose up -d --wait` there) |
 
+Keycloak is the **local and test identity provider only**: the platform itself works with any OpenID Connect provider that issues JWT access
+tokens, with the role and name claims set by `Auth:RoleClaim` and `Auth:NameClaim` (see [Identity provider](../../docs/deployment.md#identity-provider)).
+The isolated e2e stack (`e2e/`) also carries a second, non-Keycloak provider under the profile `oidc2`, for the journey `oidc-portability`; it
+exists only in `e2e/compose.e2e.yml`, never in this compose file or the images.
+
 ## Start
 
 Needs Docker with Compose, bash (Git Bash on Windows) and openssl.

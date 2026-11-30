@@ -10,6 +10,17 @@ KEEP_STACK=1 deploy/local/e2e/run-all.sh             # leave the stack up (the s
 E2E_DOTNET_FULL=1 deploy/local/e2e/run-all.sh        # the whole test project against this stack
 ```
 
+## The second identity provider (`oidc-portability`)
+
+`console/e2e/oidc-portability.mjs` proves the platform against a provider that isn't Keycloak (W-31): `ghcr.io/navikt/mock-oauth2-server` (pinned in
+`compose.e2e.yml`, profile `oidc2`, config in `oidc2/mock.json`), whose tokens keep the roles in `groups`, the name in `email`, and have no `roles` or
+`preferred_username`. It can't run in the main journey loop, because it needs the API on the other provider, so `run-all.sh` runs it as a **second phase**:
+it recreates only `platform-api` with `E2E_API_AUTHORITY`, `E2E_API_ROLE_CLAIM=groups` and `E2E_API_NAME_CLAIM=email` (read by `compose.e2e.yml`, defaults
+Keycloak's), runs the journey, then recreates `platform-api` again without them and stops the mock. The journey answers the Console's `config.json` itself
+(`roleClaim: "groups"`, `nameClaim: "email"`), and its browser maps the host name `oidc2` to loopback so the issuer is the same URL for the browser and the API.
+`ONLY=oidc-portability` runs just this phase. A restart of one container inside the run was judged less fragile than a separate stack or mode: it reuses the
+built image and the database, and the other journeys have finished by then.
+
 ## Results
 
 The stack folder is deleted at teardown, so the run copies its logs, `summary.txt` and the .NET test trx (`dotnet-test.trx`) to

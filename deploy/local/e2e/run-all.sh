@@ -70,10 +70,10 @@ teardown() {
   [[ -n "${orders_pid:-}" ]] && kill "$orders_pid" 2>/dev/null
   if [[ "${KEEP_STACK:-}" == 1 ]]; then
     echo "stack left up: project $project, console http://localhost:${E2E_API_PORT:-?}, keycloak http://localhost:${E2E_KEYCLOAK_PORT:-?}" | tee -a "$summary"
-    echo "remove it: (cd $run && docker compose --profile platform --profile host --profile sample --profile test --profile grafana down -v --rmi local)" | tee -a "$summary"
+    echo "remove it: (cd $run && docker compose --profile platform --profile host --profile sample --profile test --profile grafana --profile oidc2 down -v --rmi local)" | tee -a "$summary"
   elif [[ -f "$run/.env" ]]; then
     echo "tearing down $project (down -v)" | tee -a "$summary"
-    stack --profile platform --profile host --profile sample --profile test --profile grafana down -v --remove-orphans --rmi local >"$logs/down.log" 2>&1 \
+    stack --profile platform --profile host --profile sample --profile test --profile grafana --profile oidc2 down -v --remove-orphans --rmi local >"$logs/down.log" 2>&1 \
       || echo "teardown failed, see $logs/down.log" | tee -a "$summary"
   fi
   copy_results
@@ -89,6 +89,7 @@ echo "== stack folder $run"
   tests/sample-service) | (cd "$run" && tar xf -)
 cp "$here/compose.e2e.yml" "$run/docker-compose.override.yml"
 cp -r "$repo/deploy/host-collector" "$run/host-collector"
+cp -r "$here/oidc2" "$run/oidc2"
 mkdir -p "$run/e2e-keycloak" "$run/secrets" "$run/packages" "$run/backups/clickhouse"
 
 echo "== init.sh (own secrets)"
@@ -99,12 +100,12 @@ grep -q "^COMPOSE_PROJECT_NAME=$project\$" "$run/.env" || { echo "init.sh did no
 echo "== free ports"
 read -r -a ports < <(node -e '
 const net = require("net");
-const want = 14, got = [], servers = [];
+const want = 15, got = [], servers = [];
 (function next() {
   if (got.length === want) { console.log(got.join(" ")); servers.forEach(s => s.close()); return; }
   const s = net.createServer().listen(0, "127.0.0.1", () => { got.push(s.address().port); servers.push(s); next(); });
 })();')
-names=(CLICKHOUSE OTLP_GRPC OTLP_HTTP PLATFORM_OTLP COLLECTOR_METRICS COLLECTOR_HEALTH TEST_COLLECTOR TEST_COLLECTOR_METRICS POSTGRES API GRAFANA KEYCLOAK INTEGRATIONS_OTLP TEST_INTEGRATIONS)
+names=(CLICKHOUSE OTLP_GRPC OTLP_HTTP PLATFORM_OTLP COLLECTOR_METRICS COLLECTOR_HEALTH TEST_COLLECTOR TEST_COLLECTOR_METRICS POSTGRES API GRAFANA KEYCLOAK INTEGRATIONS_OTLP TEST_INTEGRATIONS OIDC2)
 {
   echo ""
   echo "# The isolated e2e stack (deploy/local/e2e/run-all.sh): free ports, the repository the images are built from."
@@ -185,10 +186,18 @@ journeys=(forms-layout inventory modules paging-check
 # Any journey added to console/e2e later still runs: appended after the ordered ones.
 for f in e2e/*.mjs; do
   n="$(basename "$f" .mjs)"
-  case "$n" in lib|stack|demo-traffic) continue ;; esac
+  # oidc-portability needs the API on the second identity provider: it runs in its own phase below, not here.
+  case "$n" in lib|stack|demo-traffic|oidc-portability) continue ;; esac
   [[ " ${journeys[*]} " == *" $n "* ]] || journeys+=("$n")
 done
-[[ -n "${ONLY:-}" ]] && read -r -a journeys <<< "$ONLY"
+run_oidc2=1
+if [[ -n "${ONLY:-}" ]]; then
+  journeys=()
+  run_oidc2=0
+  for n in $ONLY; do
+    if [[ "$n" == oidc-portability ]]; then run_oidc2=1; else journeys+=("$n"); fi
+  done
+fi
 
 fails=0
 say ""
@@ -203,6 +212,35 @@ for j in "${journeys[@]}"; do
   say "$j exit=$code ($((SECONDS-started)) s)"
   [[ $code -eq 0 ]] || fails=$((fails+1))
 done
+
+# Phase 2 (W-31): the platform against a second, non-Keycloak OIDC provider. Only platform-api is recreated, with the second provider's settings
+# (compose.e2e.yml reads them from E2E_API_*); the journey runs; then platform-api is recreated again with the Keycloak defaults. A recreate inside
+# the run is cheap (one container, the same image and database) and the journeys above have finished, so nothing else sees the other settings.
+if [[ "$run_oidc2" == 1 ]]; then
+  say ""
+  say "== oidc-portability (the API on a second identity provider, then restored)"
+  profiles=(--profile platform --profile host --profile sample --profile test --profile grafana --profile oidc2)
+  issuer="http://oidc2:$E2E_OIDC2_PORT/juice"
+  started=$SECONDS
+  code=skipped
+  if stack "${profiles[@]}" up -d oidc2 >"$logs/oidc2-up.log" 2>&1 \
+    && E2E_API_AUTHORITY="$issuer" E2E_API_ROLE_CLAIM=groups E2E_API_NAME_CLAIM=email \
+       stack "${profiles[@]}" up -d --no-deps --wait --wait-timeout 300 platform-api >>"$logs/oidc2-up.log" 2>&1; then
+    OIDC2_ISSUER="$issuer" OIDC2_PORT="$E2E_OIDC2_PORT" timeout 900 node e2e/oidc-portability.mjs >"$logs/oidc-portability.log" 2>&1
+    code=$?
+    if [[ $code -eq 0 && "${E2E_STRICT:-1}" == 1 ]] && grep -q "^skipped" "$logs/oidc-portability.log"; then code=skipped; fi
+  else
+    tail -20 "$logs/oidc2-up.log"
+  fi
+  say "oidc-portability exit=$code ($((SECONDS-started)) s)"
+  [[ $code -eq 0 ]] || fails=$((fails+1))
+  # Restore Keycloak's settings, and stop the second provider, whatever the journey said.
+  if stack "${profiles[@]}" up -d --no-deps --wait --wait-timeout 300 platform-api >"$logs/oidc2-restore.log" 2>&1; then
+    stack "${profiles[@]}" rm -sf oidc2 >>"$logs/oidc2-restore.log" 2>&1
+  else
+    say "restoring platform-api FAILED (see $logs/oidc2-restore.log)"; fails=$((fails+1))
+  fi
+fi
 
 # tests/verify.sh (ingestion security, tenant stamping, redaction, Grafana sign-in, platform telemetry) on this stack: it reads its addresses from the
 # JUICE_STACK_* variables exported above and its .env and secrets from JUICE_STACK_DEPLOY, so it never reaches the shared stack's ports.
