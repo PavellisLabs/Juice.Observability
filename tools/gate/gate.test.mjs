@@ -53,6 +53,31 @@ test('A_locked_juice_package_must_be_stable_too', () => {
   assert.equal(run('check-stable-pins.sh', ['api-2.0.0', r]).status, 1);
 });
 
+// ── Gate 1: pending passes with a warning, ready does the real build, a stable tag needs ready ──
+test('Gate1_state_is_pending_with_a_prerelease_pin_and_ready_with_stable_pins', () => {
+  const pending = run('gate1-state.sh', [pins('0.2.0-alpha.73')]);
+  assert.equal(pending.status, 0); assert.equal(pending.stdout.trim(), 'pending'); assert.match(pending.stderr, /alpha\.73/);
+  assert.equal(run('gate1-state.sh', [pins('0.2.0-alpha.73', { '@juice-js/x': '^1.0.0' })]).stdout.trim(), 'pending');
+  assert.equal(run('gate1-state.sh', [pins('1.0.0', { '@juice-js/x': '0.2.0-alpha.75' })]).stdout.trim(), 'pending');
+  assert.equal(run('gate1-state.sh', [pins('1.2.3', { '@juice-js/x': '^1.0.0' })]).stdout.trim(), 'ready');
+});
+test('Workflows_wire_gate1_both_ways', async () => {
+  const { readFileSync } = await import('node:fs');
+  const read = f => readFileSync(join(here, '..', '..', '.github', 'workflows', f), 'utf8');
+  const build = read('build.yml'), release = read('release.yml');
+  // build.yml: the state step warns and writes the summary; every real step waits for ready.
+  assert.match(build, /::warning::\$msg/); assert.match(build, /GITHUB_STEP_SUMMARY/);
+  const job = build.slice(build.indexOf('  public-build:'), build.indexOf('  gate-tools:'));
+  const steps = job.split('\n      - ').slice(1).filter(s => !/^name: Where Gate 1 stands|^uses: actions\/checkout/.test(s));
+  assert.ok(steps.length >= 8);
+  for (const s of steps) assert.match(s, /state\.outputs\.state == 'ready'/, s.split('\n')[0]);
+  // release.yml: a stable tag with Gate 1 pending fails hard; nuget and the image wait for the gate.
+  const gate = release.slice(release.indexOf('  gate1:'), release.indexOf('  nuget:'));
+  assert.match(gate, /\$VERSION" != \*-\*[\s\S]*?::error::[\s\S]*?exit 1/);
+  assert.match(gate, /::warning::/);
+  assert.match(release, /nuget:\n    needs: \[check, gate1\]/); assert.match(release, /image:\n    needs: \[check, gate1, nuget\]/);
+});
+
 // ── image-tags ──
 const tags = (...a) => run('image-tags.sh', a);
 test('Image_tags', () => {
