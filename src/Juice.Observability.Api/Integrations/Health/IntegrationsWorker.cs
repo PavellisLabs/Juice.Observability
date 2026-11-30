@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Juice.MediatR;
 using Juice.Observability.Data;
 using Microsoft.EntityFrameworkCore;
@@ -19,6 +20,9 @@ namespace Juice.Observability.Api.Integrations.Health
 
         /// <summary>How long a stopping host waits for the runs it cancelled to end before letting go of the services they use.</summary>
         public static readonly TimeSpan StopGrace = TimeSpan.FromSeconds(5);
+
+        /// <summary>The least time between two iterations of one pass.</summary>
+        public static readonly TimeSpan MinIterationGap = TimeSpan.FromMilliseconds(300);
 
         /// <summary>
         /// The pass starts the due runs and reconciles the alerts, and then, while any run is in flight, stays open and does the same at each poll interval, so a
@@ -46,12 +50,16 @@ namespace Juice.Observability.Api.Integrations.Health
                 // makes the instance due, and only an iteration that comes after the run's end can start it again. Judging by whether a run is still in flight
                 // when the wait ends is a race (the set drops a run on a continuation of its own), and a run that ended during an iteration is not seen at all.
                 var seen = state.RunsEnded;
+                var last = Stopwatch.StartNew();
                 await TimedIterateAsync(pass.Worker, runs, first: true, ct);
                 while (!runs.IsCancellationRequested && !ct.IsCancellationRequested)
                 {
+                    // Runs in flight first, the count second: the count is raised before a run leaves the set, so finding no run here means any run that ended
+                    // is already counted. The other order stops the pass when a run ends between the two reads.
+                    var inFlight = state.HasRuns;
                     if (state.RunsEnded == seen)
                     {
-                        if (!state.HasRuns)
+                        if (!inFlight)
                         {
                             break;
                         }
@@ -61,6 +69,13 @@ namespace Juice.Observability.Api.Integrations.Health
                             break;
                         }
                     }
+                    // A defence, not a path an admin can reach (the shortest interval the API accepts is a minute): instances whose runs end at once and are due
+                    // again at once would otherwise make iterations back to back. Iterations of one pass are at least this far apart.
+                    if (last.Elapsed < MinIterationGap)
+                    {
+                        await Task.Delay(MinIterationGap - last.Elapsed, ct);
+                    }
+                    last.Restart();
                     seen = state.RunsEnded;
                     try
                     {
