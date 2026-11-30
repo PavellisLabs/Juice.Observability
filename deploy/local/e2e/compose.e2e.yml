@@ -19,8 +19,29 @@ services:
       - "127.0.0.1:${E2E_COLLECTOR_METRICS_PORT}:8888"
       - "127.0.0.1:${E2E_COLLECTOR_HEALTH_PORT}:13133"
       - "127.0.0.1:${E2E_INTEGRATIONS_OTLP_PORT}:4320"
+    # core 2.0 M6 D (docs/prometheus.md): the optional site scrape, switched on as a site would: the second config file, and its target.
+    command: !override
+      - "--config=/etc/otelcol-contrib/config.yaml"
+      - "--config=/etc/otelcol-contrib/prometheus-site.yaml"
+    environment:
+      JUICE_PROMETHEUS_TARGET: prom-demo:9100
+      JUICE_PROMETHEUS_JOB: prom-demo
+      JUICE_PROMETHEUS_SCRAPE_INTERVAL: 10s
+    volumes:
+      - ./collector/prometheus-site.yaml:/etc/otelcol-contrib/prometheus-site.yaml:ro
 
+  # A Prometheus-only target (a service that exposes /metrics and nothing else): console/e2e/prometheus-source.mjs and PrometheusSourceTests.
+  # The Collector above scrapes it; nothing sends it OTLP. The image is pinned to an exact tag; the exporter is a file of this repository.
+  prom-demo:
+    image: python:3.13.9-slim
+    command: ["python", "/app/exporter.py"]
+    volumes:
+      - ./prom-demo/exporter.py:/app/exporter.py:ro
+    restart: unless-stopped
+
+  # The test Collector shares the base service's configuration but is not given the site scrape: its tenant is the integration tests'.
   otel-collector-test:
+    command: !override ["--config=/etc/otelcol-contrib/config.yaml"]
     ports: !override
       - "127.0.0.1:${E2E_TEST_COLLECTOR_PORT}:4318"
       - "127.0.0.1:${E2E_TEST_COLLECTOR_METRICS_PORT}:8888"

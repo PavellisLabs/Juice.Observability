@@ -126,6 +126,7 @@ echo "== stack folder $run"
 cp "$here/compose.e2e.yml" "$run/docker-compose.override.yml"
 cp -r "$repo/deploy/host-collector" "$run/host-collector"
 cp -r "$here/oidc2" "$run/oidc2"
+cp -r "$here/prom-demo" "$run/prom-demo"
 mkdir -p "$run/e2e-keycloak" "$run/secrets" "$run/packages" "$run/backups/clickhouse"
 
 echo "== init.sh (own secrets)"
@@ -231,7 +232,7 @@ node "$(native "$here")/wait-for-demo.mjs" >"$logs/wait-for-demo.log" 2>&1 && sa
 
 # The agents module's journeys (agent, agent-custom, agent-update, approvals) run in its own repository, on a stack that carries the module (core 2.0 M5 D2).
 journeys=(forms-layout inventory modules paging-check
-  platform rule-editor tenant traceparent-check integrations integration-refs journey ip-signin)
+  platform rule-editor tenant traceparent-check integrations integration-refs journey ip-signin prometheus-source)
 # Any journey added to console/e2e later still runs: appended after the ordered ones.
 for f in e2e/*.mjs; do
   n="$(basename "$f" .mjs)"
@@ -319,7 +320,7 @@ if [[ "${SKIP_DOTNET:-}" != 1 ]]; then
   cd "$repo"
   dotnet build -c Release -warnaserror >"$logs/dotnet-build.log" 2>&1 || { tail -20 "$logs/dotnet-build.log"; say "dotnet build FAILED"; fails=$((fails+1)); }
   exe="$repo/build/bin/Juice.Observability.Tests/Release/net10.0/Juice.Observability.Tests.exe"
-  if [[ "${E2E_DOTNET_FULL:-}" == 1 ]]; then filter=(); else filter=(-method "*.HostCollector_*" -method "*.SampleService_*"); fi
+  if [[ "${E2E_DOTNET_FULL:-}" == 1 ]]; then filter=(); else filter=(-method "*.HostCollector_*" -method "*.SampleService_*" -method "*.Prometheus_*" -method "*.Scraped_label_*"); fi
   mkdir -p "$results"
   "$exe" "${filter[@]}" -trx "$(native "$results")/dotnet-test.trx" >"$logs/dotnet-test.log" 2>&1
   code=$?
