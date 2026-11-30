@@ -1,0 +1,66 @@
+// See moved-residue.sh.
+import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
+import { join, relative, dirname, basename } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = process.argv[2] ?? '.';
+const here = dirname(fileURLToPath(import.meta.url));
+const namesFile = process.env.MOVED_NAMES ?? join(here, '..', '..', 'test', 'gate', 'moved-names.txt');
+const allowFile = process.env.MOVED_ALLOW ?? join(here, '..', '..', 'test', 'gate', 'moved-residue-allow.txt');
+const die = m => { console.error(`moved-residue: ${m}`); process.exit(2); };
+const read = f => { if (!existsSync(f)) die(`${f} not found`); return readFileSync(f, 'utf8').replace(/^﻿/, '').split(/\r?\n/).filter(l => l.trim() && !l.trim().startsWith('#')); };
+
+const names = read(namesFile).map(l => l.trim());
+if (!names.length) die('no moved names');
+// A whole identifier: not part of a longer one (letters, digits, underscore on either side).
+const nameRe = new RegExp(`(?<![A-Za-z0-9_])(${names.map(n => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})(?![A-Za-z0-9_])`, 'g');
+
+const problems = [];
+const globRe = g => new RegExp('^' + g.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*\*/g, '\u0000').replace(/\*/g, '[^/]*').replace(/\u0000/g, '.*') + '$');
+const allow = read(allowFile).map(l => {
+  const m = /^(\S+)(?:\t+|\s{2,})(.+)$/.exec(l.replace(/\s+$/, ''));
+  if (!m || !m[2].trim()) { problems.push(`allow list: '${l.trim()}' has no reason`); return null; }
+  return { glob: m[1], re: globRe(m[1]), hasSlash: m[1].includes('/'), used: false };
+}).filter(Boolean);
+
+const skip = new Set(['node_modules', 'bin', 'obj', 'dist', '.angular', '.git', 'build']);
+function* walk(dir) {
+  for (const n of readdirSync(dir)) {
+    if (skip.has(n)) continue;
+    const p = join(dir, n);
+    if (statSync(p).isDirectory()) yield* walk(p); else yield p;
+  }
+}
+const isComment = (line, col) => {
+  const t = line.trimStart();
+  if (/^(\/\/|\/\*|\*|#|<!--)/.test(t)) return true;
+  const i = line.indexOf(' // ');
+  return i >= 0 && i < col;
+};
+
+const hitFiles = new Set(); let hits = 0;
+for (const top of ['src', 'console', 'deploy']) {
+  const dir = join(root, top);
+  if (!existsSync(dir)) continue;
+  for (const file of walk(dir)) {
+    const st = statSync(file);
+    if (st.size > 5_000_000) continue;
+    const buf = readFileSync(file);
+    if (buf.subarray(0, 8000).includes(0)) continue;
+    const rel = relative(root, file).replaceAll('\\', '/');
+    // Historical migrations, their designers and the model snapshot name the tables and types of their time and are never rewritten.
+    if (/\/Migrations\//.test(rel)) continue;
+    const lines = buf.toString('utf8').split(/\r?\n/);
+    const found = [];
+    lines.forEach((line, i) => { for (const m of line.matchAll(nameRe)) found.push({ line: i + 1, name: m[1], comment: isComment(line, m.index) }); });
+    if (!found.length) continue;
+    hitFiles.add(rel);
+    const allowed = allow.filter(a => a.re.test(a.hasSlash ? rel : basename(rel)));
+    allowed.forEach(a => { a.used = true; });
+    if (allowed.length) continue;
+    for (const f of found) if (!f.comment) { problems.push(`${rel}:${f.line}: moved name ${f.name}`); hits++; }
+  }
+}
+for (const a of allow) if (!a.used) problems.push(`allow list: '${a.glob}' matches no file with a moved name (stale entry)`);
+if (problems.length) { console.error(problems.join('\n')); console.error(`moved-residue: ${hits} hit(s) outside the allowance, ${problems.length - hits} other problem(s)`); process.exit(1); }
+console.log(`moved-residue: clean (${hitFiles.size} file(s) mention a moved name, all allowed)`);
