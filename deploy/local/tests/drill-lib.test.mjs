@@ -87,8 +87,13 @@ test('sums_sql_covers_nulls_bytea_order_and_mixed_case_in_real_postgres', { skip
   const dk = (...a) => spawnSync('docker', a, { encoding: 'utf8' });
   assert.equal(dk('run', '-d', '--rm', '--name', name, '-e', 'POSTGRES_PASSWORD=x', 'postgres:17.10-alpine').status, 0);
   try {
-    for (let i = 0; i < 60 && dk('exec', name, 'pg_isready', '-U', 'postgres').status !== 0; i++) spawnSync('sleep', ['1']);
-    const psql = (sql, ...flags) => { const r = dk('exec', '-i', name, 'psql', '-U', 'postgres', '-v', 'ON_ERROR_STOP=1', ...flags, '-c', sql); assert.equal(r.status, 0, r.stderr); return r.stdout; };
+    // The image starts a temporary server on the unix socket only, runs its init, stops it and starts the real one: pg_isready on the socket answers during the
+    // first. Only the real server listens on TCP, so ready is "select 1 works over 127.0.0.1" (every psql below connects that way too), tried for up to 30 s.
+    const tcp = ['exec', name, 'psql', '-h', '127.0.0.1', '-U', 'postgres', '-v', 'ON_ERROR_STOP=1'];
+    let last = null;
+    for (let i = 0; i < 60; i++) { last = dk(...tcp, '-Atc', 'select 1'); if (last.status === 0 && last.stdout.trim() === '1') break; Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 500); }
+    assert.ok(last?.status === 0, `the throwaway PostgreSQL ${name} did not accept connections on 127.0.0.1 within 30 s: ${last?.stderr}`);
+    const psql = (sql, ...flags) => { const r = dk(...tcp.slice(0, 1), '-i', ...tcp.slice(1), ...flags, '-c', sql); assert.equal(r.status, 0, r.stderr); return r.stdout; };
     const sums = () => {
       const q = psql(bash(`source ${lib}; sums_sql`).stdout, '-At').trim();
       return Object.fromEntries(psql(q, '-At', '-F', '\t').trim().split('\n').map(l => l.split('\t')).map(([t, n, m]) => [t, `${n}:${m}`]));
