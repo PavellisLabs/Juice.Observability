@@ -73,9 +73,9 @@ namespace Juice.Observability.Api.Endpoints
         internal static string? SubjectOf(ClaimsPrincipal user)
             => user.FindFirstValue("sub") is { Length: > 0 and <= MaxSubject } subject ? subject : null;
 
-        /// <summary>The caller's name to show: the one the inbox would record (<c>preferred_username</c>), else the token's name.</summary>
-        private static string NameOf(ClaimsPrincipal user, string subject)
-            => IncidentAssignment.DisplayName(user.FindFirstValue("preferred_username") ?? user.FindFirstValue("name") ?? user.Identity?.Name, subject);
+        /// <summary>The caller's name to show: the one the inbox would record (the configured <c>Auth:NameClaim</c>), else the token's <c>name</c>.</summary>
+        private static string NameOf(ClaimsPrincipal user, string subject, string nameClaim)
+            => IncidentAssignment.DisplayName(user.FindFirstValue(nameClaim) ?? user.FindFirstValue("name") ?? user.Identity?.Name, subject);
 
         /// <summary>
         /// The people the inbox recorded for this deployment's tenant who may be named, newest sign-in rules applied; empty with the inbox off (only the caller
@@ -136,7 +136,7 @@ namespace Juice.Observability.Api.Endpoints
                 // "me" is the caller (the Console doesn't read its own token), as for the list filter.
                 if (requested == "me" && callerSubject is not null) requested = callerSubject;
                 var people = callerSubject is not null && requested == callerSubject ? [] : await PeopleAsync(http.RequestServices, clock.GetUtcNow(), ct);
-                assignee = IncidentAssignment.Resolve(requested, callerSubject, callerSubject is null ? "" : NameOf(http.User, callerSubject), people);
+                assignee = IncidentAssignment.Resolve(requested, callerSubject, callerSubject is null ? "" : NameOf(http.User, callerSubject, http.RequestServices.GetRequiredService<IOptions<AuthOptions>>().Value.EffectiveNameClaim), people);
                 if (assignee is null)
                 {
                     mutation.Audit(AuditOutcome.Failed, incidentId.ToString(), new() { ["reason"] = "not_assignable" });

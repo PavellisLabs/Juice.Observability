@@ -74,7 +74,7 @@ namespace Juice.Observability.Api
                 forgetSubject = subject;
                 return InboxAccessResult.NotAMember;
             }
-            return InboxAccessResult.Of(new InboxPerson(subject, user.FindFirst("preferred_username")?.Value, roles));
+            return InboxAccessResult.Of(new InboxPerson(subject, user.FindFirst(auth.Value.EffectiveNameClaim)?.Value, roles));
         }
     }
 
