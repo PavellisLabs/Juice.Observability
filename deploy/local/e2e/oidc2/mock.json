@@ -1,0 +1,12 @@
+{
+  "interactiveLogin": true,
+  "tokenCallbacks": [
+    {
+      "issuerId": "juice",
+      "requestMappings": [
+        { "requestParam": "scope", "match": "wrong-audience", "claims": { "aud": ["another-api"], "groups": ["admin"], "email": "wrong-audience@e2e.test" } },
+        { "requestParam": "grant_type", "match": "*", "claims": { "aud": ["juice-platform", "juice-console"] } }
+      ]
+    }
+  ]
+}

@@ -179,7 +179,7 @@ What the platform would have sent is kept and sent once a restart brings the pip
 | Retention of finished rows | `Retention` section (environment `Retention__…`): `Enabled` (**off until enabled**), `Interval` (1 h), `Batch` (500), `MaxBatchesPerPass` (200), `SilencesDays` (90), `IncidentsDays` (365), `NotificationHoldsDays` (30) | see [Retention](#retention-of-finished-rows); out-of-range values refuse the start, naming the key |
 | Incident notices | `Incidents:Notifications` section: `Enabled` (true), `PollInterval` (5 s), `MaxAge` (24 h), `Batch` (100) | core `observability.incident.opened`, `assigned` and `resolved` notices, sent from the incident's own events by a leased worker; they hold no note text and have no actions. Escalating an incident is not a core feature |
 | Users and roles | the IdP | Console and API: client `juice-console` (public, PKCE) issuing tokens for `juice-platform` with roles `admin`, `operator`, `viewer` and the `platform_tenant` claim; Grafana (optional): client `grafana` roles `admin`, `editor`, `viewer` |
-| Console sign-in | `wwwroot/config.json` in the API image | `{"apiBase": "", "auth": {"issuer": "<IdP>", "clientId": "juice-console", "scope": "openid profile email"}}`; mount your own file over it. `auth.requireHttps` (default `"remoteOnly"`: plain HTTP only for localhost) is `false` only for a local stack |
+| Console sign-in | `wwwroot/config.json` in the API image | `{"apiBase": "", "auth": {"issuer": "<IdP>", "clientId": "juice-console", "scope": "openid profile email"}}`; mount your own file over it. `auth.requireHttps` (default `"remoteOnly"`: plain HTTP only for localhost) is `false` only for a local stack. `auth.roleClaim` and `auth.nameClaim` must match the API's `Auth:RoleClaim` and `Auth:NameClaim`; see [Identity provider](#identity-provider) |
 | Grafana links | `Integrations:Grafana:BaseUrl` | optional; unset means no links |
 | The platform's status | `/health/platform` (anonymous, `ok`/`degraded`, 503 when degraded) and `/api/v1/platform/status` (operators); `Telemetry:CollectorHealthUrl` to include the Collector | for alerting probes, not liveness or readiness (every replica answers the same); see [the platform's status](platform-metrics.md#the-platforms-status) |
 | The Overview's platform panel | `/api/v1/platform/overview` (operators); `Telemetry:CollectorMetricsUrl` (the Collector's own metrics page, `http://otel-collector:8888/metrics`) for the ingestion figures | the capacity view and its `Capacity:CalibrationFile` belong to the capacity module (core 2.0 M5); without it the panel judges ClickHouse's CPU at fixed shares (see [the panel](platform-metrics.md#the-overviews-platform-panel-and-the-capacity-view)) |
@@ -368,6 +368,55 @@ the Juice parts) is discovered, and its own metrics can be alerted on with a Met
 Python and Flask service on the stock SDK: `docker compose --profile sample up -d --build sample-service` starts it, and it sends spans and
 four metrics (a gauge, a counter, an up-down counter and a histogram). The `sample-queue-depth` rule in `deploy/local/rules.json` alerts on
 its gauge.
+
+## Identity provider
+
+The platform works with any OpenID Connect provider that issues **JWT access tokens**. Nothing in the API or the Console is specific to
+Keycloak, which is only the local and test provider (`deploy/local`). The API validates every token's signature, issuer, audience and lifetime
+the same way for every provider; the settings below only say which claims to read.
+
+### The token contract
+
+| What | Setting | Rule |
+|---|---|---|
+| Provider | `Auth:Authority` | the issuer URL. The API reads `<Authority>/.well-known/openid-configuration` and the signing keys from it, and the token's `iss` must equal the document's `issuer` exactly (mind a trailing slash). HTTPS is required; `Auth:RequireHttpsMetadata=false` is only for a local stack |
+| Audience | `Auth:Audience` (`juice-platform`) | the token's `aud` must contain it (a string or an array). Most providers need an API or resource registered with this identifier |
+| Roles | `Auth:RoleClaim` (`roles`) | a top-level claim holding `viewer`, `operator` or `admin`, as one string or an array. The value is compared case-insensitively and exactly: `Admin` is `admin`, `administrator` is nothing. There is no mapping table, so a provider whose groups are named otherwise renames or maps them on its side. A nested claim (for example Keycloak's `realm_access.roles`) is not read |
+| User name | `Auth:NameClaim` (`preferred_username`) | the name recorded as the actor of every change in the audit trail and shown on incidents. Without it the token's `sub` is used |
+| Tenant | `Auth:TenantClaim` (`platform_tenant`) | must equal this deployment's `Platform:TenantKey`; one provider may serve several deployments, and roles alone don't say which |
+
+The Console is a public client (authorization code with PKCE, redirect `<console>/auth/login-completed`, post-logout `<console>/auth/logout-completed`)
+that asks for `openid profile email`. Its `config.json` carries the same two claim names, `auth.roleClaim` (`roles`) and `auth.nameClaim`
+(`preferred_username`), which it reads only to hide controls a user can't use. The API decides every request, so a wrong value there hides or
+shows a button, never grants anything. Set the API's and the Console's values together.
+
+### Recipes
+
+Written as guidance from each provider's documentation, not tested here (the tested pair is Keycloak and a second, non-Keycloak provider
+in the e2e journey `oidc-portability`, whose tokens keep the roles in `groups` and the name in `email`).
+
+- **Keycloak.** The defaults. Add a mapper for the client roles (or realm roles) to the access token with the claim name `roles`, an
+  audience mapper for `juice-platform`, and a hard-coded or attribute mapper for `platform_tenant`. `preferred_username` is in the token already.
+  `Auth:Authority` is `https://<host>/realms/<realm>`.
+- **Microsoft Entra ID.** Register the API with an application ID URI and define app roles with the values `admin`, `operator` and `viewer`;
+  assign them to users or groups. Set the API app's `requestedAccessTokenVersion` to `2`, so the issuer is
+  `https://login.microsoftonline.com/<tenant>/v2.0` (the `Auth:Authority`) and `aud` is the API's client id (the `Auth:Audience`). App roles arrive in
+  `roles` and `preferred_username` is in v2 tokens, so those two defaults fit. The tenant claim needs a claims-mapping policy or an optional claim
+  whose value equals `Platform:TenantKey`; set `Auth:TenantClaim` to its name.
+- **Okta.** Use a custom authorization server (the org server's access tokens aren't meant for your API): `Auth:Authority` is
+  `https://<org>.okta.com/oauth2/<server id>`, and the server's audience is `Auth:Audience`. Add a `groups` claim to the access token (a groups claim
+  with a filter) and name the groups `admin`, `operator` and `viewer`: set `Auth:RoleClaim=groups`. Add a custom claim with the tenant key, and
+  `Auth:NameClaim=sub` (Okta's `sub` is the login) unless you add `preferred_username`.
+- **Auth0.** Create an API whose identifier is `Auth:Audience`; `Auth:Authority` is `https://<tenant>.auth0.com/` (with the trailing slash).
+  Enable RBAC with roles `admin`, `operator` and `viewer`. Auth0 only allows namespaced custom claims, so a post-login Action adds the roles and the
+  tenant to the access token as, for example, `https://juice.example/roles` and `https://juice.example/tenant`: set `Auth:RoleClaim` and
+  `Auth:TenantClaim` to those, and add the user's email the same way for `Auth:NameClaim`.
+
+### What isn't supported
+
+- **Opaque access tokens.** The API doesn't call an introspection endpoint; the provider must issue a JWT access token with the API's audience.
+- **SAML and LDAP directly.** Put an OIDC broker in front (Keycloak, Dex or the provider's own federation), or use the Enterprise identity adapters.
+- **Claims built from several claims,** or from a nested object: the provider emits the one claim the setting names.
 
 ## Production differences
 
