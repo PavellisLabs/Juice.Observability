@@ -52,7 +52,7 @@ const decode = jwt => JSON.parse(Buffer.from(jwt.split('.')[1], 'base64url').toS
 // The Console, with config.json naming the second provider and its claims (the deployment's own config.json is Keycloak's).
 const browser = await chromium.launch({ executablePath: process.env.BROWSER ?? 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', headless: true,
   args: [`--host-resolver-rules=MAP ${host.split(':')[0]} 127.0.0.1`] });
-const consoleConfig = { apiBase: '', inbox: true, auth: { issuer, clientId: 'juice-console', scope: 'openid profile email', requireHttps: false, roleClaim: 'groups', nameClaim: 'email' } };
+const consoleConfig = { apiBase: '', inbox: true, auth: { issuer, clientId: 'juice-console', scope: 'openid profile email', requireHttps: false, roleClaim: 'groups' } };
 
 /** Signs in through the mock's own login page as `person` (its claims go in the page's claims box); returns the page and its access token. */
 async function signInThroughMock(person) {
