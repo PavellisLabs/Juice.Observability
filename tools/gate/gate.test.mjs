@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,7 +11,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const script = n => join(here, n);
 const run = (file, args = [], env = {}) => spawnSync('bash', [script(file), ...args], { encoding: 'utf8', env: { ...process.env, ...env } });
 const tmp = () => mkdtempSync(join(tmpdir(), 'gate-'));
-const put = (root, rel, text) => { const p = join(root, rel); mkdirSync(dirname(p), { recursive: true }); writeFileSync(p, text); return p; };
+const put = (root, rel, text) => { const p = join(root, rel); mkdirSync(dirname(p), { recursive: true }); writeFileSync(p, text, { mode: 0o755 }); return p; };
 
 // ── check-stable-pins ──
 const props = v => `<Project><ItemGroup><PackageVersion Include="X" Version="${v}" /></ItemGroup></Project>`;
@@ -51,6 +51,84 @@ test('A_locked_juice_package_must_be_stable_too', () => {
   const r = pins('1.0.0');
   put(r, 'console/package-lock.json', JSON.stringify({ packages: { 'node_modules/@juice-js/x': { version: '1.0.0-alpha.1' } } }));
   assert.equal(run('check-stable-pins.sh', ['api-2.0.0', r]).status, 1);
+});
+
+test('Quoting_and_spacing_of_a_version_attribute_cannot_hide_a_prerelease', () => {
+  for (const text of [
+    `<Project><ItemGroup><PackageVersion Include='Juice.Notifications' Version='0.2.0-alpha.73' /></ItemGroup></Project>`,
+    `<Project><ItemGroup><PackageVersion Include="X" Version = "0.2.0-alpha.73" /></ItemGroup></Project>`,
+    `<Project><ItemGroup><PackageVersion Include="X" Version\n  =\n  '0.2.0-alpha.73' /></ItemGroup></Project>`,
+    `<Project><ItemGroup><PackageVersion Include="X" version="0.2.0-alpha.73" /></ItemGroup></Project>`,
+  ]) {
+    const r = tmp(); put(r, 'Directory.Packages.props', text);
+    assert.equal(run('check-stable-pins.sh', ['api-2.0.0', r]).status, 1, text);
+    assert.equal(run('gate1-state.sh', [r]).stdout.trim(), 'pending', text);
+  }
+  const ok = tmp(); put(ok, 'Directory.Packages.props', `<Project><ItemGroup><PackageVersion Include='X' Version = '1.2.3' /></ItemGroup></Project>`);
+  assert.equal(run('check-stable-pins.sh', ['api-2.0.0', ok]).status, 0);
+});
+test('Only_the_repos_own_build_output_and_fixtures_are_skipped_by_path', () => {
+  const alpha = props('0.2.0-alpha.1');
+  const nested = pins('1.0.0'); put(nested, 'src/build/Directory.Packages.props', alpha);
+  assert.equal(run('check-stable-pins.sh', ['api-2.0.0', nested]).status, 1, 'a build folder below the root is scanned');
+  const fx = pins('1.0.0'); put(fx, 'src/fixtures/x.props', alpha);
+  assert.equal(run('check-stable-pins.sh', ['api-2.0.0', fx]).status, 1, 'so is a fixtures folder below the root');
+  const own = pins('1.0.0'); put(own, 'build/obj/x.props', alpha); put(own, 'tools/gate/fixtures/x.props', alpha);
+  assert.equal(run('check-stable-pins.sh', ['api-2.0.0', own]).status, 0, 'the root build/ and tools/gate/fixtures are skipped');
+});
+
+// ── image-reuse: only an image that already verifies as this workflow's, at this commit, is reused; nothing is ever signed here ──
+function reuse(digest, { cosignOk = true, ghOk = true } = {}) {
+  const d = tmp();
+  put(d, 'calls.log', '');
+  put(d, "cosign", `#!/usr/bin/env bash\necho "cosign $*" >> "${d}/calls.log"\n${cosignOk ? 'exit 0' : 'exit 1'}\n`);
+  put(d, 'gh', `#!/usr/bin/env bash\necho "gh $*" >> "${d}/calls.log"\n${ghOk ? 'exit 0' : 'exit 1'}\n`);
+  const r = run('image-reuse.sh', ['ghcr.io/x/y', digest], { COSIGN: `${d}/cosign`, GH: `${d}/gh`, GITHUB_SHA: 'abc123', OIDC_ISSUER: 'iss', IDENTITY_REGEX: 'id' });
+  return { ...r, calls: readFileSync(join(d, 'calls.log'), 'utf8') };
+}
+const digest = 'sha256:' + 'a'.repeat(64);
+test('Image_reuse_builds_when_there_is_no_image', () => {
+  const r = reuse(''); assert.equal(r.status, 0); assert.equal(r.stdout.trim(), 'build'); assert.equal(r.calls, '');
+});
+test('Image_reuse_accepts_only_an_image_that_verifies_for_this_commit', () => {
+  const r = reuse(digest);
+  assert.equal(r.status, 0); assert.equal(r.stdout.trim(), 'reuse');
+  assert.match(r.calls, /cosign verify ghcr\.io\/x\/y@sha256:a+ .*--certificate-github-workflow-sha abc123/);
+  assert.doesNotMatch(r.calls, /cosign sign|cosign attest/);
+});
+test('Image_reuse_refuses_a_foreign_image_with_a_forged_revision_and_never_signs', () => {
+  // The pusher's labels and annotations say anything; what counts is the signature of this workflow at this commit.
+  for (const opts of [{ cosignOk: false }, { ghOk: false }]) {
+    const r = reuse(digest, opts);
+    assert.equal(r.status, 1, JSON.stringify(opts)); assert.equal(r.stdout.trim(), '');
+    assert.match(r.stderr, /not blessed, signed or retagged/);
+    assert.doesNotMatch(r.calls, /cosign sign|cosign attest/);
+  }
+  assert.equal(reuse('latest').status, 2);
+});
+test('The_image_job_reuses_only_through_image_reuse_and_signs_only_what_it_built', async () => {
+  const { readFileSync: rf } = await import('node:fs');
+  const release = rf(join(here, '..', '..', '.github', 'workflows', 'release.yml'), 'utf8');
+  const image = release.slice(release.indexOf('  image:'), release.indexOf('  image-dryrun:'));
+  assert.match(image, /image-reuse\.sh/);
+  assert.doesNotMatch(image, /org\.opencontainers\.image\.revision"\]\?\?/, 'the revision label is not trusted');
+  assert.match(image, /cosign sign --yes "\$IMAGE@\$BUILT"/);
+  assert.equal([...image.matchAll(/cosign sign/g)].length, 1);
+  assert.match(image, /concurrency:\n\s+group: release-image\n\s+cancel-in-progress: false/);
+  assert.match(image, /--certificate-github-workflow-sha "\$GITHUB_SHA"/);
+});
+test('Workflows_grant_nothing_by_default_and_pin_the_actions_of_the_release_jobs', async () => {
+  const { readFileSync: rf } = await import('node:fs');
+  const wf = f => rf(join(here, '..', '..', '.github', 'workflows', f), 'utf8');
+  for (const f of ['build.yml', 'release.yml']) assert.match(wf(f), /^permissions: \{\}$/m, f);
+  const build = wf('build.yml');
+  assert.doesNotMatch(build, /^\s*packages: write/m);
+  // every job of build.yml names its permissions
+  const jobs = build.slice(build.indexOf('\njobs:')).split(/\n  (?=[a-z-]+:\n)/).slice(1);
+  for (const j of jobs) assert.match(j, /permissions:/, j.split('\n')[0]);
+  const release = wf('release.yml');
+  assert.doesNotMatch(release, /uses: [^\n#]*@v\d/);
+  assert.equal([...release.matchAll(/^\s*packages: write/gm)].length, 1);
 });
 
 // ── Gate 1: pending passes with a warning, ready does the real build, a stable tag needs ready ──
@@ -169,13 +247,26 @@ test('Residue_in_migration_designer_allowed', () => {
   assert.equal(residue(r).status, 0);
 });
 test('Residue_allowed_by_a_glob_with_a_reason', () => {
-  const r = residueRoot({ 'src/Data/CoreMovedThings.cs': 'enum E { SloBurn }\n' }, 'CoreMoved*  the core records what moved\n');
+  const r = residueRoot({ 'src/Data/CoreMovedThings.cs': 'enum E { SloBurn }\n' }, 'CoreMoved*  SloBurn  the core records what moved\n');
   assert.equal(residue(r).status, 0);
 });
 test('Stale_allow_entry_fails', () => {
-  const r = residueRoot({ 'src/A/Clean.cs': 'class C { }\n' }, 'Gone*.cs  was needed once\n');
+  const r = residueRoot({ 'src/A/Clean.cs': 'class C { }\n' }, 'Gone*.cs  SloBurn  was needed once\n');
   const res = residue(r);
   assert.equal(res.status, 1); assert.match(res.stderr, /stale/);
+});
+test('An_allowed_file_allows_only_the_names_listed', () => {
+  const allow = 'src/A/Seam.cs  SloBurn  a public seam\n';
+  assert.equal(residue(residueRoot({ 'src/A/Seam.cs': 'enum E { SloBurn }\n' }, allow)).status, 0);
+  const r = residue(residueRoot({ 'src/A/Seam.cs': 'enum E { SloBurn }\nclass SloEndpoints { }\n' }, allow));
+  assert.equal(r.status, 1); assert.match(r.stderr, /Seam\.cs:2: moved name SloEndpoints \(the allow list covers this file for other names only\)/);
+  assert.equal(residue(residueRoot({ 'src/A/Seam.cs': 'class SloEndpoints { }\n' }, 'src/A/Seam.cs  *  anything, by choice\n')).status, 0);
+});
+test('An_allow_entry_names_a_moved_name_and_each_listed_name_must_be_used', () => {
+  const files = { 'src/A/Seam.cs': 'enum E { SloBurn }\n' };
+  assert.equal(residue(residueRoot(files, 'src/A/Seam.cs  NotMoved  x\n')).status, 1);
+  const stale = residue(residueRoot(files, 'src/A/Seam.cs  SloBurn,SloEndpoints  both\n'));
+  assert.equal(stale.status, 1); assert.match(stale.stderr, /SloEndpoints matches no use/);
 });
 test('Allow_entry_without_reason_fails', () => {
   const r = residueRoot({ 'src/A/X.cs': 'enum E { SloBurn }\n' }, 'X.cs\n');

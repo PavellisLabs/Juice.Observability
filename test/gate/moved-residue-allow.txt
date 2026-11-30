@@ -1,12 +1,13 @@
-# What may still mention a moved name (tools/gate/moved-residue.sh): "<path glob>  <reason>". Every entry must still match a file that mentions a
-# moved name, or the gate fails (a stale entry would hide a later return). A comment line mentioning a moved name needs no entry.
-CoreMoved*  the core's record of what moved (W-28, W-29): the unclaimed check and the moved rule templates it reports, by their moved keys
-src/Juice.Observability.Data/AlertEntities.cs  SloBurn stays a RuleTemplate value: the key the SLOs module raises its rules under (W-28 public seam)
-src/Juice.Observability.Rules/RuleDefinition.cs  SloBurn stays a RuleTemplate value; the core refuses to create it and says the SLOs module raises it (W-28)
-src/Juice.Observability.Rules/AlertSources/ManagedAlertRules.cs  recognises the module's disabled SloBurn rules as the platform's own (W-28 public seam)
-src/Juice.Observability.Notifications/ObservabilityTypes.cs  the approval notification type id is a public seam the agents module registers for (W-29)
-src/Juice.Observability.Api/Endpoints/CorrelationRanker.cs  the ranking of what happened around an alert stayed with the change timeline and related evidence; the suggestions and their endpoints moved
-src/Juice.Observability.Api/Endpoints/ChangeEndpoints.cs  related evidence of an alert and of a change uses that ranker
-console/projects/juice-js/observability/src/lib/pages/rule-editor.ts  SloBurn as a template key the rule editor refuses to create (W-28)
-console/projects/juice-js/observability/src/lib/pages/rules.page.ts  SloBurn as a template key the rules page shows as managed (W-28)
-console/src/app/*.spec.ts  the Console specs that prove SloBurn is a managed template key
+# What may still mention a moved name (tools/gate/moved-residue.sh): "<path glob>  <Name[,Name...]>  <reason>". An entry allows exactly the names it lists, in the files its
+# glob matches: any other moved name in the same file is a hit. Every listed name must still be used in a matching file, or the gate fails (a stale entry would hide a
+# later return). A comment line mentioning a moved name needs no entry.
+CoreMoved*  SloBurn  the core's record of what moved (W-28, W-29): the unclaimed check and the moved rule templates it reports, by their moved keys
+src/Juice.Observability.Data/AlertEntities.cs  SloBurn  stays a RuleTemplate value: the key the SLOs module raises its rules under (W-28 public seam)
+src/Juice.Observability.Rules/RuleDefinition.cs  SloBurn  stays a RuleTemplate value; the core refuses to create it and says the SLOs module raises it (W-28)
+src/Juice.Observability.Rules/AlertSources/ManagedAlertRules.cs  SloBurn  recognises the module's disabled SloBurn rules as the platform's own (W-28 public seam)
+src/Juice.Observability.Notifications/ObservabilityTypes.cs  ActionApproval  the approval notification type id is a public seam the agents module registers for (W-29)
+src/Juice.Observability.Api/Endpoints/CorrelationRanker.cs  CorrelationRanker  the ranking of what happened around an alert stayed with the change timeline and related evidence; the suggestions and their endpoints moved
+src/Juice.Observability.Api/Endpoints/ChangeEndpoints.cs  CorrelationRanker  related evidence of an alert and of a change uses that ranker
+console/projects/juice-js/observability/src/lib/pages/rule-editor.ts  SloBurn  a template key the rule editor refuses to create (W-28)
+console/projects/juice-js/observability/src/lib/pages/rules.page.ts  SloBurn  a template key the rules page shows as managed (W-28)
+console/src/app/*.spec.ts  SloBurn  the Console specs that prove SloBurn is a managed template key

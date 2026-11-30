@@ -28,13 +28,14 @@ on:
         type: boolean
         default: false
 
-permissions:
-  contents: read
+permissions: {}
 
 jobs:
   check:
     if: github.event_name == 'release'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     outputs:
       package: ${{ steps.tag.outputs.package }}
       version: ${{ steps.tag.outputs.version }}
@@ -72,7 +73,7 @@ jobs:
           } >> "$GITHUB_OUTPUT"
           echo "Publishing $package $version from $TARGET; npm dist-tag $tag"
       # A stable release pins no prerelease (W-34): refuses before anything is published. The tag's commit, as the release names it.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
       - name: A stable tag pins nothing prerelease
@@ -89,7 +90,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
       - name: Gate 1 for this tag
@@ -106,7 +107,7 @@ jobs:
             msg="Gate 1 pending: Juice.Notifications stable not yet pinned (owner item O1); the prerelease api-$VERSION goes ahead without the no-secret build"
             echo "::warning::$msg"; echo "$msg" >> "$GITHUB_STEP_SUMMARY"
           fi
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
         if: steps.state.outputs.state == 'ready'
         with:
           dotnet-version: 10.0.x
@@ -135,8 +136,8 @@ jobs:
       GITHUB_PACKAGE_USERNAME: ${{ github.actor }}
       GITHUB_PACKAGE_TOKEN: ${{ secrets.GIT_HUB_PAT }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
         with:
           dotnet-version: 10.0.x
       - run: dotnet restore
@@ -145,20 +146,24 @@ jobs:
       - run: dotnet pack --no-build --configuration Release -p:Version=$VERSION
       - name: NuGet login
         id: login
-        uses: NuGet/login@v1
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
         with:
           user: ${{ secrets.NUGET_USER }}
       - name: Push ${{ env.VERSION }} to nuget.org
         run: dotnet nuget push "build/packages/*.nupkg" --source https://api.nuget.org/v3/index.json --api-key ${{ steps.login.outputs.NUGET_API_KEY }} --skip-duplicate
 
   # The core image (W-34; owner decisions O5, O6). Public on ghcr, built from this tag's commit with no build secret (the Dockerfile needs none),
-  # the only job with packages: write. A rerun on the same tag builds nothing again: the exact-version tag it finds is checked against this commit,
-  # signed if it is not yet, verified, and the other tags set again by digest.
+  # the only job with packages: write. A rerun on the same tag builds nothing again only if the exact-version image it finds already verifies as this workflow's at this commit;
+  # otherwise it fails and signs nothing. The other tags are then set again by digest.
   image:
     needs: [check, gate1, nuget]
     if: needs.check.outputs.package == 'api'
     runs-on: ubuntu-latest
     environment: release
+    # Two releases never run this job at once: neither can move latest or X backwards under the other. A queued run waits; none is cancelled.
+    concurrency:
+      group: release-image
+      cancel-in-progress: false
     permissions:
       contents: read
       packages: write
@@ -183,25 +188,26 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ github.token }}
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
-      - name: Is this version already on ghcr?
+      - name: Is this version already on ghcr, and is it ours?
         id: existing
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -uo pipefail
           if out=$(docker buildx imagetools inspect "$IMAGE:$VERSION" --format '{{.Manifest.Digest}}' 2>err.txt); then
-            raw=$(docker buildx imagetools inspect "$IMAGE:$VERSION" --raw)
-            rev=$(node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s).annotations?.["org.opencontainers.image.revision"]??""))' <<< "$raw")
-            if [[ "$rev" != "$GITHUB_SHA" ]]; then
-              echo "::error::$IMAGE:$VERSION already exists from commit '${rev:-unknown}', not $GITHUB_SHA. A released version is never rebuilt or moved."; exit 1
-            fi
-            echo "digest=$out" >> "$GITHUB_OUTPUT"; echo "rerun: reusing $out"
+            digest=$out
           elif grep -qiE 'not found|manifest unknown|name unknown' err.txt; then
-            echo "digest=" >> "$GITHUB_OUTPUT"; echo "new version"
+            digest=""
           else
             cat err.txt; echo "::error::could not tell whether $IMAGE:$VERSION exists"; exit 1
           fi
+          # Reuse only what already verifies as this workflow's, at this commit (a label or an annotation is the pusher's word, not proof); never signs.
+          mode=$(bash tools/gate/image-reuse.sh "$IMAGE" "$digest") || exit 1
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"; echo "digest=$digest" >> "$GITHUB_OUTPUT"; echo "$mode ${digest:-(new version)}"
+
       - name: Build and push ${{ env.VERSION }} (no build secret; SBOM and provenance attached)
         id: build
-        if: steps.existing.outputs.digest == ''
+        if: steps.existing.outputs.mode == 'build'
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
@@ -218,29 +224,38 @@ jobs:
             index:org.opencontainers.image.source=https://github.com/PavellisLabs/Juice.Observability
             index:org.opencontainers.image.revision=${{ github.sha }}
             index:org.opencontainers.image.version=${{ env.VERSION }}
-      - name: Sign (keyless), unless this exact digest already verifies
+      # Only a digest this run built is signed or attested. A reused one (mode=reuse) was verified above and is left exactly as it is.
+      - name: Sign (keyless) what this run built
         id: sign
         env:
-          DIGEST: ${{ steps.existing.outputs.digest || steps.build.outputs.digest }}
+          BUILT: ${{ steps.build.outputs.digest }}
+          REUSED: ${{ steps.existing.outputs.digest }}
+          MODE: ${{ steps.existing.outputs.mode }}
         run: |
           set -euo pipefail
-          [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::no image digest"; exit 1; }
-          echo "digest=$DIGEST" >> "$GITHUB_OUTPUT"
-          verify() { cosign verify "$IMAGE@$DIGEST" --certificate-oidc-issuer "$OIDC_ISSUER" --certificate-identity-regexp "$IDENTITY_REGEX" >/dev/null 2>&1; }
-          if verify; then echo "already signed"; else cosign sign --yes "$IMAGE@$DIGEST"; fi
+          if [[ "$MODE" == build ]]; then
+            [[ "$BUILT" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::the build gave no image digest"; exit 1; }
+            cosign sign --yes "$IMAGE@$BUILT"
+            digest=$BUILT
+          else
+            [[ "$MODE" == reuse && "$REUSED" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::no verified digest"; exit 1; }
+            digest=$REUSED
+          fi
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
       - name: Attest the provenance on GitHub too
+        if: steps.existing.outputs.mode == 'build'
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-name: ${{ env.IMAGE }}
           subject-digest: ${{ steps.sign.outputs.digest }}
           push-to-registry: true
-      - name: Verify the signature, the SBOM and the provenance before anything else moves
+      - name: Verify the signature (this commit), the SBOM and the provenance before anything else moves
         env:
           DIGEST: ${{ steps.sign.outputs.digest }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          cosign verify "$IMAGE@$DIGEST" --certificate-oidc-issuer "$OIDC_ISSUER" --certificate-identity-regexp "$IDENTITY_REGEX"
+          cosign verify "$IMAGE@$DIGEST" --certificate-oidc-issuer "$OIDC_ISSUER" --certificate-identity-regexp "$IDENTITY_REGEX" --certificate-github-workflow-sha "$GITHUB_SHA"
           bash tools/gate/check-attestations.sh "$IMAGE@$DIGEST"
           gh attestation verify "oci://$IMAGE@$DIGEST" --repo PavellisLabs/Juice.Observability --signer-workflow PavellisLabs/Juice.Observability/.github/workflows/release.yml
       - name: Move X.Y, X and latest, only forwards
@@ -321,8 +336,8 @@ jobs:
     env:
       VERSION: ${{ needs.check.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '24'
           registry-url: https://registry.npmjs.org

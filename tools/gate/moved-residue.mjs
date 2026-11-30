@@ -18,9 +18,12 @@ const nameRe = new RegExp(`(?<![A-Za-z0-9_])(${names.map(n => n.replace(/[.*+?^$
 const problems = [];
 const globRe = g => new RegExp('^' + g.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*\*/g, '\u0000').replace(/\*/g, '[^/]*').replace(/\u0000/g, '.*') + '$');
 const allow = read(allowFile).map(l => {
-  const m = /^(\S+)(?:\t+|\s{2,})(.+)$/.exec(l.replace(/\s+$/, ''));
-  if (!m || !m[2].trim()) { problems.push(`allow list: '${l.trim()}' has no reason`); return null; }
-  return { glob: m[1], re: globRe(m[1]), hasSlash: m[1].includes('/'), used: false };
+  // "<path glob>  <Name[,Name...] or *>  <reason>": the entry allows those names, and only those, in the files it matches.
+  const m = /^(\S+)(?:\t+|\s{2,})(\S+)(?:\t+|\s{2,})(.+)$/.exec(l.replace(/\s+$/, ''));
+  if (!m || !m[3].trim()) { problems.push(`allow list: '${l.trim()}' is not "<glob>  <names or *>  <reason>"`); return null; }
+  const listed = m[2].split(',');
+  if (listed.some(n => n !== '*' && !names.includes(n))) { problems.push(`allow list: '${m[1]}' names ${m[2]}, which is not a moved name`); return null; }
+  return { glob: m[1], re: globRe(m[1]), hasSlash: m[1].includes('/'), names: listed, used: new Set() };
 }).filter(Boolean);
 
 const skip = new Set(['node_modules', 'bin', 'obj', 'dist', '.angular', '.git', 'build']);
@@ -55,12 +58,15 @@ for (const top of ['src', 'console', 'deploy']) {
     lines.forEach((line, i) => { for (const m of line.matchAll(nameRe)) found.push({ line: i + 1, name: m[1], comment: isComment(line, m.index) }); });
     if (!found.length) continue;
     hitFiles.add(rel);
-    const allowed = allow.filter(a => a.re.test(a.hasSlash ? rel : basename(rel)));
-    allowed.forEach(a => { a.used = true; });
-    if (allowed.length) continue;
-    for (const f of found) if (!f.comment) { problems.push(`${rel}:${f.line}: moved name ${f.name}`); hits++; }
+    const matching = allow.filter(a => a.re.test(a.hasSlash ? rel : basename(rel)));
+    for (const f of found) {
+      if (f.comment) continue;
+      const entry = matching.find(a => a.names.includes('*') || a.names.includes(f.name));
+      if (entry) { entry.used.add(entry.names.includes('*') ? '*' : f.name); continue; }
+      problems.push(`${rel}:${f.line}: moved name ${f.name}${matching.length ? ' (the allow list covers this file for other names only)' : ''}`); hits++;
+    }
   }
 }
-for (const a of allow) if (!a.used) problems.push(`allow list: '${a.glob}' matches no file with a moved name (stale entry)`);
+for (const a of allow) for (const n of a.names) if (!a.used.has(n)) problems.push(`allow list: '${a.glob}' ${n} matches no use of a moved name (stale entry)`);
 if (problems.length) { console.error(problems.join('\n')); console.error(`moved-residue: ${hits} hit(s) outside the allowance, ${problems.length - hits} other problem(s)`); process.exit(1); }
 console.log(`moved-residue: clean (${hitFiles.size} file(s) mention a moved name, all allowed)`);
