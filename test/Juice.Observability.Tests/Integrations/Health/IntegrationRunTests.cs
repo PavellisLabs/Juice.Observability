@@ -275,18 +275,25 @@ namespace Juice.Observability.Tests.Integrations.Health
             // time proves nothing). A stuck pass would show a pass running for the whole 60 s of the run, or a last end that no longer moves: the bound is
             // far under that, and over what a loaded machine delays a 0.3 s poll by.
             var bound = TimeSpan.FromSeconds(10);
-            var watched = 0;
+            // Progress is what is asserted: the time since the last pass ended must reset (a new pass ended) at least 3 times, so a worker that hangs in a pass
+            // is caught however fast the samples came, and the bound holds on every sample.
+            var resets = 0;
+            TimeSpan? previous = null;
             var deadline = DateTime.UtcNow.AddSeconds(45);
-            while (watched < 5)
+            while (resets < 3)
             {
-                Assert.True(DateTime.UtcNow < deadline, $"only {watched} of 5 samples saw the worker report within 45 s");
+                Assert.True(DateTime.UtcNow < deadline, $"the last pass's end reset only {resets} of 3 times within 45 s");
                 await Task.Delay(300, Ct);
                 var pulse = Data.WorkerPulse.Snapshot().Single(w => w.Worker == "integrations");
                 Assert.True(pulse.RunningFor is null || pulse.RunningFor < bound, $"pass running for {pulse.RunningFor}");
                 if (pulse.SinceLastEnd is { } since)
                 {
                     Assert.True(since < bound, $"last pass ended {since} ago");
-                    watched++;
+                    if (previous is { } before && since < before)
+                    {
+                        resets++;
+                    }
+                    previous = since;
                 }
             }
             Assert.True(host.State.HasRuns);
