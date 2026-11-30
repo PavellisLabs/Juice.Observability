@@ -299,8 +299,31 @@ namespace Juice.Observability.Tests.Integrations.Refs
             }
         }
 
-        [Fact]
-        public async Task Declare_and_run_commit_both_wait_for_the_reference_lock()
+        /// <summary>Waits until exactly <paramref name="count"/> sessions of this test's database are blocked on a lock (the held row), so the order they queue in is the one the test chose.</summary>
+        private static async Task WaitForLockWaitersAsync(IntegrationHealthHost host, int count)
+        {
+            await using var db = host.Platform();
+            var deadline = DateTime.UtcNow.AddSeconds(30);
+            while (true)
+            {
+                var waiting = await db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'").SingleAsync(Ct);
+                if (waiting == count)
+                {
+                    return;
+                }
+                Assert.True(DateTime.UtcNow < deadline, $"{waiting} sessions waiting on the lock, expected {count}");
+                await Task.Delay(50, Ct);
+            }
+        }
+
+        /// <summary>
+        /// Both orders in which the declare and the run's commit can reach the reference's lock, each forced: the second request is sent only once the first
+        /// is seen blocked on the held row, and Postgres queues the waiters in arrival order.
+        /// </summary>
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public async Task Declare_and_run_commit_both_wait_for_the_reference_lock(bool declareFirst)
         {
             await using var host = await IntegrationHealthHost.StartAsync();
             var s = await SetupAsync(host);
@@ -315,14 +338,28 @@ namespace Juice.Observability.Tests.Integrations.Refs
                 await lockRow.ExecuteNonQueryAsync(Ct);
             }
 
-            // Both start while another transaction holds the row: neither can get past the lock.
-            var declare = PutAsync(s.Admin, s.Declared(), new { subjectId = s.Pay }, etag);
-            var run = host.RunAsync(s.Instance, sinks =>
+            // Both start while another transaction holds the row: neither can get past the lock. The second is sent only once the first is seen waiting.
+            Task<(HttpResponseMessage Response, JsonElement Json)> StartDeclare() => PutAsync(s.Admin, s.Declared(), new { subjectId = s.Pay }, etag);
+            Task StartRun() => host.RunAsync(s.Instance, sinks =>
             {
                 ReportJob(sinks);
                 sinks.Mappings.Map("sample.job", "j1", CoreEntityRef.Service("shop", "checkout"), MappingBasis.Rule, "rule");
             });
-            await Task.Delay(1500, Ct);
+            Task<(HttpResponseMessage Response, JsonElement Json)> declare;
+            Task run;
+            if (declareFirst)
+            {
+                declare = StartDeclare();
+                await WaitForLockWaitersAsync(host, 1);
+                run = StartRun();
+            }
+            else
+            {
+                run = StartRun();
+                await WaitForLockWaitersAsync(host, 1);
+                declare = StartDeclare();
+            }
+            await WaitForLockWaitersAsync(host, 2);
             Assert.False(declare.IsCompleted, "the declare went on while the reference was locked");
             Assert.False(run.IsCompleted, "the run's commit went on while the reference was locked");
             Assert.DoesNotContain(await host.MappingsAsync(), m => m.Basis is StoredBasis.Declared or StoredBasis.Rule);
@@ -331,10 +368,15 @@ namespace Juice.Observability.Tests.Integrations.Refs
             // A bounded wait: a declare or a run that never finishes fails the test rather than hanging the suite.
             var (response, _) = await declare.WaitAsync(TimeSpan.FromSeconds(60), Ct);
             await run.WaitAsync(TimeSpan.FromSeconds(60), Ct);
-            // The two queue on the lock in the order they reach it, which depends on the machine's load. When the run came first its mapping changed the reference's
-            // ETag, so the declare (sent with the old one) is refused as stale: that is the contract, and the caller reads the ETag again and repeats it.
-            if (response.StatusCode == HttpStatusCode.PreconditionFailed)
+            if (declareFirst)
             {
+                Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            }
+            else
+            {
+                // The run took the lock first and its mapping changed the reference's ETag, so the declare (sent with the old one) is refused as stale: that is
+                // the contract, and the caller reads the ETag again and repeats it.
+                Assert.Equal(HttpStatusCode.PreconditionFailed, response.StatusCode);
                 (response, _) = await PutAsync(s.Admin, s.Declared(), new { subjectId = s.Pay }, await s.EtagAsync());
             }
 
