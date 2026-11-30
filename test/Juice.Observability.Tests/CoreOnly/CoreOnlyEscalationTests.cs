@@ -5,6 +5,7 @@ using Juice.Notifications.Api.Contracts;
 using Juice.Notifications.Embedded;
 using Juice.Observability.Api;
 using Juice.Observability.Data;
+using Juice.Observability.Extensibility;
 using Juice.Observability.Notifications;
 using Juice.Observability.Tests.Modules;
 using Microsoft.EntityFrameworkCore;
@@ -297,6 +298,8 @@ namespace Juice.Observability.Tests.CoreOnly
             using var ready = await client.GetAsync("/health/ready", Ct);
             var readiness = await ready.Content.ReadAsStringAsync(Ct);
             Assert.True(ready.StatusCode == HttpStatusCode.OK, readiness + " | " + factory.Services.GetRequiredService<PipelineStart>().Failure);
+            // Degraded, not healthy: two enabled integrations have no provider (a warning for the host's readiness, never a reason to be unready).
+            Assert.Equal("Degraded", readiness);
             Assert.Null(factory.Services.GetRequiredService<PipelineStart>().Failure);
             Assert.Equal(2, await CountAsync(database, "SELECT count(*) FROM notifications.integrations WHERE channel IN ('slack', 'teams')"));
 
@@ -335,6 +338,33 @@ namespace Juice.Observability.Tests.CoreOnly
             Assert.Equal(["GET 404", "PUT True", "GET core 404"], asked);
             // The other pages are there.
             Assert.Equal(HttpStatusCode.OK, (await admin.GetAsync($"/notifications/api/v1/tenants/{tenant}/routes")).StatusCode);
+        }
+
+        [Fact]
+        public async Task A_host_with_the_escalation_selector_maps_the_policy_page_and_lists_it_and_without_it_404()
+        {
+            LocalStack.RequireAvailable();
+            await using var database = await LocalStack.CreateDatabaseAsync();
+            var tenant = Discovery.PlatformOptions.TenantId(LocalStack.TenantKey);
+            var policies = $"/notifications/api/v1/tenants/{tenant}/escalation-policies";
+
+            // With the module that took escalation over: the route is mapped, /access lists the page, the read answers 200.
+            await using (var with = await ModuleTestHost.StartAsync(b => b.AddObservabilityModule<M5Seams.EscalationStub>(), database, hostedServices: true))
+            {
+                var admin = with.As("admin");
+                var access = await Caller.JsonAsync(await admin.GetAsync("/notifications/api/v1/access"));
+                Assert.Equal(AdminPages.Embedded, access.GetProperty("pages").EnumerateArray().Select(p => p.GetString()!).ToList());
+                Assert.Equal(HttpStatusCode.OK, (await admin.GetAsync(policies)).StatusCode);
+            }
+
+            // Without it: not listed, 404.
+            await using (var without = await ModuleTestHost.StartAsync(compose: null, database, hostedServices: true))
+            {
+                var admin = without.As("admin");
+                var access = await Caller.JsonAsync(await admin.GetAsync("/notifications/api/v1/access"));
+                Assert.DoesNotContain("escalation-policies", access.GetProperty("pages").EnumerateArray().Select(p => p.GetString()));
+                Assert.Equal(HttpStatusCode.NotFound, (await admin.GetAsync(policies)).StatusCode);
+            }
         }
 
         [Fact]
