@@ -57,8 +57,8 @@ jobs:
           echo "nuget=$nuget" >> "$GITHUB_OUTPUT"; echo "npm=$npm" >> "$GITHUB_OUTPUT"
           echo "Alpha NuGet: $nuget; alpha npm: $npm"
 
-  # This repository is public: it names no private package or namespace (W-28, .github/private-names.txt), in code, tests, the Console, deploy
-  # files, docs or workflows. The step first plants a name in a folder of its own and fails unless the scan finds it (Leak_check_fails_on_planted_private_name).
+  # This repository is public: it names no private package or namespace (W-28, .github/private-names.txt), in any tracked file: code, tests, the Console, deploy
+  # files, docs, workflows and the root files. The step first plants a name in a folder of its own and fails unless the scan finds it (Leak_check_fails_on_planted_private_name).
   leak-check:
     runs-on: ubuntu-latest
     steps:
@@ -76,8 +76,10 @@ jobs:
           echo "using ${first}filing;" > "$fixtures/longer-name.cs"
           found="$(scan "$fixtures" | cut -d: -f1 | xargs -r -n1 basename | sort -u | tr '\n' ' ')"
           if [[ "$found" != "lower-case.cs " ]]; then echo "::error::the leak check must find the lower case name and not the longer one; it found: $found"; exit 1; fi
-          if scan src test console deploy docs .github; then echo "::error::a private package or namespace name is in this repository (see .github/private-names.txt)"; exit 1; fi
-          echo "No private names in src, test, console, deploy, docs or .github."
+          # The whole tracked tree (root files such as README.md, Dockerfile and Directory.*.props too), except the list of names itself.
+          hits="$(git ls-files -z -- . ':!.github/private-names.txt' | xargs -0 -r grep -IniE -f "$patterns" -- || true)"
+          if [[ -n "$hits" ]]; then echo "$hits"; echo "::error::a private package or namespace name is in this repository (see .github/private-names.txt)"; exit 1; fi
+          echo "No private names in the tracked tree."
 
   # Juice.Observability.* and the tests (integration tests skip themselves: no local stack on the runner)
   dotnet:
