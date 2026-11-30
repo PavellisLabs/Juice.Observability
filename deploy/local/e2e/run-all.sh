@@ -61,10 +61,27 @@ native() { cygpath -m "$1" 2>/dev/null || echo "$1"; }
 say() { echo "$@" | tee -a "$summary"; }
 stack() { (cd "$run" && docker compose -p "$project" "$@"); }
 
+# Phase 2 (below) recreates platform-api on the second identity provider's settings. This puts it back on Keycloak's and stops the mock; it runs once
+# (oidc2_pending), at the end of the phase or, if the run is interrupted (INT, TERM) or fails inside it, from the EXIT trap, so a kept stack (KEEP_STACK=1)
+# is never left on the other settings.
+oidc2_pending=0
+oidc2_profiles=(--profile platform --profile host --profile sample --profile test --profile grafana --profile oidc2)
+restore_oidc2() {
+  [[ "$oidc2_pending" == 1 ]] || return 0
+  oidc2_pending=0
+  if stack "${oidc2_profiles[@]}" up -d --no-deps --wait --wait-timeout 300 platform-api >"$logs/oidc2-restore.log" 2>&1; then
+    stack "${oidc2_profiles[@]}" rm -sf oidc2 >>"$logs/oidc2-restore.log" 2>&1
+  else
+    say "restoring platform-api FAILED (see $logs/oidc2-restore.log)"; fails=$((${fails:-0}+1))
+  fi
+}
+
 copy_results() { mkdir -p "$results" && cp -r "$logs" "$results/" 2>/dev/null; cp "$summary" "$results/" 2>/dev/null; }
 
 teardown() {
   local code=$?
+  # Only a kept stack matters: otherwise the stack is removed below.
+  [[ "${KEEP_STACK:-}" == 1 ]] && restore_oidc2
   copy_results
   [[ -n "${traffic_pid:-}" ]] && kill "$traffic_pid" 2>/dev/null
   [[ -n "${orders_pid:-}" ]] && kill "$orders_pid" 2>/dev/null
@@ -219,10 +236,14 @@ done
 if [[ "$run_oidc2" == 1 ]]; then
   say ""
   say "== oidc-portability (the API on a second identity provider, then restored)"
-  profiles=(--profile platform --profile host --profile sample --profile test --profile grafana --profile oidc2)
+  profiles=("${oidc2_profiles[@]}")
   issuer="http://oidc2:$E2E_OIDC2_PORT/juice"
   started=$SECONDS
   code=skipped
+  # From here until the restore, an interrupt must end the run through the EXIT trap (which restores a kept stack), not die inside the phase.
+  oidc2_pending=1
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
   if stack "${profiles[@]}" up -d oidc2 >"$logs/oidc2-up.log" 2>&1 \
     && E2E_API_AUTHORITY="$issuer" E2E_API_ROLE_CLAIM=groups E2E_API_NAME_CLAIM=email \
        stack "${profiles[@]}" up -d --no-deps --wait --wait-timeout 300 platform-api >>"$logs/oidc2-up.log" 2>&1; then
@@ -235,11 +256,8 @@ if [[ "$run_oidc2" == 1 ]]; then
   say "oidc-portability exit=$code ($((SECONDS-started)) s)"
   [[ $code -eq 0 ]] || fails=$((fails+1))
   # Restore Keycloak's settings, and stop the second provider, whatever the journey said.
-  if stack "${profiles[@]}" up -d --no-deps --wait --wait-timeout 300 platform-api >"$logs/oidc2-restore.log" 2>&1; then
-    stack "${profiles[@]}" rm -sf oidc2 >>"$logs/oidc2-restore.log" 2>&1
-  else
-    say "restoring platform-api FAILED (see $logs/oidc2-restore.log)"; fails=$((fails+1))
-  fi
+  restore_oidc2
+  trap - INT TERM
 fi
 
 # tests/verify.sh (ingestion security, tenant stamping, redaction, Grafana sign-in, platform telemetry) on this stack: it reads its addresses from the

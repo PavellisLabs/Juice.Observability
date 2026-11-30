@@ -21,15 +21,13 @@ export interface ConsoleSettings {
      * only to hide controls the user can't use; the API decides every request.
      */
     roleClaim?: string;
-    /** The access-token claim holding the user's name: the API's `Auth:NameClaim`, default `preferred_username`. */
-    nameClaim?: string;
   };
 }
 
 /** Filled by `main.ts` before bootstrap; module configuration reads it then. */
 export const settings: ConsoleSettings = {
   apiBase: '',
-  auth: { issuer: '', clientId: 'juice-console', scope: 'openid profile email', roleClaim: 'roles', nameClaim: 'preferred_username' },
+  auth: { issuer: '', clientId: 'juice-console', scope: 'openid profile email', roleClaim: 'roles' },
 };
 
 /** The options `AuthModule.forRoot` reads, derived from {@link settings} once they are loaded. */
