@@ -147,6 +147,32 @@ namespace Juice.Observability.Tests.Integrations.Outbound
             Assert.Equal("Succeeded", after.LastOutcome);
         }
 
+        /// <summary>
+        /// An instance with a zero interval (the API refuses one, a row can hold one) is due again the moment its run ends: the pass must not iterate back
+        /// to back. The bound is the gap between iterations, so the runs in a window are a few, not thousands. (The order of the two reads that decide whether
+        /// the pass goes on is a window of a few instructions and has no gate; the reasoning is in the worker.)
+        /// </summary>
+        [Fact]
+        public async Task Instance_due_again_at_once_does_not_make_the_pass_iterate_back_to_back()
+        {
+            await using var host = await IntegrationHealthHost.StartAsync();
+            var id = await host.AddAsync();
+            await using (var scope = host.Services.CreateAsyncScope())
+            {
+                await scope.ServiceProvider.GetRequiredService<IntegrationsDbContext>().Instances.Where(i => i.Id == id)
+                    .ExecuteUpdateAsync(s => s.SetProperty(i => i.IntervalSeconds, 0), Ct);
+            }
+
+            var pass = Task.Run(() => host.OnePassAsync(), Ct);
+            await Task.Delay(TimeSpan.FromSeconds(3), Ct);
+            host.State.CancelRuns();
+            await pass.WaitAsync(TimeSpan.FromSeconds(30), Ct);
+            await host.State.WhenRunsDoneAsync();
+
+            // 3 s at a gap of 300 ms is about ten iterations; unbounded, a run of no delay would be started thousands of times.
+            Assert.InRange(host.Control.Collections, 1, 25);
+        }
+
         [Fact]
         public async Task Client_made_before_a_list_change_refuses_the_removed_host_on_its_next_call()
         {

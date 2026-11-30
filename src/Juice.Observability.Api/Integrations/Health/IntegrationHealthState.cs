@@ -117,7 +117,7 @@ namespace Juice.Observability.Api.Integrations.Health
             _started.TryAdd(run, 0);
             _ = run.ContinueWith(t =>
             {
-                // Counted before the run leaves the set, so a pass that finds no run in flight can always tell that one ended since it last looked.
+                // Counted before the run leaves the set, so a pass that reads the runs in flight first and the count second, and finds no run, always sees the count move.
                 Interlocked.Increment(ref _runsEnded);
                 _started.TryRemove(t, out _);
             }, TaskScheduler.Default);
