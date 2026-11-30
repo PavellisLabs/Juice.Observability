@@ -80,10 +80,51 @@ jobs:
           TAG: ${{ github.event.release.tag_name }}
         run: bash tools/gate/check-stable-pins.sh "$TAG"
 
+  # Gate 1 (W-34): no stable api tag ships unless the core builds with no secret. A stable tag with any prerelease pin, or a no-secret build that fails,
+  # stops here, before nuget and the image. A prerelease tag may go ahead while Gate 1 is pending (a warning); once every pin is stable it builds too.
+  gate1:
+    needs: check
+    if: needs.check.outputs.package == 'api'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Gate 1 for this tag
+        id: state
+        env:
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          state="$(bash tools/gate/gate1-state.sh .)"
+          echo "state=$state" >> "$GITHUB_OUTPUT"
+          if [[ "$state" == pending ]]; then
+            if [[ "$VERSION" != *-* ]]; then
+              echo "::error::Gate 1 can't pass for the stable tag api-$VERSION: a prerelease is still pinned (Juice.Notifications stable, owner item O1). A stable release never ships without the no-secret build."; exit 1
+            fi
+            msg="Gate 1 pending: Juice.Notifications stable not yet pinned (owner item O1); the prerelease api-$VERSION goes ahead without the no-secret build"
+            echo "::warning::$msg"; echo "$msg" >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/setup-dotnet@v4
+        if: steps.state.outputs.state == 'ready'
+        with:
+          dotnet-version: 10.0.x
+      - name: No-secret restore, build and test
+        if: steps.state.outputs.state == 'ready'
+        run: |
+          bash tools/gate/check-public-build.sh .
+          dotnet restore
+          dotnet build --no-restore -c Release -warnaserror
+          dotnet test --no-build -c Release
+      - name: No-secret image build
+        if: steps.state.outputs.state == 'ready'
+        run: docker build -t juice-observability:gate1 .
+
   # Trusted publishing: nuget.org matches its policy against this workflow file, so the push runs here.
   # Policy: owner PavellisLabs, repository Juice.Observability, workflow file release.yml.
   nuget:
-    needs: check
+    needs: [check, gate1]
     if: needs.check.outputs.package == 'api'
     runs-on: ubuntu-latest
     permissions:
@@ -114,7 +155,7 @@ jobs:
   # the only job with packages: write. A rerun on the same tag builds nothing again: the exact-version tag it finds is checked against this commit,
   # signed if it is not yet, verified, and the other tags set again by digest.
   image:
-    needs: [check, nuget]
+    needs: [check, gate1, nuget]
     if: needs.check.outputs.package == 'api'
     runs-on: ubuntu-latest
     environment: release
