@@ -6,10 +6,9 @@ import snapshot from './menu.snapshot.json';
 import { PING_LIBRARY, PING_SERVER, StubPage, entry, flat, server } from './testing';
 
 /**
- * Plain data, as the snapshot is: functions and undefined members drop out. The notification pages' items carry `canDisplay` (a list of functions, notifications-admin 0.2:
- * they hide a page the deployment doesn't offer, as the last access read said), which has no plain form.
+ * Plain data, as the snapshot is: undefined members drop out. (notifications-admin 0.2.0-alpha.75 items carry no `canDisplay` guards.)
  */
-const plain = (menus: Menus) => JSON.parse(JSON.stringify(menus, (key, value) => (key === 'canDisplay' ? undefined : value)));
+const plain = (menus: Menus) => JSON.parse(JSON.stringify(menus));
 /** The old static menu is frozen: pages added since (Integrations) are in the manifests only, so the snapshot is compared without them. */
 const legacy = (menus: Menus) => menus.map(m => (m.children ? { ...m, children: m.children.filter(c => c.id !== 'integrations') } : m));
 const notifications = () => notificationsAdminMenus('/alerts/notifications', 1, NOTIFICATIONS_PAGES);
