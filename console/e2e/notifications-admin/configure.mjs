@@ -2,7 +2,7 @@
 // under Alerts › Notifications works end to end. alice (admin) allows the receiver's private address, creates a signed webhook integration
 // with a target, and a route from her rule's firing alerts to it, with a digest window the page checks; an alert of the rule then arrives,
 // signed, at the receiver. On the way the API's field errors show on their fields, and a mute is made and cancelled; the setup is taken down
-// again in the browser (an integration that sent is disabled, not deleted). The Alerts › Notifications menu leads in, and the old Webhooks address opens Escalation selection.
+// again in the browser (an integration that sent is disabled, not deleted). The Alerts › Notifications menu leads in, and the old Webhooks address opens Alerts.
 //   BASE=… node e2e/notifications-admin/configure.mjs      (see lib.mjs for the host it needs)
 import { createHmac } from 'node:crypto';
 import { launch, signIn, steps, expect, finish, base, pages, tenantPage, adminPath, must, until, receiver, fireAlert, hookSecret,
@@ -24,16 +24,17 @@ try {
     await alice.getByRole('option', { name: option, exact: true }).click();
   };
 
-  await step('reached-from-the-escalation-page-and-the-menu', async () => {
-    // /notifications (the old webhooks address) redirects to Escalation selection; the menu's group has the embedded pages.
-    await alice.getByTestId('policy-new').waitFor({ timeout: 15000 });
-    expect(new URL(alice.url()).pathname.endsWith('/escalation'), 'the old webhooks address redirects to /escalation');
+  await step('reached-from-the-old-address-and-the-menu', async () => {
+    // /notifications (the old webhooks address) redirects to Alerts (the escalation selection page is the escalation module's); the menu's group has the offered pages.
+    await alice.waitForURL(u => u.pathname.endsWith('/alerts'), { timeout: 15000 });
+    expect(new URL(alice.url()).pathname.endsWith('/alerts'), 'the old webhooks address redirects to /alerts');
     await alice.goto(`${base}${tenantPage('')}`);
     await alice.waitForURL(u => u.pathname.startsWith(`${pages}/tenants/`), { timeout: 15000 });
     // Its items, open or closed (a closed group's are in the page, hidden).
     const menu = await alice.locator('juice-expandable-menu', { hasText: 'Alert notifications' }).first().evaluate(e => e.textContent);
     for (const label of ['Deliveries', 'Routes', 'Integrations', 'Types', 'Settings']) expect(menu.includes(label), `the menu group lists ${label}`);
     expect(!menu.includes('Subscribers') && !menu.includes('Groups'), 'the menu group has no people pages (embedded)');
+    expect(!menu.includes('Escalation policies'), 'the menu group has no escalation policy page (the escalation module adds it)');
   });
 
   const allowRow = alice.locator(`[data-testid=allow-row]:is([data-destination="${hook.address}"], [data-destination="${hook.address}/32"])`);

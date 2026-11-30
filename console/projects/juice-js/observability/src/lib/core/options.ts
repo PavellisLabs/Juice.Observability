@@ -13,7 +13,7 @@ export interface ObservabilityOptions {
   auditLink?: ((traceId: string) => unknown[] | string | null) | null;
   /**
    * Where the host mounted the notification pages (`@juice-js/notifications-admin`, phase 5 M48), such as `/alerts/notifications`: the
-   * escalation page and the alert page link to them (an absolute URL is used as written). Without it, no link.
+   * alert page (and the escalation library's page) link to them (an absolute URL is used as written). Without it, no link.
    */
   notificationsLink?: string | null;
   /**
@@ -94,7 +94,7 @@ export class LinkPipe implements PipeTransform {
 }
 
 /**
- * Whether the signed-in user has the admin role, which the API requires to change an escalation selection. The host answers it from its
+ * Whether the signed-in user has the admin role, which the API requires to change a rule or an integration, and a module's pages (the escalation selection) ask for too. The host answers it from its
  * sign-in (Console: the access token's role claim, `auth.roleClaim` in `config.json`, default `roles`, which must match the API's
  * `Auth:RoleClaim`); the default is
  * true, which hides nothing, and the API still refuses a non-admin with 403.

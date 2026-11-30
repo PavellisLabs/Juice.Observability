@@ -3,7 +3,7 @@ import { Injectable, inject, signal } from '@angular/core';
 import { EMPTY, Observable, expand, map, reduce, shareReplay, switchMap, tap } from 'rxjs';
 import { OBSERVABILITY_OPTIONS } from './options';
 import {
-  AlertDetail, AlertNotifications, Alert, Application, EscalationPolicy, IncidentDetail, IncidentEvent, IncidentSummary, Silence, DependencyEvidence, DependencyStatsPage, DeploymentEnvironment, Related, Timeline, Health, LogRecord, MetricInfo, Operation,
+  AlertDetail, AlertNotifications, Alert, Application, IncidentDetail, IncidentEvent, IncidentSummary, Silence, DependencyEvidence, DependencyStatsPage, DeploymentEnvironment, Related, Timeline, Health, LogRecord, MetricInfo, Operation,
   Page, PlatformOverview, ResourceDetail, ResourceSummary, Rule, RulePreview, SearchHit, Series, ServiceStats, Tenant, TelemetryPage, Topology, Trace,
   TraceSummary, SignalPack, ModulesResponse, EvidenceSectionsDto
 } from './models';
@@ -117,12 +117,6 @@ export class ApiService {
   previewRule(definition: unknown) { return this.send<RulePreview>('POST', '/rules/preview', definition); }
   /** With the rule's etag, so a change made since it was read isn't overwritten. */
   updateRule(key: string, definition: unknown, etag: string) { return this.send<Rule>('PUT', `/rules/${key}`, definition, { 'If-Match': `"${etag}"` }); }
-
-  escalationPolicies() { return this.get<Page<EscalationPolicy>>('/escalation-policies'); }
-  createEscalationPolicy(body: unknown) { return this.send<EscalationPolicy>('POST', '/escalation-policies', body); }
-  updateEscalationPolicy(key: string, body: unknown) { return this.send<EscalationPolicy>('PUT', `/escalation-policies/${key}`, body); }
-  /** Removes a selection (admin); the pipeline's own policy of that key is not touched. */
-  deleteEscalationPolicy(key: string) { return this.send<void>('DELETE', `/escalation-policies/${key}`); }
 
   silences(query: Query = {}) { return this.get<Page<Silence>>('/silences', { limit: 200, ...query }); }
   createSilence(body: unknown) { return this.once<Silence>('/silences', body); }

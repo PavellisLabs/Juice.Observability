@@ -1,14 +1,18 @@
 import { Menus } from '@juice-js/core';
-import { NOTIFICATIONS_ADMIN_PAGES, notificationsAdminMenus } from '@juice-js/notifications-admin';
+import { notificationsAdminMenus } from '@juice-js/notifications-admin';
 import { BUILTIN_MODULES, CORE_CONSOLE_MODULES, FALLBACK_MODULES, ObservabilityConsoleModule, composeModules, menusFromManifests, observabilityMenus } from '@juice-js/observability';
+import { NOTIFICATIONS_PAGES } from '../app-routing.module';
 import snapshot from './menu.snapshot.json';
 import { PING_LIBRARY, PING_SERVER, StubPage, entry, flat, server } from './testing';
 
-/** Plain data, as the snapshot is: functions and undefined members drop out. */
-const plain = (menus: Menus) => JSON.parse(JSON.stringify(menus));
+/**
+ * Plain data, as the snapshot is: functions and undefined members drop out. The notification pages' items carry `canDisplay` (a list of functions, notifications-admin 0.2:
+ * they hide a page the deployment doesn't offer, as the last access read said), which has no plain form.
+ */
+const plain = (menus: Menus) => JSON.parse(JSON.stringify(menus, (key, value) => (key === 'canDisplay' ? undefined : value)));
 /** The old static menu is frozen: pages added since (Integrations) are in the manifests only, so the snapshot is compared without them. */
 const legacy = (menus: Menus) => menus.map(m => (m.children ? { ...m, children: m.children.filter(c => c.id !== 'integrations') } : m));
-const notifications = () => notificationsAdminMenus('/alerts/notifications', 1, NOTIFICATIONS_ADMIN_PAGES.embedded);
+const notifications = () => notificationsAdminMenus('/alerts/notifications', 1, NOTIFICATIONS_PAGES);
 const build = (servers = BUILTIN_MODULES, libraries: readonly ObservabilityConsoleModule[] = CORE_CONSOLE_MODULES, extra: object = {}) =>
   menusFromManifests({ servers, libraries, ...extra });
 

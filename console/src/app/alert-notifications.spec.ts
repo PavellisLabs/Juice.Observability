@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { AuthGuard } from '@juice-js/auth';
-import { routes } from './app-routing.module';
+import { NOTIFICATIONS_PAGES, routes } from './app-routing.module';
 import { Menus } from '@juice-js/core';
 import { ALERT_NOTIFICATIONS_MENU_ID, OBSERVABILITY_OPTIONS, OBSERVABILITY_ROUTES, ObservabilityLinks, observabilityMenus } from '@juice-js/observability';
 import { NOTIFICATIONS_ADMIN_PAGES, NOTIFICATIONS_ADMIN_ROUTES, notificationsAdminMenus } from '@juice-js/notifications-admin';
@@ -8,18 +8,25 @@ import { NOTIFICATIONS_ADMIN_PAGES, NOTIFICATIONS_ADMIN_ROUTES, notificationsAdm
 const flat = (menus: Menus): Menus => menus.flatMap(m => [m, ...flat(m.children ?? [])]);
 
 describe('Alerts › Notifications (phase 5, M48)', () => {
-  const notifications = notificationsAdminMenus('/alerts/notifications', 1, NOTIFICATIONS_ADMIN_PAGES.embedded);
+  const notifications = notificationsAdminMenus('/alerts/notifications', 1, NOTIFICATIONS_PAGES);
   const menus = observabilityMenus('/', 1, notifications);
 
-  it('adds one group after Alerts with the embedded pages in one level, with the escalation selection page in Configure', () => {
+  it('offers the embedded pages less the escalation policies, as the core server does', () => {
+    expect(NOTIFICATIONS_PAGES).toEqual(NOTIFICATIONS_ADMIN_PAGES.embedded.filter(p => p !== 'escalation-policies'));
+    expect(NOTIFICATIONS_PAGES).not.toContain('escalation-policies');
+    expect(NOTIFICATIONS_PAGES).toContain('routes');
+  });
+
+  it('adds one group after Alerts with the offered pages in one level, and no escalation page in Configure', () => {
     const ids = menus.map(m => m.id);
     expect(ids.indexOf(ALERT_NOTIFICATIONS_MENU_ID)).toBe(ids.indexOf('alerts') + 1);
     const group = menus.find(m => m.id === ALERT_NOTIFICATIONS_MENU_ID)!;
     expect(group.children!.every(c => !c.children?.length)).toBe(true);
-    expect(group.children!.map(c => c.id.replace('notifications-admin-', ''))).toEqual([...NOTIFICATIONS_ADMIN_PAGES.embedded]);
+    expect(group.children!.map(c => c.id.replace('notifications-admin-', ''))).toEqual([...NOTIFICATIONS_PAGES]);
     expect(group.children!.every(c => String(c.routerLink).startsWith('/alerts/notifications'))).toBe(true);
     expect(group.routerLink).toBe(group.children![0].routerLink);
-    expect(flat(menus).find(m => m.id === 'escalation')!.label).toBe('Escalation selection');
+    // Neither the core's selection entry nor the pipeline's policy page: both come with the escalation module.
+    expect(flat(menus).some(m => m.id === 'escalation' || m.id === 'notifications-admin-escalation-policies')).toBe(false);
     expect(flat(menus).some(m => m.id === 'notifications')).toBe(false);
     expect(observabilityMenus('/').some(m => m.id === ALERT_NOTIFICATIONS_MENU_ID)).toBe(false);
   });
