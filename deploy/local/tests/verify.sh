@@ -247,8 +247,10 @@ if docker compose ps --status running --services 2>/dev/null | grep -qx platform
   check "every always-reporting platform instrument arrived in the last minute" "$missing" ""
   check "none of the platform's metrics under $JUICE_PLATFORM_TENANT_ID" \
     "$(ch "SELECT count() FROM merge('otel', '^otel_metrics_') WHERE ServiceName IN ('juice-observability-platform', 'otelcol-contrib') AND ResourceAttributes['juice.platform_tenant_id'] != 'juice-platform' AND $recent")" "0"
+  # The incident-notice counter alone may carry "type" (PlatformTelemetry's View adds it for juice.incident.notices only), so that one
+  # key is dropped for that one metric before the allowlist; on any other metric "type" still fails the check.
   check "only allowlisted attribute keys on the platform's metrics" \
-    "$(ch "SELECT arrayStringConcat(arraySort(groupUniqArrayArray(mapKeys(Attributes))), ',') FROM merge('otel', '^otel_metrics_') WHERE $platform AND ServiceName = 'juice-observability-platform' AND $recent" \
+    "$(ch "SELECT arrayStringConcat(arraySort(groupUniqArrayArray(arrayFilter(k -> NOT (k = 'type' AND MetricName = 'juice.incident.notices'), mapKeys(Attributes)))), ',') FROM merge('otel', '^otel_metrics_') WHERE $platform AND ServiceName = 'juice-observability-platform' AND $recent" \
       | tr ',' '\n' | grep -vxE 'worker|caller|outcome|kind|state|user|disk|table|subject_type|template|queued|reason|http\.request\.method|http\.response\.status_code|http\.route|error\.type|gc\.heap\.generation|cpu\.mode|db\.client\.connection\.state|' | tr '\n' ' ')" ""
   check "discovery doesn't list the platform or the Collector as the tenant's services" \
     "$(docker compose exec -T postgres psql -U juice -d juice_observability -tAc "SELECT count(*) FROM services WHERE name IN ('juice-observability-platform', 'otelcol-contrib')" </dev/null)" "0"
