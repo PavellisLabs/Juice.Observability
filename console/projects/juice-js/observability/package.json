@@ -5,16 +5,16 @@
   "author": "jack@creatorflow.io",
   "license": "MIT",
   "bugs": {
-    "url": "https://github.com/creatorflow-io/Juice.Observability/issues"
+    "url": "https://github.com/PavellisLabs/Juice.Observability/issues"
   },
-  "homepage": "https://github.com/creatorflow-io/Juice.Observability#readme",
+  "homepage": "https://github.com/PavellisLabs/Juice.Observability#readme",
   "publishConfig": {
     "access": "public",
     "provenance": true
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/creatorflow-io/Juice.Observability.git",
+    "url": "git+https://github.com/PavellisLabs/Juice.Observability.git",
     "directory": "console/projects/juice-js/observability"
   },
   "peerDependencies": {
