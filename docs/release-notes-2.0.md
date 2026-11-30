@@ -94,7 +94,7 @@ Keycloak, Microsoft Entra ID, Okta and Auth0 are in the [deployment guide](deplo
 
 2.0 publishes the **core image**, `ghcr.io/pavellislabs/juice-observability`, public and signed keyless with cosign, with an SPDX SBOM and SLSA provenance.
 Distributions publish their own images with the modules compiled in. Tags, the `cosign verify` command and its identity
-(`release.yml` at an `api-*` tag of `PavellisLabs/Juice.Observability`) are in [deployment: Images](deployment.md#images). Each release's image digests
+(`release.yml` at an `api-<version>` tag of `PavellisLabs/Juice.Observability`; the exact regex is in the deployment guide) are in [deployment: Images](deployment.md#images). Each release's image digests
 are listed with its release: `TBD (release)`.
 
 ## Organisation rename

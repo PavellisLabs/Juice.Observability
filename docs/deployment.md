@@ -349,8 +349,12 @@ cosign: the signature names that workflow and tag, not a person or a key.
 ```bash
 cosign verify ghcr.io/pavellislabs/juice-observability:2.0.0 \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  --certificate-identity-regexp '^https://github\.com/PavellisLabs/Juice\.Observability/\.github/workflows/release\.yml@refs/tags/api-'
+  --certificate-identity-regexp '^https://github\.com/PavellisLabs/Juice\.Observability/\.github/workflows/release\.yml@refs/tags/api-[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'
 ```
+
+**Reruns.** A release run reuses an image already on ghcr for that exact version only if it verifies as this workflow's, at the same commit, with its
+provenance; it never signs a digest it did not build. If a run pushed the image but failed before signing, every rerun of that version fails until the
+owner deletes that version on ghcr.
 
 The SBOM (SPDX) and the build provenance (SLSA) are attached to the image and can be read from the registry:
 
