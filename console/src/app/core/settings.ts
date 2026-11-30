@@ -16,13 +16,20 @@ export interface ConsoleSettings {
      * `false` only for a local stack reached by a machine address over HTTP.
      */
     requireHttps?: boolean | 'remoteOnly';
+    /**
+     * The access-token claim holding the user's roles (a string or an array): the API's `Auth:RoleClaim`, default `roles`. The Console reads it
+     * only to hide controls the user can't use; the API decides every request.
+     */
+    roleClaim?: string;
+    /** The access-token claim holding the user's name: the API's `Auth:NameClaim`, default `preferred_username`. */
+    nameClaim?: string;
   };
 }
 
 /** Filled by `main.ts` before bootstrap; module configuration reads it then. */
 export const settings: ConsoleSettings = {
   apiBase: '',
-  auth: { issuer: '', clientId: 'juice-console', scope: 'openid profile email' },
+  auth: { issuer: '', clientId: 'juice-console', scope: 'openid profile email', roleClaim: 'roles', nameClaim: 'preferred_username' },
 };
 
 /** The options `AuthModule.forRoot` reads, derived from {@link settings} once they are loaded. */

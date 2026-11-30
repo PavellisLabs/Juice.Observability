@@ -95,7 +95,9 @@ export class LinkPipe implements PipeTransform {
 
 /**
  * Whether the signed-in user has the admin role, which the API requires to change an escalation selection. The host answers it from its
- * sign-in (Console: the access token's roles); the default is true, which hides nothing, and the API still refuses a non-admin with 403.
+ * sign-in (Console: the access token's role claim, `auth.roleClaim` in `config.json`, default `roles`, which must match the API's
+ * `Auth:RoleClaim`; `auth.nameClaim` likewise names the user-name claim, default `preferred_username`, as `Auth:NameClaim`); the default is
+ * true, which hides nothing, and the API still refuses a non-admin with 403.
  */
 export const OBSERVABILITY_CAN_ADMIN = new InjectionToken<() => boolean>('OBSERVABILITY_CAN_ADMIN', { providedIn: 'root', factory: () => () => true });
 
