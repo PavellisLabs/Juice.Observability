@@ -13,6 +13,7 @@ A core-only site loses nothing it needs to collect telemetry, see health, be not
 | Feature | What the core has |
 |---|---|
 | **Telemetry ingest** | The OpenTelemetry Collector as the only ingestion point (OTLP over TLS, bearer tokens, tenant stamped and redacted by the Collector), ClickHouse and PostgreSQL schemas. See the [telemetry requirements](telemetry-requirements.md) |
+| **Prometheus targets** | Services that only expose `/metrics` can be scraped by the same Collector, stamped with the deployment's tenant, and are discovered and alerted on like any other ([Prometheus](prometheus.md)) |
 | **Discovery and the resource model** | Applications, services, instances, environments, hosts, containers, pods, messaging destinations and databases, found from telemetry; retired services; renamed services through aliases |
 | **Health** | Instance, service, application and host health with reasons, policy version and freshness; the `/health/live`, `/health/ready` and `/health/platform` probes |
 | **Topology** | Observed and inferred dependencies between services and resources, with their evidence |

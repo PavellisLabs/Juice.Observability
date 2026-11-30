@@ -1,0 +1,56 @@
+# Juice Observability: the site's Prometheus targets through the platform Collector (core 2.0 M6 D, docs/prometheus.md). OPTIONAL: the
+# Collector runs without this file, and nothing here is read unless it is given as a second --config (the Collector merges the files; this one
+# adds a receiver, a processor and a pipeline, and uses the processors config.yaml already defines).
+#   command: ["--config=/etc/otelcol-contrib/config.yaml", "--config=/etc/otelcol-contrib/prometheus-site.yaml"]
+#
+# TENANCY (W-33): scraped data carries no token, so this pipeline stamps the deployment's single tenant, JUICE_PLATFORM_TENANT_ID, as the
+# application pipelines do. It never stamps the reserved juice-platform tenant, and never a value taken from a scraped label. A scrape is for a
+# single-tenant deployment: a host with several tenants must not use it (it would put every target in the one tenant).
+#
+# Security order (do not reorder):
+#   memory_limiter → transform/strip_scraped → resource/stamp_tenant → transform/redact → exporter
+# transform/strip_scraped runs first and removes every juice.* attribute (and juice_*, the spelling a Prometheus name escaping gives it) and the
+# tenant spellings from the resource, the scope and each data point, so a target that exposes one (as a label, or in target_info, which becomes resource attributes) cannot set the tenant or any other
+# reserved attribute. The stamp comes after it, with action upsert, so what is stored is the deployment's tenant whatever the target sent.
+#
+# IDENTITY: the receiver's standard mapping: job → service.name, instance → service.instance.id (docs/prometheus.md).
+#
+# JUICE_PROMETHEUS_TARGET is one host:port. A site with more targets adds entries to static_configs, or other scrape_configs jobs (service
+# discovery included: the receiver takes a Prometheus scrape configuration unchanged).
+
+receivers:
+  prometheus/site:
+    config:
+      scrape_configs:
+        - job_name: ${env:JUICE_PROMETHEUS_JOB:-prometheus-site}
+          scrape_interval: ${env:JUICE_PROMETHEUS_SCRAPE_INTERVAL:-15s}
+          static_configs:
+            - targets: ["${env:JUICE_PROMETHEUS_TARGET}"]
+
+  # prometheus_remote_write receives a push from a Prometheus server (remote_write), instead of scraping. The pinned distribution
+  # (otel/opentelemetry-collector-contrib:0.163.1) has it, at ALPHA stability, so it is NOT enabled here and was not proven in 2.0: scraping is
+  # the supported path. It would also need a listener with TLS and a bearer token of its own (the otlp receivers' pattern) published by the
+  # compose file. See docs/prometheus.md.
+
+processors:
+  # Every juice.* attribute and the tenant spellings, on each level of every metric (a label becomes a data point attribute; target_info
+  # becomes resource attributes). error_mode ignore: a statement that can't run doesn't stop the others.
+  transform/strip_scraped:
+    error_mode: ignore
+    metric_statements:
+      - context: resource
+        statements: &strip_scraped
+          - delete_matching_keys(attributes, "^juice[._].*")
+          - delete_key(attributes, "platform.tenant.id")
+          - delete_key(attributes, "tenant.id")
+      - context: scope
+        statements: *strip_scraped
+      - context: datapoint
+        statements: *strip_scraped
+
+service:
+  pipelines:
+    metrics/prometheus-site:
+      receivers: [prometheus/site]
+      processors: [memory_limiter, transform/strip_scraped, resource/stamp_tenant, transform/redact]
+      exporters: [clickhouse/metrics]

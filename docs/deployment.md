@@ -491,6 +491,9 @@ Python and Flask service on the stock SDK: `docker compose --profile sample up -
 four metrics (a gauge, a counter, an up-down counter and a histogram). The `sample-queue-depth` rule in `deploy/local/rules.json` alerts on
 its gauge.
 
+**A service that speaks Prometheus.** A service with a `/metrics` page and no OpenTelemetry can be scraped by the platform Collector (an optional
+second configuration file, which stamps the deployment's tenant): [Prometheus data through the Collector](prometheus.md).
+
 ## Identity provider
 
 The platform works with any OpenID Connect provider that issues **JWT access tokens**. Nothing in the API or the Console is specific to
