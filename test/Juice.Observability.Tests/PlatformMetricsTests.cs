@@ -82,7 +82,9 @@ namespace Juice.Observability.Tests
                 exported = Flush(provider, exported);
             }
 
-            var keys = exported.SelectMany(m => Points([m], m.Name)).SelectMany(p => Tags(p.Point).Keys).ToHashSet();
+            // The provider listens to the process's meters, so what a test running in parallel records reaches it too. The incident notice counter is the one
+            // instrument allowed a key beyond the list (`type`, kept by its own view: IncidentMetricKeyTests), and every other test's notice sender feeds it.
+            var keys = exported.Where(m => m.Name != PlatformTelemetry.IncidentNoticeMetric).SelectMany(m => Points([m], m.Name)).SelectMany(p => Tags(p.Point).Keys).ToHashSet();
             Assert.Contains("http.request.method", keys);
             Assert.Contains("db.client.connection.state", keys);
             Assert.Contains("worker", keys);
