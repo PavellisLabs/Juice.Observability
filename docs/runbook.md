@@ -174,7 +174,7 @@ platform's) fails the pipeline's start instead: `/health/ready` reports `notific
 - **A host on an older version** logs nothing wrong itself. The newer host logs `took … over from an older version`: upgrade or
   stop the older one.
 - **One alert.** `GET /alerts/{id}/notifications` returns its correlation key, the silences covering it and its incidents; the alert page links to the correlation.
-- **A policy "escalates by" a key the pipeline lacks.** The platform's selection (`pipelinePolicyExists: false`) is kept; the alert is notified without escalating, and a warning names the policy. Recreate it on the Escalation Policies page, or remove the selection.
+- **A policy "escalates by" a key the pipeline lacks** (with the escalation module). The module's selection is kept; the alert is notified without escalating, and a warning names the policy. Recreate it on the Escalation Policies page, or remove the selection.
 
 ## Silences and maintenance windows
 
@@ -187,6 +187,10 @@ Use the Silences page, or `Silence this` on an alert. Operators and admins can d
 - **Where did the alerts go?** The Silences page lists what's active and how much each holds. `End now` releases on the next pass, about 2 seconds later.
 
 ## Escalation
+
+Escalation is the escalation module's (core 2.0): a core-only site has no Escalation policies page and no alert escalates. It sends and resolves as before (no warning
+per alert), keeps its `escalation_policies` rows untouched, and lists the feature in `GET /api/v1/modules` `unclaimed` while they exist; a Slack or Teams integration is kept and
+reads unavailable ("provider not installed"). What follows is for a site with the module.
 
 A policy tells named channels as an alert stays open, by minutes after it fired, and starts when a matching alert fires. It's on the Notifications page, for admins.
 
