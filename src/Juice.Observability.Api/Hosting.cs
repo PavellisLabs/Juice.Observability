@@ -24,6 +24,24 @@ namespace Juice.Observability.Api
 
         /// <summary>The claim naming the platform tenant the caller belongs to.</summary>
         public string TenantClaim { get; set; } = "platform_tenant";
+
+        /// <summary>
+        /// The claim carrying the caller's platform roles (<c>viewer</c>, <c>operator</c>, <c>admin</c>), a string or an array of strings, matched
+        /// case-insensitively on the value. A provider that names its groups differently maps them on its side: there is no mapping table here.
+        /// </summary>
+        public string RoleClaim { get; set; } = DefaultRoleClaim;
+
+        /// <summary>The claim carrying the caller's user name, the actor recorded in the audit trail.</summary>
+        public string NameClaim { get; set; } = DefaultNameClaim;
+
+        public const string DefaultRoleClaim = "roles";
+        public const string DefaultNameClaim = "preferred_username";
+
+        /// <summary>The configured role claim, or the default when the setting is blank.</summary>
+        public string EffectiveRoleClaim => string.IsNullOrWhiteSpace(RoleClaim) ? DefaultRoleClaim : RoleClaim.Trim();
+
+        /// <summary>The configured name claim, or the default when the setting is blank.</summary>
+        public string EffectiveNameClaim => string.IsNullOrWhiteSpace(NameClaim) ? DefaultNameClaim : NameClaim.Trim();
     }
 
     public static class Roles
@@ -56,22 +74,42 @@ namespace Juice.Observability.Api
                     options.Audience = auth.Audience;
                     options.RequireHttpsMetadata = auth.RequireHttpsMetadata;
                     options.MapInboundClaims = false;
-                    options.TokenValidationParameters.NameClaimType = "preferred_username";
-                    options.TokenValidationParameters.RoleClaimType = "roles";
+                    options.TokenValidationParameters.NameClaimType = auth.EffectiveNameClaim;
+                    options.TokenValidationParameters.RoleClaimType = auth.EffectiveRoleClaim;
                     options.TokenValidationParameters.ValidateIssuer = true;
                     options.TokenValidationParameters.ValidateAudience = true;
                     options.TokenValidationParameters.ValidateLifetime = true;
                     // The inbox's hub (M54): a browser can't set a header on a WebSocket, so its token is read from the query, on the hub's path only.
-                    if (inbox)
+                    options.Events = new JwtBearerEvents
                     {
-                        options.Events = new JwtBearerEvents { OnMessageReceived = NotificationsInboxExtensions.ReadHubToken };
-                    }
+                        OnMessageReceived = inbox ? NotificationsInboxExtensions.ReadHubToken : _ => Task.CompletedTask,
+                        OnTokenValidated = context => { LowerCaseRoles(context.Principal, auth.EffectiveRoleClaim); return Task.CompletedTask; },
+                    };
                 });
             services.AddAuthorizationBuilder()
                 .SetFallbackPolicy(new Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build())
                 .AddPolicy(Policies.Read, p => p.RequireRole(Roles.Viewer, Roles.Operator, Roles.Admin))
                 .AddPolicy(Policies.Operate, p => p.RequireRole(Roles.Operator, Roles.Admin));
             return services;
+        }
+
+        /// <summary>
+        /// Roles match case-insensitively on the value (<c>Admin</c> is <c>admin</c>), but <c>IsInRole</c> is exact: so each role value of the
+        /// configured claim also gets its lower-case form. Only that claim's own values are touched, so no other claim can become a role.
+        /// </summary>
+        internal static void LowerCaseRoles(ClaimsPrincipal? principal, string roleClaim)
+        {
+            foreach (var identity in principal?.Identities ?? [])
+            {
+                foreach (var claim in identity.FindAll(roleClaim).ToList())
+                {
+                    var lower = claim.Value.ToLowerInvariant();
+                    if (lower != claim.Value && !identity.HasClaim(roleClaim, lower))
+                    {
+                        identity.AddClaim(new Claim(roleClaim, lower));
+                    }
+                }
+            }
         }
 
         /// <summary>RFC 9457 problem details on every error, carrying the correlation id and trace id.</summary>
