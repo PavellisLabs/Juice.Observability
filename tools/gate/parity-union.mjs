@@ -33,6 +33,8 @@ function readTrx(dirs) {
         if (!name) continue;
         const bare = name.replace(/\(.*$/s, '').trim();
         const parts = bare.split('.');
+        // Class.Method: the last two dot-parts, as make-baseline.mjs names a test by its innermost class. A test in a nested test class would reach the
+        // trx as Outer+Inner.Method and miss (a false Gate 2 miss, fail-safe); there is none in the tree at 6c235c4^ or since, so it isn't handled.
         const key = parts.slice(-2).join('.');
         const r = results.get(key) ?? { passed: 0, failed: 0, skipped: 0 };
         if (outcome === 'Passed') r.passed++; else if (outcome === 'Failed' || outcome === 'Error' || outcome === 'Timeout' || outcome === 'Aborted') r.failed++; else r.skipped++;
