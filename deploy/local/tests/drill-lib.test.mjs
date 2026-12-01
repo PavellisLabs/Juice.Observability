@@ -136,6 +136,7 @@ test('Modules_fetch_answers_only_for_200_with_an_items_list', async () => {
   // The helper asks for <base>/api/v1/modules, so each case is a base path of its own.
   const server = createServer((req, res) => {
     const key = req.url.replace(/\/api\/v1\/modules$/, '');
+    if (key === '/hang') return;   // accepts and never answers
     const [code, type, body] = replies[key] ?? [404, 'text/plain', 'no'];
     res.writeHead(code, { 'content-type': type }); res.end(body);
   });
@@ -150,6 +151,11 @@ test('Modules_fetch_answers_only_for_200_with_an_items_list', async () => {
     assert.equal(ok.code, 0); assert.equal(JSON.parse(ok.out).unclaimed[0], 'feat');
     for (const bad of ['/modules-401', '/modules-403', '/html', '/noitems', '/empty', '/missing'])
       assert.deepEqual(await fetchOf(bad), { code: 0, out: '' }, `${bad} is no answer`);
+    // A server that accepts and never answers is no answer either, and the helper returns within the max time (1 s here, 15 s in the drill).
+    const t0 = Date.now();
+    const hung = await new Promise(resolve => { const p = spawn('bash', ['-c', `log=/dev/null; source ${lib}; MODULES_MAX_TIME=1 modules_fetch ${base}/hang tok`]); let o = ''; p.stdout.on('data', d => o += d); p.on('close', () => resolve(o.trim())); });
+    assert.equal(hung, ''); assert.ok(Date.now() - t0 < 10_000, 'it gave up');
+    assert.match(readFileSync(join(here, 'drill-lib.sh'), 'utf8'), /curl -s --connect-timeout \d+ --max-time/);
     const down = await new Promise(resolve => { const p = spawn('bash', ['-c', `log=/dev/null; source ${lib}; modules_fetch http://127.0.0.1:1 tok`]); let o = ''; p.stdout.on('data', d => o += d); p.on('close', () => resolve(o.trim())); });
     assert.equal(down, '', 'a refused connection is no answer');
   } finally { server.close(); }
