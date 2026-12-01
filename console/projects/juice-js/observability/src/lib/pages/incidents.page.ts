@@ -1,6 +1,5 @@
 import { LinkPipe } from '../core/options';
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, input, signal } from '@angular/core';
-import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCheckboxModule } from '@angular/material/checkbox';
@@ -15,14 +14,16 @@ import { ContextService } from '../core/context.service';
 import { assigneeLabel, assigneeQuery } from '../core/incident-assignment-api';
 import { IncidentSummary } from '../core/models';
 import { OBSERVABILITY_OPTIONS } from '../core/options';
+import { TimePipe } from '../shared/format';
 import { apiResource } from '../shared/resource';
+import { ConsoleRoles, NeedsRole } from '../shared/roles';
 import { loadErrorText, problemText } from '../shared/telemetry';
 import { ContextBar } from '../shared/ui';
 
 /** Operational work grouped across alerts: what's being handled, by state, and starting a new one, usually from an alert. */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [LinkPipe, RouterLink, DatePipe, FormsModule, MatButtonModule, MatCheckboxModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, MatSelectModule, ContextBar, LoadError],
+  imports: [LinkPipe, RouterLink, TimePipe, FormsModule, MatButtonModule, MatCheckboxModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, MatSelectModule, ContextBar, LoadError, NeedsRole],
   template: `
     <jc-context-bar>
       <h1>Incidents</h1>
@@ -46,7 +47,8 @@ import { ContextBar } from '../shared/ui';
         <mat-form-field subscriptSizing="dynamic" class="jc-field-wide"><mat-label>Note</mat-label><input matInput name="note" [(ngModel)]="note" maxlength="2000"></mat-form-field>
         @if (alert()) { <span class="jc-muted jc-small" data-testid="incident-with-alert">With the alert you came from.</span> }
         <div class="jc-form-actions">
-          <button mat-flat-button type="submit" data-testid="incident-save" [disabled]="saving()">Open incident</button>
+          <button mat-flat-button type="submit" data-testid="incident-save" [disabled]="saving() || !roles.has('operator')" [attr.aria-describedby]="roles.has('operator') ? null : 'incident-save-needs-role'">Open incident</button>
+          <jc-needs-role role="operator" id="incident-save-needs-role" />
           @if (saveError()) { <span class="jc-error" data-testid="incident-error">{{ saveError() }}</span> }
         </div>
       </form>
@@ -60,9 +62,9 @@ import { ContextBar } from '../shared/ui';
             <td>{{ i.severity }}</td>
             <td>{{ i.state }}</td>
             <td data-testid="incident-assignee-cell">{{ label(i) }}</td>
-            <td class="jc-nowrap">{{ i.createdAt | date: 'MMM d, HH:mm' }}</td>
+            <td class="jc-nowrap">{{ i.createdAt | jcTime }}</td>
             <td>{{ i.createdBy }}</td>
-            <td class="jc-nowrap">{{ i.updatedAt | date: 'MMM d, HH:mm' }}</td>
+            <td class="jc-nowrap">{{ i.updatedAt | jcTime }}</td>
           </tr>
         } @empty { @if (incidents.hasValue()) { <tr><td colspan="7" class="jc-muted">No incidents.</td></tr> } }
       </tbody>
@@ -70,6 +72,7 @@ import { ContextBar } from '../shared/ui';
 })
 export class IncidentsPage implements OnInit {
   protected readonly ctx = inject(ContextService);
+  protected readonly roles = inject(ConsoleRoles);
   private readonly api = inject(ApiService);
   private readonly router = inject(Router);
   private readonly base = inject(OBSERVABILITY_OPTIONS).basePath;
@@ -96,6 +99,7 @@ export class IncidentsPage implements OnInit {
   ngOnInit() { this.titleField = this.title() ?? ''; }
 
   protected create() {
+    if (this.saving() || !this.roles.has('operator')) return;
     this.saving.set(true);
     this.saveError.set('');
     const alert = this.alert();

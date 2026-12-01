@@ -105,6 +105,12 @@ try {
     const people = await api('victor', 'GET', `${root}/assignees`);
     expect(people.status === 403, `a viewer's people list is refused: ${people.status}`);
     expect((await api('victor', 'GET', `${root}/${unassigned.id}`)).body.incident.assignee == null, 'nothing was assigned');
+    // UX1: the assign form is not hidden from a viewer: its buttons are disabled and say which role they need.
+    await victor.goto(`${base}/incidents/${unassigned.id}`);
+    await victor.locator('[data-testid=incident-assign-me]').waitFor({ timeout: 20000 });
+    expect(await victor.locator('[data-testid=incident-assign-me]').isDisabled(), 'a viewer sees "Assign to me" disabled');
+    expect(await victor.locator('[data-testid=incident-assign]').isDisabled(), 'a viewer sees "Assign" disabled');
+    expect((await victor.locator('[data-testid=needs-role]').first().innerText()).includes('Needs the operator or admin role.'), 'and the role it needs');
   });
 
   await as('resolved-is-not-assigned', async () => {

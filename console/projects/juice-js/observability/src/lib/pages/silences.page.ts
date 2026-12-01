@@ -1,13 +1,17 @@
-import { ChangeDetectionStrategy, Component, ElementRef, OnInit, computed, inject, input, signal } from '@angular/core';
-import { DatePipe } from '@angular/common';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, OnInit, computed, inject, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { MatRadioModule } from '@angular/material/radio';
 import { MatSelectModule } from '@angular/material/select';
+import { Observable, isObservable } from 'rxjs';
+import { InlineConfirm } from '../shared/confirm';
+import { TimePipe } from '../shared/format';
 import { LoadError } from '../shared/load-error';
+import { ConsoleRoles, NeedsRole } from '../shared/roles';
 import { ApiService } from '../core/api.service';
 import { Silence } from '../core/models';
 import { parseSubjectKeys, subjectKeysOf } from '../core/silence-subjects';
@@ -22,7 +26,8 @@ import { ContextBar } from '../shared/ui';
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, FormsModule, MatButtonModule, MatCheckboxModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, MatSelectModule, ContextBar, FieldError, LoadError],
+  imports: [TimePipe, FormsModule, MatButtonModule, MatCheckboxModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, MatRadioModule, MatSelectModule, ContextBar, FieldError, LoadError,
+    InlineConfirm, NeedsRole],
   template: `
     <jc-context-bar>
       <h1>Silences</h1>
@@ -45,6 +50,15 @@ import { ContextBar } from '../shared/ui';
         }
         <div class="jc-field"><mat-form-field subscriptSizing="dynamic"><mat-label>For (hours)</mat-label><input matInput type="number" min="0.1" step="0.5" name="hours" data-field="hours" data-testid="silence-hours" [(ngModel)]="hours" (ngModelChange)="marks.clear('hours')" required [attr.aria-invalid]="marks.bad('hours')" [attr.aria-describedby]="marks.describedBy('hours')"></mat-form-field><jc-field-error field="hours" [messages]="marks.msgs('hours')" /></div>
         <p class="jc-muted jc-small jc-form-actions">What to hold. Everything filled in must match.</p>
+        @if (scoped()) {
+          <fieldset class="jc-field jc-field-wide jc-form-actions" data-testid="silence-scope">
+            <legend class="jc-small">What to hold</legend>
+            <mat-radio-group name="scope" aria-label="What to hold" [(ngModel)]="scopeChoice" (ngModelChange)="pickScope($event)">
+              <mat-radio-button value="rule" data-testid="silence-scope-rule">Only {{ prefillRule() }} on {{ scopeSubject() }}</mat-radio-button>
+              <mat-radio-button value="service" data-testid="silence-scope-service">Every alert on {{ scopeSubject() }}</mat-radio-button>
+            </mat-radio-group>
+          </fieldset>
+        }
         <div class="jc-field"><mat-form-field subscriptSizing="dynamic"><mat-label>Service</mat-label><input matInput name="service" data-field="service" data-testid="silence-service" [(ngModel)]="serviceField" (ngModelChange)="marks.clear('service')" [disabled]="all" [attr.aria-invalid]="marks.bad('service')" [attr.aria-describedby]="marks.describedBy('service')"></mat-form-field><jc-field-error field="service" [messages]="marks.msgs('service')" /></div>
         <div class="jc-field"><mat-form-field subscriptSizing="dynamic"><mat-label>Environment</mat-label><input matInput name="environment" data-field="environment" [(ngModel)]="environmentField" (ngModelChange)="marks.clear('environment')" [disabled]="all" [attr.aria-invalid]="marks.bad('environment')" [attr.aria-describedby]="marks.describedBy('environment')"></mat-form-field><jc-field-error field="environment" [messages]="marks.msgs('environment')" /></div>
         <div class="jc-field"><mat-form-field subscriptSizing="dynamic"><mat-label>Host</mat-label><input matInput name="host" data-field="host" [(ngModel)]="hostField" (ngModelChange)="marks.clear('host')" [disabled]="all" [attr.aria-invalid]="marks.bad('host')" [attr.aria-describedby]="marks.describedBy('host')"></mat-form-field><jc-field-error field="host" [messages]="marks.msgs('host')" /></div>
@@ -56,12 +70,14 @@ import { ContextBar } from '../shared/ui';
         <div class="jc-field"><mat-checkbox name="all" [(ngModel)]="all">Everything</mat-checkbox></div>
         @if (marks.summary()) { <p class="jc-error jc-small jc-form-actions" role="alert" data-testid="silence-error">{{ marks.summary() }}</p> }
         <div class="jc-form-actions">
-          <button mat-flat-button type="submit" data-testid="silence-save" [disabled]="saving()">{{ kind === 'Silence' ? 'Silence' : 'Schedule' }}</button>
+          <button mat-flat-button type="submit" data-testid="silence-save" [disabled]="saving() || !roles.has('operator')" [attr.aria-describedby]="roles.has('operator') ? null : 'silence-save-needs-role'">{{ kind === 'Silence' ? 'Silence' : 'Schedule' }}</button>
+          <jc-needs-role role="operator" id="silence-save-needs-role" />
           @if (cancelError()) { <span class="jc-error" data-testid="silence-cancel-error">{{ cancelError() }}</span> }
         </div>
       </form>
     </section>
 
+    <jc-needs-role role="operator" id="silences-needs-role" />
     <table class="jc-table" data-testid="silences">
       <thead><tr><th>Why</th><th>Holds</th><th>When</th><th>Holding</th><th>By</th><th></th></tr></thead>
       <tbody>
@@ -69,10 +85,15 @@ import { ContextBar } from '../shared/ui';
           <tr [class.jc-muted]="s.cancelledAt">
             <td><strong>{{ s.comment }}</strong><div class="jc-small">@if (s.active) { <span class="jc-badge jc-health-degraded">Active</span> } @else if (s.cancelledAt) { Cancelled by {{ s.cancelledBy }} } @else { {{ s.kind === 'Maintenance' ? 'Maintenance' : 'Silence' }} }</div></td>
             <td class="jc-small">{{ scope(s) }}</td>
-            <td class="jc-nowrap jc-small">{{ s.startsAt | date: 'MMM d, HH:mm' }} to {{ s.endsAt | date: 'MMM d, HH:mm' }}@if (s.repeatWeekly) { <div>every week</div> }</td>
+            <td class="jc-nowrap jc-small">{{ s.startsAt | jcTime }} to {{ s.endsAt | jcTime }}@if (s.repeatWeekly) { <div>every week</div> }</td>
             <td>{{ s.held }}</td>
             <td>{{ s.createdBy }}</td>
-            <td class="jc-row-actions">@if (!s.cancelledAt && !over(s)) { <button mat-button type="button" [attr.data-testid]="'silence-cancel-' + s.id" (click)="cancel(s)">End now</button> }</td>
+            <td class="jc-row-actions">
+              @if (!s.cancelledAt && !over(s)) {
+                <jc-confirm label="End now" question="End this silence now?" [testid]="'silence-cancel-' + s.id" [busy]="ending().includes(s.id)"
+                  [disabled]="!roles.has('operator')" [describedBy]="roles.has('operator') ? null : 'silences-needs-role'" (confirmed)="cancel(s)" />
+              }
+            </td>
           </tr>
         } @empty { @if (silences.hasValue()) { <tr><td colspan="6" class="jc-muted">No silences: every matching alert notifies.</td></tr> } }
       </tbody>
@@ -80,6 +101,8 @@ import { ContextBar } from '../shared/ui';
 })
 export class SilencesPage implements OnInit {
   private readonly api = inject(ApiService);
+  private readonly destroyRef = inject(DestroyRef);
+  protected readonly roles = inject(ConsoleRoles);
   /** Filled in from an alert's "Silence this". */
   readonly service = input<string>();
   readonly environment = input<string>();
@@ -105,6 +128,13 @@ export class SilencesPage implements OnInit {
   protected subjects = '';
   protected maximum = '';
   protected all = false;
+  /** The rule an alert's "Silence this" brought, kept apart from the typed field, and the choice between it and the whole service. */
+  protected readonly prefillRule = signal('');
+  protected readonly scopeSubject = signal('');
+  protected readonly scoped = computed(() => !!this.prefillRule() && !!this.scopeSubject());
+  protected scopeChoice: 'rule' | 'service' = 'rule';
+  /** The silences whose end is in flight: one row's confirm doesn't block another's. */
+  protected readonly ending = signal<readonly string[]>([]);
 
   protected readonly silences = apiResource({ params: () => ({ all: this.showAll() }), stream: ({ params }) => this.api.silences({ all: params.all || null }) });
   protected readonly error = computed(() => loadErrorText(this.silences.error()));
@@ -115,7 +145,35 @@ export class SilencesPage implements OnInit {
     this.hostField = this.host() ?? '';
     this.rules = this.rule() ?? '';
     this.subjects = this.subject() ?? '';
+    // From an alert: its rule and its service or host. The default holds only that rule there.
+    const subject = (this.service() ?? '').trim() || (this.host() ?? '').trim();
+    const rule = (this.rule() ?? '').trim();
+    if (rule && subject) { this.prefillRule.set(rule); this.scopeSubject.set(subject); this.scopeChoice = 'rule'; }
+    this.watchTenant();
   }
+
+  /** The rule key belongs to the tenant it came from: when the tenant changes, nothing pre-filled stays. */
+  private watchTenant() {
+    const tenant$ = (this.api as { tenant$?: unknown }).tenant$;
+    if (!isObservable(tenant$)) return;
+    let first: string | undefined;
+    const sub = (tenant$ as Observable<{ id: string }>).subscribe(t => {
+      if (first === undefined) { first = t.id; return; }
+      if (t.id !== first) { first = t.id; this.clearPrefill(); }
+    });
+    this.destroyRef.onDestroy(() => sub.unsubscribe());
+  }
+
+  private clearPrefill() {
+    this.serviceField = this.environmentField = this.hostField = this.rules = this.subjects = '';
+    this.prefillRule.set('');
+    this.scopeSubject.set('');
+    this.scopeChoice = 'rule';
+    this.marks.reset();
+  }
+
+  /** "Only the rule" fills the rule field, "Every alert" empties it: what is posted is what the form shows. */
+  protected pickScope(choice: 'rule' | 'service') { this.rules = choice === 'rule' ? this.prefillRule() : ''; }
 
   protected scope(s: Silence): string {
     if (s.allAlerts) return 'Everything';
@@ -138,7 +196,7 @@ export class SilencesPage implements OnInit {
   }
 
   protected create() {
-    if (this.saving()) return;
+    if (this.saving() || !this.roles.has('operator')) return;
     const local = this.invalid();
     if (Object.keys(local).length) { this.marks.mark(local, '', this.order(), this.el.nativeElement); return; }
     const start = this.kind === 'Maintenance' && this.starts ? new Date(this.starts) : new Date();
@@ -163,11 +221,19 @@ export class SilencesPage implements OnInit {
     });
   }
 
+  /** Ends one silence. A second call for the same row while it is in flight is ignored. A failure (another tab ended it first: 404 or 409) shows the error and reloads the list. */
   protected cancel(s: Silence) {
+    if (this.ending().includes(s.id) || !this.roles.has('operator')) return;
+    this.ending.update(e => [...e, s.id]);
     this.cancelError.set('');
+    const done = () => this.ending.update(e => e.filter(x => x !== s.id));
     this.api.cancelSilence(s.id).subscribe({
-      next: () => this.silences.reload(),
-      error: e => this.cancelError.set((e as { status?: number }).status === 403 ? 'Ending a silence needs the operator or admin role.' : problemText(e)),
+      next: () => { done(); this.silences.reload(); },
+      error: e => {
+        done();
+        this.cancelError.set((e as { status?: number }).status === 403 ? 'Ending a silence needs the operator or admin role.' : problemText(e));
+        this.silences.reload();
+      },
     });
   }
 }

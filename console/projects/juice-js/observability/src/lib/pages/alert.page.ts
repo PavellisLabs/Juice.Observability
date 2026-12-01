@@ -1,7 +1,6 @@
 import { LinkPipe, ObservabilityLinks } from '../core/options';
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { apiResource } from '../shared/resource';
-import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -10,9 +9,11 @@ import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { RouterLink } from '@angular/router';
 import { ApiService } from '../core/api.service';
 import { ContextService } from '../core/context.service';
-import { AgoPipe, ReasonPipe } from '../shared/format';
+import { ReasonPipe, TimePipe, TimeText } from '../shared/format';
+import { ConsoleRoles, NeedsRole } from '../shared/roles';
+import { LoadError } from '../shared/load-error';
 import { ContextBar, HealthBadge, KeyValueTable } from '../shared/ui';
-import { problemText } from '../shared/telemetry';
+import { loadErrorText, problemText } from '../shared/telemetry';
 import { ModuleSlots } from '../modules/module-slots';
 import { EvidenceSections } from '../shared/evidence-sections';
 
@@ -22,15 +23,15 @@ import { EvidenceSections } from '../shared/evidence-sections';
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [LinkPipe, RouterLink, DatePipe, FormsModule, MatButtonModule, MatFormFieldModule, MatInputModule, MatProgressBarModule,
-    ContextBar, HealthBadge, KeyValueTable, AgoPipe, ReasonPipe, ModuleSlots, EvidenceSections],
+  imports: [LinkPipe, RouterLink, FormsModule, MatButtonModule, MatFormFieldModule, MatInputModule, MatProgressBarModule,
+    ContextBar, HealthBadge, KeyValueTable, TimePipe, TimeText, ReasonPipe, ModuleSlots, EvidenceSections, LoadError, NeedsRole],
   template: `
     <jc-context-bar>
       <a [routerLink]="['alerts'] | jcLink" [queryParams]="ctx.keep()" class="jc-crumb">Alerts</a><span class="jc-crumb-sep">›</span>
       <h1>{{ detail.value()?.alert?.rule ?? '…' }}</h1>
     </jc-context-bar>
     @if (detail.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
-    @if (detail.error()) { <p class="jc-error">{{ error() }}</p> }
+    @if (detail.error()) { <jc-load-error what="the alert" [detail]="error()" (retry)="detail.reload()" /> }
     @if (detail.value(); as d) {
       <div class="jc-summary">
         <span class="jc-badge" [class.jc-health-unhealthy]="d.alert.severity === 'Critical'" [class.jc-health-degraded]="d.alert.severity === 'Warning'">{{ d.alert.severity }}</span>
@@ -46,15 +47,23 @@ import { EvidenceSections } from '../shared/evidence-sections';
         }
         @for (l of d.links; track l.url) { <a mat-button [href]="l.url" target="_blank" rel="noopener">{{ l.title }} ↗</a> }
         @if (d.alert.state !== 'Resolved') {
-          <a mat-stroked-button data-testid="alert-open-incident" [routerLink]="['incidents'] | jcLink" [queryParams]="incidentLink(d.alert.id, d.alert.rule, d.alert.subjectKey)">Open an incident</a>
-          @if (d.alert.subjectType !== 'integration') {
-            <a mat-stroked-button data-testid="alert-silence" [routerLink]="['silences'] | jcLink" [queryParams]="silenceLink(d.alert.subjectKey, d.alert.environment, d.alert.subjectType)">Silence this</a>
+          @if (roles.has('operator')) {
+            <a mat-stroked-button data-testid="alert-open-incident" [routerLink]="['incidents'] | jcLink" [queryParams]="incidentLink(d.alert.id, d.alert.rule, d.alert.subjectKey)">Open an incident</a>
+            @if (d.alert.subjectType !== 'integration') {
+              <a mat-stroked-button data-testid="alert-silence" [routerLink]="['silences'] | jcLink" [queryParams]="silenceLink(d.alert.subjectKey, d.alert.environment, d.alert.subjectType, d.alert.rule)">Silence this</a>
+            }
+          } @else {
+            <button mat-stroked-button type="button" disabled data-testid="alert-open-incident" aria-describedby="alert-needs-role">Open an incident</button>
+            @if (d.alert.subjectType !== 'integration') {
+              <button mat-stroked-button type="button" disabled data-testid="alert-silence" aria-describedby="alert-needs-role">Silence this</button>
+            }
+            <jc-needs-role role="operator" id="alert-needs-role" />
           }
         }
       </div>
       @if (notifications.value(); as n) {
         @for (s of n.silences; track s.id) {
-          <p class="jc-notice" data-testid="alert-silenced">Notifications are held until {{ s.endsAt | date: 'MMM d, HH:mm' }}: “{{ s.comment }}” ({{ s.createdBy }}). The alert itself still fires and resolves.</p>
+          <p class="jc-notice" data-testid="alert-silenced">Notifications are held until {{ s.endsAt | jcTime }}: “{{ s.comment }}” ({{ s.createdBy }}). The alert itself still fires and resolves.</p>
         }
         @for (i of n.incidents; track i.id) {
           <p>In incident <a [routerLink]="['incidents', i.id] | jcLink" [queryParams]="ctx.keep()">{{ i.title }}</a> ({{ i.state }})</p>
@@ -77,7 +86,7 @@ import { EvidenceSections } from '../shared/evidence-sections';
           <table class="jc-table"><tbody>
             @for (i of r.items; track i.type + i.id) {
               <tr>
-                <td class="jc-nowrap">{{ i.at | date: 'MMM d, HH:mm:ss' }}</td>
+                <td class="jc-nowrap">{{ i.at | jcTime: 'second' }}</td>
                 <td><strong>{{ i.title }}</strong>@if (i.detail) { <div class="jc-muted jc-small">{{ i.detail }}</div> }</td>
                 <td class="jc-small"><ul class="jc-reasons">@for (x of i.reasons; track x.code) { <li>{{ x.text }} <span class="jc-muted">(+{{ x.points }})</span></li> }</ul></td>
               </tr>
@@ -87,7 +96,7 @@ import { EvidenceSections } from '../shared/evidence-sections';
             <a mat-stroked-button [routerLink]="['timeline'] | jcLink" [queryParams]="timelineLink(d.alert.subjectId, d.alert.environment, r.breachStartedAt)">Open the timeline</a>
           }
         }
-        @if (related.error()) { <p class="jc-error">{{ relatedError() }}</p> }
+        @if (related.error()) { <jc-load-error what="what happened around this alert" [detail]="relatedError()" (retry)="related.reload()" /> }
       </section>
       <section class="jc-card" data-testid="alert-notifications">
         <h2>Notifications</h2>
@@ -97,24 +106,25 @@ import { EvidenceSections } from '../shared/evidence-sections';
             @else { <p><a data-testid="alert-deliveries-link" [routerLink]="link.route">Deliveries and escalation</a></p> }
           } @else { <p class="jc-muted jc-small">Deliveries and escalation are on the Notifications pages, which this host has not mounted.</p> }
         }
-        @if (notifications.error()) { <p class="jc-error">{{ notificationsError() }}</p> }
+        @if (notifications.error()) { <jc-load-error what="the alert's notifications" [detail]="notificationsError()" (retry)="notifications.reload()" /> }
       </section>
       <section class="jc-card">
         <h2>History</h2>
         <table class="jc-table"><tbody>
           @for (t of d.history; track t.at + t.to) {
-            <tr><td>{{ t.at | date: 'MMM d, HH:mm:ss' }}</td><td>{{ t.from ?? '—' }} → <strong>{{ t.to }}</strong></td><td>{{ t.reason | reason }}</td><td>{{ t.value ?? '—' }}</td></tr>
+            <tr><td>{{ t.at | jcTime: 'second' }}</td><td>{{ t.from ?? '—' }} → <strong>{{ t.to }}</strong></td><td>{{ t.reason | reason }}</td><td>{{ t.value ?? '—' }}</td></tr>
           }
         </tbody></table>
       </section>
       <section class="jc-card">
         <h2>Acknowledgement</h2>
         @if (d.alert.acknowledgedAt) {
-          <p>By <strong>{{ d.alert.acknowledgedBy }}</strong> {{ d.alert.acknowledgedAt | ago }}@if (d.acknowledgeComment) {: “{{ d.acknowledgeComment }}”}</p>
+          <p>By <strong>{{ d.alert.acknowledgedBy }}</strong> <jc-time [at]="d.alert.acknowledgedAt" mode="relative" />@if (d.acknowledgeComment) {: “{{ d.acknowledgeComment }}”}</p>
         } @else if (d.alert.state !== 'Resolved') {
           <form (ngSubmit)="acknowledge()" class="jc-filter-form">
-            <mat-form-field subscriptSizing="dynamic" class="jc-field-wide"><mat-label>Comment</mat-label><input matInput name="comment" [(ngModel)]="comment" maxlength="1000"></mat-form-field>
-            <button mat-flat-button type="submit" [disabled]="sending()">Acknowledge</button>
+            <mat-form-field subscriptSizing="dynamic" class="jc-field-wide"><mat-label>Comment</mat-label><input matInput name="comment" [(ngModel)]="comment" maxlength="1000" [disabled]="!roles.has('operator')"></mat-form-field>
+            <button mat-flat-button type="submit" data-testid="alert-acknowledge" [disabled]="sending() || !roles.has('operator')" [attr.aria-describedby]="roles.has('operator') ? null : 'alert-ack-needs-role'">Acknowledge</button>
+            <jc-needs-role role="operator" id="alert-ack-needs-role" />
           </form>
           @if (ackError()) { <p class="jc-error">{{ ackError() }}</p> }
         } @else { <p class="jc-muted">Resolved without acknowledgement.</p> }
@@ -125,6 +135,7 @@ import { EvidenceSections } from '../shared/evidence-sections';
 })
 export class AlertPage {
   protected readonly ctx = inject(ContextService);
+  protected readonly roles = inject(ConsoleRoles);
   private readonly api = inject(ApiService);
   readonly id = input.required<string>();
   protected comment = '';
@@ -132,11 +143,11 @@ export class AlertPage {
   protected readonly ackError = signal('');
 
   protected readonly detail = apiResource({ params: () => this.id(), stream: ({ params }) => this.api.alert(params) });
-  protected readonly error = computed(() => problemText(this.detail.error()));
+  protected readonly error = computed(() => loadErrorText(this.detail.error()));
   protected readonly related = apiResource({ params: () => this.id(), stream: ({ params }) => this.api.relatedToAlert(params) });
-  protected readonly relatedError = computed(() => problemText(this.related.error()));
+  protected readonly relatedError = computed(() => loadErrorText(this.related.error()));
   protected readonly notifications = apiResource({ params: () => this.id(), stream: ({ params }) => this.api.alertNotifications(params) });
-  protected readonly notificationsError = computed(() => problemText(this.notifications.error()));
+  protected readonly notificationsError = computed(() => loadErrorText(this.notifications.error()));
   private readonly links = inject(ObservabilityLinks);
   /** The admin page of the alert's correlation: an external link or a route, as the host mounted the pages. */
   protected correlation(key: string) { const l = this.links.correlation(key); return l ? { href: 'href' in l ? l.href : null, route: 'route' in l ? l.route : [] } : null; }
@@ -147,11 +158,11 @@ export class AlertPage {
     return type === 'integration' ? /^integration:([0-9a-f]{32})$/.exec(subject)?.[1] ?? null : null;
   }
 
-  /** The new-silence form, filled in for this alert's subject. */
-  silenceLink(subject: string, environment: string | null, type: string) {
+  /** The new-silence form, filled in for this alert's subject and rule. A deleted rule (`''`) leaves `rule` out: the service scope only. */
+  silenceLink(subject: string, environment: string | null, type: string, rule: string | null = null) {
     const name = type === 'service' ? subject.replace(/^service:/, '').replace(/@[^@]*$/, '') : null;
     const host = type === 'host' ? subject.replace(/^host:/, '') : null;
-    return this.ctx.keep({ service: name, environment, host });
+    return this.ctx.keep({ service: name, environment, host, rule: rule?.trim() ? rule : null });
   }
 
   /** The service page over the alert's environment, from shortly before the breach. */
@@ -171,6 +182,7 @@ export class AlertPage {
   }
 
   acknowledge() {
+    if (this.sending() || !this.roles.has('operator')) return;
     this.sending.set(true);
     this.ackError.set('');
     this.api.acknowledge(this.id(), this.comment).subscribe({
