@@ -42,10 +42,21 @@ export interface ConsoleSlot {
   readonly key: string;
   readonly order: number;
   readonly component: () => Promise<Type<unknown>>;
+  /** Where on the page it shows. Alert pages know 'related' (right after "Around this alert"); an absent or unknown value means the end of the page. Optional: an older module has none. */
+  readonly placement?: string;
 }
 
 /** The slot kinds a page hosts. */
 export type SlotKind = 'overview' | 'service' | 'alert' | 'incident';
+
+/** The placements each page kind knows besides 'end' (the end of the page, where a slot with no placement, or one the page doesn't know, shows). */
+export const SLOT_PLACEMENTS: Readonly<Record<SlotKind, readonly string[]>> = { alert: ['related'], overview: [], service: [], incident: [] };
+
+/** Where a slot shows on a page of this kind: its placement when the page knows it, otherwise 'end'. */
+export function effectivePlacement(kind: SlotKind, slot: ConsoleSlot): string {
+  const placement = slot.placement;
+  return placement && placement !== 'end' && SLOT_PLACEMENTS[kind].includes(placement) ? placement : 'end';
+}
 
 export function slotsOf(module: ObservabilityConsoleModule, kind: SlotKind): readonly ConsoleSlot[] {
   switch (kind) {

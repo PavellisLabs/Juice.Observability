@@ -19,6 +19,7 @@
 @use 'sass:list';
 @use 'sass:map';
 @use 'sass:meta';
+@use 'page-header';
 
 @function _hue($palette, $light, $dark, $is-dark) {
   @return mat.m2-get-color-from-palette($palette, if(sass($is-dark): $dark; else: $light));
@@ -127,18 +128,20 @@ $_fg-lift: 90%;
 /// The layout of the jc-* classes the pages use. No colours: they read the --jc-* properties set by colors().
 @mixin _layout() {
   .jc-muted { color: var(--jc-muted); }
-  .jc-small { font-size: 12px; }
-  .jc-mono { font-family: 'JetBrains Mono', Consolas, monospace; font-size: 13px; }
+  .jc-small { font-size: var(--jc-font-sm); }
+  .jc-mono { font-family: 'JetBrains Mono', Consolas, monospace; font-size: var(--jc-font-md); }
   .jc-nowrap { white-space: nowrap; }
   .jc-bad { color: var(--jc-bad); }
   .jc-error { color: var(--jc-bad); }
   // A failed read, in place of the list or panel it would have filled (jc-load-error).
   .jc-load-error { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; padding: 8px 0; p { margin: 0; } }
   // Under a paged list: how many rows are shown, and the button for the next page.
-  .jc-more { display: flex; align-items: center; gap: 12px; padding: 8px 0; font-size: 13px; }
-  .jc-notice { padding: 8px 12px; border-left: 3px solid var(--jc-warn); background: var(--jc-warn-bg); font-size: 13px; }
+  .jc-more { display: flex; align-items: center; gap: 12px; padding: 8px 0; font-size: var(--jc-font-md); }
+  .jc-notice { padding: 8px 12px; border-left: 3px solid var(--jc-warn); background: var(--jc-warn-bg); font-size: var(--jc-font-md); }
   .jc-spacer { flex: 1; }
 
+  .jc-context h1 { font-size: var(--jc-font-2xl); margin: 0; font-weight: 500; }
+  .jc-card h2 { font-size: var(--jc-font-xl); }
   .jc-context { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 4px 0 12px; border-bottom: 1px solid var(--jc-border); margin-bottom: 12px; }
   .jc-crumb { color: var(--jc-muted); }
   .jc-crumb-sep { color: var(--jc-muted); }
@@ -148,17 +151,17 @@ $_fg-lift: 90%;
   // Material gives every mat-form-field `min-width: 0`, and its sheet loads after this one: on the class alone a wide field has a zero flex basis
   // and a zero minimum, so in a flex row that is full it shrinks to nothing (the integration form's Name input was 0 px wide). Element + class wins.
   mat-form-field.jc-field-wide { min-width: 320px; flex: 1 1 320px; }
-  .jc-lookup { display: flex; align-items: center; gap: 4px; border: 1px solid var(--jc-border); border-radius: 6px; padding: 2px 8px; background: var(--jc-surface);
+  .jc-lookup { display: flex; align-items: center; gap: 4px; border: 1px solid var(--jc-border); border-radius: var(--jc-radius); padding: 2px 8px; background: var(--jc-surface);
     input { border: 0; outline: 0; background: transparent; color: inherit; width: 240px; font: inherit; padding: 6px 0; }
-    mat-icon { color: var(--jc-muted); font-size: 18px; height: 18px; width: 18px; } }
+    mat-icon { color: var(--jc-muted); font-size: var(--jc-font-xl); height: 18px; width: 18px; } }
   .jc-lookup-message { text-align: right; margin: -8px 0 8px; }
 
-  .jc-card { background: var(--jc-surface); border: 1px solid var(--jc-border); border-radius: 8px; padding: 12px 16px; margin-bottom: 12px; }
+  .jc-card { background: var(--jc-surface); border: 1px solid var(--jc-border); border-radius: var(--jc-radius); padding: 12px 16px; margin-bottom: 12px; }
   .jc-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
   .jc-grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 12px; }
   .jc-grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
   .jc-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-bottom: 12px; }
-  .jc-tile { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; strong { font-size: 24px; } }
+  .jc-tile { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; strong { font-size: var(--jc-font-fig); } }
   .jc-list-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--jc-border); }
   .jc-list-row:last-child { border-bottom: 0; }
   .jc-summary { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin-bottom: 8px; }
@@ -172,10 +175,10 @@ $_fg-lift: 90%;
   .jc-context, .jc-filter-form, mat-form-field[class*='jc-field-'] { @include mat.form-field-density(-1); }
   .jc-filter-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
   .jc-filters { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
-  .jc-chip { display: inline-flex; gap: 6px; align-items: center; border: 1px solid var(--jc-border); border-radius: 14px; padding: 2px 10px; font-size: 13px; color: var(--jc-text); }
+  .jc-chip { display: inline-flex; gap: 6px; align-items: center; border: 1px solid var(--jc-border); border-radius: var(--jc-radius-pill); padding: 2px 10px; font-size: var(--jc-font-md); color: var(--jc-text); }
   .jc-chip.jc-selected { background: var(--jc-select); border-color: var(--jc-accent); }
 
-  .jc-badge { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 12px; font-weight: 500; white-space: nowrap; background: var(--jc-none-bg); color: var(--jc-none-fg, var(--jc-none)); }
+  .jc-badge { display: inline-block; padding: 1px 8px; border-radius: var(--jc-radius-pill); font-size: var(--jc-font-sm); font-weight: 500; white-space: nowrap; background: var(--jc-none-bg); color: var(--jc-none-fg, var(--jc-none)); }
   // Text uses the -fg tone: the status colour darkened in light themes so it reads at 4.5:1 on its own tint; in dark it is the colour itself.
   .jc-health-healthy { background: var(--jc-ok-bg); color: var(--jc-ok-fg, var(--jc-ok)); }
   .jc-health-degraded { background: var(--jc-warn-bg); color: var(--jc-warn-fg, var(--jc-warn)); }
@@ -183,8 +186,16 @@ $_fg-lift: 90%;
   .jc-health-critical { background: var(--jc-crit-bg); color: var(--jc-crit-fg, var(--jc-crit)); }
   .jc-health-offline { background: var(--jc-off-bg); color: var(--jc-off-fg, var(--jc-off)); }
   .jc-health-unknown, .jc-health-none { background: var(--jc-none-bg); color: var(--jc-none-fg, var(--jc-none)); }
+  // A severity (jc-severity): one tone per level, with an icon. Critical is the crit tone, Warning the warn tone, Info and any other text the neutral one.
+  .jc-sev { display: inline-flex; align-items: center; gap: 4px; }
+  .jc-sev mat-icon { font-size: var(--jc-font-lg); width: 1em; height: 1em; }
+  .jc-sev-critical { background: var(--jc-crit-bg); color: var(--jc-crit-fg, var(--jc-crit)); }
+  .jc-sev-warning { background: var(--jc-warn-bg); color: var(--jc-warn-fg, var(--jc-warn)); }
+  .jc-sev-info, .jc-sev-none { background: var(--jc-none-bg); color: var(--jc-none-fg, var(--jc-none)); }
+  // The unit select of a duration field (jc-duration).
+  .jc-duration-unit { border: 0; background: transparent; color: inherit; font: inherit; padding: 0 4px; }
   // Why a control is disabled (jc-needs-role), and an action asking "are you sure?" in place (jc-confirm).
-  .jc-needs-role { font-size: 12px; color: var(--jc-muted); }
+  .jc-needs-role { font-size: var(--jc-font-sm); color: var(--jc-muted); }
   .jc-confirm { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
   // A filter field that belongs to a page's context bar: full width on a phone.
   .jc-page-filter { width: 240px; max-width: 100%; }
@@ -196,32 +207,32 @@ $_fg-lift: 90%;
   .jc-superseded { color: var(--jc-muted); text-decoration: line-through; text-decoration-thickness: 1px; }
   .jc-wrap { overflow-wrap: anywhere; min-width: 0; }
 
-  .jc-table { width: 100%; border-collapse: collapse; background: var(--jc-surface); font-size: 13px; margin-bottom: 8px;
+  .jc-table { width: 100%; border-collapse: collapse; background: var(--jc-surface); font-size: var(--jc-font-md); margin-bottom: 8px;
     th { text-align: left; font-weight: 500; color: var(--jc-muted); padding: 6px 8px; border-bottom: 1px solid var(--jc-border); white-space: nowrap; }
     td { padding: 6px 8px; border-bottom: 1px solid var(--jc-border); vertical-align: top; }
     tr.jc-selected td { background: var(--jc-select); } }
-  .jc-bar { display: inline-block; height: 6px; border-radius: 3px; background: var(--jc-accent); opacity: .5; margin-right: 6px; max-width: 80px; vertical-align: middle; }
+  .jc-bar { display: inline-block; height: 6px; border-radius: var(--jc-radius-sm); background: var(--jc-accent); opacity: .5; margin-right: 6px; max-width: 80px; vertical-align: middle; }
   .jc-envs { display: flex; flex-wrap: wrap; gap: 4px 12px; }
-  .jc-body { margin: 0; white-space: pre-wrap; word-break: break-word; font-family: 'JetBrains Mono', Consolas, monospace; font-size: 12px; max-height: 8em; overflow: auto; }
-  .jc-kv { width: 100%; border-collapse: collapse; font-size: 12px;
+  .jc-body { margin: 0; white-space: pre-wrap; word-break: break-word; font-family: 'JetBrains Mono', Consolas, monospace; font-size: var(--jc-font-sm); max-height: 8em; overflow: auto; }
+  .jc-kv { width: 100%; border-collapse: collapse; font-size: var(--jc-font-sm);
     th { text-align: left; color: var(--jc-muted); font-weight: 400; padding: 3px 8px 3px 0; vertical-align: top; width: 38%; word-break: break-all; }
     td { padding: 3px 0; word-break: break-word; font-family: 'JetBrains Mono', Consolas, monospace; } }
   .jc-facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 8px 0; dt { color: var(--jc-muted); } dd { margin: 0; } }
-  .jc-reasons { margin: 6px 0; padding-left: 18px; font-size: 13px; }
+  .jc-reasons { margin: 6px 0; padding-left: 18px; font-size: var(--jc-font-md); }
 
   .jc-health-strip { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 8px; }
   .jc-health-card { min-width: 240px; flex: 1; max-width: 420px; }
   .jc-health-card.jc-selected { border-color: var(--jc-accent); }
 
-  .jc-chart-title { font-size: 13px; color: var(--jc-muted); margin: 4px 0; }
+  .jc-chart-title { font-size: var(--jc-font-md); color: var(--jc-muted); margin: 4px 0; }
   // The .jc-capacity-* and .jc-load-steps rules below stay in the core's stylesheet after the capacity pages left (core 2.0 M5, D1): the capacity module's Console
   // library draws with them, and ships no stylesheet of its own.
   .jc-capacity-inputs { display: flex; flex-wrap: wrap; gap: 12px; margin: 8px 0 16px; }
   .jc-capacity-inputs mat-form-field { width: 170px; }
   .jc-capacity-result { display: flex; flex-wrap: wrap; gap: 12px 32px; margin-bottom: 12px; }
   .jc-capacity-result div { display: flex; flex-direction: column; }
-  .jc-capacity-result strong { font-size: 24px; font-weight: 500; line-height: 1.2; }
-  .jc-capacity-notes { margin: 12px 0 0; padding-left: 18px; font-size: 13px; }
+  .jc-capacity-result strong { font-size: var(--jc-font-fig); font-weight: 500; line-height: 1.2; }
+  .jc-capacity-notes { margin: 12px 0 0; padding-left: 18px; font-size: var(--jc-font-md); }
   .jc-capacity-measured th { width: 240px; }
   .jc-timeline-change { font-weight: 500; }
   // The controls' density is pinned here, beside the field's, so the 10px offset below (measured with these) holds in any host theme.
@@ -249,13 +260,14 @@ $_fg-lift: 90%;
   // The same in a plain (flex) form, where the rest of the row stays centred: a checkbox starts at the top, level with the inputs.
   .jc-form:not(.jc-form-grid) > mat-checkbox, .jc-form:not(.jc-form-grid) > mat-slide-toggle, .jc-form:not(.jc-form-grid) > mat-radio-group { align-self: flex-start; margin-top: 10px; }
   .jc-form-actions { display: flex; align-items: center; gap: 8px; width: 100%; }
-  .jc-field-error { color: var(--jc-bad); font-size: 12px; line-height: 16px; padding: 2px 16px 0; overflow-wrap: anywhere; }
-  .jc-row-actions { white-space: nowrap; text-align: right; }
+  .jc-field-error { color: var(--jc-bad); font-size: var(--jc-font-sm); line-height: 16px; padding: 2px 16px 0; overflow-wrap: anywhere; }
+  .jc-row-actions { text-align: right; }
+  @media (min-width: 600px) { .jc-row-actions { white-space: nowrap; } }
   // The rule preview: a list of subjects, each with a strip of one cell per evaluated point. It wraps, so it never widens the form.
   .jc-preview { grid-column: 1 / -1; min-width: 0; border-top: 1px solid var(--jc-border); padding-top: 8px; }
   .jc-preview.jc-stale { opacity: .6; }
   .jc-preview ol { list-style: none; margin: 8px 0 0; padding: 0; }
-  .jc-preview-subject { padding: 6px 0; border-top: 1px solid var(--jc-border); min-width: 0; overflow-wrap: anywhere; font-size: 13px; }
+  .jc-preview-subject { padding: 6px 0; border-top: 1px solid var(--jc-border); min-width: 0; overflow-wrap: anywhere; font-size: var(--jc-font-md); }
   .jc-strip { display: flex; gap: 1px; height: 14px; margin-top: 4px; max-width: 100%; }
   .jc-strip > i { flex: 1 1 0; min-width: 1px; background: var(--jc-border); }
   .jc-strip > i.jc-pv-breach { background: var(--jc-bad); }
@@ -263,17 +275,17 @@ $_fg-lift: 90%;
   .jc-strip > i.jc-pv-recovered { background: var(--jc-ok); }
   .jc-strip > i.jc-pv-nodata { background: transparent; box-shadow: inset 0 0 0 1px var(--jc-border); }
   .jc-load-steps { margin-top: 12px; }
-  .jc-load-steps summary { cursor: pointer; font-size: 13px; }
+  .jc-load-steps summary { cursor: pointer; font-size: var(--jc-font-md); }
 
-  .jc-chart { height: 180px; width: 100%; background: var(--jc-surface); border: 1px solid var(--jc-border); border-radius: 6px; }
-  .jc-chart-empty { display: flex; align-items: center; justify-content: center; color: var(--jc-muted); font-size: 13px; }
+  .jc-chart { height: 180px; width: 100%; background: var(--jc-surface); border: 1px solid var(--jc-border); border-radius: var(--jc-radius); }
+  .jc-chart-empty { display: flex; align-items: center; justify-content: center; color: var(--jc-muted); font-size: var(--jc-font-md); }
 
   // ─── Waterfall ───
-  .jc-legend { display: flex; flex-wrap: wrap; gap: 12px; font-size: 12px; margin-bottom: 6px; i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; } }
+  .jc-legend { display: flex; flex-wrap: wrap; gap: 12px; font-size: var(--jc-font-sm); margin-bottom: 6px; i { display: inline-block; width: 10px; height: 10px; border-radius: var(--jc-radius-sm); margin-right: 4px; } }
   // minmax(0, …), not a bare 1fr: a 1fr column grows to fit its longest unbreakable line (a span name in a button label) instead of letting it clip.
   .jc-trace { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .jc-trace.jc-with-detail { grid-template-columns: minmax(0, 1.6fr) minmax(340px, 1fr); }
-  .jc-waterfall { background: var(--jc-surface); border: 1px solid var(--jc-border); border-radius: 8px; font-size: 12px; overflow: hidden; }
+  .jc-waterfall { background: var(--jc-surface); border: 1px solid var(--jc-border); border-radius: var(--jc-radius); font-size: var(--jc-font-sm); overflow: hidden; }
   .jc-wf-head, .jc-wf-row { display: grid; grid-template-columns: minmax(260px, 40%) 1fr; align-items: center; }
   .jc-wf-head { color: var(--jc-muted); border-bottom: 1px solid var(--jc-border); padding: 4px 8px; }
   .jc-wf-scale { position: relative; height: 16px; span { position: absolute; transform: translateX(-2px); } }
@@ -283,13 +295,13 @@ $_fg-lift: 90%;
   .jc-wf-row.jc-wf-error .jc-wf-name { color: var(--jc-bad); }
   .jc-wf-name { display: flex; align-items: center; gap: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .jc-wf-service { color: var(--jc-muted); }
-  .jc-wf-toggle { width: 16px; border: 0; background: transparent; color: inherit; cursor: pointer; padding: 0; font-size: 11px; }
-  .jc-wf-icon { font-size: 14px; height: 14px; width: 14px; }
+  .jc-wf-toggle { width: 16px; border: 0; background: transparent; color: inherit; cursor: pointer; padding: 0; font-size: var(--jc-font-xs); }
+  .jc-wf-icon { font-size: var(--jc-font-lg); height: 14px; width: 14px; }
   .jc-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; }
   .jc-wf-track { position: relative; height: 18px; }
-  .jc-wf-bar { position: absolute; top: 4px; height: 10px; border-radius: 2px; opacity: .85; }
+  .jc-wf-bar { position: absolute; top: 4px; height: 10px; border-radius: var(--jc-radius-sm); opacity: .85; }
   .jc-wf-error .jc-wf-bar { outline: 2px solid var(--jc-bad); }
-  .jc-wf-time { position: absolute; top: 2px; font-size: 10px; color: var(--jc-muted); transform: translateY(12px); }
+  .jc-wf-time { position: absolute; top: 2px; font-size: var(--jc-font-xs); color: var(--jc-muted); transform: translateY(12px); }
   .jc-span-detail { position: sticky; top: 8px; max-height: calc(100vh - 140px); overflow: auto; }
   // The trace page fills the window and scrolls inside its panes (waterfall, span), never the whole page as well.
   mat-sidenav-content > .jc-fill-page { box-sizing: border-box; height: 100%; display: flex; flex-direction: column; overflow: hidden; }
@@ -305,8 +317,8 @@ $_fg-lift: 90%;
 
   // ─── Topology ───
   .jc-topology { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 12px; }
-  .jc-graph { height: calc(100vh - 220px); min-height: 420px; background: var(--jc-surface); border: 1px solid var(--jc-border); border-radius: 8px; }
-  .jc-graph-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; font-size: 12px; color: var(--jc-muted); padding: 4px; }
+  .jc-graph { height: calc(100vh - 220px); min-height: 420px; background: var(--jc-surface); border: 1px solid var(--jc-border); border-radius: var(--jc-radius); }
+  .jc-graph-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; font-size: var(--jc-font-sm); color: var(--jc-muted); padding: 4px; }
   .jc-line { display: inline-block; width: 24px; border-top: 2px solid var(--jc-muted); vertical-align: middle; }
   .jc-line.jc-dashed { border-top-style: dashed; }
   .jc-line.jc-line-warn { border-top: 3px solid var(--jc-warn); }
@@ -344,3 +356,7 @@ $_warn: mat.m2-define-palette(mat.$m2-red-palette);
   primary: mat.m2-define-palette(mat.$m2-teal-palette, 700), accent: $_accent, warn: $_warn))), (), null, true); }
 :where(.dark) { @include _colors(mat.m2-define-dark-theme((color: (
   primary: mat.m2-define-palette(mat.$m2-teal-palette, 300), accent: $_accent, warn: $_warn))), (), null, true); }
+
+// The type scale and the radii every font-size and border-radius above reads. 11px only for dense graphics (graph and waterfall labels).
+:where(:root) { --jc-font-xs: 11px; --jc-font-sm: 12px; --jc-font-md: 13px; --jc-font-lg: 14px; --jc-font-xl: 16px; --jc-font-2xl: 20px; --jc-font-fig: 24px;
+  --jc-radius-sm: 4px; --jc-radius: 8px; --jc-radius-pill: 999px; }

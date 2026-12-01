@@ -126,3 +126,52 @@ export function finish(problems) {
   console.log(problems.length ? `PROBLEMS:\n  ${problems.join('\n  ')}` : 'PROBLEMS: none');
   process.exit(problems.length ? 1 : 0);
 }
+
+// ─── UX2 K: audit helpers (add-only) ───
+
+/** Every table header (th) on the page with no accessible text: no visible text and no aria-label (a visually hidden label counts as text). Describes each. */
+export async function emptyHeaders(page) {
+  return page.evaluate(() => [...document.querySelectorAll('th')]
+    .filter(th => !(th.textContent ?? '').trim() && !th.getAttribute('aria-label')?.trim())
+    .map(th => `${th.closest('table')?.className || 'table'} th#${[...th.parentElement.children].indexOf(th)}`));
+}
+
+/** The visible headings (h1 to h6) that skip a level on the way down (an h3 right after an h1). Returns "h1>h3 text" for each. */
+export async function headingSkips(page) {
+  return page.evaluate(() => {
+    const out = [];
+    let last = 0;
+    for (const h of document.querySelectorAll('h1,h2,h3,h4,h5,h6')) {
+      if (!h.getClientRects().length) continue;
+      const level = Number(h.tagName[1]);
+      if (last && level > last + 1) out.push(`h${last}>h${level} ${(h.textContent ?? '').trim().slice(0, 40)}`);
+      last = level;
+    }
+    return out;
+  });
+}
+
+/**
+ * The computed font sizes and border radii of the visible `.jc-*` elements matching `selector` that are not on the Console's scale (--jc-font-* and
+ * --jc-radius-*), leaving out Material's own (.mat-mdc-*, .mdc-*). Returns "<class> font 15px" and "<class> radius 5px" entries.
+ */
+export async function offScale(page, selector = '[class*="jc-"]') {
+  return page.evaluate(sel => {
+    const read = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    const fonts = new Set(['xs', 'sm', 'md', 'lg', 'xl', '2xl', 'fig'].map(n => read('--jc-font-' + n)));
+    const radii = new Set(['-sm', '', '-pill'].map(n => read('--jc-radius' + n)));
+    const out = new Set();
+    for (const el of document.querySelectorAll(sel)) {
+      const cls = [...el.classList];
+      if (!cls.some(c => c.startsWith('jc-')) || cls.some(c => c.startsWith('mat-mdc-') || c.startsWith('mdc-'))) continue;
+      if (!el.getClientRects().length) continue;
+      const cs = getComputedStyle(el);
+      const name = '.' + (cls.find(c => c.startsWith('jc-')) ?? el.tagName.toLowerCase());
+      if (!fonts.has(cs.fontSize)) out.add(`${name} font ${cs.fontSize}`);
+      for (const r of [cs.borderTopLeftRadius, cs.borderTopRightRadius, cs.borderBottomLeftRadius, cs.borderBottomRightRadius]) {
+        if (r !== '0px' && !r.endsWith('%') && !radii.has(r) && parseFloat(r) < 500) out.add(`${name} radius ${r}`);
+      }
+    }
+    return [...out];
+  }, selector);
+}

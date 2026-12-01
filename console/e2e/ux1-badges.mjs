@@ -10,8 +10,9 @@ const browser = await launch();
 const page = await signIn(browser, 'victor', problems);
 const step = steps('ux1-badges', problems)(page);
 
-// class -> the --jc-* status its text is.
-const CLASSES = { healthy: 'ok', degraded: 'warn', unhealthy: 'bad', critical: 'crit', offline: 'off', unknown: 'none', none: 'none' };
+// class -> the --jc-* status its text is. UX2 K: the jc-severity badge too (jc-sev-*), under the same contrast rule.
+const CLASSES = { healthy: 'ok', degraded: 'warn', unhealthy: 'bad', critical: 'crit', offline: 'off', unknown: 'none', none: 'none',
+  'sev:critical': 'crit', 'sev:warning': 'warn', 'sev:info': 'none', 'sev:none': 'none' };
 const MIN = 4.5;
 
 /** Injects one badge per class (and a plain .jc-badge) and measures them in the current theme. */
@@ -35,7 +36,7 @@ function measure(classes) {
   const out = [];
   for (const [cls, status] of Object.entries(classes).concat([['', 'none']])) {
     const span = document.createElement('span');
-    span.className = cls ? `jc-badge jc-health-${cls}` : 'jc-badge';
+    span.className = cls.startsWith('sev:') ? `jc-badge jc-sev jc-sev-${cls.slice(4)}` : cls ? `jc-badge jc-health-${cls}` : 'jc-badge';
     span.textContent = cls || 'plain';
     box.appendChild(span);
     const cs = getComputedStyle(span);

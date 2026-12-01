@@ -38,3 +38,13 @@ export { EvidenceSections, clampWindow, evidenceLink, routeMatches } from './lib
 export { TimePipe, TimeText, ValuePipe, formatTime, formatValue, formatSpan, templateUnit, type ValueUnit } from './lib/shared/format';
 export { ConsoleRoles, NeedsRole, type ConsoleRole } from './lib/shared/roles';
 export { InlineConfirm } from './lib/shared/confirm';
+// UX2 shared kit (add-only): plain labels, evidence rows, one severity badge, durations with units, the module page header, slot placement.
+//   formatUnit(unit), templateLabel(template), humanise(key); evidenceRows(evidence, metricUnit?): EvidenceRow[]
+//   <jc-severity [severity]>; <jc-duration [label] [name] [min] [units] [invalid] [describedBy] [testid]> (a ControlValueAccessor over seconds)
+//   <jc-page-header [title] [subtitle] [crumbs]> + actions; consoleFont(el); ConsoleSlot.placement, SLOT_PLACEMENTS, <jc-module-slots placement>
+export { formatUnit, templateLabel, humanise } from './lib/shared/format';
+export { evidenceRows, type EvidenceRow } from './lib/shared/evidence';
+export { SeverityBadge } from './lib/shared/severity';
+export { DurationInput, type DurationUnit } from './lib/shared/duration-input';
+export { PageHeader, type PageCrumb } from './lib/shared/page-header/page-header';
+export { consoleFont } from './lib/shared/ui';
