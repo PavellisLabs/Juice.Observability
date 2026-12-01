@@ -30,3 +30,11 @@ export { ModuleSlots } from './lib/modules/module-slots';
 export { ModuleMenuBadges } from './lib/modules/module-badges';
 export { installed, observabilityModuleRoutes, provideObservabilityModules } from './lib/modules/module-routes';
 export { EvidenceSections, clampWindow, evidenceLink, routeMatches } from './lib/shared/evidence-sections';
+// UX1 shared kit: times with their zone, values with their unit, roles with a stated reason, an in-place confirm. Add-only: nothing above changes.
+//   formatTime(iso, precision?, timeZone?) "Nov 30, 20:50 GMT+7"; jcTime pipe; <jc-time [at] [mode]="absolute|relative" [precision]>
+//   templateUnit(template, metricUnit?), formatValue(v, unit), formatSpan(timeSpan); jcValue pipe
+//   ConsoleRoles.has(role) / .reason(role); <jc-needs-role [role] [id]>: a disabled button gets aria-describedby = that id
+//   <jc-confirm [label] [question] [confirmLabel] [keepLabel] [busy] [disabled] [describedBy] [testid] (confirmed)>
+export { TimePipe, TimeText, ValuePipe, formatTime, formatValue, formatSpan, templateUnit, type ValueUnit } from './lib/shared/format';
+export { ConsoleRoles, NeedsRole, type ConsoleRole } from './lib/shared/roles';
+export { InlineConfirm } from './lib/shared/confirm';
