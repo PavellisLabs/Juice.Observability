@@ -91,9 +91,17 @@ for (const [who, user] of [['viewer', 'victor'], ['operator', 'erin']]) {
       if (await item.count()) await item.click().catch(() => {});
       await page.waitForTimeout(500);
     }
-    const labels = await page.evaluate(() => [...document.querySelectorAll('a, button, [role="menuitem"], span')]
-      .filter(e => e.children.length === 0 && e.getBoundingClientRect().left < 240 && e.getClientRects().length > 0)
-      .map(e => (e.textContent ?? '').trim()).filter(t => t === 'Integrations' || t === 'Delivery channels'));
+    // Text nodes, whose own element sits in the menu column (a label may share its element with an icon).
+    const labels = await page.evaluate(() => {
+      const out = [];
+      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        const t = (n.textContent ?? '').trim();
+        const el = n.parentElement;
+        if ((t === 'Integrations' || t === 'Delivery channels') && el && el.getClientRects().length > 0 && el.getBoundingClientRect().left < 240) out.push(t);
+      }
+      return out;
+    });
     const integrations = labels.filter(t => t === 'Integrations').length;
     const channels = labels.filter(t => t === 'Delivery channels').length;
     // Menu entries a viewer may not use are hidden (and a closed group renders no children): what shows must not repeat a name.
