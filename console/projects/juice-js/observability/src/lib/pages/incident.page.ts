@@ -62,7 +62,7 @@ const MOVES: Record<string, string[]> = {
             </mat-form-field>
             <button mat-stroked-button type="submit" data-testid="incident-assign" [disabled]="assigning() || !roles.has('operator')" [attr.aria-describedby]="describedBy()">Assign</button>
             <button mat-flat-button type="button" data-testid="incident-assign-me" [disabled]="assigning() || !roles.has('operator')" [attr.aria-describedby]="describedBy()" (click)="assign(me)">Assign to me</button>
-            <jc-needs-role role="operator" id="incident-assign-needs-role" />
+            <jc-needs-role role="operator" [id]="'incident-assign-needs-role'" />
             @if (assignError()) { <span class="jc-error" data-testid="incident-assign-error">{{ assignError() }}</span> }
           </form>
         }
@@ -80,7 +80,7 @@ const MOVES: Record<string, string[]> = {
               <button mat-flat-button type="button" [attr.data-testid]="'incident-move-' + m" [disabled]="sending() || !roles.has('operator')" [attr.aria-describedby]="describedBy('incident-action-needs-role')" (click)="move(m)">{{ d.incident.state === 'Resolved' ? 'Reopen' : m }}</button>
             }
           }
-          <jc-needs-role role="operator" id="incident-action-needs-role" />
+          <jc-needs-role role="operator" [id]="'incident-action-needs-role'" />
           @if (actionError()) { <span class="jc-error" data-testid="incident-action-error">{{ actionError() }}</span> }
         </form>
       </section>

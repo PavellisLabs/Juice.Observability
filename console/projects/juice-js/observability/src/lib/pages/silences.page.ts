@@ -71,13 +71,13 @@ import { ContextBar } from '../shared/ui';
         @if (marks.summary()) { <p class="jc-error jc-small jc-form-actions" role="alert" data-testid="silence-error">{{ marks.summary() }}</p> }
         <div class="jc-form-actions">
           <button mat-flat-button type="submit" data-testid="silence-save" [disabled]="saving() || !roles.has('operator')" [attr.aria-describedby]="roles.has('operator') ? null : 'silence-save-needs-role'">{{ kind === 'Silence' ? 'Silence' : 'Schedule' }}</button>
-          <jc-needs-role role="operator" id="silence-save-needs-role" />
+          <jc-needs-role role="operator" [id]="'silence-save-needs-role'" />
           @if (cancelError()) { <span class="jc-error" data-testid="silence-cancel-error">{{ cancelError() }}</span> }
         </div>
       </form>
     </section>
 
-    <jc-needs-role role="operator" id="silences-needs-role" />
+    <jc-needs-role role="operator" [id]="'silences-needs-role'" />
     <table class="jc-table" data-testid="silences">
       <thead><tr><th>Why</th><th>Holds</th><th>When</th><th>Holding</th><th>By</th><th></th></tr></thead>
       <tbody>
@@ -157,9 +157,13 @@ export class SilencesPage implements OnInit {
     const tenant$ = (this.api as { tenant$?: unknown }).tenant$;
     if (!isObservable(tenant$)) return;
     let first: string | undefined;
-    const sub = (tenant$ as Observable<{ id: string }>).subscribe(t => {
-      if (first === undefined) { first = t.id; return; }
-      if (t.id !== first) { first = t.id; this.clearPrefill(); }
+    const sub = (tenant$ as Observable<{ id: string }>).subscribe({
+      next: t => {
+        if (first === undefined) { first = t.id; return; }
+        if (t.id !== first) { first = t.id; this.clearPrefill(); }
+      },
+      // No tenant for this user (403): the page's own reads say so; this watcher has nothing to add.
+      error: () => { /* shown by the reads */ },
     });
     this.destroyRef.onDestroy(() => sub.unsubscribe());
   }

@@ -57,7 +57,7 @@ import { EvidenceSections } from '../shared/evidence-sections';
             @if (d.alert.subjectType !== 'integration') {
               <button mat-stroked-button type="button" disabled data-testid="alert-silence" aria-describedby="alert-needs-role">Silence this</button>
             }
-            <jc-needs-role role="operator" id="alert-needs-role" />
+            <jc-needs-role role="operator" [id]="'alert-needs-role'" />
           }
         }
       </div>
@@ -124,7 +124,7 @@ import { EvidenceSections } from '../shared/evidence-sections';
           <form (ngSubmit)="acknowledge()" class="jc-filter-form">
             <mat-form-field subscriptSizing="dynamic" class="jc-field-wide"><mat-label>Comment</mat-label><input matInput name="comment" [(ngModel)]="comment" maxlength="1000" [disabled]="!roles.has('operator')"></mat-form-field>
             <button mat-flat-button type="submit" data-testid="alert-acknowledge" [disabled]="sending() || !roles.has('operator')" [attr.aria-describedby]="roles.has('operator') ? null : 'alert-ack-needs-role'">Acknowledge</button>
-            <jc-needs-role role="operator" id="alert-ack-needs-role" />
+            <jc-needs-role role="operator" [id]="'alert-ack-needs-role'" />
           </form>
           @if (ackError()) { <p class="jc-error">{{ ackError() }}</p> }
         } @else { <p class="jc-muted">Resolved without acknowledgement.</p> }

@@ -47,9 +47,15 @@ const alertB = pair ? pair.find(a => a.rule !== alertA.rule) : null;
 const serviceName = alertA.subjectKey.replace(/^service:/, '').replace(/@[^@]*$/, '');
 console.log(`alert A: ${alertA.rule} on ${alertA.subjectKey}; alert B: ${alertB ? alertB.rule : '(none: the demo has no second rule firing on that service)'}`);
 
-const incidentFor = async (title, alertIds = []) => (await api('erin', 'POST', `${root}/incidents`, { title, alertIds })).body;
+// An alert belongs to one open incident at a time, so the removal incident takes another firing alert.
+const alertR = firing.find(a => a.id !== alertA.id) ?? alertA;
+const incidentFor = async (title, alertIds = []) => {
+  const r = await api('erin', 'POST', `${root}/incidents`, { title, alertIds });
+  if (r.status >= 300) console.log(`opening "${title}" answered ${r.status}: ${r.text.slice(0, 300)}`);
+  return r.body;
+};
 const incident = await incidentFor(`ux1 actions ${run}`, [alertA.id]);
-const incident2 = await incidentFor(`ux1 actions removal ${run}`, [alertA.id]);
+const incident2 = await incidentFor(`ux1 actions removal ${run}`, [alertR.id]);
 expect(incident?.id && incident2?.id, 'the incidents were opened');
 const silencesMade = [];
 
@@ -174,13 +180,13 @@ try {
   await es('remove-alert-and-resolved-confirm', async () => {
     const writes = watchWrites(erin);
     await erin.goto(`${base}/incidents/${incident2.id}`);
-    await erin.locator(`[data-testid=incident-remove-${alertA.id}]`).click();
+    await erin.locator(`[data-testid=incident-remove-${alertR.id}]`).click();
     expect(writes.length === 0, 'asking to remove made no request');
-    await erin.locator(`[data-testid=incident-remove-${alertA.id}-keep]`).click();
-    expect(await erin.locator(`[data-testid=incident-remove-${alertA.id}]`).count() === 1, 'Keep closes the question');
-    await erin.locator(`[data-testid=incident-remove-${alertA.id}]`).click();
-    await erin.locator(`[data-testid=incident-remove-${alertA.id}-confirm]`).dblclick();
-    await erin.waitForFunction(id => !document.querySelector(`[data-testid=incident-remove-${id}]`), alertA.id, { timeout: 20000 });
+    await erin.locator(`[data-testid=incident-remove-${alertR.id}-keep]`).click();
+    expect(await erin.locator(`[data-testid=incident-remove-${alertR.id}]`).count() === 1, 'Keep closes the question');
+    await erin.locator(`[data-testid=incident-remove-${alertR.id}]`).click();
+    await erin.locator(`[data-testid=incident-remove-${alertR.id}-confirm]`).dblclick();
+    await erin.waitForFunction(id => !document.querySelector(`[data-testid=incident-remove-${id}]`), alertR.id, { timeout: 20000 });
     expect(writes.filter(w => w.startsWith('DELETE')).length === 1, `one DELETE for a double click: ${writes.join(', ')}`);
 
     writes.length = 0;
