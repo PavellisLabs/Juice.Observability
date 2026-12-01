@@ -1,7 +1,7 @@
 import { NgComponentOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, Type, computed, effect, inject, input, signal } from '@angular/core';
 import { ContextService } from '../core/context.service';
-import { ConsoleSlot, SlotKind, slotsOf } from './console-module';
+import { ConsoleSlot, SlotKind, effectivePlacement, slotsOf } from './console-module';
 import { InstalledModules, OBSERVABILITY_MODULES } from './installed-modules';
 
 interface Loaded { key: string; component: Type<unknown>; inputs: Record<string, unknown> }
@@ -29,6 +29,8 @@ export class ModuleSlots {
   readonly kind = input.required<SlotKind>();
   /** The service or alert the page shows (`serviceId` or `alertId` of the slot's inputs); none on the Overview. */
   readonly subjectId = input<string | null>(null);
+  /** Which outlet of the page this is: the slots whose effective placement equals it show here (each slot in exactly one outlet). */
+  readonly placement = input<string>('end');
 
   /** Which slots show: the module is installed, in `order` then `key`. The core is always installed. */
   protected readonly wanted = computed(() => {
@@ -36,7 +38,7 @@ export class ModuleSlots {
     const slots: { module: string; slot: ConsoleSlot }[] = [];
     for (const library of this.libraries) {
       if (library.name !== 'core' && !names.has(library.name)) continue;
-      for (const slot of slotsOf(library, this.kind())) slots.push({ module: library.name, slot });
+      for (const slot of slotsOf(library, this.kind())) if (effectivePlacement(this.kind(), slot) === this.placement()) slots.push({ module: library.name, slot });
     }
     return slots.sort((a, b) => a.slot.order - b.slot.order || a.slot.key.localeCompare(b.slot.key));
   });

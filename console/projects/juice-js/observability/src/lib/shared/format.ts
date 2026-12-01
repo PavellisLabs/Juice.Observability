@@ -201,3 +201,51 @@ export function formatSpan(span: unknown): string {
 export class ValuePipe implements PipeTransform {
   transform(v: number | null | undefined, unit: ValueUnit) { return formatValue(v, unit); }
 }
+
+// ─── UX2: plain labels for units, templates and keys ───
+
+/** A text without control characters (a bell, a NUL), which have no place in a label. */
+function printable(text: string): string {
+  return text.replace(/[\u0000-\u001f\u007f]/g, '');
+}
+
+const UNIT_NAMES: Record<string, string> = { By: 'B' };
+
+/**
+ * A UCUM unit as a person reads it. The braces of an annotation go: "{charge}/s" is "charge/s", and a lone "{request}" is "requests". "1" (UCUM's
+ * dimensionless unit) is empty, "By/s" is "B/s". Markup is not interpreted: it comes back as text, with only its braces gone.
+ */
+export function formatUnit(unit: string | null | undefined): string {
+  if (unit === null || unit === undefined) return '';
+  const text = printable(String(unit)).trim();
+  if (text === '' || text === '1') return '';
+  const lone = /^\{([^{}]*)\}$/.exec(text);
+  if (lone) return lone[1] === '' ? '' : lone[1].endsWith('s') ? lone[1] : `${lone[1]}s`;
+  return text.split('/').map(part => (Object.hasOwn(UNIT_NAMES, part) ? UNIT_NAMES[part] : part.replace(/[{}]/g, ''))).join('/');
+}
+
+const TEMPLATE_LABELS: Record<string, string> = {
+  ErrorRate: 'Error rate', LatencyP95: 'Latency (p95)', ThroughputAbsent: 'Traffic stopped', DeliveryFailureRate: 'Delivery failure rate',
+  HostMemory: 'Host memory', HostCpu: 'Host CPU', HostDisk: 'Host disk', MediatorErrors: 'Mediator errors', ConsumerFailures: 'Consumer failures',
+  MetricThreshold: 'Metric threshold', SloBurn: 'SLO burn rate', IntegrationHealth: 'Integration health',
+};
+
+/** A rule template's name for people ("ErrorRate" is "Error rate"); one this list doesn't know is {@link humanise}d. */
+export function templateLabel(template: string): string {
+  return Object.hasOwn(TEMPLATE_LABELS, template) ? TEMPLATE_LABELS[template] : humanise(template);
+}
+
+/**
+ * A key as words: "recoveryThreshold" is "Recovery threshold", "p95Latency" "P95 latency", "uses_queue" "Uses queue". A run of capitals ("ABC", "HTTP") stays
+ * as it is. Empty is '—'. Control characters are dropped and markup is left as text.
+ */
+export function humanise(key: string): string {
+  const spaced = printable(String(key ?? ''))
+    .replace(/[_\-\s]+/g, ' ')
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
+    .trim();
+  if (spaced === '') return '—';
+  const words = spaced.split(' ').map(w => (w.length > 1 && w === w.toUpperCase() && /[A-Z]/.test(w) ? w : w.toLowerCase()));
+  return words.join(' ').replace(/^./u, c => c.toUpperCase());
+}

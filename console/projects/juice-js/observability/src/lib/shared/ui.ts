@@ -128,6 +128,11 @@ export class ContextBar {
   }
 }
 
+/** The font the Console's text is set in at this element, for what draws its own text (a chart, the graph) to match it. */
+export function consoleFont(el: Element): string {
+  return getComputedStyle(el).fontFamily;
+}
+
 export interface ChartSeries { name: string; points: { at: string; value: number | null }[]; unit?: string; }
 
 /**
@@ -189,6 +194,7 @@ export class Chart implements OnDestroy {
     const [text, muted, border, colors] = [themeColor('text', host), themeColor('muted', host), themeColor('border', host), seriesColors(host)];
     const option: EChartsOption = {
       animation: false,
+      textStyle: { fontFamily: consoleFont(host) },
       color: colors.length ? colors : undefined,
       grid: { left: 56, right: 16, top: 16, bottom: 28 },
       tooltip: { trigger: 'axis', valueFormatter: v => (typeof v === 'number' ? format(v) : '—') },

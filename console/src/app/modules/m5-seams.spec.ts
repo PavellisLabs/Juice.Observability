@@ -5,7 +5,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { MenuBadgeService } from '@juice-js/layout';
 import {
-  CORE_CONSOLE_MODULES, InstalledModules, ModuleMenuBadges, ModuleSlots, OBSERVABILITY_MODULES, ObservabilityConsoleModule, ServerModule, provideJuiceObservability, slotsOf,
+  CORE_CONSOLE_MODULES, InstalledModules, ModuleMenuBadges, ModuleSlots, OBSERVABILITY_MODULES, ObservabilityConsoleModule, SLOT_PLACEMENTS, ServerModule, provideJuiceObservability, slotsOf,
 } from '@juice-js/observability';
 import { Observable, of, throwError } from 'rxjs';
 import { StubPage, entry, server, settle } from './testing';
@@ -103,5 +103,47 @@ describe('Console seams for the moved features (core 2.0 M5)', () => {
     TestBed.inject(ModuleMenuBadges);
     await settle(3);
     expect(TestBed.inject(MenuBadgeService).get('moved')).toBeNull();
+  });
+});
+
+describe('slot placement (UX2 K)', () => {
+  @Component({ selector: 'app-tag-slot', template: '<span class="tag">x</span>' })
+  class TagSlot { readonly alertId = input<string>(); readonly serviceId = input<string>(); readonly environment = input<string>(); readonly range = input<string>(); }
+  const tagged = (_: string) => TagSlot;
+  const slot = (key: string, placement?: string) => ({ key, order: 1, component: async () => tagged(key), ...(placement === undefined ? {} : { placement }) });
+  const LIB: ObservabilityConsoleModule = {
+    name: 'placed', routes: [{ path: 'placed', component: StubPage }],
+    alertSections: [slot('rel', 'related'), slot('none'), slot('bogus', 'bogus'), slot('explicit-end', 'end')],
+    overviewPanels: [slot('ov', 'related')],
+  };
+  async function texts(kind: 'alert' | 'overview', placement?: string) {
+    TestBed.resetTestingModule();
+    setup([CORE_SERVER, server('placed', [entry('placed', 'placed', 150, 'explore')], ['placed'])]);
+    TestBed.overrideProvider(OBSERVABILITY_MODULES, { useValue: [...CORE_CONSOLE_MODULES, LIB] });
+    const fixture = TestBed.createComponent(ModuleSlots);
+    fixture.componentRef.setInput('kind', kind);
+    if (placement !== undefined) fixture.componentRef.setInput('placement', placement);
+    fixture.detectChanges();
+    await settle(4);
+    fixture.detectChanges();
+    return [...(fixture.nativeElement as HTMLElement).querySelectorAll('[data-slot]')].map(e => e.getAttribute('data-slot')!.replace('placed.', '')).sort();
+  }
+
+  it('related shows only in the related outlet; absent and unknown only at the end; never both', async () => {
+    expect(await texts('alert', 'related')).toEqual(['rel']);
+    expect(await texts('alert')).toEqual(['bogus', 'explicit-end', 'none']);
+    expect(await texts('alert', 'end')).toEqual(['bogus', 'explicit-end', 'none']);
+    expect(await texts('alert', 'elsewhere')).toEqual([]);
+  });
+
+  it('a page kind that knows no placement shows every slot at the end', async () => {
+    expect(await texts('overview', 'related')).toEqual([]);
+    expect(await texts('overview')).toEqual(['ov']);
+    expect(SLOT_PLACEMENTS).toEqual({ alert: ['related'], overview: [], service: [], incident: [] });
+  });
+
+  it('an older module without the field is unchanged', async () => {
+    const old: ObservabilityConsoleModule = { name: 'placed', routes: [], alertSections: [{ key: 'old', order: 1, component: async () => tagged('old') }] };
+    expect(slotsOf(old, 'alert')[0].placement).toBeUndefined();
   });
 });
