@@ -190,6 +190,7 @@ try {
     expect(writes.filter(w => w.startsWith('DELETE')).length === 1, `one DELETE for a double click: ${writes.join(', ')}`);
 
     writes.length = 0;
+    await erin.fill('[data-testid=incident-text]', 'ux1 done');   // resolving needs a comment
     await erin.locator('[data-testid=incident-move-Resolved]').click();
     expect(writes.length === 0, 'asking to resolve made no request');
     await erin.locator('[data-testid=incident-move-Resolved-confirm]').dblclick();
