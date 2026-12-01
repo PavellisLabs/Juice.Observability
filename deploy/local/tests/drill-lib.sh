@@ -18,6 +18,17 @@ json() {
     try { const v = eval(process.argv[1])(JSON.parse(j)); console.log(v ?? ""); } catch { console.log(""); } })' "$1"
 }
 
+# modules_fetch <base url> <token>: the body of GET /api/v1/modules, or nothing unless it answered 200 with JSON holding an items array. A 401/403, an HTML
+# page, an empty answer or a refused connection are "no answer", never an empty module list: the callers must not read an expectation of none from them.
+modules_fetch() {
+  local out code body
+  out=$(curl -s -w $'\n%{http_code}' -H "Authorization: Bearer $2" "$1/api/v1/modules") || return 0
+  code=${out##*$'\n'}; body=${out%$'\n'*}
+  [[ "$code" == 200 ]] || return 0
+  [[ "$(json 'm => Array.isArray(m.items) ? "ok" : ""' <<< "$body")" == ok ]] && printf '%s\n' "$body"
+  return 0
+}
+
 # The host ports the stack publishes, from the compose file in the current directory (with the profiles given).
 stack_ports() {
   docker compose "$@" config --format json 2>/dev/null \

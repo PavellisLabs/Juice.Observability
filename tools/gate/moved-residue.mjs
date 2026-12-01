@@ -26,7 +26,7 @@ const allow = read(allowFile).map(l => {
   return { glob: m[1], re: globRe(m[1]), hasSlash: m[1].includes('/'), names: listed, used: new Set() };
 }).filter(Boolean);
 
-const skip = new Set(['node_modules', 'bin', 'obj', 'dist', '.angular', '.git', 'build']);
+const skip = new Set(['node_modules', 'bin', 'obj', 'dist', '.angular', '.git']);   // build output is the root build/ (Directory.Build.props), outside the scanned folders: no folder named build is skipped
 function* walk(dir) {
   for (const n of readdirSync(dir)) {
     if (skip.has(n)) continue;
@@ -52,7 +52,8 @@ for (const top of ['src', 'console', 'deploy']) {
     if (buf.subarray(0, 8000).includes(0)) continue;
     const rel = relative(root, file).replaceAll('\\', '/');
     // Historical migrations, their designers and the model snapshot name the tables and types of their time and are never rewritten.
-    if (/\/Migrations\//.test(rel)) continue;
+    // Only the Data project's folder: a Migrations folder anywhere else is code like any other.
+    if (rel.startsWith('src/Juice.Observability.Data/Migrations/')) continue;
     const lines = buf.toString('utf8').split(/\r?\n/);
     const found = [];
     lines.forEach((line, i) => { for (const m of line.matchAll(nameRe)) found.push({ line: i + 1, name: m[1], comment: isComment(line, m.index) }); });

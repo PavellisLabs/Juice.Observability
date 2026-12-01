@@ -81,8 +81,8 @@ jobs:
           TAG: ${{ github.event.release.tag_name }}
         run: bash tools/gate/check-stable-pins.sh "$TAG"
 
-  # Gate 1 (W-34): no stable api tag ships unless the core builds with no secret. A stable tag with any prerelease pin, or a no-secret build that fails,
-  # stops here, before nuget and the image. A prerelease tag may go ahead while Gate 1 is pending (a warning); once every pin is stable it builds too.
+  # Gate 1 (W-34): no api tag ships unless the core builds with no secret. Any tag, rc or stable, with a prerelease pin pending, or a no-secret build that fails,
+  # stops here, before nuget and the image: the job is green only when it is ready and the build passed.
   gate1:
     needs: check
     if: needs.check.outputs.package == 'api'
@@ -100,12 +100,8 @@ jobs:
         run: |
           state="$(bash tools/gate/gate1-state.sh .)"
           echo "state=$state" >> "$GITHUB_OUTPUT"
-          if [[ "$state" == pending ]]; then
-            if [[ "$VERSION" != *-* ]]; then
-              echo "::error::Gate 1 can't pass for the stable tag api-$VERSION: a prerelease is still pinned (Juice.Notifications stable, owner item O1). A stable release never ships without the no-secret build."; exit 1
-            fi
-            msg="Gate 1 pending: Juice.Notifications stable not yet pinned (owner item O1); the prerelease api-$VERSION goes ahead without the no-secret build"
-            echo "::warning::$msg"; echo "$msg" >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$state" != ready ]]; then
+            echo "::error::Gate 1 can't pass for api-$VERSION: a prerelease is still pinned (Juice.Notifications stable, owner item O1). No tag that publishes, stable or rc, ships without the no-secret build."; exit 1
           fi
       - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
         if: steps.state.outputs.state == 'ready'
@@ -131,10 +127,9 @@ jobs:
     permissions:
       contents: read
       id-token: write
+    # No GitHub Packages credential: this job needs gate1, which passes only when nuget.config lists nuget.org alone (check-public-build.sh) and every pin is stable.
     env:
       VERSION: ${{ needs.check.outputs.version }}
-      GITHUB_PACKAGE_USERNAME: ${{ github.actor }}
-      GITHUB_PACKAGE_TOKEN: ${{ secrets.GIT_HUB_PAT }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
