@@ -87,9 +87,9 @@ for (const [who, user] of [['viewer', 'victor'], ['operator', 'erin']]) {
     await page.waitForSelector('h2:has-text("Service health")', { timeout: 30000 });
     // The groups are closed: open Configure and Alert notifications (an operator has both), then read the menu column (the left 240 px), not the page.
     for (const group of ['Configure', 'Alert notifications']) {
-      const item = page.locator('a, button, [role="menuitem"]', { hasText: new RegExp(`^\\s*${group}\\s*$`) }).first();
+      const item = page.getByText(group, { exact: true }).first();
       if (await item.count()) await item.click().catch(() => {});
-      await page.waitForTimeout(300);
+      await page.waitForTimeout(500);
     }
     const labels = await page.evaluate(() => [...document.querySelectorAll('a, button, [role="menuitem"], span')]
       .filter(e => e.children.length === 0 && e.getBoundingClientRect().left < 240 && e.getClientRects().length > 0)
