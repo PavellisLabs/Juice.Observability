@@ -378,3 +378,41 @@ describe('token injection without an app', () => {
     });
   });
 });
+
+describe('UX review format fixes', () => {
+  beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date('2026-12-01T10:00:00Z')); });
+  afterEach(() => vi.useRealTimers());
+
+  it('a zero duration reads "0 s"', () => {
+    expect(formatSpan('00:00:00')).toBe('0 s');
+    expect(formatValue(0, 's')).toBe('0 s');
+    expect(formatValue(0, 'ms')).toBe('0 s');
+  });
+
+  it('millisecond precision keeps the fraction, in the cell and its title', () => {
+    expect(formatTime('2026-11-30T13:48:50.1234567+00:00', 'millisecond', 'UTC')).toBe('Nov 30, 13:48:50.123 UTC');
+    expect(formatTime('2026-11-30T13:48:50Z', 'millisecond', 'UTC')).toBe('Nov 30, 13:48:50.000 UTC');
+    @Component({ imports: [TimeText], template: `<jc-time [at]="at" precision="millisecond" />` })
+    class Host { at = '2026-12-01T09:59:00.042Z'; }
+    const f = TestBed.createComponent(Host);
+    f.detectChanges();
+    const t = (f.nativeElement as HTMLElement).querySelector('time')!;
+    expect(t.textContent).toMatch(/:00\.042 /);
+    expect(t.getAttribute('title')).toMatch(/:00\.042 /);
+  });
+
+  it('a negative duration or size keeps its sign', () => {
+    expect(formatValue(-2000, 'ms')).toBe('-2.00 s');
+    expect(formatValue(-5000, 'By')).toBe('-4.9 KB');
+    expect(formatValue(-0.5, 'ms')).toBe('-0.50 ms');
+  });
+
+  it('a future time says "in ..."', () => {
+    @Component({ imports: [TimeText], template: `<jc-time [at]="a" mode="relative" /><jc-time [at]="b" mode="relative" /><jc-time [at]="c" mode="relative" />` })
+    class Host { a = '2026-12-01T10:00:30Z'; b = '2026-12-01T10:05:00Z'; c = '2026-12-03T10:00:00Z'; }
+    const f = TestBed.createComponent(Host);
+    f.detectChanges();
+    const texts = Array.from((f.nativeElement as HTMLElement).querySelectorAll('time')).map(t => t.textContent);
+    expect(texts).toEqual(['in 30 s', 'in 5 min', 'in 2 d']);
+  });
+});
