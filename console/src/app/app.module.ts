@@ -15,7 +15,7 @@ import { CONSOLE_MODULES } from './console-modules';
 import { authOptions, settings } from './core/settings';
 import { ShowKeyHandler } from './core/show-key.handler';
 import { signedIn } from './core/signed-in';
-import { canAdmin, canOperate } from './core/can-admin';
+import { canAdmin, canOperate, notificationsRoles } from './core/can-admin';
 import { inboxProviders } from './core/inbox';
 import { NOTIFICATIONS_BASE_PATH, NOTIFICATIONS_PAGES } from './app-routing.module';
 
@@ -55,7 +55,9 @@ export class AppComponent { }
     // The notification pages: the host maps their API under /notifications (Juice.Notifications.Admin), on the API's origin.
     { provide: OBSERVABILITY_CAN_ADMIN, useFactory: canAdmin },
     { provide: OBSERVABILITY_CAN_OPERATE, useFactory: canOperate },
-    provideNotificationsAdmin({ apiBase: `${settings.apiBase}/notifications`, basePath: NOTIFICATIONS_BASE_PATH, signedIn }),
+    provideNotificationsAdmin({ apiBase: `${settings.apiBase}/notifications`, basePath: NOTIFICATIONS_BASE_PATH, signedIn,
+      // The menu hides the notifications entries from a viewer: the roles come from the same configured role claim as canAdmin; the platform's admin and operator administer.
+      roles: notificationsRoles, adminRoles: ['admin', 'operator'] }),
     // The header bell, when config.json says the host has the embedded inbox.
     ...inboxProviders(settings),
     provideTranslateService({ missingTranslationHandler: { provide: MissingTranslationHandler, useClass: ShowKeyHandler } }),

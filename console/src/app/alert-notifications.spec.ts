@@ -31,6 +31,12 @@ describe('Alerts › Notifications (phase 5, M48)', () => {
     expect(observabilityMenus('/').some(m => m.id === ALERT_NOTIFICATIONS_MENU_ID)).toBe(false);
   });
 
+  it('guards the group like its children, so a user who sees no child sees no group (the group has a link, which keeps it otherwise)', () => {
+    const group = menus.find(m => m.id === ALERT_NOTIFICATIONS_MENU_ID)!;
+    expect(Array.isArray(group.canDisplay) && group.canDisplay.length > 0).toBe(true);
+    expect(group.canDisplay).toEqual(group.children![0].canDisplay);
+  });
+
   it('keeps every menu id and go-to key unique across both menus', () => {
     const all = flat(menus);
     const ids = all.map(m => m.id);

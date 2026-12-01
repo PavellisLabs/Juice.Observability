@@ -59,6 +59,10 @@ export const ALERT_NOTIFICATIONS_MENU_ID = 'observability-alert-notifications';
 export function alertNotificationsGroup(items: Menus): Menus[number] {
   const flat = items.flatMap(item => (item.children?.length ? item.children : [item]));
   const children: Menus = flat.map(({ shortcut: _, children: __, ...item }) => ({ ...item, id: `notifications-admin-${item.id}` }));
+  // The group has a link of its own, so the menu keeps it even when every child is hidden: it carries the children's guards when they all
+  // share the same ones (the host's menu guard), so a user who sees no child sees no group either.
+  const guards = Array.isArray(children[0].canDisplay) ? children[0].canDisplay : [];
+  const shared = guards.length > 0 && children.every(c => Array.isArray(c.canDisplay) && c.canDisplay.length === guards.length && c.canDisplay.every((g, i) => g === guards[i]));
   return { id: ALERT_NOTIFICATIONS_MENU_ID, label: 'Alert notifications', icon: 'campaign', routerLink: children[0].routerLink,
-    replaceChildRouterLink: false, children };
+    replaceChildRouterLink: false, ...(shared ? { canDisplay: guards } : {}), children };
 }
