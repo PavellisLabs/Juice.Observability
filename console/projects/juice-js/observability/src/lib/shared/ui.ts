@@ -13,6 +13,7 @@ import type { ECharts, EChartsOption } from 'echarts';
 import { ApiService } from '../core/api.service';
 import { ContextService, RANGES } from '../core/context.service';
 import { HealthState } from '../core/models';
+import { formatTime, isIsoTimestamp } from './format';
 import { onThemeChange, seriesColors, themeColor } from './theme';
 
 /** A health state, with "no data" for a missing one (Console requirements §10: missing data is not zero). */
@@ -44,7 +45,7 @@ export class ConfidenceBadge {
   protected readonly inferred = computed(() => !this.observed() && !this.declared());
 }
 
-/** Attributes as a key/value table, sorted, values wrapped. */
+/** Attributes as a key/value table, sorted, values wrapped. A value that is a whole ISO 8601 timestamp shows as a time with its zone. */
 @Component({
   selector: 'jc-kv',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -61,7 +62,8 @@ export class KeyValueTable {
   readonly empty = input('None');
   protected readonly entries = computed(() =>
     Object.entries(this.values()).filter((e): e is [string, string] => e[1] !== null && e[1] !== undefined && e[1] !== '')
-      .sort((a, b) => a[0].localeCompare(b[0])));
+      .sort((a, b) => a[0].localeCompare(b[0]))
+      .map((e): [string, string] => [e[0], isIsoTimestamp(e[1]) ? formatTime(e[1], 'second') : e[1]]));
 }
 
 /**

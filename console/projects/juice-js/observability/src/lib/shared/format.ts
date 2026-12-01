@@ -1,4 +1,4 @@
-import { Pipe, PipeTransform } from '@angular/core';
+import { ChangeDetectionStrategy, Component, Pipe, PipeTransform, computed, input } from '@angular/core';
 
 /** Milliseconds since the epoch of an ISO 8601 time, keeping the sub-millisecond digits that Date.parse drops. */
 export function preciseTime(iso: string): number {
@@ -81,4 +81,123 @@ export class ReasonPipe implements PipeTransform {
     const text = what.replace(/_/g, ' ');
     return subject ? `${text}: ${subject}` : text;
   }
+}
+
+// ─── UX1: times with their zone, values with their unit ───
+
+/** A whole ISO 8601 timestamp with an offset: `2026-11-30T13:48:50.0000000+00:00`, `…Z`, 0 to 9 fraction digits, seconds optional. */
+const ISO_TIMESTAMP = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,9}))?)?(Z|[+-]\d{2}:?\d{2})$/;
+
+/** Whether the text is a whole ISO 8601 timestamp with a zone (a date alone or a clock time alone is not). */
+export function isIsoTimestamp(text: unknown): text is string {
+  return typeof text === 'string' && ISO_TIMESTAMP.test(text) && !Number.isNaN(parseIso(text));
+}
+
+/** Epoch milliseconds of an ISO timestamp (the fraction cut to what Date.parse reads everywhere), or NaN. */
+function parseIso(iso: string): number {
+  const m = ISO_TIMESTAMP.exec(iso);
+  if (!m) return Number.NaN;
+  const [, y, mo, d, h, mi, s, f, z] = m;
+  const offset = z === 'Z' ? 'Z' : z.includes(':') ? z : `${z.slice(0, 3)}:${z.slice(3)}`;
+  return Date.parse(`${y}-${mo}-${d}T${h}:${mi}:${s ?? '00'}.${(f ?? '').padEnd(3, '0').slice(0, 3)}${offset}`);
+}
+
+/**
+ * "Nov 30, 20:50 GMT+7": en-US, 24 hours, the zone always shown, the year only when it isn't this year ("Dec 31 2025, 23:59:59 UTC"). Empty is '—'; text
+ * that isn't a whole ISO timestamp is returned unchanged (the page renders it as text). `timeZone` is an IANA name; the browser's zone by default.
+ */
+export function formatTime(iso: string | null | undefined, precision: 'minute' | 'second' = 'minute', timeZone?: string): string {
+  if (iso === null || iso === undefined || iso === '') return '—';
+  if (!isIsoTimestamp(iso)) return iso;
+  const at = new Date(parseIso(iso));
+  const options: Intl.DateTimeFormatOptions = {
+    month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23', timeZoneName: 'short', timeZone,
+  };
+  let parts: Record<string, string>;
+  let thisYear: string;
+  try {
+    const read = (d: Date) => Object.fromEntries(new Intl.DateTimeFormat('en-US', options).formatToParts(d).map(p => [p.type, p.value]));
+    parts = read(at);
+    thisYear = read(new Date())['year'];
+  } catch {
+    return iso;   // an unknown time zone name
+  }
+  const year = parts['year'] === thisYear ? '' : ` ${parts['year']}`;
+  const clock = `${parts['hour']}:${parts['minute']}${precision === 'second' ? `:${parts['second']}` : ''}`;
+  return `${parts['month']} ${parts['day']}${year}, ${clock} ${parts['timeZoneName']}`;
+}
+
+@Pipe({ name: 'jcTime' })
+export class TimePipe implements PipeTransform {
+  transform(iso: string | null | undefined, precision: 'minute' | 'second' = 'minute') { return formatTime(iso, precision); }
+}
+
+/**
+ * A time as a `<time>` element: the absolute time with its zone, or how long ago (`mode="relative"`), with the exact time in the title.
+ * It reads the clock when it renders, so a relative text is as old as the page's last render.
+ */
+@Component({
+  selector: 'jc-time',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `<time [attr.datetime]="iso()" [attr.title]="title()">{{ text() }}</time>`,
+})
+export class TimeText {
+  readonly at = input<string | null | undefined>();
+  readonly mode = input<'absolute' | 'relative'>('absolute');
+  readonly precision = input<'minute' | 'second'>('minute');
+  protected readonly iso = computed(() => (isIsoTimestamp(this.at()) ? this.at()! : null));
+  protected readonly title = computed(() => (this.iso() ? formatTime(this.iso(), 'second') : null));
+  protected readonly text = computed(() =>
+    this.mode() === 'relative' && this.iso() ? formatAgo(this.iso()) : formatTime(this.at(), this.precision()));
+}
+
+/** What a value measures: a ratio (0.05 is 5 %), a duration, a size, a count, an SLO burn rate, or a UCUM unit such as `By` or `{charge}/s`. */
+export type ValueUnit = 'ratio' | 'ms' | 's' | 'By' | 'count' | 'burn' | string | null;
+
+const TEMPLATE_UNITS: Record<string, ValueUnit> = {
+  ErrorRate: 'ratio', DeliveryFailureRate: 'ratio', HostMemory: 'ratio', HostCpu: 'ratio', HostDisk: 'ratio',
+  LatencyP95: 'ms',
+  ThroughputAbsent: 'count', MediatorErrors: 'count', ConsumerFailures: 'count', IntegrationHealth: 'count',
+  SloBurn: 'burn',
+};
+
+/** The unit a rule template's threshold and values are in; MetricThreshold's is the metric's own (null when the catalog has none). */
+export function templateUnit(template: string, metricUnit?: string | null): ValueUnit {
+  if (template === 'MetricThreshold') return metricUnit ? metricUnit : null;
+  return Object.prototype.hasOwnProperty.call(TEMPLATE_UNITS, template) ? TEMPLATE_UNITS[template] : null;
+}
+
+/** Three significant digits, no exponent: 49.910873 is "49.9", 1234.5 is "1,230", 0.00012345 is "0.000123". */
+function significant(v: number): string {
+  if (v === 0) return '0';   // also -0
+  return v.toLocaleString('en-US', { maximumSignificantDigits: 3, maximumFractionDigits: 20 });
+}
+
+/** A number with its unit, the way a person reads it: "5 %", "1.00 s", "14.4×", "12,345", "3.5 charge/s". Missing or non-finite is '—'. */
+export function formatValue(v: number | null | undefined, unit: ValueUnit): string {
+  if (v === null || v === undefined || typeof v !== 'number' || !Number.isFinite(v)) return '—';
+  switch (unit) {
+    case 'ratio': return `${significant(v * 100)} %`;
+    case 'ms': return formatDuration(v);
+    case 's': return formatDuration(v * 1000);
+    case 'By': return formatBytes(v);
+    case 'count': return Number.isInteger(v) ? v.toLocaleString('en-US') : significant(v);
+    case 'burn': return `${significant(v)}×`;
+    case null: case undefined: case '': case '1': return significant(v);   // "1" is UCUM's dimensionless unit
+    default: return `${significant(v)} ${unit.replace(/[{}]/g, '')}`;
+  }
+}
+
+/** A .NET TimeSpan ("1.02:03:04", "00:02:00", "00:00:00.5000000") as a duration ("2 m 00 s"). Anything else, an ISO duration such as "P2M" included, is '—'. */
+export function formatSpan(span: unknown): string {
+  if (typeof span !== 'string') return '—';
+  const m = /^(?:(\d+)\.)?(\d{1,2}):(\d{2}):(\d{2})(?:\.(\d{1,7}))?$/.exec(span.trim());
+  if (!m) return '—';
+  const seconds = Number(m[1] ?? 0) * 86_400 + Number(m[2]) * 3600 + Number(m[3]) * 60 + Number(m[4]) + (m[5] ? Number(`0.${m[5]}`) : 0);
+  return formatDuration(seconds * 1000);
+}
+
+@Pipe({ name: 'jcValue' })
+export class ValuePipe implements PipeTransform {
+  transform(v: number | null | undefined, unit: ValueUnit) { return formatValue(v, unit); }
 }

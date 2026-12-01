@@ -49,6 +49,13 @@ $_layout-tokens: (bg: bg, surface: surface, border: border, text: text, muted: m
   @return $value;
 }
 
+// How much of the status colour a light theme's text keeps; the rest is black.
+$_fg-keep: 80%;
+// "No data" is a grey, which has to go further toward black than a colour does.
+$_fg-keep-none: 62%;
+// How much of the grey a dark theme's "no data" text keeps.
+$_fg-lift: 90%;
+
 @mixin _colors($theme, $status, $series, $follow) {
   $config: mat.m2-get-color-config($theme);
   $is-dark: map.get($config, is-dark);
@@ -87,6 +94,15 @@ $_layout-tokens: (bg: bg, surface: surface, border: border, text: text, muted: m
       --jc-#{$name}-bg: color-mix(in srgb, var(--jc-#{$name}) #{$tint}, var(--jc-surface));
     } @else {
       --jc-#{$name}-bg: #{_tint($value, $surface, $tint)};
+    }
+    // The status colour as text on its own tint (badges): in light, mixed toward black until it reads at 4.5:1 on -bg for every palette; in dark the colour itself.
+    @if $is-dark and $name == none {
+      // "No data" is the muted grey, which reads only 4.3:1 on its own tint in dark: lightened a little.
+      --jc-#{$name}-fg: color-mix(in srgb, var(--jc-#{$name}) #{$_fg-lift}, white);
+    } @else if $is-dark {
+      --jc-#{$name}-fg: var(--jc-#{$name});
+    } @else {
+      --jc-#{$name}-fg: color-mix(in srgb, var(--jc-#{$name}) #{if($name == none, $_fg-keep-none, $_fg-keep)}, black);
     }
   }
 
@@ -159,13 +175,20 @@ $_layout-tokens: (bg: bg, surface: surface, border: border, text: text, muted: m
   .jc-chip { display: inline-flex; gap: 6px; align-items: center; border: 1px solid var(--jc-border); border-radius: 14px; padding: 2px 10px; font-size: 13px; color: var(--jc-text); }
   .jc-chip.jc-selected { background: var(--jc-select); border-color: var(--jc-accent); }
 
-  .jc-badge { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 12px; font-weight: 500; white-space: nowrap; background: var(--jc-none-bg); color: var(--jc-none); }
-  .jc-health-healthy { background: var(--jc-ok-bg); color: var(--jc-ok); }
-  .jc-health-degraded { background: var(--jc-warn-bg); color: var(--jc-warn); }
-  .jc-health-unhealthy { background: var(--jc-bad-bg); color: var(--jc-bad); }
-  .jc-health-critical { background: var(--jc-crit-bg); color: var(--jc-crit); }
-  .jc-health-offline { background: var(--jc-off-bg); color: var(--jc-off); }
-  .jc-health-unknown, .jc-health-none { background: var(--jc-none-bg); color: var(--jc-none); }
+  .jc-badge { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 12px; font-weight: 500; white-space: nowrap; background: var(--jc-none-bg); color: var(--jc-none-fg, var(--jc-none)); }
+  // Text uses the -fg tone: the status colour darkened in light themes so it reads at 4.5:1 on its own tint; in dark it is the colour itself.
+  .jc-health-healthy { background: var(--jc-ok-bg); color: var(--jc-ok-fg, var(--jc-ok)); }
+  .jc-health-degraded { background: var(--jc-warn-bg); color: var(--jc-warn-fg, var(--jc-warn)); }
+  .jc-health-unhealthy { background: var(--jc-bad-bg); color: var(--jc-bad-fg, var(--jc-bad)); }
+  .jc-health-critical { background: var(--jc-crit-bg); color: var(--jc-crit-fg, var(--jc-crit)); }
+  .jc-health-offline { background: var(--jc-off-bg); color: var(--jc-off-fg, var(--jc-off)); }
+  .jc-health-unknown, .jc-health-none { background: var(--jc-none-bg); color: var(--jc-none-fg, var(--jc-none)); }
+  // Why a control is disabled (jc-needs-role), and an action asking "are you sure?" in place (jc-confirm).
+  .jc-needs-role { font-size: 12px; color: var(--jc-muted); }
+  .jc-confirm { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+  // A filter field that belongs to a page's context bar: full width on a phone.
+  .jc-page-filter { width: 240px; max-width: 100%; }
+  @media (max-width: 600px) { .jc-page-filter { width: 100%; flex: 1 1 100%; } }
   .jc-stale { font-weight: 400; }
   .jc-observed { background: var(--jc-select); color: var(--jc-accent); }
   .jc-inferred { background: transparent; color: var(--jc-muted); border: 1px dashed var(--jc-muted); }
@@ -283,7 +306,7 @@ $_layout-tokens: (bg: bg, surface: surface, border: border, text: text, muted: m
   // ─── Topology ───
   .jc-topology { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 12px; }
   .jc-graph { height: calc(100vh - 220px); min-height: 420px; background: var(--jc-surface); border: 1px solid var(--jc-border); border-radius: 8px; }
-  .jc-graph-legend { display: flex; gap: 16px; align-items: center; font-size: 12px; color: var(--jc-muted); padding: 4px; }
+  .jc-graph-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; font-size: 12px; color: var(--jc-muted); padding: 4px; }
   .jc-line { display: inline-block; width: 24px; border-top: 2px solid var(--jc-muted); vertical-align: middle; }
   .jc-line.jc-dashed { border-top-style: dashed; }
   .jc-line.jc-line-warn { border-top: 3px solid var(--jc-warn); }
