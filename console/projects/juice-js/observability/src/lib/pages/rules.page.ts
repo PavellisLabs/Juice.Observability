@@ -1,16 +1,17 @@
-import { LinkPipe, OBSERVABILITY_CAN_ADMIN } from '../core/options';
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { LinkPipe } from '../core/options';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { apiResource } from '../shared/resource';
 import { RouterLink } from '@angular/router';
-import { distinctUntilChanged, forkJoin, map, skip } from 'rxjs';
+import { Subscription, distinctUntilChanged, forkJoin, map, skip } from 'rxjs';
 import { LoadError } from '../shared/load-error';
 import { ApiService } from '../core/api.service';
 import { ContextService } from '../core/context.service';
-import { Rule } from '../core/models';
-import { AgoPipe } from '../shared/format';
+import { MetricInfo, Rule } from '../core/models';
+import { TimeText, formatSpan, formatValue, templateUnit } from '../shared/format';
+import { ConsoleRoles, NeedsRole } from '../shared/roles';
 import { ContextBar } from '../shared/ui';
 import { loadErrorText } from '../shared/telemetry';
 import { RuleEditor, TEMPLATES } from './rule-editor';
@@ -21,12 +22,13 @@ import { RuleEditor, TEMPLATES } from './rule-editor';
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [LinkPipe, RouterLink, MatButtonModule, MatProgressBarModule, ContextBar, AgoPipe, RuleEditor, LoadError],
+  imports: [LinkPipe, RouterLink, MatButtonModule, MatProgressBarModule, ContextBar, TimeText, NeedsRole, RuleEditor, LoadError],
   template: `
     <jc-context-bar>
       <h1>Rules</h1>
       <span class="jc-spacer"></span>
-      @if (admin()) { <button mat-flat-button type="button" data-testid="rule-new" (click)="startNew()">New rule</button> }
+      <button mat-flat-button type="button" data-testid="rule-new" [disabled]="!admin()" [attr.aria-describedby]="admin() ? null : 'rule-new-needs'" (click)="startNew()">New rule</button>
+      <jc-needs-role role="admin" id="rule-new-needs" />
     </jc-context-bar>
     @if (data.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
     @if (data.error()) { <jc-load-error what="rules" [detail]="error()" (retry)="data.reload()" /> }
@@ -44,15 +46,15 @@ import { RuleEditor, TEMPLATES } from './rule-editor';
               @if (r.quiet) { <div class="jc-error jc-small" [attr.data-testid]="'rule-quiet-' + r.key">Never observes: {{ r.quiet }}.</div> }</td>
             <td>{{ r.template }}</td>
             <td>{{ r.severity }}</td>
-            <td>{{ r.definition['threshold'] ?? '—' }}</td>
-            <td>{{ r.definition['recoveryThreshold'] ?? '—' }}</td>
-            <td>{{ r.definition['forDuration'] ?? '—' }}</td>
+            <td>{{ number(r, 'threshold') }}</td>
+            <td>{{ number(r, 'recoveryThreshold') }}</td>
+            <td>{{ span(r.definition['forDuration']) }}</td>
             <td>
               @for (a of r.open; track a.id) {
-                <div><a [routerLink]="['alerts', a.id] | jcLink" [queryParams]="ctx.keep()">{{ a.state }}</a> {{ a.subjectKey }} = {{ a.lastValue ?? 'no data' }}</div>
+                <div><a [routerLink]="['alerts', a.id] | jcLink" [queryParams]="ctx.keep()">{{ a.state }}</a> {{ a.subjectKey }} = {{ a.lastValue === null || a.lastValue === undefined ? 'no data' : number(r, null, a.lastValue) }}</div>
               } @empty { <span class="jc-muted">none</span> }
             </td>
-            <td>{{ r.lastEvaluatedAt | ago }}</td>
+            <td><jc-time [at]="r.lastEvaluatedAt" mode="relative" /></td>
             <td class="jc-row-actions">
               @if (r.managedBy === 'api' && admin()) { <button mat-button type="button" [attr.data-testid]="'rule-edit-' + r.key" [disabled]="data.isLoading()" (click)="edit(r)">Change</button> }
               @else { <button mat-button type="button" [attr.data-testid]="'rule-view-' + r.key" [disabled]="data.isLoading()" (click)="edit(r)">View</button> }
@@ -65,8 +67,8 @@ import { RuleEditor, TEMPLATES } from './rule-editor';
 export class RulesPage {
   protected readonly ctx = inject(ContextService);
   private readonly api = inject(ApiService);
-  private readonly canAdmin = inject(OBSERVABILITY_CAN_ADMIN);
-  protected readonly admin = () => this.canAdmin();
+  private readonly roles = inject(ConsoleRoles);
+  protected readonly admin = () => this.roles.has('admin');
   /** The form that is open, if any: a new rule or one of the list's. `id` is new for each opening, so the form starts from scratch every time. */
   protected readonly open = signal<{ id: number; rule: Rule | null } | null>(null);
   private opened = 0;
@@ -78,6 +80,9 @@ export class RulesPage {
       packs: this.api.signalPacks(),
     }),
   });
+  /** The metric catalog, only for the unit of a MetricThreshold rule. It doesn't hold the table back, and one that can't be read leaves those numbers without a unit. */
+  private readonly catalog = signal<MetricInfo[]>([]);
+  private catalogRead?: Subscription;
   protected readonly error = computed(() => loadErrorText(this.data.error()));
   /**
    * What a rule can be made from: SloBurn is described, but its rules are the platform's own, made for SLOs. A template of a signal pack that is
@@ -100,8 +105,25 @@ export class RulesPage {
   });
 
   constructor() {
+    this.readCatalog();
+    inject(DestroyRef).onDestroy(() => this.catalogRead?.unsubscribe());
     // A different tenant starts afresh: nothing drafted, previewed or refused for the last one stays on screen.
-    this.api.tenant$.pipe(map(t => t.id), distinctUntilChanged(), skip(1), takeUntilDestroyed()).subscribe({ next: () => { this.close(); this.data.reload(); }, error: e => { if ((e as { status?: number })?.status !== 403) throw e; /* no role (403): the page's own read shows the refusal */ } });
+    this.api.tenant$.pipe(map(t => t.id), distinctUntilChanged(), skip(1), takeUntilDestroyed()).subscribe({ next: () => { this.close(); this.catalog.set([]); this.readCatalog(); this.data.reload(); }, error: e => { if ((e as { status?: number })?.status !== 403) throw e; /* no role (403): the page's own read shows the refusal */ } });
+  }
+
+  /** A threshold (or, given `value`, a value of the rule) in its template's unit: 0.05 of an ErrorRate is "5 %", not "0.05". */
+  protected number(r: Rule, field: string | null, value?: number | null): string {
+    const metric = (r.definition['metric'] ?? {}) as { name?: unknown };
+    const unit = r.template === 'MetricThreshold' ? this.catalog().find(m => m.name === metric.name)?.unit : null;
+    const v = field === null ? value : r.definition[field];
+    return formatValue(typeof v === 'number' ? v : null, templateUnit(r.template, unit));
+  }
+  protected span(value: unknown): string { return formatSpan(value); }
+
+  private readCatalog() {
+    this.catalogRead?.unsubscribe();
+    this.catalogRead = this.api.metrics({ from: new Date(Date.now() - 86_400_000).toISOString(), to: new Date().toISOString() })
+      .subscribe({ next: page => this.catalog.set(page.items ?? []), error: () => this.catalog.set([]) });
   }
 
   protected startNew() { if (this.admin()) this.show(null); }

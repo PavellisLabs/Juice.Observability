@@ -288,7 +288,7 @@ const erin = await signIn(browser, 'erin', problems, onError('erin'));
   await s('view-and-preview', async () => {
     await erin.goto(`${base}/rules`);
     await erin.getByTestId('rules').waitFor({ timeout: 15000 });
-    expect(await erin.getByTestId('rule-new').count() === 0, 'an operator has New rule');
+    expect(await erin.getByTestId('rule-new').isDisabled(), 'an operator has New rule enabled');
     expect(await erin.getByTestId(`rule-edit-${key}`).count() === 0, 'an operator has Change');
     await erin.getByTestId(`rule-view-${key}`).click();
     await form(erin).waitFor();
@@ -311,7 +311,7 @@ const victor = await signIn(browser, 'victor', problems, onError('victor'));
   await s('view-no-preview', async () => {
     await victor.goto(`${base}/rules`);
     await victor.getByTestId('rules').waitFor({ timeout: 15000 });
-    expect(await victor.getByTestId('rule-new').count() === 0, 'a viewer has New rule');
+    expect(await victor.getByTestId('rule-new').isDisabled(), 'a viewer has New rule enabled');
     await victor.getByTestId(`rule-view-${key}`).click();
     await form(victor).waitFor();
     await victor.getByTestId('rule-role-note').waitFor();
