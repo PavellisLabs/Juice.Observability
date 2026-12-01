@@ -65,9 +65,9 @@ import { RuleEditor, TEMPLATES } from './rule-editor';
               @if (r.managedBy === 'api') {
                 @if (r.enabled) {
                   <jc-confirm label="Disable" [question]="'Stop evaluating ' + r.name + '?'" [testid]="'rule-disable-' + r.key" [busy]="toggling().includes(r.key)"
-                    [disabled]="!admin()" [describedBy]="admin() ? null : 'rule-new-needs'" (confirmed)="setEnabled(r, false)" />
+                    [disabled]="!admin() || data.isLoading()" [describedBy]="admin() ? null : 'rule-new-needs'" (confirmed)="setEnabled(r, false)" />
                 } @else {
-                  <button mat-stroked-button type="button" [attr.data-testid]="'rule-enable-' + r.key" [disabled]="!admin() || toggling().includes(r.key) || !!packOff(r)"
+                  <button mat-stroked-button type="button" [attr.data-testid]="'rule-enable-' + r.key" [disabled]="!admin() || data.isLoading() || toggling().includes(r.key) || !!packOff(r)"
                     [attr.aria-describedby]="!admin() ? 'rule-new-needs' : packOff(r) ? 'rule-pack-off-' + r.key : null" (click)="setEnabled(r, true)">Enable</button>
                   @if (packOff(r); as pack) { <div class="jc-muted jc-small" [id]="'rule-pack-off-' + r.key" [attr.data-testid]="'rule-pack-off-' + r.key">The {{ pack }} signal pack is off.</div> }
                 }
@@ -75,7 +75,7 @@ import { RuleEditor, TEMPLATES } from './rule-editor';
             </td>
           </tr>
         } @empty {
-          @if (data.hasValue() && !switching()) {
+          @if (data.hasValue()) {
             <tr><td colspan="9" class="jc-muted" data-testid="rules-empty">No rules yet. {{ admin() ? 'New rule starts from a template.' : 'An admin creates rules.' }}</td></tr>
           }
         }
@@ -93,16 +93,19 @@ export class RulesPage {
   /** The rules whose enable or disable is in flight: one row's doesn't block another's. */
   protected readonly toggling = signal<readonly string[]>([]);
   protected readonly actionError = signal('');
-  /** True from a tenant switch until the new tenant's rules are read: no row of the old tenant shows meanwhile. */
-  protected readonly switching = signal(false);
-  /** Counts tenant switches: an answer to a request made under an earlier tenant is not applied to this one. */
-  private generation = 0;
+  /**
+   * Counts tenant switches. It is the list's parameter, so a switch cancels the read in flight (even the first one, which `reload()` would not) and starts
+   * a new one with no rows; an answer to a request made under an earlier tenant is not applied to this one.
+   */
+  private readonly epoch = signal(0);
+  private get generation() { return this.epoch(); }
   /** The control the form was opened from, so closing it puts focus back there. */
   private openedFrom = 'rule-new';
   /** The form that is open, if any: a new rule or one of the list's. `id` is new for each opening, so the form starts from scratch every time. */
   protected readonly open = signal<{ id: number; rule: Rule | null } | null>(null);
   private opened = 0;
   protected readonly data = apiResource({
+    params: () => this.epoch(),
     stream: () => forkJoin({
       rules: this.api.rules().pipe(map(p => p.items)),
       firing: this.api.allAlerts({ state: 'firing' }).pipe(map(p => p.items)),
@@ -125,7 +128,7 @@ export class RulesPage {
   });
   protected readonly rows = computed(() => {
     const d = this.data.value();
-    if (!d || this.switching()) return [];
+    if (!d) return [];
     const open = [...d.firing, ...d.pending];
     return d.rules.map(r => {
       const mine = open.filter(a => a.rule === r.key);
@@ -140,14 +143,12 @@ export class RulesPage {
     // A different tenant starts afresh: nothing drafted, previewed or refused for the last one stays on screen, and none of its rows until the new list is in.
     this.api.tenant$.pipe(map(t => t.id), distinctUntilChanged(), skip(1), takeUntilDestroyed()).subscribe({
       next: () => {
-        this.generation++;
+        this.epoch.update(n => n + 1);
         this.toggling.set([]);
         this.actionError.set('');
-        this.switching.set(true);
         this.close(false);
         this.catalog.set([]);
         this.readCatalog();
-        afterReload(this.data, this.injector, () => this.switching.set(false));
       },
       error: e => { if ((e as { status?: number })?.status !== 403) throw e; /* no role (403): the page's own read shows the refusal */ },
     });
@@ -177,7 +178,8 @@ export class RulesPage {
    * to a request made before a tenant switch is dropped.
    */
   protected setEnabled(r: Rule, enabled: boolean) {
-    if (!this.admin() || r.managedBy !== 'api' || this.toggling().includes(r.key)) return;
+    // A list still being read has no current etag to send: Disable and Enable wait for it, as Change does.
+    if (!this.admin() || this.data.isLoading() || r.managedBy !== 'api' || this.toggling().includes(r.key)) return;
     const generation = this.generation;
     this.toggling.update(t => [...t, r.key]);
     this.actionError.set('');

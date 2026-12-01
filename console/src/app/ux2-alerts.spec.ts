@@ -129,6 +129,15 @@ describe('alert page (UX2 R)', () => {
     expect(outlets[0]).toBe(related.nextElementSibling);
   });
 
+  it('a MetricThreshold alert shows its numbers in the unit the evidence names', async () => {
+    const d = alertDetail({ evidence: { template: 'MetricThreshold', metric: 'http.duration', value: '1500', threshold: '1000', unit: 'ms' }, history: [{ from: null, to: 'Firing', at: '2026-11-29T00:56:00Z', value: 1500, reason: 'breach' }] } as Partial<AlertDetail>);
+    const { fixture } = await openAlert(d);
+    const card = text(q(fixture, 'alert-evidence'));
+    expect(card).toContain('1.50 s');
+    expect(card).toContain('1.00 s');
+    expect(text(q(fixture, 'alert-history'))).toContain('1.50 s');
+  });
+
   it('the severity is the shared badge, with its icon', async () => {
     const { fixture } = await openAlert();
     const badge = fixture.nativeElement.querySelector('jc-severity .jc-sev-critical') as HTMLElement;
@@ -457,6 +466,50 @@ describe('Rules page (UX2 R)', () => {
       enable.click();
       await flush(fixture);
       expect(calls['updateRule']).toBeUndefined();
+    });
+
+    it('Disable and Enable wait while the list is being read, as Change does (no stale etag after a Save or a reload)', async () => {
+      const reload = new Subject<unknown>();
+      let reads = 0;
+      const { fixture, calls } = await openRules('admin', () => (reads++ === 0 ? page([rule(), rule({ key: 'off', name: 'Off', enabled: false, definition: { ...DEFINITION, key: 'off' } })]) : reload),
+        { updateRule: () => of({}) });
+      (fixture.componentInstance as unknown as { data: { reload(): boolean } }).data.reload();   // any reload: a Save, a Retry
+      await tick(fixture);
+      expect(btn(fixture, 'rule-disable-mem').disabled).toBe(true);
+      expect(btn(fixture, 'rule-enable-off').disabled).toBe(true);
+      expect(btn(fixture, 'rule-edit-mem').disabled).toBe(true);
+      btn(fixture, 'rule-enable-off').click();
+      await tick(fixture);
+      expect(calls['updateRule']).toBeUndefined();
+      reload.next({ items: [rule({ etag: 'etag-2' })], nextCursor: null }); reload.complete();
+      await flush(fixture);
+      expect(btn(fixture, 'rule-disable-mem').disabled).toBe(false);
+    });
+
+    it('a tenant switch during the first read cancels it: the old rows never show, a new read is issued, and nothing can be disabled until it lands', async () => {
+      const first = new Subject<unknown>();
+      const second = new Subject<unknown>();
+      let reads = 0;
+      const tenant = new BehaviorSubject({ id: 't1' });
+      const { calls } = setup({
+        rules: () => (reads++ === 0 ? first : second), allAlerts: () => page([]), signalPacks: () => of([]), metrics: () => of({ truncated: false, items: [] }), updateRule: () => of({}),
+      }, 'admin', { tenant$: tenant });
+      const fixture = TestBed.createComponent(RulesPage);
+      await tick(fixture);
+      expect(reads).toBe(1);
+      tenant.next({ id: 't2' });   // while the first read is still in flight
+      await tick(fixture);
+      expect(reads).toBe(2);
+      first.next({ items: [rule({ key: 'old', name: 'Old tenant rule', definition: { ...DEFINITION, key: 'old' } })], nextCursor: null });
+      first.complete();
+      await tick(fixture);
+      expect(text(fixture.nativeElement)).not.toContain('Old tenant rule');
+      expect(q(fixture, 'rule-disable-old')).toBeNull();
+      expect(calls['updateRule']).toBeUndefined();
+      second.next({ items: [rule({ key: 'new', name: 'New tenant rule', definition: { ...DEFINITION, key: 'new' } })], nextCursor: null }); second.complete();
+      await flush(fixture);
+      expect(text(fixture.nativeElement)).toContain('New tenant rule');
+      expect(btn(fixture, 'rule-disable-new').disabled).toBe(false);
     });
 
     it('a viewer sees both disabled with the admin reason, and makes no write', async () => {

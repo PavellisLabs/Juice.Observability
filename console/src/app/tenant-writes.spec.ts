@@ -1,6 +1,7 @@
 import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import { Subject } from 'rxjs';
 import { ApiService, OBSERVABILITY_OPTIONS } from '@juice-js/observability';
 
 const TENANT = '0193f0aa-0000-7000-8000-0000000000a1';
@@ -88,6 +89,19 @@ describe('ApiService tenant writes', () => {
     api.tenantPut('/x', {}).subscribe({ error: e => (error = e) });
     http.expectOne('https://obs.test/api/v1/tenants').flush({ items: [], nextCursor: null });
     expect((error as Error).message).toContain('No tenant');
+    http.verify();
+  });
+
+  it('a write goes once to the tenant current when it was sent: a tenant emitted later neither cancels nor repeats it', () => {
+    const tenant = new Subject<{ id: string }>();
+    (api as unknown as { tenant$: unknown }).tenant$ = tenant.asObservable();
+    api.tenantPut('/rules/r', { a: 1 }).subscribe();
+    tenant.next({ id: 't1' });
+    const first = http.expectOne('https://obs.test/api/v1/tenants/t1/rules/r');
+    tenant.next({ id: 't2' });   // a switch while the write is in flight
+    http.expectNone('https://obs.test/api/v1/tenants/t2/rules/r');
+    expect(first.cancelled).toBe(false);
+    first.flush({});
     http.verify();
   });
 });

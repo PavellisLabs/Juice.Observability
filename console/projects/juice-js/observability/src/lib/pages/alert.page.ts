@@ -163,11 +163,13 @@ export class AlertPage {
   private readonly links = inject(ObservabilityLinks);
   /** The admin page of the alert's correlation: an external link or a route, as the host mounted the pages. */
   protected correlation(key: string) { const l = this.links.correlation(key); return l ? { href: 'href' in l ? l.href : null, route: 'route' in l ? l.route : [] } : null; }
-  /** The evidence as rows a person reads (the rule's template by name, numbers with their unit, times with their zone); the API's key is each row's title. */
-  protected evidence(evidence: Record<string, string>): EvidenceRow[] { return evidenceRows(evidence); }
+  /**
+   * The evidence as rows a person reads (the rule's template by name, numbers with their unit, times with their zone); the API's key is each row's title. A MetricThreshold alert takes its unit from the evidence's own `unit`
+   * (the evaluator's detail, when the metric has one); the alert payload carries no other, and the metric catalog is not fetched for this page, so without it the number has no unit. */
+  protected evidence(evidence: Record<string, string>): EvidenceRow[] { return evidenceRows(evidence, evidence['unit']); }
   /** A history value in the rule's unit; no value is a dash, not zero. */
   protected historyValue(evidence: Record<string, string>, value: number | null): string {
-    return formatValue(value, templateUnit(evidence['template'] ?? '', null));
+    return formatValue(value, templateUnit(evidence['template'] ?? '', evidence['unit']));
   }
   incidentLink(alert: string, rule: string, subject: string) { return this.ctx.keep({ alert, title: `${rule} on ${subject}` }); }
 
