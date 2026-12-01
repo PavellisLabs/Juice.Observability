@@ -319,7 +319,7 @@ describe('roles and ownership', () => {
 
   it('operator sees View+Preview, no Save', async () => {
     const { f, calls } = await open({ ...rules(), previewRule: () => of(preview()), updateRule: () => EMPTY }, { admin: false, operate: true }, 'rule-view-m1');
-    expect(id(f, 'rule-new')).toBeNull();
+    expect((id(f, 'rule-new') as HTMLButtonElement).disabled).toBe(true);   // UX1: shown disabled, with the reason, not hidden
     expect(id(f, 'rule-edit-m1')).toBeNull();
     expect(id(f, 'rule-save')).toBeNull();
     expect(id(f, 'rule-preview')).not.toBeNull();
@@ -333,7 +333,7 @@ describe('roles and ownership', () => {
 
   it('viewer sees View only, no Preview', async () => {
     const { f } = await open(rules(), { admin: false, operate: false }, 'rule-view-m1');
-    expect(id(f, 'rule-new')).toBeNull();
+    expect((id(f, 'rule-new') as HTMLButtonElement).disabled).toBe(true);
     expect(id(f, 'rule-preview')).toBeNull();
     expect(id(f, 'rule-save')).toBeNull();
   });

@@ -1,4 +1,3 @@
-import { DatePipe, DecimalPipe, formatNumber } from '@angular/common';
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, inject, input, output, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
@@ -12,7 +11,7 @@ import { ApiService } from '../core/api.service';
 import { MetricInfo, PreviewSubject, Rule, RulePreview, SignalPack } from '../core/models';
 import { OBSERVABILITY_CAN_ADMIN, OBSERVABILITY_CAN_OPERATE } from '../core/options';
 import { FieldError, ruleFieldErrors } from '../shared/form-errors';
-import { formatBytes, formatDuration } from '../shared/format';
+import { TimePipe, ValueUnit, formatDuration, formatValue, templateUnit } from '../shared/format';
 
 /** What a rule can be made from, in the order the picker shows them, and what each does. SloBurn is the platform's own, made for SLOs. */
 export const TEMPLATES: Record<string, string> = {
@@ -120,7 +119,7 @@ function stepText(step: string): string {
 @Component({
   selector: 'jc-rule-editor',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, MatButtonModule, MatCheckboxModule, MatFormFieldModule, MatInputModule, MatSelectModule, FieldError, DatePipe, DecimalPipe],
+  imports: [FormsModule, MatButtonModule, MatCheckboxModule, MatFormFieldModule, MatInputModule, MatSelectModule, FieldError, TimePipe],
   template: `
     <section class="jc-card" data-testid="rule-form">
       <h2>{{ title() }}</h2>
@@ -190,11 +189,11 @@ function stepText(step: string): string {
           @if (unit()) { <div class="jc-muted jc-small" data-testid="rule-unit">Unit: {{ unit() }}</div> }</div>
         <div class="jc-field"><mat-form-field subscriptSizing="dynamic" class="jc-field-sm"><mat-label>Recovery threshold</mat-label><input matInput type="number" step="any" name="recoveryThreshold" [(ngModel)]="f.recoveryThreshold" (ngModelChange)="touch('recoveryThreshold')" [disabled]="ro()" [attr.aria-invalid]="bad('recoveryThreshold')" [attr.aria-describedby]="bad('recoveryThreshold') ? 'err-recoveryThreshold' : null"></mat-form-field><jc-field-error field="recoveryThreshold" [messages]="msgs('recoveryThreshold')" /></div>
         <div class="jc-field"><mat-form-field subscriptSizing="dynamic" class="jc-field-sm"><mat-label>Minimum samples</mat-label><input matInput type="number" name="minimumSamples" [(ngModel)]="f.minimumSamples" (ngModelChange)="touch('minimumSamples')" [disabled]="ro()" [attr.aria-invalid]="bad('minimumSamples')" [attr.aria-describedby]="bad('minimumSamples') ? 'err-minimumSamples' : null"></mat-form-field><jc-field-error field="minimumSamples" [messages]="msgs('minimumSamples')" /></div>
-        <div class="jc-field"><mat-form-field subscriptSizing="dynamic" class="jc-field-sm"><mat-label>Every (s)</mat-label><input matInput type="number" name="schedule" [(ngModel)]="f.scheduleSeconds" (ngModelChange)="touch('schedule')" [disabled]="ro()" [attr.aria-invalid]="bad('schedule')" [attr.aria-describedby]="bad('schedule') ? 'err-schedule' : null"></mat-form-field><jc-field-error field="schedule" [messages]="msgs('schedule')" /></div>
-        <div class="jc-field"><mat-form-field subscriptSizing="dynamic" class="jc-field-sm"><mat-label>Window (s)</mat-label><input matInput type="number" name="window" [(ngModel)]="f.windowSeconds" (ngModelChange)="touch('window')" [disabled]="ro()" [attr.aria-invalid]="bad('window')" [attr.aria-describedby]="bad('window') ? 'err-window' : null"></mat-form-field><jc-field-error field="window" [messages]="msgs('window')" /></div>
-        <div class="jc-field"><mat-form-field subscriptSizing="dynamic" class="jc-field-sm"><mat-label>Fire after (s)</mat-label><input matInput type="number" name="for" [(ngModel)]="f.forSeconds" (ngModelChange)="touch('forDuration')" [disabled]="ro()" [attr.aria-invalid]="bad('forDuration')" [attr.aria-describedby]="bad('forDuration') ? 'err-forDuration' : null"></mat-form-field><jc-field-error field="forDuration" [messages]="msgs('forDuration')" /></div>
-        <div class="jc-field"><mat-form-field subscriptSizing="dynamic" class="jc-field-sm"><mat-label>Recover after (s)</mat-label><input matInput type="number" name="recovery" [(ngModel)]="f.recoverySeconds" (ngModelChange)="touch('recoveryDuration')" [disabled]="ro()" [attr.aria-invalid]="bad('recoveryDuration')" [attr.aria-describedby]="bad('recoveryDuration') ? 'err-recoveryDuration' : null"></mat-form-field><jc-field-error field="recoveryDuration" [messages]="msgs('recoveryDuration')" /></div>
-        <div class="jc-field"><mat-form-field subscriptSizing="dynamic" class="jc-field-sm"><mat-label>Cooldown (s)</mat-label><input matInput type="number" name="cooldown" [(ngModel)]="f.cooldownSeconds" (ngModelChange)="touch('cooldown')" [disabled]="ro()" [attr.aria-invalid]="bad('cooldown')" [attr.aria-describedby]="bad('cooldown') ? 'err-cooldown' : null"></mat-form-field><jc-field-error field="cooldown" [messages]="msgs('cooldown')" /></div>
+        <div class="jc-field"><mat-form-field subscriptSizing="dynamic" class="jc-field-sm"><mat-label>Every (s)</mat-label><input matInput type="number" name="schedule" [(ngModel)]="f.scheduleSeconds" (ngModelChange)="touch('schedule')" [disabled]="ro()" [attr.aria-invalid]="bad('schedule')" [attr.aria-describedby]="bad('schedule') ? 'err-schedule' : null"></mat-form-field><jc-field-error field="schedule" [messages]="msgs('schedule')" /><div class="jc-muted jc-small" data-testid="rule-readout-schedule">{{ readout(f.scheduleSeconds) }}</div></div>
+        <div class="jc-field"><mat-form-field subscriptSizing="dynamic" class="jc-field-sm"><mat-label>Window (s)</mat-label><input matInput type="number" name="window" [(ngModel)]="f.windowSeconds" (ngModelChange)="touch('window')" [disabled]="ro()" [attr.aria-invalid]="bad('window')" [attr.aria-describedby]="bad('window') ? 'err-window' : null"></mat-form-field><jc-field-error field="window" [messages]="msgs('window')" /><div class="jc-muted jc-small" data-testid="rule-readout-window">{{ readout(f.windowSeconds) }}</div></div>
+        <div class="jc-field"><mat-form-field subscriptSizing="dynamic" class="jc-field-sm"><mat-label>Fire after (s)</mat-label><input matInput type="number" name="for" [(ngModel)]="f.forSeconds" (ngModelChange)="touch('forDuration')" [disabled]="ro()" [attr.aria-invalid]="bad('forDuration')" [attr.aria-describedby]="bad('forDuration') ? 'err-forDuration' : null"></mat-form-field><jc-field-error field="forDuration" [messages]="msgs('forDuration')" /><div class="jc-muted jc-small" data-testid="rule-readout-for">{{ readout(f.forSeconds) }}</div></div>
+        <div class="jc-field"><mat-form-field subscriptSizing="dynamic" class="jc-field-sm"><mat-label>Recover after (s)</mat-label><input matInput type="number" name="recovery" [(ngModel)]="f.recoverySeconds" (ngModelChange)="touch('recoveryDuration')" [disabled]="ro()" [attr.aria-invalid]="bad('recoveryDuration')" [attr.aria-describedby]="bad('recoveryDuration') ? 'err-recoveryDuration' : null"></mat-form-field><jc-field-error field="recoveryDuration" [messages]="msgs('recoveryDuration')" /><div class="jc-muted jc-small" data-testid="rule-readout-recovery">{{ readout(f.recoverySeconds) }}</div></div>
+        <div class="jc-field"><mat-form-field subscriptSizing="dynamic" class="jc-field-sm"><mat-label>Cooldown (s)</mat-label><input matInput type="number" name="cooldown" [(ngModel)]="f.cooldownSeconds" (ngModelChange)="touch('cooldown')" [disabled]="ro()" [attr.aria-invalid]="bad('cooldown')" [attr.aria-describedby]="bad('cooldown') ? 'err-cooldown' : null"></mat-form-field><jc-field-error field="cooldown" [messages]="msgs('cooldown')" /><div class="jc-muted jc-small" data-testid="rule-readout-cooldown">{{ readout(f.cooldownSeconds) }}</div></div>
         <div class="jc-field"><mat-checkbox name="enabled" [(ngModel)]="f.enabled" (ngModelChange)="touch('enabled')" [disabled]="ro()" [attr.aria-describedby]="bad('enabled') ? 'err-enabled' : null">Enabled</mat-checkbox><jc-field-error field="enabled" [messages]="msgs('enabled')" /></div>
         @if (rule() && !ro()) { <p class="jc-muted jc-small jc-form-actions">Disabling this rule, or changing its template or scope, resolves its open alerts: nothing would be watching them any more.</p> }
         @if (summary()) { <p class="jc-error jc-small jc-form-actions" role="alert" data-testid="rule-error">{{ summary() }}</p> }
@@ -216,10 +215,10 @@ function stepText(step: string): string {
               @for (s of r.subjects; track s.subjectKey; let i = $index) {
                 <li class="jc-preview-subject" [attr.data-testid]="'rule-preview-subject-' + i">
                   <strong>{{ s.subjectKey }}</strong><span class="jc-muted"> · {{ s.subjectType }}</span>:
-                  would fire {{ s.wouldFire }}, open {{ s.wouldOpen }}, {{ s.breaches }} over the threshold, {{ s.noData }} without data@if (s.firstFiredAt) {, first at {{ s.firstFiredAt | date: 'MMM d, HH:mm' }} }.
-                  @if (s.last !== null) { <span class="jc-muted">Last {{ value(s.last, r.unit) }}@if (s.min !== null) {, lowest {{ value(s.min, r.unit) }}}@if (s.max !== null) {, highest {{ value(s.max, r.unit) }}}.</span> }
+                  would fire {{ s.wouldFire }}, open {{ s.wouldOpen }}, {{ s.breaches }} over the threshold, {{ s.noData }} without data@if (s.firstFiredAt) {, first at {{ s.firstFiredAt | jcTime }} }.
+                  @if (s.last !== null) { <span class="jc-muted">Last {{ value(s.last, unitOf()) }}@if (s.min !== null) {, lowest {{ value(s.min, unitOf()) }}}@if (s.max !== null) {, highest {{ value(s.max, unitOf()) }}}.</span> }
                   @for (d of detail(s); track d[0]) { <span class="jc-muted"> {{ d[0] }} {{ d[1] }}.</span> }
-                  <div class="jc-strip" role="img" [attr.aria-label]="s.breaches + ' of ' + s.points.length + ' points over the threshold'">@for (p of s.points; track p.at) { <i [class]="'jc-pv-' + p.condition.toLowerCase()" [attr.title]="(p.at | date: 'MMM d, HH:mm') + ': ' + (p.value === null ? 'no data' : (p.value | number: '1.0-3')) + ', ' + p.condition"></i> }</div>
+                  <div class="jc-strip" role="img" [attr.aria-label]="s.breaches + ' of ' + s.points.length + ' points over the threshold'">@for (p of s.points; track p.at) { <i [class]="'jc-pv-' + p.condition.toLowerCase()" [attr.title]="(p.at | jcTime) + ': ' + (p.value === null ? 'no data' : value(p.value, unitOf())) + ', ' + p.condition"></i> }</div>
                 </li>
               }
             </ol>
@@ -445,10 +444,11 @@ export class RuleEditor {
     const local = this.invalid(true);
     if (Object.keys(local).length) { this.mark(local, ''); return; }
     const sent = this.edits();
+    const template = this.f.template;
     this.previewing.set(true);
     this.reset();
     this.api.previewRule(this.body()).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: r => { this.previewing.set(false); this.result.set(r); this.resultEdits.set(sent); },
+      next: r => { this.previewing.set(false); this.resultTemplate = template; this.result.set(r); this.resultEdits.set(sent); },
       error: e => { this.previewing.set(false); this.fail(e, true); },
     });
   }
@@ -460,11 +460,18 @@ export class RuleEditor {
     return (fired > 0 ? `Would have fired ${plural(fired, 'time')} on ${plural(on, 'subject')}, ${step}.` : `Would not have fired in the last 24 hours, ${step}.`);
   }
   protected detail(s: PreviewSubject): [string, string][] { return Object.entries(s.lastDetail ?? {}).filter(([k]) => k.toLowerCase() !== 'unit'); }
-  /** A preview value with its unit once: bytes and seconds humanised, other units after the number. */
-  protected value(v: number, unit: string | null | undefined): string {
-    if (unit === 'By') return formatBytes(v);
-    if (unit === 's') return formatDuration(v * 1000);
-    const n = formatNumber(v, 'en-US', '1.0-3');
-    return unit ? `${n} ${unit}` : n;
+  /** A preview value with its unit once: a ratio as a percentage, bytes and durations humanised, other units after the number. */
+  protected value(v: number, unit: ValueUnit): string { return formatValue(v, unit); }
+  /** The unit of the shown preview: its template's (a ratio, milliseconds, a count) or, for MetricThreshold and any unknown template, the metric's own. */
+  protected unitOf(): ValueUnit {
+    const r = this.result();
+    return r ? templateUnit(this.resultTemplate, r.unit) ?? r.unit : null;
+  }
+  private resultTemplate = '';
+  /** A seconds field in words ("2 m 00 s"), beside it; an empty or invalid field has none. */
+  protected readout(seconds: number | null | undefined): string {
+    this.edits();
+    if (typeof seconds !== 'number' || !Number.isFinite(seconds)) return '';
+    return seconds === 0 ? '0 s' : formatDuration(seconds * 1000);
   }
 }
