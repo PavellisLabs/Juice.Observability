@@ -59,6 +59,11 @@ const pick = async (page, name, option) => {
   await page.locator('mat-option', { hasText: new RegExp(`^\\s*${option}\\s*$`) }).first().click();
 };
 const fill = (page, name, value) => form(page).locator(`input[name=${name}]`).fill(String(value));
+// A duration field is a number and a unit (UX2 R): this types seconds, whatever unit it showed.
+const fillSeconds = async (page, name, seconds) => {
+  await form(page).locator(`.jc-duration-field:has(input[name=${name}]) select`).selectOption('s');
+  await fill(page, name, seconds);
+};
 const fieldError = (page, field) => form(page).locator(`[data-testid=rule-field-error][data-field=${field}]`);
 const noOverflow = async (page, what) => {
   const o = await page.evaluate(() => {
@@ -166,7 +171,7 @@ const alice = await signIn(browser, 'alice', problems, onError('alice'));
     await fill(alice, 'threshold', 1000);
   });
   await s('field-error-under-its-field', async () => {
-    await fill(alice, 'window', 1);
+    await fillSeconds(alice, 'window', 1);
     await alice.getByTestId('rule-preview').click();
     const err = fieldError(alice, 'window');
     await err.first().waitFor({ timeout: 20000 });
@@ -186,7 +191,7 @@ const alice = await signIn(browser, 'alice', problems, onError('alice'));
     expect(await getRule() === null, 'the Window=1 save created the rule');
   });
   await s('save', async () => {
-    await fill(alice, 'window', 300);
+    await fillSeconds(alice, 'window', 300);
     await alice.getByTestId('rule-save').click();
     await alice.getByTestId(`rule-edit-${key}`).waitFor({ timeout: 15000 });
     const r = await getRule();

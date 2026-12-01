@@ -1,28 +1,31 @@
 import { LinkPipe } from '../core/options';
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { apiResource } from '../shared/resource';
 import { RouterLink } from '@angular/router';
 import { Subscription, distinctUntilChanged, forkJoin, map, skip } from 'rxjs';
+import { InlineConfirm, afterReload } from '../shared/confirm';
 import { LoadError } from '../shared/load-error';
+import { SeverityBadge } from '../shared/severity';
 import { ApiService } from '../core/api.service';
 import { ContextService } from '../core/context.service';
 import { MetricInfo, Rule } from '../core/models';
-import { TimeText, formatSpan, formatValue, templateUnit } from '../shared/format';
+import { TimeText, formatSpan, formatValue, templateLabel, templateUnit } from '../shared/format';
 import { ConsoleRoles, NeedsRole } from '../shared/roles';
 import { ContextBar } from '../shared/ui';
-import { loadErrorText } from '../shared/telemetry';
+import { loadErrorText, problemText } from '../shared/telemetry';
 import { RuleEditor, TEMPLATES } from './rule-editor';
 
 /**
  * Rules and their current state (Console requirements §14); admins change them, everyone else views. They stay typed templates (D5): this page never
  * takes a query. A rule in the deployment's file, or the platform's own for an SLO, is shown but changed elsewhere. The form is {@link RuleEditor}.
+ * An admin can also stop evaluating a rule (Disable, after a question: its open alerts close) and resume it (Enable) from its row.
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [LinkPipe, RouterLink, MatButtonModule, MatProgressBarModule, ContextBar, TimeText, NeedsRole, RuleEditor, LoadError],
+  imports: [LinkPipe, RouterLink, MatButtonModule, MatProgressBarModule, ContextBar, TimeText, NeedsRole, RuleEditor, LoadError, SeverityBadge, InlineConfirm],
   template: `
     <jc-context-bar>
       <h1>Rules</h1>
@@ -32,20 +35,21 @@ import { RuleEditor, TEMPLATES } from './rule-editor';
     </jc-context-bar>
     @if (data.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
     @if (data.error()) { <jc-load-error what="rules" [detail]="error()" (retry)="data.reload()" /> }
+    @if (actionError()) { <p class="jc-error" role="alert" data-testid="rule-action-error">{{ actionError() }}</p> }
     @if (open(); as o) {
       @for (e of [o]; track e.id) {
         <jc-rule-editor [rule]="o.rule" [templates]="templates()" [packs]="data.value()?.packs ?? []" (saved)="saved()" (closed)="close()" />
       }
     }
     <table class="jc-table" data-testid="rules">
-      <thead><tr><th>Rule</th><th>Template</th><th>Severity</th><th>Threshold</th><th>Recovery</th><th>Wait</th><th>Open alerts</th><th>Last evaluation</th><th></th></tr></thead>
+      <thead><tr><th>Rule</th><th>Template</th><th>Severity</th><th>Threshold</th><th>Recovery</th><th>Wait</th><th>Open alerts</th><th>Last evaluation</th><th><span class="jc-sr-only">Actions</span></th></tr></thead>
       <tbody>
         @for (r of rows(); track r.key) {
           <tr [class.jc-muted]="!r.enabled">
             <td><strong>{{ r.name }}</strong><div class="jc-muted jc-small">{{ r.key }}@if (!r.enabled) { · disabled }@if (r.managedBy === 'config') { · from the rules file }@if (r.managedBy === 'platform') { · the platform's, for SLOs }</div>
               @if (r.quiet) { <div class="jc-error jc-small" [attr.data-testid]="'rule-quiet-' + r.key">Never observes: {{ r.quiet }}.</div> }</td>
-            <td>{{ r.template }}</td>
-            <td>{{ r.severity }}</td>
+            <td [attr.title]="r.template">{{ label(r.template) }}</td>
+            <td><jc-severity [severity]="r.severity" /></td>
             <td>{{ number(r, 'threshold') }}</td>
             <td>{{ number(r, 'recoveryThreshold') }}</td>
             <td>{{ span(r.definition['forDuration']) }}</td>
@@ -58,8 +62,22 @@ import { RuleEditor, TEMPLATES } from './rule-editor';
             <td class="jc-row-actions">
               @if (r.managedBy === 'api' && admin()) { <button mat-button type="button" [attr.data-testid]="'rule-edit-' + r.key" [disabled]="data.isLoading()" (click)="edit(r)">Change</button> }
               @else { <button mat-button type="button" [attr.data-testid]="'rule-view-' + r.key" [disabled]="data.isLoading()" (click)="edit(r)">View</button> }
+              @if (r.managedBy === 'api') {
+                @if (r.enabled) {
+                  <jc-confirm label="Disable" [question]="'Stop evaluating ' + r.name + '?'" [testid]="'rule-disable-' + r.key" [busy]="toggling().includes(r.key)"
+                    [disabled]="!admin()" [describedBy]="admin() ? null : 'rule-new-needs'" (confirmed)="setEnabled(r, false)" />
+                } @else {
+                  <button mat-stroked-button type="button" [attr.data-testid]="'rule-enable-' + r.key" [disabled]="!admin() || toggling().includes(r.key) || !!packOff(r)"
+                    [attr.aria-describedby]="!admin() ? 'rule-new-needs' : packOff(r) ? 'rule-pack-off-' + r.key : null" (click)="setEnabled(r, true)">Enable</button>
+                  @if (packOff(r); as pack) { <div class="jc-muted jc-small" [id]="'rule-pack-off-' + r.key" [attr.data-testid]="'rule-pack-off-' + r.key">The {{ pack }} signal pack is off.</div> }
+                }
+              }
             </td>
           </tr>
+        } @empty {
+          @if (data.hasValue() && !switching()) {
+            <tr><td colspan="9" class="jc-muted" data-testid="rules-empty">No rules yet. {{ admin() ? 'New rule starts from a template.' : 'An admin creates rules.' }}</td></tr>
+          }
         }
       </tbody>
     </table>`,
@@ -68,7 +86,19 @@ export class RulesPage {
   protected readonly ctx = inject(ContextService);
   private readonly api = inject(ApiService);
   private readonly roles = inject(ConsoleRoles);
+  private readonly injector = inject(Injector);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   protected readonly admin = () => this.roles.has('admin');
+  /** The rules whose enable or disable is in flight: one row's doesn't block another's. */
+  protected readonly toggling = signal<readonly string[]>([]);
+  protected readonly actionError = signal('');
+  /** True from a tenant switch until the new tenant's rules are read: no row of the old tenant shows meanwhile. */
+  protected readonly switching = signal(false);
+  /** Counts tenant switches: an answer to a request made under an earlier tenant is not applied to this one. */
+  private generation = 0;
+  /** The control the form was opened from, so closing it puts focus back there. */
+  private openedFrom = 'rule-new';
   /** The form that is open, if any: a new rule or one of the list's. `id` is new for each opening, so the form starts from scratch every time. */
   protected readonly open = signal<{ id: number; rule: Rule | null } | null>(null);
   private opened = 0;
@@ -95,7 +125,7 @@ export class RulesPage {
   });
   protected readonly rows = computed(() => {
     const d = this.data.value();
-    if (!d) return [];
+    if (!d || this.switching()) return [];
     const open = [...d.firing, ...d.pending];
     return d.rules.map(r => {
       const mine = open.filter(a => a.rule === r.key);
@@ -106,9 +136,21 @@ export class RulesPage {
 
   constructor() {
     this.readCatalog();
-    inject(DestroyRef).onDestroy(() => this.catalogRead?.unsubscribe());
-    // A different tenant starts afresh: nothing drafted, previewed or refused for the last one stays on screen.
-    this.api.tenant$.pipe(map(t => t.id), distinctUntilChanged(), skip(1), takeUntilDestroyed()).subscribe({ next: () => { this.close(); this.catalog.set([]); this.readCatalog(); this.data.reload(); }, error: e => { if ((e as { status?: number })?.status !== 403) throw e; /* no role (403): the page's own read shows the refusal */ } });
+    this.destroyRef.onDestroy(() => this.catalogRead?.unsubscribe());
+    // A different tenant starts afresh: nothing drafted, previewed or refused for the last one stays on screen, and none of its rows until the new list is in.
+    this.api.tenant$.pipe(map(t => t.id), distinctUntilChanged(), skip(1), takeUntilDestroyed()).subscribe({
+      next: () => {
+        this.generation++;
+        this.toggling.set([]);
+        this.actionError.set('');
+        this.switching.set(true);
+        this.close(false);
+        this.catalog.set([]);
+        this.readCatalog();
+        afterReload(this.data, this.injector, () => this.switching.set(false));
+      },
+      error: e => { if ((e as { status?: number })?.status !== 403) throw e; /* no role (403): the page's own read shows the refusal */ },
+    });
   }
 
   /** A threshold (or, given `value`, a value of the rule) in its template's unit: 0.05 of an ErrorRate is "5 %", not "0.05". */
@@ -119,6 +161,9 @@ export class RulesPage {
     return formatValue(typeof v === 'number' ? v : null, templateUnit(r.template, unit));
   }
   protected span(value: unknown): string { return formatSpan(value); }
+  protected label(template: string): string { return templateLabel(template); }
+  /** The signal pack a rule's template reads that this deployment has switched off, if any: such a rule can only be disabled, so Enable is not offered. */
+  protected packOff(r: Rule): string | null { return this.data.value()?.packs.find(p => !p.enabled && p.ruleTemplates.includes(r.template))?.name ?? null; }
 
   private readCatalog() {
     this.catalogRead?.unsubscribe();
@@ -126,9 +171,45 @@ export class RulesPage {
       .subscribe({ next: page => this.catalog.set(page.items ?? []), error: () => this.catalog.set([]) });
   }
 
-  protected startNew() { if (this.admin()) this.show(null); }
-  protected edit(rule: Rule) { this.show(rule); }
-  private show(rule: Rule | null) { this.open.set({ id: ++this.opened, rule }); }
-  protected close() { this.open.set(null); }
-  protected saved() { this.close(); this.data.reload(); }
+  /**
+   * Stops or resumes evaluating an API-managed rule: the rule's own definition with only `enabled` changed, sent with the etag it was read with (the API answers
+   * 412 if the rule changed since). Only an admin (the API decides too). A second call for the same row is ignored until the list has reloaded, and an answer
+   * to a request made before a tenant switch is dropped.
+   */
+  protected setEnabled(r: Rule, enabled: boolean) {
+    if (!this.admin() || r.managedBy !== 'api' || this.toggling().includes(r.key)) return;
+    const generation = this.generation;
+    this.toggling.update(t => [...t, r.key]);
+    this.actionError.set('');
+    const done = () => this.toggling.update(t => t.filter(k => k !== r.key));
+    const settled = () => { if (generation === this.generation) afterReload(this.data, this.injector, done); };
+    this.api.updateRule(r.key, { ...r.definition, enabled }, r.etag).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: settled,
+      error: e => {
+        if (generation !== this.generation) return;
+        const status = (e as { status?: number }).status;
+        this.actionError.set(status === 412 ? `${r.name}: changed since you loaded it. The list is reloaded; check it and try again.`
+          : status === 403 ? 'Changing a rule needs the admin role.' : problemText(e));
+        settled();
+      },
+    });
+  }
+
+  protected startNew() { if (this.admin()) this.show(null, 'rule-new'); }
+  protected edit(rule: Rule) { this.show(rule, rule.managedBy === 'api' && this.admin() ? `rule-edit-${rule.key}` : `rule-view-${rule.key}`); }
+  private show(rule: Rule | null, from: string) { this.openedFrom = from; this.open.set({ id: ++this.opened, rule }); }
+  /** Closes the form and puts focus back on the control that opened it (not after a tenant switch: that control may not be there). */
+  protected close(refocus = true) {
+    const wasOpen = this.open() !== null;
+    this.open.set(null);
+    if (refocus && wasOpen) this.focusOpener();
+  }
+  private focusOpener() {
+    afterNextRender(() => {
+      const root = this.host.nativeElement;
+      (root.querySelector<HTMLElement>(`[data-testid="${this.openedFrom}"]`) ?? root.querySelector<HTMLElement>('[data-testid="rule-new"]'))?.focus();
+    }, { injector: this.injector });
+  }
+  /** Saved: the form closes, the list reloads (its buttons are disabled meanwhile, so focus returns when it is in). */
+  protected saved() { this.open.set(null); afterReload(this.data, this.injector, () => this.focusOpener()); }
 }

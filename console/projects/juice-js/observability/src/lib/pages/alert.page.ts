@@ -9,10 +9,12 @@ import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { RouterLink } from '@angular/router';
 import { ApiService } from '../core/api.service';
 import { ContextService } from '../core/context.service';
-import { ReasonPipe, TimePipe, TimeText } from '../shared/format';
+import { ReasonPipe, TimePipe, TimeText, formatValue, templateUnit } from '../shared/format';
+import { EvidenceRow, evidenceRows } from '../shared/evidence';
+import { SeverityBadge } from '../shared/severity';
 import { ConsoleRoles, NeedsRole } from '../shared/roles';
 import { LoadError } from '../shared/load-error';
-import { ContextBar, HealthBadge, KeyValueTable } from '../shared/ui';
+import { ContextBar, HealthBadge } from '../shared/ui';
 import { loadErrorText, problemText } from '../shared/telemetry';
 import { ModuleSlots } from '../modules/module-slots';
 import { EvidenceSections } from '../shared/evidence-sections';
@@ -24,7 +26,7 @@ import { EvidenceSections } from '../shared/evidence-sections';
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [LinkPipe, RouterLink, FormsModule, MatButtonModule, MatFormFieldModule, MatInputModule, MatProgressBarModule,
-    ContextBar, HealthBadge, KeyValueTable, TimePipe, TimeText, ReasonPipe, ModuleSlots, EvidenceSections, LoadError, NeedsRole],
+    ContextBar, HealthBadge, SeverityBadge, TimePipe, TimeText, ReasonPipe, ModuleSlots, EvidenceSections, LoadError, NeedsRole],
   template: `
     <jc-context-bar>
       <a [routerLink]="['alerts'] | jcLink" [queryParams]="ctx.keep()" class="jc-crumb">Alerts</a><span class="jc-crumb-sep">›</span>
@@ -34,7 +36,7 @@ import { EvidenceSections } from '../shared/evidence-sections';
     @if (detail.error()) { <jc-load-error what="the alert" [detail]="error()" (retry)="detail.reload()" /> }
     @if (detail.value(); as d) {
       <div class="jc-summary">
-        <span class="jc-badge" [class.jc-health-unhealthy]="d.alert.severity === 'Critical'" [class.jc-health-degraded]="d.alert.severity === 'Warning'">{{ d.alert.severity }}</span>
+        <jc-severity [severity]="d.alert.severity" />
         <strong>{{ d.alert.state }}</strong>
         <span>{{ d.alert.subjectKey }}</span>
         @if (d.alert.noData) { <span class="jc-muted">no data at the last evaluation: state kept</span> }
@@ -70,7 +72,12 @@ import { EvidenceSections } from '../shared/evidence-sections';
         }
       }
       <div class="jc-grid-2">
-        <section class="jc-card"><h2>Evidence</h2><jc-kv [values]="d.evidence" /></section>
+        <section class="jc-card" data-testid="alert-evidence"><h2>Evidence</h2>
+          @if (evidence(d.evidence); as rows) {
+            @if (rows.length) { <table class="jc-kv"><tbody>@for (e of rows; track e.key) { <tr [attr.title]="e.key"><th>{{ e.label }}</th><td>{{ e.value }}</td></tr> }</tbody></table> }
+            @else { <p class="jc-muted">None</p> }
+          }
+        </section>
         <section class="jc-card">
           <h2>Subject health</h2>
           @for (h of d.subjectHealth; track h.subjectId + h.environment) {
@@ -83,14 +90,16 @@ import { EvidenceSections } from '../shared/evidence-sections';
         <h2>Around this alert</h2>
         @if (related.value(); as r) {
           <p class="jc-notice" data-testid="alert-related-note">{{ r.note }}</p>
-          <table class="jc-table"><tbody>
+          <table class="jc-table">
+            <thead><tr><th>When</th><th>What</th><th>Why it's related</th></tr></thead>
+            <tbody>
             @for (i of r.items; track i.type + i.id) {
               <tr>
                 <td class="jc-nowrap">{{ i.at | jcTime: 'second' }}</td>
                 <td><strong>{{ i.title }}</strong>@if (i.detail) { <div class="jc-muted jc-small">{{ i.detail }}</div> }</td>
-                <td class="jc-small"><ul class="jc-reasons">@for (x of i.reasons; track x.code) { <li>{{ x.text }} <span class="jc-muted">(+{{ x.points }})</span></li> }</ul></td>
+                <td class="jc-small"><ul class="jc-reasons">@for (x of i.reasons; track x.code) { <li>{{ x.text }} <span class="jc-muted">(weight {{ x.points }})</span></li> }</ul></td>
               </tr>
-            } @empty { <tr><td class="jc-muted">No changes or dependency health changes in the 2 hours before this alert.</td></tr> }
+            } @empty { <tr><td colspan="3" class="jc-muted">No changes or dependency health changes in the 2 hours before this alert.</td></tr> }
           </tbody></table>
           @if (d.alert.subjectId && d.alert.subjectType === 'service') {
             <a mat-stroked-button [routerLink]="['timeline'] | jcLink" [queryParams]="timelineLink(d.alert.subjectId, d.alert.environment, r.breachStartedAt)">Open the timeline</a>
@@ -98,6 +107,7 @@ import { EvidenceSections } from '../shared/evidence-sections';
         }
         @if (related.error()) { <jc-load-error what="what happened around this alert" [detail]="relatedError()" (retry)="related.reload()" /> }
       </section>
+      <jc-module-slots kind="alert" placement="related" [subjectId]="id()" />
       <section class="jc-card" data-testid="alert-notifications">
         <h2>Notifications</h2>
         @if (notifications.value(); as n) {
@@ -110,9 +120,11 @@ import { EvidenceSections } from '../shared/evidence-sections';
       </section>
       <section class="jc-card">
         <h2>History</h2>
-        <table class="jc-table"><tbody>
+        <table class="jc-table" data-testid="alert-history">
+          <thead><tr><th>When</th><th>Change</th><th>Reason</th><th>Value</th></tr></thead>
+          <tbody>
           @for (t of d.history; track t.at + t.to) {
-            <tr><td>{{ t.at | jcTime: 'second' }}</td><td>{{ t.from ?? '—' }} → <strong>{{ t.to }}</strong></td><td>{{ t.reason | reason }}</td><td>{{ t.value ?? '—' }}</td></tr>
+            <tr><td>{{ t.at | jcTime: 'second' }}</td><td>{{ t.from ?? '—' }} → <strong>{{ t.to }}</strong></td><td>{{ t.reason | reason }}</td><td>{{ historyValue(d.evidence, t.value) }}</td></tr>
           }
         </tbody></table>
       </section>
@@ -151,6 +163,12 @@ export class AlertPage {
   private readonly links = inject(ObservabilityLinks);
   /** The admin page of the alert's correlation: an external link or a route, as the host mounted the pages. */
   protected correlation(key: string) { const l = this.links.correlation(key); return l ? { href: 'href' in l ? l.href : null, route: 'route' in l ? l.route : [] } : null; }
+  /** The evidence as rows a person reads (the rule's template by name, numbers with their unit, times with their zone); the API's key is each row's title. */
+  protected evidence(evidence: Record<string, string>): EvidenceRow[] { return evidenceRows(evidence); }
+  /** A history value in the rule's unit; no value is a dash, not zero. */
+  protected historyValue(evidence: Record<string, string>, value: number | null): string {
+    return formatValue(value, templateUnit(evidence['template'] ?? '', null));
+  }
   incidentLink(alert: string, rule: string, subject: string) { return this.ctx.keep({ alert, title: `${rule} on ${subject}` }); }
 
   /** The instance an integration alert is about: its subject key is <c>integration:&lt;id&gt;</c> (32 hex digits), anything else gives no link. */

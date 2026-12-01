@@ -1,7 +1,8 @@
+import { ChangeDetectorRef, ErrorHandler } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
-import { BehaviorSubject, EMPTY, Observable, Subject, of, throwError, timer } from 'rxjs';
+import { BehaviorSubject, EMPTY, Observable, Subject, config, of, throwError, timer } from 'rxjs';
 import { switchMap } from 'rxjs/operators';
 import { AlertDetail, ApiService, OBSERVABILITY_CAN_ADMIN, OBSERVABILITY_CAN_OPERATE, OBSERVABILITY_OPTIONS } from '@juice-js/observability';
 import { AlertPage } from '../../projects/juice-js/observability/src/lib/pages/alert.page';
@@ -23,6 +24,7 @@ const btn = (f: Fx, testid: string) => q(f, testid) as HTMLButtonElement;
 
 function setup(api: Handlers, role: 'viewer' | 'operator' = 'operator', extra: Record<string, unknown> = {}) {
   const calls: Calls = {};
+  const errors: unknown[] = [];
   const fake = new Proxy({ ...extra }, {
     get: (target, name: string) => name in target ? (target as Record<string, unknown>)[name] : (...args: unknown[]) => {
       (calls[name] ??= []).push(args);
@@ -36,11 +38,12 @@ function setup(api: Handlers, role: 'viewer' | 'operator' = 'operator', extra: R
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     providers: [provideRouter([]), provideNoopAnimations(), { provide: ApiService, useValue: fake }, { provide: IncidentAssignmentApi, useValue: assignment },
+      { provide: ErrorHandler, useValue: { handleError: (e: unknown) => errors.push(e) } },
       { provide: OBSERVABILITY_CAN_OPERATE, useValue: () => role === 'operator' },
       { provide: OBSERVABILITY_CAN_ADMIN, useValue: () => false },
       { provide: OBSERVABILITY_OPTIONS, useValue: { apiBase: '', basePath: '/', notificationsLink: null } }],
   });
-  return { calls, assignCalls };
+  return { calls, assignCalls, errors };
 }
 
 const alertDetail = (extra: Record<string, unknown> = {}, state = 'Firing') => ({
@@ -172,6 +175,11 @@ describe('viewer controls (UX1 B)', () => {
     await flush(fixture);
     expect(btn(fixture, 'incident-save').disabled).toBe(false);
     operator = false;
+    // The page re-reads the role when it renders again (the token is read on every check, not once).
+    fixture.componentRef.injector.get(ChangeDetectorRef).markForCheck();
+    await flush(fixture);
+    expect(btn(fixture, 'incident-save').disabled).toBe(true);
+    expect(fixture.nativeElement.querySelector(`#${btn(fixture, 'incident-save').getAttribute('aria-describedby')}`)!.textContent).toContain(REASON);
     (q(fixture, 'incident-form') as HTMLFormElement).dispatchEvent(new Event('submit'));
     await flush(fixture);
     expect(calls['createIncident']).toBeUndefined();
@@ -265,8 +273,17 @@ describe('silence scope (UX1 B)', () => {
   });
 
   it('a user with no tenant (the tenant lookup fails) gets the page without an unhandled error', async () => {
-    const { fixture } = await openSilences('viewer', {}, { rule: 'error-rate', service: 'shop' }, { tenant$: throwError(() => ({ status: 403 })) });
-    expect(q(fixture, 'silence-scope')).not.toBeNull();
+    // An rxjs error nobody handled is passed to this hook (instead of being thrown on a timer, where it would only fail the whole run).
+    const unhandled: unknown[] = [];
+    config.onUnhandledError = e => unhandled.push(e);
+    try {
+      const { fixture, errors } = await openSilences('viewer', {}, { rule: 'error-rate', service: 'shop' }, { tenant$: throwError(() => ({ status: 403 })) });
+      await pause(60);   // an unhandled rxjs error is thrown on a timer
+      await flush(fixture);
+      expect(q(fixture, 'silence-scope')).not.toBeNull();
+      expect(errors).toEqual([]);
+      expect(unhandled).toEqual([]);
+    } finally { config.onUnhandledError = null; }
   });
 
   it('a silence made before rule scoping (no rule keys) displays unchanged', async () => {

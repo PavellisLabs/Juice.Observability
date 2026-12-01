@@ -17,13 +17,14 @@ import { OBSERVABILITY_OPTIONS } from '../core/options';
 import { TimePipe } from '../shared/format';
 import { apiResource } from '../shared/resource';
 import { ConsoleRoles, NeedsRole } from '../shared/roles';
+import { SeverityBadge } from '../shared/severity';
 import { loadErrorText, problemText } from '../shared/telemetry';
 import { ContextBar } from '../shared/ui';
 
 /** Operational work grouped across alerts: what's being handled, by state, and starting a new one, usually from an alert. */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [LinkPipe, RouterLink, TimePipe, FormsModule, MatButtonModule, MatCheckboxModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, MatSelectModule, ContextBar, LoadError, NeedsRole],
+  imports: [LinkPipe, RouterLink, TimePipe, FormsModule, MatButtonModule, MatCheckboxModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, MatSelectModule, ContextBar, LoadError, NeedsRole, SeverityBadge],
   template: `
     <jc-context-bar>
       <h1>Incidents</h1>
@@ -59,14 +60,14 @@ import { ContextBar } from '../shared/ui';
         @for (i of incidents.value()?.items ?? []; track i.id) {
           <tr>
             <td><a [routerLink]="['incidents', i.id] | jcLink" [queryParams]="ctx.keep({ alert: null, title: null })">{{ i.title }}</a></td>
-            <td>{{ i.severity }}</td>
+            <td><jc-severity [severity]="i.severity" /></td>
             <td>{{ i.state }}</td>
             <td data-testid="incident-assignee-cell">{{ label(i) }}</td>
             <td class="jc-nowrap">{{ i.createdAt | jcTime }}</td>
             <td>{{ i.createdBy }}</td>
             <td class="jc-nowrap">{{ i.updatedAt | jcTime }}</td>
           </tr>
-        } @empty { @if (incidents.hasValue()) { <tr><td colspan="7" class="jc-muted">No incidents.</td></tr> } }
+        } @empty { @if (incidents.hasValue()) { <tr><td colspan="7" class="jc-muted" data-testid="incidents-empty">No incidents. Open one from an alert's page (Open an incident).</td></tr> } }
       </tbody>
     </table>`,
 })

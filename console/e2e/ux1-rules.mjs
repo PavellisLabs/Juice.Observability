@@ -70,6 +70,7 @@ const alice = await signIn(browser, 'alice', problems);
     await form.waitFor();
     expect((await alice.getByTestId('rule-readout-for').textContent()).trim() === '2 m 00 s', 'the Fire after readout');
     expect((await alice.getByTestId('rule-readout-window').textContent()).trim() === '5 m 00 s', 'the Window readout');
+    await form.locator('.jc-duration-field:has(input[name=window]) select').selectOption('s');   // Window is "5 min"; 90 seconds is typed with the unit s
     await form.locator('input[name=window]').fill('90');
     expect((await alice.getByTestId('rule-readout-window').textContent()).trim() === '1 m 30 s', 'the Window readout does not follow what is typed');
     await form.locator('input[name=window]').fill('');   // empty: no readout, and nothing throws

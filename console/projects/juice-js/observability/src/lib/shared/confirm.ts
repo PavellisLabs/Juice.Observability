@@ -1,10 +1,27 @@
-import { ChangeDetectionStrategy, Component, effect, input, output, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, EffectRef, Injector, afterNextRender, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
+
+/**
+ * Waits for a resource's reload to finish, then calls `done`: for a handler that keeps its in-flight flag until the list it changed is current again
+ * (so End now or Remove can't be clicked a second time while the old row is still shown). A resource that can't reload (no request) calls `done` at once.
+ */
+export function afterReload(resource: { reload(): boolean; isLoading(): boolean }, injector: Injector, done: () => void): void {
+  const started = resource.reload();
+  if (!started && !resource.isLoading()) { done(); return; }
+  let finished = false;
+  const ref: EffectRef = effect(() => {
+    if (resource.isLoading() || finished) return;
+    finished = true;
+    untracked(done);
+    queueMicrotask(() => ref.destroy());
+  }, { injector });
+}
 
 /**
  * A destructive action in two steps, in place: the button, then "<question> [Confirm] [Keep]". The parent runs the action on `confirmed`, sets `busy`
  * while it is in flight and clears it after. `confirmed` fires once per opening, so a double click is one request. The confirm closes when `busy` goes
- * from true to false, so a failure leaves the page's own error visible and the confirm closed.
+ * from true to false, so a failure leaves the page's own error visible and the confirm closed. A handler that returns without ever setting `busy` (a
+ * synchronous refusal) closes it too, at the next render, so it can't stay open with nothing happening.
  */
 @Component({
   selector: 'jc-confirm',
@@ -12,8 +29,13 @@ import { MatButtonModule } from '@angular/material/button';
   imports: [MatButtonModule],
   template: `
     @if (!open()) {
-      <button mat-stroked-button type="button" [attr.data-testid]="testid()" [disabled]="disabled() || busy()"
-        [attr.aria-describedby]="describedBy()" (click)="start()">{{ label() }}</button>
+      @if (primary()) {
+        <button mat-flat-button type="button" [attr.data-testid]="testid()" [disabled]="disabled() || busy()"
+          [attr.aria-describedby]="describedBy()" (click)="start()">{{ label() }}</button>
+      } @else {
+        <button mat-stroked-button type="button" [attr.data-testid]="testid()" [disabled]="disabled() || busy()"
+          [attr.aria-describedby]="describedBy()" (click)="start()">{{ label() }}</button>
+      }
     } @else {
       <span class="jc-confirm" role="group" [attr.aria-label]="label()">
         @if (question()) { <span class="jc-small">{{ question() }}</span> }
@@ -35,10 +57,13 @@ export class InlineConfirm {
   /** E.g. the user lacks the role: the first button is disabled. */
   readonly disabled = input(false);
   readonly describedBy = input<string | null>(null);
+  /** The first button is the page's one emphasised next step (a flat button) rather than a quiet one. */
+  readonly primary = input(false);
   /** The buttons' `data-testid`: `<testid>`, `<testid>-confirm`, `<testid>-keep`. */
   readonly testid = input.required<string>();
   readonly confirmed = output<void>();
 
+  private readonly injector = inject(Injector);
   protected readonly open = signal(false);
   private fired = false;
   private wasBusy = false;
@@ -54,6 +79,19 @@ export class InlineConfirm {
     });
   }
 
+  /** Whether the question is showing. */
+  isOpen(): boolean { return this.open(); }
+
+  /** Opens the question from the parent (a shortcut such as Esc); focus goes to Keep, the safe answer. */
+  ask(): void {
+    if (this.disabled() || this.busy() || this.open()) return;
+    this.start();
+    afterNextRender(() => (document.querySelector(`[data-testid="${this.testid()}-keep"]`) as HTMLElement | null)?.focus(), { injector: this.injector });
+  }
+
+  /** Closes the question without asking anything (Keep). */
+  dismiss(): void { this.keep(); }
+
   protected start() {
     if (this.disabled() || this.busy()) return;
     this.fired = false;
@@ -64,6 +102,8 @@ export class InlineConfirm {
     if (this.fired || this.busy() || this.disabled()) return;
     this.fired = true;
     this.confirmed.emit();
+    // The parent's busy flag reaches this input at the next render. If it still isn't set then, the handler did nothing (it refused, or failed at once): close.
+    afterNextRender(() => { if (this.open() && !this.busy() && !this.wasBusy) this.close(); }, { injector: this.injector });
   }
 
   protected keep() {
