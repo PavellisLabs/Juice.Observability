@@ -324,7 +324,7 @@ try {
   });
   await as('config-and-platform-rules-have-none', async () => {
     const others = allRules.filter(r => r.managedBy !== 'api');
-    if (!others.length) { console.log('skipped: the demo has no rule from the rules file or the platform'); return; }
+    if (!others.length) { console.log('note, skipped: the demo has no rule from the rules file or the platform'); return; }
     await alice.goto(`${base}/rules`);
     await alice.getByTestId(`rule-view-${others[0].key}`).waitFor({ timeout: 20000 });
     for (const r of others) {
