@@ -449,6 +449,28 @@ describe('Rules page (UX2 R)', () => {
       expect(q(fixture, 'rule-disable-mem-confirm')).toBeNull();
     });
 
+    it('after a 412 the list is read again and shows the current rule from the server, whose etag the next Disable sends', async () => {
+      let reads = 0;
+      const current = rule({ name: 'Memory (edited)', etag: 'etag-2' });
+      let attempt = 0;
+      const { fixture, calls } = await openRules('admin', () => page(reads++ === 0 ? [rule()] : [current]),
+        { updateRule: () => (attempt++ === 0 ? later(() => ({ status: 412, error: { title: 'Rule changed' } })) : of({})) });
+      btn(fixture, 'rule-disable-mem').click();
+      await flush(fixture);
+      btn(fixture, 'rule-disable-mem-confirm').click();
+      await flush(fixture);
+      await pause();
+      await flush(fixture);
+      await flush(fixture);
+      expect(text(q(fixture, 'rule-action-error'))).toContain('changed since you loaded it');
+      expect(text(fixture.nativeElement.querySelector('[data-testid="rules"] tbody tr'))).toContain('Memory (edited)');
+      btn(fixture, 'rule-disable-mem').click();
+      await flush(fixture);
+      btn(fixture, 'rule-disable-mem-confirm').click();
+      await flush(fixture);
+      expect((calls['updateRule'][1] as unknown[])[2]).toBe('etag-2');
+    });
+
     it('Enable sends no question: one PUT with enabled true', async () => {
       const { fixture, calls } = await openRules('admin', [rule({ enabled: false, definition: { ...DEFINITION, enabled: false } })], { updateRule: () => of({}) });
       btn(fixture, 'rule-enable-mem').click();
