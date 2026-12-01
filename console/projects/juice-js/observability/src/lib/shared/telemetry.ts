@@ -56,7 +56,7 @@ export function loadErrorText(error: unknown): string {
           <tbody>
             @for (t of rows(); track t.traceId) {
               <tr>
-                <td class="jc-nowrap"><jc-time [at]="t.startedAt" precision="second" /></td>
+                <td class="jc-nowrap"><jc-time [at]="t.startedAt" precision="millisecond" /></td>
                 <td><a [routerLink]="['traces', t.traceId] | jcLink" [queryParams]="ctx.keep()">{{ t.rootService }} · {{ t.rootOperation }}</a>
                   @if (t.services.length > 1) { <div class="jc-muted jc-small">{{ t.services.join(' → ') }}</div> }</td>
                 <td class="jc-nowrap"><span class="jc-bar" [style.width.px]="barWidth(t.durationMs)"></span>{{ t.durationMs | duration }}</td>
@@ -116,7 +116,7 @@ export class TraceTable {
           <tbody>
             @for (l of rows(); track $index) {
               <tr>
-                <td class="jc-nowrap"><jc-time [at]="l.timestamp" precision="second" /></td>
+                <td class="jc-nowrap"><jc-time [at]="l.timestamp" precision="millisecond" /></td>
                 <td><span class="jc-badge" [class]="severityClass(l.severityNumber)">{{ l.severity || l.severityNumber }}</span></td>
                 @if (!compact()) { <td class="jc-nowrap">{{ l.service }}@if (l.instance) {<div class="jc-muted jc-small">{{ l.instance }}</div>}</td> }
                 <td><pre class="jc-body">{{ l.body }}@if (l.bodyTruncated) {…}</pre></td>

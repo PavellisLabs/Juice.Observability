@@ -15,6 +15,8 @@ export function plainTraceId(text: string): string {
 /** 0.8 ms, 120 ms, 1.42 s, 2 m 05 s. */
 export function formatDuration(ms: number | null | undefined): string {
   if (ms === null || ms === undefined || Number.isNaN(ms)) return '—';
+  if (ms === 0) return '0 s';
+  if (ms < 0) return `-${formatDuration(-ms)}`;
   if (ms < 1) return `${ms.toFixed(2)} ms`;
   if (ms < 1000) return `${Math.round(ms * 10) / 10} ms`;
   if (ms < 60_000) return `${(ms / 1000).toFixed(2)} s`;
@@ -24,6 +26,7 @@ export function formatDuration(ms: number | null | undefined): string {
 
 export function formatBytes(bytes: number | null | undefined): string {
   if (bytes === null || bytes === undefined) return '—';
+  if (bytes < 0) return `-${formatBytes(-bytes)}`;
   const units = ['B', 'KB', 'MB', 'GB', 'TB', 'PB'];
   let value = bytes;
   let unit = 0;
@@ -106,12 +109,12 @@ function parseIso(iso: string): number {
  * "Nov 30, 20:50 GMT+7": en-US, 24 hours, the zone always shown, the year only when it isn't this year ("Dec 31 2025, 23:59:59 UTC"). Empty is '—'; text
  * that isn't a whole ISO timestamp is returned unchanged (the page renders it as text). `timeZone` is an IANA name; the browser's zone by default.
  */
-export function formatTime(iso: string | null | undefined, precision: 'minute' | 'second' = 'minute', timeZone?: string): string {
+export function formatTime(iso: string | null | undefined, precision: 'minute' | 'second' | 'millisecond' = 'minute', timeZone?: string): string {
   if (iso === null || iso === undefined || iso === '') return '—';
   if (!isIsoTimestamp(iso)) return iso;
   const at = new Date(parseIso(iso));
   const options: Intl.DateTimeFormatOptions = {
-    month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23', timeZoneName: 'short', timeZone,
+    month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', fractionalSecondDigits: 3, hourCycle: 'h23', timeZoneName: 'short', timeZone,
   };
   let parts: Record<string, string>;
   let thisYear: string;
@@ -123,13 +126,23 @@ export function formatTime(iso: string | null | undefined, precision: 'minute' |
     return iso;   // an unknown time zone name
   }
   const year = parts['year'] === thisYear ? '' : ` ${parts['year']}`;
-  const clock = `${parts['hour']}:${parts['minute']}${precision === 'second' ? `:${parts['second']}` : ''}`;
+  const clock = `${parts['hour']}:${parts['minute']}${precision === 'minute' ? '' : `:${parts['second']}`}${precision === 'millisecond' ? `.${parts['fractionalSecond']}` : ''}`;
   return `${parts['month']} ${parts['day']}${year}, ${clock} ${parts['timeZoneName']}`;
 }
 
 @Pipe({ name: 'jcTime' })
 export class TimePipe implements PipeTransform {
-  transform(iso: string | null | undefined, precision: 'minute' | 'second' = 'minute') { return formatTime(iso, precision); }
+  transform(iso: string | null | undefined, precision: 'minute' | 'second' | 'millisecond' = 'minute') { return formatTime(iso, precision); }
+}
+
+/** How long ago a time was, or `in 5 min` when it is still to come. */
+export function formatRelative(iso: string): string {
+  const s = Math.round((parseIso(iso) - Date.now()) / 1000);
+  if (s <= 0) return formatAgo(iso);
+  if (s < 60) return `in ${s} s`;
+  if (s < 3600) return `in ${Math.round(s / 60)} min`;
+  if (s < 86_400) return `in ${Math.round(s / 3600)} h`;
+  return `in ${Math.round(s / 86_400)} d`;
 }
 
 /**
@@ -144,11 +157,11 @@ export class TimePipe implements PipeTransform {
 export class TimeText {
   readonly at = input<string | null | undefined>();
   readonly mode = input<'absolute' | 'relative'>('absolute');
-  readonly precision = input<'minute' | 'second'>('minute');
+  readonly precision = input<'minute' | 'second' | 'millisecond'>('minute');
   protected readonly iso = computed(() => (isIsoTimestamp(this.at()) ? this.at()! : null));
-  protected readonly title = computed(() => (this.iso() ? formatTime(this.iso(), 'second') : null));
+  protected readonly title = computed(() => (this.iso() ? formatTime(this.iso(), this.precision() === 'millisecond' ? 'millisecond' : 'second') : null));
   protected readonly text = computed(() =>
-    this.mode() === 'relative' && this.iso() ? formatAgo(this.iso()) : formatTime(this.at(), this.precision()));
+    this.mode() === 'relative' && this.iso() ? formatRelative(this.iso()!) : formatTime(this.at(), this.precision()));
 }
 
 /** What a value measures: a ratio (0.05 is 5 %), a duration, a size, a count, an SLO burn rate, or a UCUM unit such as `By` or `{charge}/s`. */
