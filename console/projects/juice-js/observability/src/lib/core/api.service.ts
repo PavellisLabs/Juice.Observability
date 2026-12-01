@@ -1,6 +1,6 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
-import { EMPTY, Observable, expand, map, reduce, shareReplay, switchMap, tap } from 'rxjs';
+import { EMPTY, Observable, expand, map, reduce, shareReplay, switchMap, take, tap } from 'rxjs';
 import { OBSERVABILITY_OPTIONS } from './options';
 import {
   AlertDetail, AlertNotifications, Alert, Application, IncidentDetail, IncidentEvent, IncidentSummary, Silence, DependencyEvidence, DependencyStatsPage, DeploymentEnvironment, Related, Timeline, Health, LogRecord, MetricInfo, Operation,
@@ -84,9 +84,12 @@ export class ApiService {
     return this.tenant$.pipe(switchMap(t => this.http.get<T>(`${this.base}/tenants/${t.id}${path}`, { params })));
   }
 
-  /** A change. `Idempotency-Key` on what can be retried, so a repeated click or a lost response doesn't do it twice. */
+  /**
+   * A change. `Idempotency-Key` on what can be retried, so a repeated click or a lost response doesn't do it twice. It goes to the tenant current when it is sent, once:
+   * a tenant emitted later does not cancel it and send it again to the new one (a read follows the tenant; a write must not).
+   */
   private send<T>(method: 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown, headers: Record<string, string> = {}): Observable<T> {
-    return this.tenant$.pipe(switchMap(t => this.http.request<T>(method, `${this.base}/tenants/${t.id}${path}`, { body, headers })));
+    return this.tenant$.pipe(take(1), switchMap(t => this.http.request<T>(method, `${this.base}/tenants/${t.id}${path}`, { body, headers })));
   }
   private once<T>(path: string, body: unknown): Observable<T> { return this.send<T>('POST', path, body, { 'Idempotency-Key': idempotencyKey() }); }
 
