@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { EMPTY, Observable, of } from 'rxjs';
-import { ApiService, OBSERVABILITY_CAN_OPERATE, OBSERVABILITY_OPTIONS } from '@juice-js/observability';
+import { ApiService, OBSERVABILITY_CAN_ADMIN, OBSERVABILITY_CAN_OPERATE, OBSERVABILITY_OPTIONS } from '@juice-js/observability';
 import { IncidentPage } from '../../projects/juice-js/observability/src/lib/pages/incident.page';
 import { IncidentsPage } from '../../projects/juice-js/observability/src/lib/pages/incidents.page';
 import { TimelinePage } from '../../projects/juice-js/observability/src/lib/pages/timeline.page';
@@ -30,6 +30,7 @@ function setup(api: Handlers, assignment: Handlers, operate = true) {
     providers: [provideRouter([]), provideNoopAnimations(), { provide: ApiService, useValue: fake(api, calls) },
       { provide: IncidentAssignmentApi, useValue: fake(assignment, assignCalls) },
       { provide: OBSERVABILITY_CAN_OPERATE, useValue: () => operate },
+      { provide: OBSERVABILITY_CAN_ADMIN, useValue: () => operate },
       { provide: OBSERVABILITY_OPTIONS, useValue: { apiBase: '', basePath: '/', notificationsLink: null } }],
   });
   return { calls, assignCalls };
@@ -82,11 +83,13 @@ describe('incident assignee (H1)', () => {
     expect(assignCalls['assign']).toEqual([['i1', 'me']]);
   });
 
-  it('a viewer neither asks for the directory nor is refused text it cannot read', async () => {
+  it('a viewer neither asks for the directory nor is refused text it cannot read: the assign form is there, disabled, with the role it needs', async () => {
     const { fixture, assignCalls } = await openIncident({}, {}, [], false);
     expect(assignCalls['assignees']).toBeUndefined();
-    expect(q(fixture, 'incident-assign')).toBeNull();
-    expect(q(fixture, 'incident-assign-me')).toBeNull();
+    expect((q(fixture, 'incident-assign') as HTMLButtonElement).disabled).toBe(true);
+    expect((q(fixture, 'incident-assign-me') as HTMLButtonElement).disabled).toBe(true);
+    expect(q(fixture, 'incident-assign-me')!.getAttribute('aria-describedby')).toBe('incident-assign-needs-role');
+    expect(fixture.nativeElement.querySelector('#incident-assign-needs-role')!.textContent).toContain('Needs the operator or admin role.');
     expect(q(fixture, 'incident-assignee-name')).not.toBeNull();   // who it is assigned to still reads
   });
 
