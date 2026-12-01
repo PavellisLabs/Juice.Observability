@@ -68,13 +68,18 @@ const alice = await signIn(browser, 'alice', problems);
     await alice.getByTestId(`rule-edit-${errKey}`).click();
     const form = alice.getByTestId('rule-form');
     await form.waitFor();
-    expect((await alice.getByTestId('rule-readout-for').textContent()).trim() === '2 m 00 s', 'the Fire after readout');
-    expect((await alice.getByTestId('rule-readout-window').textContent()).trim() === '5 m 00 s', 'the Window readout');
+    // A readout follows the field after the next render, not at the keystroke: each check waits (3 s) for the text instead of reading it once.
+    const readout = async (testid, want, what) => {
+      try { await alice.waitForFunction(([id, text]) => document.querySelector(`[data-testid="${id}"]`)?.textContent?.trim() === text, [testid, want], { timeout: 3000 }); }
+      catch { throw new Error(`${what}: ${JSON.stringify((await alice.getByTestId(testid).textContent()).trim())}, want ${JSON.stringify(want)}`); }
+    };
+    await readout('rule-readout-for', '2 m 00 s', 'the Fire after readout');
+    await readout('rule-readout-window', '5 m 00 s', 'the Window readout');
     await form.locator('.jc-duration-field:has(input[name=window]) select').selectOption('s');   // Window is "5 min"; 90 seconds is typed with the unit s
     await form.locator('input[name=window]').fill('90');
-    expect((await alice.getByTestId('rule-readout-window').textContent()).trim() === '1 m 30 s', 'the Window readout does not follow what is typed');
+    await readout('rule-readout-window', '1 m 30 s', 'the Window readout does not follow what is typed');
     await form.locator('input[name=window]').fill('');   // empty: no readout, and nothing throws
-    expect((await alice.getByTestId('rule-readout-window').textContent()).trim() === '', 'an empty Window has a readout');
+    await readout('rule-readout-window', '', 'an empty Window has a readout');
   });
 }
 
