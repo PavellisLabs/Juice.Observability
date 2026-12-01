@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, inject, input, output, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, inject, input, output, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
@@ -241,6 +241,7 @@ export class RuleEditor {
   private readonly canAdmin = inject(OBSERVABILITY_CAN_ADMIN);
   private readonly canOperate = inject(OBSERVABILITY_CAN_OPERATE);
   private readonly injector = inject(Injector);
+  private readonly cdr = inject(ChangeDetectorRef);
   private readonly discard = viewChild(InlineConfirm);
   /** The units a duration field offers. */
   protected readonly units: readonly DurationUnit[] = ['s', 'min', 'h', 'd'];
@@ -355,6 +356,8 @@ export class RuleEditor {
   protected escape(event: Event) {
     const target = event.target as HTMLElement | null;
     if (event.defaultPrevented || target?.closest('[aria-expanded="true"]')) return;
+    // A key pressed right after typing can arrive before the question is rendered: render now, so it is there to ask.
+    if (this.changed() && !this.ro() && !this.discard()) this.cdr.detectChanges();
     const confirm = this.discard();
     if (confirm?.isOpen()) {
       confirm.dismiss();

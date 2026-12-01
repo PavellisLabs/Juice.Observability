@@ -610,6 +610,18 @@ describe('rule editor Esc and focus (UX2 R)', () => {
     expect(document.activeElement).toBe(q(fixture, 'rule-edit-mem'));
   });
 
+  it('an Esc pressed right after typing, before a render, still asks and keeps the input', async () => {
+    const { fixture } = await openEditor();
+    const input = fixture.nativeElement.querySelector('input[name="name"]') as HTMLInputElement;
+    input.value = 'quick';
+    input.dispatchEvent(new Event('input'));
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));   // no render in between
+    await flush(fixture);
+    expect(q(fixture, 'rule-form')).not.toBeNull();
+    expect(q(fixture, 'rule-cancel-confirm')).not.toBeNull();
+    expect(input.value).toBe('quick');
+  });
+
   it('Cancel asks too once something is typed, and a plain Cancel closes a pristine form', async () => {
     const pristine = await openEditor();
     q(pristine.fixture, 'rule-cancel')!.click();
