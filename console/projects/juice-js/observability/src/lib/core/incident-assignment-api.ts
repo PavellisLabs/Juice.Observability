@@ -1,6 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable, switchMap } from 'rxjs';
+import { Observable, switchMap, take } from 'rxjs';
 import { ApiService } from './api.service';
 import { IncidentDetail, IncidentSummary } from './models';
 import { OBSERVABILITY_OPTIONS } from './options';
@@ -63,6 +63,6 @@ export class IncidentAssignmentApi {
 
   /** `subject`: a person's subject, `me`, or null to unassign. */
   assign(incidentId: string, subject: string | null): Observable<AssignedIncident> {
-    return this.tenant.pipe(switchMap(t => this.http.put<AssignedIncident>(this.url(t.id, `/${incidentId}/assignee`), { subject })));
+    return this.tenant.pipe(take(1), switchMap(t => this.http.put<AssignedIncident>(this.url(t.id, `/${incidentId}/assignee`), { subject })));
   }
 }
