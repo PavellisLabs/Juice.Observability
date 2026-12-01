@@ -319,7 +319,10 @@ try {
     expect((await text(alice, '[data-testid=rule-action-error]')).includes('changed since you loaded it'), `the message is "${await text(alice, '[data-testid=rule-action-error]')}"`);
     await alice.getByTestId(`rule-disable-${ruleKey}`).waitFor({ timeout: 20000 });   // the confirm closed and the list reloaded
     expect(await alice.getByTestId(`rule-disable-${ruleKey}-confirm`).count() === 0, 'the confirm is still open');
-    expect((await alice.locator('[data-testid=rules] tbody tr', { hasText: ruleKey }).first().innerText()).includes('(edited)'), 'the list was not reloaded');
+    // The list is re-read after the refusal, and the row shows the server's current rule: wait for it (the read lands after the confirm has closed), up to 5 s.
+    const row = alice.locator('[data-testid=rules] tbody tr', { hasText: ruleKey }).first();
+    try { await alice.waitForFunction(k => [...document.querySelectorAll('[data-testid=rules] tbody tr')].some(tr => tr.textContent.includes(k) && tr.textContent.includes('(edited)')), ruleKey, { timeout: 5000 }); }
+    catch { throw new Error(`the list was not reloaded: the row reads "${(await row.innerText()).replace(/s+/g, ' ')}"`); }
     expect((await getRule()).enabled === true, 'a refused Disable disabled the rule');
   });
   await as('config-and-platform-rules-have-none', async () => {
