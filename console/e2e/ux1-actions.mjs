@@ -183,7 +183,7 @@ try {
     await erin.locator(`[data-testid=incident-remove-${alertR.id}]`).click();
     expect(writes.length === 0, 'asking to remove made no request');
     await erin.locator(`[data-testid=incident-remove-${alertR.id}-keep]`).click();
-    expect(await erin.locator(`[data-testid=incident-remove-${alertR.id}]`).count() === 1, 'Keep closes the question');
+    await erin.locator(`[data-testid=incident-remove-${alertR.id}]`).waitFor({ timeout: 5000 });   // Keep closes the question
     await erin.locator(`[data-testid=incident-remove-${alertR.id}]`).click();
     await erin.locator(`[data-testid=incident-remove-${alertR.id}-confirm]`).dblclick();
     await erin.waitForFunction(id => !document.querySelector(`[data-testid=incident-remove-${id}]`), alertR.id, { timeout: 20000 });
