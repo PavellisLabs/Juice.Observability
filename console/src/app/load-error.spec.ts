@@ -167,7 +167,7 @@ describe('platform_panel_retry', () => {
 
     expect(calls['platformOverview']).toBe(2);
     expect(errors(f).length).toBe(0);
-    expect(text(f)).toContain('discovery');
+    expect(text(f)).toContain('Discovery');
   });
 
   it('retry_that_fails_again_shows_the_error_again', async () => {

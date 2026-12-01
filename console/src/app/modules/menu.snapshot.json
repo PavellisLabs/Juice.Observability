@@ -92,7 +92,7 @@
         },
         {
           "id": "notifications-admin-integrations",
-          "label": "Integrations",
+          "label": "Delivery channels",
           "icon": "cable",
           "routerLink": "/alerts/notifications/go/integrations"
         },

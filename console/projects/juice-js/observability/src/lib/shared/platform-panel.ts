@@ -4,7 +4,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { EMPTY, catchError, interval, map, of, throwError, switchMap, takeWhile, tap, timer } from 'rxjs';
 import { ApiService } from '../core/api.service';
 import { PlatformLevel } from '../core/models';
-import { formatAgo, formatBytes, formatDuration, formatPercent } from './format';
+import { formatAgo, formatBytes, formatDuration, formatPercent, humanise } from './format';
 import { LoadError } from './load-error';
 import { apiResource } from './resource';
 import { loadErrorText } from './telemetry';
@@ -15,6 +15,31 @@ const REFRESH_MS = 15_000;
 const LEVEL_CLASS: Record<PlatformLevel, string> = {
   ok: 'jc-health-healthy', warn: 'jc-health-degraded', bad: 'jc-health-unhealthy', unknown: 'jc-health-unknown',
 };
+
+/**
+ * What people call the platform's own workers and backlogs (the names in LeasedWorkers and WorkerPulse: the core's, and the backlog lines the status
+ * reports). A name this map doesn't know (a module's worker) is humanised; the raw name stays in the row's title.
+ */
+export const PLATFORM_LABELS: Readonly<Record<string, string>> = {
+  discovery: 'Discovery', health: 'Health evaluation', 'incident-notices': 'Incident notices', 'notifications-holds': 'Notification holds',
+  'notifications-release': 'Notification release', retention: 'Retention', rules: 'Rule evaluation', sampler: 'Platform sampler',
+  outbox: 'Outbox', other: 'Other work',
+};
+
+/**
+ * The name of a worker, backlog or ClickHouse caller for people. A ClickHouse read is named `juice:<caller>`; an API read's caller is
+ * `api:<route>` ("juice:api:/traces/query" is "API: traces query"; the route's parameters are left out).
+ */
+export function platformLabel(name: string): string {
+  const raw = String(name ?? '');
+  const caller = raw.replace(/^juice:/, '');
+  const route = /^(api|inbox):(.*)$/.exec(caller);
+  if (route) {
+    const words = route[2].split('/').filter(s => s && !/^\{.*\}$/.test(s)).map(s => humanise(s).toLowerCase()).join(' ');
+    return `${route[1] === 'api' ? 'API' : 'Inbox'}: ${words || 'root'}`;
+  }
+  return Object.hasOwn(PLATFORM_LABELS, caller) ? PLATFORM_LABELS[caller] : humanise(caller);
+}
 
 export function formatRate(perSecond: number | null | undefined): string {
   if (perSecond === null || perSecond === undefined) return '—';
@@ -45,17 +70,17 @@ export function formatRate(perSecond: number | null | undefined): string {
             <div>
               <h3>Workers</h3>
               @for (w of o.workers; track w.name) {
-                <div class="jc-list-row">
-                  <span class="jc-badge" [class]="cls(w.level)">{{ w.state }}</span>
-                  <strong>{{ w.name }}</strong>
+                <div class="jc-list-row" [attr.title]="w.name">
+                  <span class="jc-badge" [class]="cls(w.level, w.state)">{{ w.state }}</span>
+                  <strong>{{ label(w.name) }}</strong>
                   @if (w.utilisation !== null) { <span title="Its recent passes against its interval">{{ pct(w.utilisation) }} busy</span> }
                   @if (w.lastPassEndedAt) { <span class="jc-muted">last pass {{ ago(w.lastPassEndedAt) }}</span> }
                 </div>
               }
               @for (b of o.backlogs; track b.name) {
-                <div class="jc-list-row">
-                  <span class="jc-badge" [class]="cls(b.level)">{{ b.state }}</span>
-                  <strong>{{ b.name }} backlog</strong>
+                <div class="jc-list-row" [attr.title]="b.name">
+                  <span class="jc-badge" [class]="cls(b.level, b.state)">{{ b.state }}</span>
+                  <strong>{{ label(b.name) }} backlog</strong>
                   <span class="jc-muted">{{ b.ageSeconds === null ? '—' : seconds(b.ageSeconds) }} of {{ seconds(b.lineSeconds) }}</span>
                 </div>
               }
@@ -93,9 +118,9 @@ export function formatRate(perSecond: number | null | undefined): string {
                   <span class="jc-muted">{{ c.insertsInFlight === null ? '—' : c.insertsInFlight.toFixed(1) }} in flight</span>
                 </div>
                 @for (r of c.reads.slice(0, 6); track r.name) {
-                  <div class="jc-list-row">
+                  <div class="jc-list-row" [attr.title]="r.name">
                     <span class="jc-badge" [class]="cls(r.level)">p95 {{ ms(r.p95Seconds) }}</span>
-                    <span>{{ r.name }}</span><span class="jc-muted">{{ r.count }} in the last minute</span>
+                    <span>{{ label(r.name) }}</span><span class="jc-muted">{{ r.count }} in the last minute</span>
                   </div>
                 }
               } @else { <p class="jc-muted">No figures: ClickHouse isn't sampled (ClickHouse:MonitorConnectionString), or didn't answer.</p> }
@@ -151,7 +176,9 @@ export class PlatformPanel {
   private readonly tick = toSignal(interval(1000), { initialValue: 0 });
   protected ago(iso: string): string { this.tick(); return formatAgo(iso); }
 
-  protected cls(level: PlatformLevel): string { return `jc-badge ${LEVEL_CLASS[level]}`; }
+  /** A state of `off` is a switch, not a fault or a pass: the neutral class, whatever its level says. */
+  protected cls(level: PlatformLevel, state?: string): string { return `jc-badge ${state === 'off' ? 'jc-health-none' : LEVEL_CLASS[level]}`; }
+  protected label(name: string): string { return platformLabel(name); }
   protected pct(share: number): string { return formatPercent(share); }
   protected rate(perSecond: number | null): string { return formatRate(perSecond); }
   protected bytes(bytes: number | null): string { return formatBytes(bytes); }
