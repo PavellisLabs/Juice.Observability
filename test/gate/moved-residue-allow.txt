@@ -10,4 +10,5 @@ src/Juice.Observability.Api/Endpoints/CorrelationRanker.cs  CorrelationRanker  t
 src/Juice.Observability.Api/Endpoints/ChangeEndpoints.cs  CorrelationRanker  related evidence of an alert and of a change uses that ranker
 console/projects/juice-js/observability/src/lib/pages/rule-editor.ts  SloBurn  a template key the rule editor refuses to create (W-28)
 console/projects/juice-js/observability/src/lib/pages/rules.page.ts  SloBurn  a template key the rules page shows as managed (W-28)
+console/projects/juice-js/observability/src/lib/shared/format.ts  SloBurn  the unit of that template key's values (a burn rate), for the pages that show a rule's numbers (W-28)
 console/src/app/*.spec.ts  SloBurn  the Console specs that prove SloBurn is a managed template key
