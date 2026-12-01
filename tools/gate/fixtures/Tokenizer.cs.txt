@@ -1,0 +1,56 @@
+// The fixture of make-baseline's tokenizer (gate.test.mjs): every braces-in-literal case, then tests that must still belong to Tokenized.
+using Xunit;
+namespace Fx;
+
+public class Tokenized
+{
+    [Theory]
+    [InlineData("a}")]
+    [InlineData("{{")]
+    public void Brace_in_a_string(string s) { }
+
+    [Fact] public void Brace_in_a_char() { var c = '}'; var d = '{'; var e = '\''; var f = '"'; }
+
+    [Fact]
+    public void Verbatim_and_escaped()
+    {
+        var a = @"x}";
+        var b = @"say ""}"" now";
+        var c = "quote \" } and \\";
+        var d = $@"{{ }} ""{a}""";
+    }
+
+    [Fact]
+    public void Interpolated()
+    {
+        var a = $"{{";
+        var b = $"x}}y {(1 > 0 ? "}" : "{")} z";
+        var c = $"{string.Join(",", new[] { "}" })}";
+    }
+
+    [Fact]
+    public void Raw_strings()
+    {
+        var a = """
+            } { "quoted" }
+            """;
+        var b = $$"""{ {{a}} }""";
+    }
+
+    // a } in a line comment
+    /* and a } in a
+       block { comment } */
+    [Fact] public void After_comments() { }
+
+    public class Nested
+    {
+        [Fact] public void In_nested() { var s = "}}"; }
+    }
+
+    [Fact] public void After_nested() { }
+}
+
+public class Second
+{
+    [Fact] public void Of_second() { }
+}

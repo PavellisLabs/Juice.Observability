@@ -204,18 +204,20 @@ check "/health/platform ok (HTTP $status)" '[[ "$status" == 200 ]]'
 if [[ -n "${EXPECT_MODULES+x}" || -n "${EXPECT_UNCLAIMED+x}" ]]; then
   modules_json=""; unclaimed=null
   for _ in $(seq 1 24); do
-    modules_json=$(curl -s -H "Authorization: Bearer $token" http://localhost:5180/api/v1/modules)
-    unclaimed=$(echo "$modules_json" | json 'm => m.unclaimed == null ? "null" : [...m.unclaimed].sort().join(" ")')
+    modules_json=$(modules_fetch http://localhost:5180 "$token")
+    unclaimed=null; [[ -n "$modules_json" ]] && unclaimed=$(echo "$modules_json" | json 'm => m.unclaimed == null ? "null" : [...m.unclaimed].sort().join(" ")')
     [[ -n "$modules_json" && "$unclaimed" != null ]] && break; sleep 5
   done
+  # An answer that isn't 200 with an items list (a 401, a login page) must fail the drill, not read as "no modules"/"nothing unclaimed".
+  check "/api/v1/modules answered with an items list" '[[ -n "$modules_json" ]]'
   if [[ -n "${EXPECT_MODULES+x}" ]]; then
     have=$(echo "$modules_json" | json 'm => m.items.filter(i => i.kind === "module").map(i => i.name).sort().join(" ")')
     want=$(tr ' ' '\n' <<< "$EXPECT_MODULES" | sed '/^$/d' | LC_ALL=C sort | paste -sd' ')
-    check "/api/v1/modules lists exactly the expected modules (${have:-none}; expected ${want:-none})" '[[ "$have" == "$want" ]]'
+    check "/api/v1/modules lists exactly the expected modules (${have:-none}; expected ${want:-none})" '[[ -n "$modules_json" && "$have" == "$want" ]]'
   fi
   if [[ -n "${EXPECT_UNCLAIMED+x}" ]]; then
     want=$(tr ' ' '\n' <<< "$EXPECT_UNCLAIMED" | sed '/^$/d' | LC_ALL=C sort | paste -sd' ')
-    check "unclaimed is exactly the expected moved features (${unclaimed/null/not answered}; expected ${want:-none})" '[[ "$unclaimed" == "$want" ]]'
+    check "unclaimed is exactly the expected moved features (${unclaimed/null/not answered}; expected ${want:-none})" '[[ -n "$modules_json" && "$unclaimed" == "$want" ]]'
   fi
 fi
 # The API reports as service.name juice-observability-platform (PlatformTelemetry.ServiceName), the Collector's self-scrape as otel-collector.

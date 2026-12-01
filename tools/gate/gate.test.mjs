@@ -153,10 +153,12 @@ test('Workflows_wire_gate1_both_ways', async () => {
   const steps = job.split('\n      - ').slice(1).filter(s => !/^name: Where Gate 1 stands|^uses: actions\/checkout/.test(s));
   assert.ok(steps.length >= 8);
   for (const s of steps) assert.match(s, /state\.outputs\.state == 'ready'/, s.split('\n')[0]);
-  // release.yml: a stable tag with Gate 1 pending fails hard; nuget and the image wait for the gate.
+  // release.yml: Gate 1 pending fails hard for every tag (rc too); nuget and the image wait for the gate; nuget carries no GitHub Packages credential.
   const gate = release.slice(release.indexOf('  gate1:'), release.indexOf('  nuget:'));
-  assert.match(gate, /\$VERSION" != \*-\*[\s\S]*?::error::[\s\S]*?exit 1/);
-  assert.match(gate, /::warning::/);
+  assert.match(gate, /"\$state" != ready[\s\S]*?::error::[\s\S]*?exit 1/);
+  assert.doesNotMatch(gate, /::warning::/); assert.doesNotMatch(gate, /\$VERSION" != \*-\*/);
+  const nuget = release.slice(release.indexOf('  nuget:'), release.indexOf('  image:'));
+  assert.doesNotMatch(nuget, /GIT_HUB_PAT|GITHUB_PACKAGE_TOKEN|secrets\.(?!NUGET_USER)/);
   assert.match(release, /nuget:\n    needs: \[check, gate1\]/); assert.match(release, /image:\n    needs: \[check, gate1, nuget\]/);
 });
 
@@ -247,7 +249,7 @@ test('Residue_is_a_whole_identifier_and_comments_are_allowed', () => {
   assert.equal(residue(r).status, 0);
 });
 test('Residue_in_migration_designer_allowed', () => {
-  const r = residueRoot({ 'src/Data/Migrations/2026_X.Designer.cs': 'b.Entity("SloEndpoints", x => { });\n' });
+  const r = residueRoot({ 'src/Juice.Observability.Data/Migrations/2026_X.Designer.cs': 'b.Entity("SloEndpoints", x => { });\n' });
   assert.equal(residue(r).status, 0);
 });
 test('Residue_allowed_by_a_glob_with_a_reason', () => {
@@ -275,4 +277,44 @@ test('An_allow_entry_names_a_moved_name_and_each_listed_name_must_be_used', () =
 test('Allow_entry_without_reason_fails', () => {
   const r = residueRoot({ 'src/A/X.cs': 'enum E { SloBurn }\n' }, 'X.cs\n');
   assert.equal(residue(r).status, 1);
+});
+
+// The gate1 step of release.yml, run for real with a stub gate1-state.sh: pending fails for a stable tag and for an rc tag alike; ready passes.
+test('Release_gate1_step_fails_pending_for_rc_and_stable_tags', () => {
+  const release = readFileSync(join(here, '..', '..', '.github', 'workflows', 'release.yml'), 'utf8').replace(/\r/g, '');
+  const job = release.slice(release.indexOf('  gate1:'), release.indexOf('  nuget:'));
+  const marker = '        run: |\n';
+  const step = job.slice(job.indexOf(marker, job.indexOf('id: state')) + marker.length);
+  const script = step.slice(0, step.indexOf('\n      - ')).split('\n').map(l => l.replace(/^          /, '')).join('\n');
+  assert.match(script, /gate1-state\.sh/);
+  for (const [state, version, want] of [['pending', '2.0.0-rc.1', 1], ['pending', '2.0.0', 1], ['pending', '2.0.0-beta.2', 1], ['', '2.0.0-rc.1', 1], ['ready', '2.0.0-rc.1', 0], ['ready', '2.0.0', 0]]) {
+    const r = tmp(); put(r, 'tools/gate/gate1-state.sh', '#!/usr/bin/env bash\necho "${STUB_STATE}"\n'); put(r, 'out.txt', '');
+    const res = spawnSync('bash', ['-c', script], { cwd: r, encoding: 'utf8', env: { ...process.env, VERSION: version, STUB_STATE: state, GITHUB_OUTPUT: join(r, 'out.txt'), GITHUB_STEP_SUMMARY: join(r, 'sum.txt') } });
+    assert.equal(res.status, want, `${state || '(empty)'} ${version}: ${res.stdout}${res.stderr}`);
+    if (want) assert.match(res.stdout + res.stderr, /::error::/);
+    rmSync(r, { recursive: true, force: true });
+  }
+});
+
+// ── make-baseline: braces inside literals and comments don't move the class in force ──
+const git = (cwd, ...a) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd, encoding: 'utf8' });
+test('Baseline_tokenizer_ignores_braces_in_literals_and_comments', () => {
+  const r = tmp();
+  git(r, 'init', '-q');
+  put(r, 'test/Juice.Observability.Tests/Tokenizer.cs', readFileSync(join(here, 'fixtures', 'Tokenizer.cs.txt'), 'utf8'));
+  put(r, 'console/e2e/some-journey.mjs', ''); put(r, 'console/e2e/lib.mjs', '');
+  git(r, 'add', '-A'); git(r, 'commit', '-q', '-m', 'x');
+  const res = spawnSync('node', [script('make-baseline.mjs'), 'HEAD'], { cwd: r, encoding: 'utf8' });
+  assert.equal(res.status, 0, res.stderr);
+  const want = ['Tokenized.After_comments', 'Tokenized.After_nested', 'Tokenized.Brace_in_a_char', 'Tokenized.Brace_in_a_string', 'Tokenized.Interpolated',
+    'Tokenized.Raw_strings', 'Tokenized.Verbatim_and_escaped', 'Nested.In_nested', 'Second.Of_second', 'journey:some-journey'];
+  assert.deepEqual(res.stdout.trim().split('\n'), want.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)));
+});
+
+// ── moved-residue: only the Data project's Migrations folder (and no folder named build) is skipped ──
+test('Residue_in_other_migrations_and_build_folders_fails', () => {
+  for (const p of ['src/Other.Project/Migrations/Planted.cs', 'src/Juice.Observability.Api/Integrations/Migrations/Planted.cs', 'src/A/build/Planted.cs', 'console/build/planted.ts', 'deploy/build/planted.sh', 'src/A/Migrations/Sub/Planted.cs']) {
+    const res = residue(residueRoot({ [p]: 'public class SloEndpoints { }\n' }));
+    assert.equal(res.status, 1, p); assert.ok(res.stderr.includes(`${p}:1: moved name SloEndpoints`), res.stderr);
+  }
 });

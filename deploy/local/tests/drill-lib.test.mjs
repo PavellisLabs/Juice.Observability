@@ -120,3 +120,43 @@ test('sums_sql_covers_nulls_bytea_order_and_mixed_case_in_real_postgres', { skip
     assert.notEqual(m['public.Mixed'], one['public.Mixed']); assert.equal(m['public.mixed'], one['public.mixed']);
   } finally { dk('rm', '-f', name); }
 });
+
+// ── modules_fetch: only a 200 with an items array is an answer; EXPECT_MODULES="" must never pass against a broken endpoint ──
+test('Modules_fetch_answers_only_for_200_with_an_items_list', async () => {
+  const { createServer } = await import('node:http');
+  const { spawn } = await import('node:child_process');
+  const replies = {
+    '/ok': [200, 'application/json', '{"items":[],"unclaimed":["feat"]}'],
+    '/modules-401': [401, 'application/json', '{"items":[]}'],
+    '/modules-403': [403, 'text/html', '<html>forbidden</html>'],
+    '/html': [200, 'text/html', '<html>login</html>'],
+    '/noitems': [200, 'application/json', '{"error":"x"}'],
+    '/empty': [200, 'application/json', ''],
+  };
+  // The helper asks for <base>/api/v1/modules, so each case is a base path of its own.
+  const server = createServer((req, res) => {
+    const key = req.url.replace(/\/api\/v1\/modules$/, '');
+    const [code, type, body] = replies[key] ?? [404, 'text/plain', 'no'];
+    res.writeHead(code, { 'content-type': type }); res.end(body);
+  });
+  await new Promise(r => server.listen(0, '127.0.0.1', r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const fetchOf = path => new Promise(resolve => {
+    const p = spawn('bash', ['-c', `log=/dev/null; source ${lib}; modules_fetch ${base}${path} tok`]);
+    let out = ''; p.stdout.on('data', d => out += d); p.on('close', code => resolve({ code, out: out.trim() }));
+  });
+  try {
+    const ok = await fetchOf('/ok');
+    assert.equal(ok.code, 0); assert.equal(JSON.parse(ok.out).unclaimed[0], 'feat');
+    for (const bad of ['/modules-401', '/modules-403', '/html', '/noitems', '/empty', '/missing'])
+      assert.deepEqual(await fetchOf(bad), { code: 0, out: '' }, `${bad} is no answer`);
+    const down = await new Promise(resolve => { const p = spawn('bash', ['-c', `log=/dev/null; source ${lib}; modules_fetch http://127.0.0.1:1 tok`]); let o = ''; p.stdout.on('data', d => o += d); p.on('close', () => resolve(o.trim())); });
+    assert.equal(down, '', 'a refused connection is no answer');
+  } finally { server.close(); }
+  // The drill: no answer fails its own check, and neither expectation can pass without one.
+  const drill = readFileSync(join(here, 'upgrade-drill.sh'), 'utf8');
+  assert.match(drill, /modules_fetch http:\/\/localhost:5180/);
+  assert.match(drill, /check "\/api\/v1\/modules answered with an items list" '\[\[ -n "\$modules_json" \]\]'/);
+  assert.match(drill, /'\[\[ -n "\$modules_json" && "\$have" == "\$want" \]\]'/);
+  assert.match(drill, /'\[\[ -n "\$modules_json" && "\$unclaimed" == "\$want" \]\]'/);
+});

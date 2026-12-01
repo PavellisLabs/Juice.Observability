@@ -4,6 +4,7 @@
 //   node tools/gate/make-baseline.mjs <git ref> [out file]      without an out file it prints
 import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
+import { blankLiterals } from './cs-blank.mjs';
 
 const [ref, out] = process.argv.slice(2);
 if (!ref) { console.error('usage: make-baseline.mjs <git ref> [out file]'); process.exit(2); }
@@ -12,7 +13,8 @@ const files = git('ls-tree', '-r', '--name-only', ref).split('\n').filter(Boolea
 
 const names = new Set();
 for (const f of files.filter(f => f.startsWith('test/Juice.Observability.Tests/') && f.endsWith('.cs'))) {
-  const text = git('show', `${ref}:${f}`).replace(/\r/g, '');
+  // Literals and comments blanked first: a "}" in [InlineData("a}")] or a comment must not close a class (cs-blank.mjs).
+  const text = blankLiterals(git('show', `${ref}:${f}`).replace(/\r/g, ''));
   // Token walk: the class in force is the innermost one whose braces are still open.
   const stack = [];   // { name, depth }
   let depth = 0, pendingClass = null, pendingTest = false;
