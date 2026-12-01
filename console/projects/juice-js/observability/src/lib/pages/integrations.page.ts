@@ -10,10 +10,12 @@ import { Router, RouterLink } from '@angular/router';
 import { ApiService } from '../core/api.service';
 import { IntegrationInstanceDto, IntegrationPluginDto, IntegrationsApi } from '../core/integrations-api';
 import { LinkPipe, OBSERVABILITY_CAN_ADMIN, ObservabilityLinks } from '../core/options';
-import { AgoPipe } from '../shared/format';
+import { TimeText } from '../shared/format';
 import { IntegrationForm, cap } from '../shared/integration-form';
+import { LoadError } from '../shared/load-error';
 import { apiResource } from '../shared/resource';
-import { problemText } from '../shared/telemetry';
+import { NeedsRole } from '../shared/roles';
+import { loadErrorText } from '../shared/telemetry';
 import { ContextBar } from '../shared/ui';
 
 /** The badge class of an instance state: Enabled is healthy, Degraded warns, Failed is unhealthy; the states before it are plain. */
@@ -41,15 +43,19 @@ export function integrationHealthText(i: IntegrationInstanceDto): string {
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [LinkPipe, RouterLink, FormsModule, MatButtonModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, ContextBar, AgoPipe, IntegrationForm],
+  imports: [LinkPipe, RouterLink, FormsModule, MatButtonModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, ContextBar, TimeText, IntegrationForm, LoadError, NeedsRole],
   template: `
     <jc-context-bar>
       <h1>Integrations</h1>
       <span class="jc-spacer"></span>
-      @if (admin() && plugins().length && !creating()) { <button mat-flat-button data-testid="integration-new" (click)="creating.set(true)">New instance</button> }
+      @if (plugins().length && !creating()) {
+        <button mat-flat-button data-testid="integration-new" [disabled]="!admin()" [attr.aria-describedby]="admin() ? null : 'integration-new-role'"
+                (click)="creating.set(true)">New instance</button>
+        <jc-needs-role role="admin" id="integration-new-role" />
+      }
     </jc-context-bar>
     @if (data.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
-    @if (data.error()) { <p class="jc-error" data-testid="integrations-error">{{ error() }}</p> }
+    @if (data.error()) { <jc-load-error what="integrations" [detail]="error()" (retry)="data.reload()" /> }
 
     @if (data.hasValue() && plugins().length === 0) {
       <p class="jc-muted" data-testid="integrations-none">No integration plugins are installed. Plugins are built into the platform's host, so there is nothing to add here until one is.</p>
@@ -82,8 +88,8 @@ export function integrationHealthText(i: IntegrationInstanceDto): string {
               <td><span class="jc-badge" data-testid="integration-state" [class]="'jc-badge ' + stateClass(i.state)">{{ i.state }}</span>
                 @if (i.stateReason) { <div class="jc-small jc-muted" data-testid="integration-reason">{{ i.stateReason }}</div> }</td>
               <td class="jc-small">{{ healthText(i) }}</td>
-              <td class="jc-nowrap">{{ i.lastSuccessAt | ago }}</td>
-              <td class="jc-nowrap">{{ i.nextRunAt | ago }}</td>
+              <td class="jc-nowrap"><jc-time [at]="i.lastSuccessAt" mode="relative" /></td>
+              <td class="jc-nowrap"><jc-time [at]="i.nextRunAt" mode="relative" /></td>
             </tr>
           } @empty { <tr><td colspan="6" class="jc-muted">No instances yet.{{ admin() ? ' Use New instance to connect one.' : '' }}</td></tr> }
         </tbody>
@@ -105,7 +111,7 @@ export class IntegrationsPage {
   protected readonly healthText = integrationHealthText;
 
   protected readonly data = apiResource({ stream: () => forkJoin({ plugins: this.api.plugins(), instances: this.api.instances({ limit: 200 }) }) });
-  protected readonly error = computed(() => problemText(this.data.error()));
+  protected readonly error = computed(() => loadErrorText(this.data.error()));
   protected readonly plugins = computed<IntegrationPluginDto[]>(() => this.data.value()?.plugins ?? []);
   protected readonly instances = computed(() => this.data.value()?.instances.items ?? []);
   protected readonly selected = computed(() => this.plugins().find(p => p.key === this.pluginKey()) ?? this.plugins()[0] ?? null);

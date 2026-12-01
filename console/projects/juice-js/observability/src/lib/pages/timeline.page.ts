@@ -1,9 +1,9 @@
 import { LinkPipe } from '../core/options';
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
-import { DatePipe } from '@angular/common';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { RouterLink } from '@angular/router';
 import { LoadError } from '../shared/load-error';
+import { TimeText } from '../shared/format';
 import { ApiService } from '../core/api.service';
 import { ContextService } from '../core/context.service';
 import { isIncidentEntry } from '../core/incident-assignment-api';
@@ -17,7 +17,7 @@ import { ContextBar } from '../shared/ui';
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [LinkPipe, RouterLink, DatePipe, MatProgressBarModule, ContextBar, ServiceStatsCharts, LoadError],
+  imports: [LinkPipe, RouterLink, TimeText, MatProgressBarModule, ContextBar, ServiceStatsCharts, LoadError],
   template: `
     <jc-context-bar>
       @if (service()) { <a [routerLink]="['services', service()] | jcLink" [queryParams]="ctx.keep()" class="jc-crumb">Service</a><span class="jc-crumb-sep">›</span> }
@@ -33,7 +33,7 @@ import { ContextBar } from '../shared/ui';
         <tbody>
           @for (e of t.entries; track e.at + e.type + e.title) {
             <tr [class.jc-timeline-change]="e.type === 'change'">
-              <td class="jc-nowrap">{{ e.at | date: 'MMM d, HH:mm:ss' }}</td>
+              <td class="jc-nowrap"><jc-time [at]="e.at" precision="second" /></td>
               <td>{{ label(e.type) }}</td>
               <td>
                 @if (e.type === 'alert' && e.id) { <a [routerLink]="['alerts', e.id] | jcLink" [queryParams]="ctx.keep()">{{ e.title }}</a> }

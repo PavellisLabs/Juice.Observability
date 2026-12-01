@@ -1,7 +1,6 @@
 import { LinkPipe, ObservabilityLinks } from '../core/options';
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { apiResource } from '../shared/resource';
-import { DatePipe } from '@angular/common';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
@@ -9,9 +8,10 @@ import { Router, RouterLink } from '@angular/router';
 import { ApiService } from '../core/api.service';
 import { ContextService } from '../core/context.service';
 import { Span } from '../core/models';
-import { DurationPipe, formatDuration, plainTraceId, preciseTime } from '../shared/format';
+import { DurationPipe, TimeText, formatDuration, plainTraceId, preciseTime } from '../shared/format';
+import { LoadError } from '../shared/load-error';
 import { ContextBar, KeyValueTable } from '../shared/ui';
-import { InstanceMetric, LogTable, problemText } from '../shared/telemetry';
+import { InstanceMetric, LogTable, loadErrorText } from '../shared/telemetry';
 import { themeColor } from '../shared/theme';
 
 interface Row { span: Span; depth: number; children: number; offset: number; selfError: boolean; slowest: boolean; }
@@ -42,7 +42,7 @@ const UsageMetrics = [
   changeDetection: ChangeDetectionStrategy.OnPush,
   // Fills the window; the waterfall and the span scroll on their own (styles.scss).
   host: { class: 'jc-fill-page' },
-  imports: [LinkPipe, RouterLink, DatePipe, MatButtonModule, MatIconModule, MatProgressBarModule, ContextBar, KeyValueTable, LogTable, DurationPipe, InstanceMetric],
+  imports: [LinkPipe, RouterLink, TimeText, MatButtonModule, MatIconModule, MatProgressBarModule, ContextBar, KeyValueTable, LogTable, DurationPipe, InstanceMetric, LoadError],
   template: `
     <jc-context-bar>
       <a [routerLink]="['traces'] | jcLink" [queryParams]="ctx.keep()" class="jc-crumb">Traces</a>
@@ -50,12 +50,12 @@ const UsageMetrics = [
       <h1 class="jc-mono">{{ id() }}</h1>
     </jc-context-bar>
     @if (trace.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
-    @if (trace.error()) { <p class="jc-error">{{ error() }}</p> }
+    @if (trace.error()) { <jc-load-error what="the trace" [detail]="error()" (retry)="trace.reload()" /> }
 
     @if (trace.value(); as t) {
       <div class="jc-summary">
         <span><strong>{{ root()?.service }}</strong> · {{ root()?.name }}</span>
-        <span>{{ start() | date: 'MMM d, HH:mm:ss.SSS' }}</span>
+        <span><jc-time [at]="startIso()" precision="second" /></span>
         <span>{{ total() | duration }}</span>
         <span>{{ t.spans.length }} spans · {{ services().length }} services</span>
         @if (errors() > 0) { <span class="jc-badge jc-health-unhealthy">{{ errors() }} failed</span> }
@@ -181,7 +181,7 @@ export class TracePage {
 
   protected readonly id = computed(() => plainTraceId(this.traceId()));
   protected readonly trace = apiResource({ params: () => this.id(), stream: ({ params }) => this.api.trace(params) });
-  protected readonly error = computed(() => problemText(this.trace.error()));
+  protected readonly error = computed(() => loadErrorText(this.trace.error()));
   /** The host's audit records of this trace (`auditLink`): the requests it served and the data they changed. */
   protected readonly auditLink = computed(() => this.links.audit(this.id()));
   protected readonly collapsed = signal(new Set<string>());
@@ -191,6 +191,7 @@ export class TracePage {
   private readonly spans = computed(() => this.trace.value()?.spans ?? []);
   // Sub-millisecond precision: spans of a fast in-process flow start microseconds apart.
   protected readonly start = computed(() => Math.min(...this.spans().map(s => preciseTime(s.startedAt))));
+  protected readonly startIso = computed(() => (Number.isFinite(this.start()) ? new Date(this.start()).toISOString() : null));
   protected readonly total = computed(() =>
     Math.max(0.001, Math.max(...this.spans().map(s => preciseTime(s.startedAt) + s.durationMs)) - this.start()));
   protected readonly root = computed(() => this.spans().find(s => !s.parentSpanId) ?? this.spans()[0]);

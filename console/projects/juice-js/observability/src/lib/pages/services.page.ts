@@ -4,13 +4,12 @@ import { apiResource } from '../shared/resource';
 import { MatPaginatorModule } from '@angular/material/paginator';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { RouterLink } from '@angular/router';
-import { SearchablePage } from '@juice-js/layout';
 import { forkJoin, map } from 'rxjs';
 import { LoadError } from '../shared/load-error';
 import { ApiService } from '../core/api.service';
 import { ContextService } from '../core/context.service';
 import { Health, HealthState } from '../core/models';
-import { AgoPipe, ReasonPipe } from '../shared/format';
+import { ReasonPipe, TimePipe, TimeText } from '../shared/format';
 import { ContextBar, HealthBadge } from '../shared/ui';
 import { loadErrorText } from '../shared/telemetry';
 import { screenPages } from '../shared/paging';
@@ -19,13 +18,15 @@ const SEVERITY: HealthState[] = ['Critical', 'Unhealthy', 'Degraded', 'Offline',
 
 /**
  * The service catalog (Console requirements §8): one row per service, environment-independent, with its health in
- * each environment. The toolbar search box filters it.
+ * each environment. Its own filter field in the context bar narrows it (the toolbar's search box is only 200 px wide, which doesn't fit a phone).
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [LinkPipe, RouterLink, MatPaginatorModule, MatProgressBarModule, ContextBar, HealthBadge, AgoPipe, LoadError],
+  imports: [LinkPipe, RouterLink, MatPaginatorModule, MatProgressBarModule, ContextBar, HealthBadge, TimePipe, TimeText, LoadError],
   template: `
     <jc-context-bar><h1>Services</h1>
+      <input type="search" class="jc-page-filter" data-testid="page-filter" aria-label="Filter services" placeholder="Filter"
+             [value]="filter()" (input)="onFilter($event)">
       @if (state()) { <span class="jc-chip">{{ state() }} <a [routerLink]="['services'] | jcLink" [queryParams]="ctx.keep({ retired: showRetired() || null })">×</a></span> }
       <a class="jc-small" data-testid="services-retired" [routerLink]="['services'] | jcLink"
          [queryParams]="ctx.keep({ state: state() || null, retired: showRetired() ? null : 'true' })"
@@ -33,7 +34,7 @@ const SEVERITY: HealthState[] = ['Critical', 'Unhealthy', 'Degraded', 'Offline',
     </jc-context-bar>
     @if (data.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
     @if (data.error()) { <jc-load-error what="services" [detail]="error()" (retry)="data.reload()" /> }
-    @if (capped()) { <p class="jc-notice">Showing the first 5,000 only. Narrow the list with the search box or a filter.</p> }
+    @if (capped()) { <p class="jc-notice">Showing the first 5,000 only. Narrow the list with the filter field or a state.</p> }
     <table class="jc-table">
       <thead><tr><th>Service</th><th>Health by environment</th><th>Why</th><th>Last seen</th></tr></thead>
       <tbody>
@@ -41,14 +42,14 @@ const SEVERITY: HealthState[] = ['Critical', 'Unhealthy', 'Degraded', 'Offline',
           <tr>
             <td><a [routerLink]="['services', s.id] | jcLink" [queryParams]="ctx.keep()">{{ s.key }}</a></td>
             <td class="jc-envs">
-              @if (s.retiredAt) { <span class="jc-badge jc-health-none" data-testid="service-retired" [title]="'Retired ' + (s.retiredAt | ago)">Retired</span> }
+              @if (s.retiredAt) { <span class="jc-badge jc-health-none" data-testid="service-retired" [title]="'Retired ' + (s.retiredAt | jcTime)">Retired</span> }
               @if (s.signalPacks?.includes('juice')) { <span class="jc-badge jc-health-none" data-testid="service-juice" title="Sends Juice signals: the Juice rule templates and outbox figures apply">Juice</span> }
               @for (h of s.health; track h.environment) {
                 <span><span class="jc-muted jc-small">{{ h.environment ?? '—' }}</span> <jc-health [state]="h.state" [stale]="h.stale" /></span>
               } @empty { @if (!s.retiredAt) { <jc-health [state]="null" /> } }
             </td>
             <td class="jc-small">{{ s.worst?.reasons?.slice(0, 2)?.map(reason)?.join(' · ') }}</td>
-            <td>{{ s.lastSeen | ago }}</td>
+            <td><jc-time [at]="s.lastSeen" mode="relative" /></td>
           </tr>
         } @empty { @if (data.hasValue()) { <tr><td colspan="4" class="jc-muted">No services{{ filter() ? ' match "' + filter() + '"' : '' }}.</td></tr> } }
       </tbody>
@@ -58,7 +59,7 @@ const SEVERITY: HealthState[] = ['Critical', 'Unhealthy', 'Degraded', 'Offline',
                      (page)="pages.change($event)" aria-label="Pages" />
     }`,
 })
-export class ServicesPage implements SearchablePage {
+export class ServicesPage {
   protected readonly ctx = inject(ContextService);
   private readonly api = inject(ApiService);
   readonly state = input<string>();
@@ -105,5 +106,5 @@ export class ServicesPage implements SearchablePage {
 
   protected readonly pages = screenPages(this.rows);
 
-  onSearch(query: string) { this.filter.set(query); }
+  protected onFilter(event: Event) { this.filter.set((event.target as HTMLInputElement).value); }
 }

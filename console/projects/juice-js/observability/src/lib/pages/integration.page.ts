@@ -1,5 +1,4 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
-import { DatePipe } from '@angular/common';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Observable, distinctUntilChanged, forkJoin, map, skip } from 'rxjs';
 import { MatButtonModule } from '@angular/material/button';
@@ -9,10 +8,12 @@ import { ApiService } from '../core/api.service';
 import { DestinationDto, IntegrationInstanceDto, IntegrationsApi, ValidationCheckDto } from '../core/integrations-api';
 import { silenceInstanceQuery } from '../core/silence-subjects';
 import { LinkPipe, OBSERVABILITY_CAN_ADMIN, ObservabilityLinks } from '../core/options';
-import { AgoPipe } from '../shared/format';
+import { InlineConfirm } from '../shared/confirm';
+import { TimeText } from '../shared/format';
 import { IntegrationForm } from '../shared/integration-form';
+import { LoadError } from '../shared/load-error';
 import { apiResource } from '../shared/resource';
-import { problemText } from '../shared/telemetry';
+import { loadErrorText, problemText } from '../shared/telemetry';
 import { ContextBar } from '../shared/ui';
 import { InstanceReferences } from './external-ref.page';
 import { integrationHealthText, integrationStateClass } from './integrations.page';
@@ -46,13 +47,13 @@ export function destinationErrors(error: unknown): string[] {
 @Component({
   selector: 'jc-instance-destinations',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MatButtonModule],
+  imports: [MatButtonModule, LoadError],
   template: `
     <section class="jc-card" data-testid="destinations">
       <h2>Destinations</h2>
       <p class="jc-small jc-muted">The only hosts this integration’s plugin may call. Calls to anything else are refused, so an empty list refuses every call. Loopback and
         link-local addresses are never allowed; an <em>internal</em> destination may be a private address, and only an internal one may use plain http.</p>
-      @if (data.error()) { <p class="jc-error" data-testid="destinations-error">{{ error() }}</p> }
+      @if (data.error()) { <jc-load-error what="destinations" [detail]="error()" (retry)="data.reload()" /> }
       @if (stale()) {
         <div class="jc-notice" role="alert" data-testid="destinations-stale">
           <p>This instance was changed by someone else since you opened it. Reload to see the current list.</p>
@@ -119,7 +120,7 @@ export class InstanceDestinations {
     params: () => ({ id: this.instanceId(), tag: this.tag() }),
     stream: ({ params }) => this.api.destinations(params.id),
   });
-  protected readonly error = computed(() => problemText(this.data.error()));
+  protected readonly error = computed(() => loadErrorText(this.data.error()));
   protected readonly list = computed(() => this.data.value()?.destinations ?? null);
 
   protected edit(rows: DestinationDto[]) {
@@ -175,7 +176,7 @@ export class InstanceDestinations {
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [LinkPipe, RouterLink, DatePipe, MatButtonModule, MatProgressBarModule, ContextBar, AgoPipe, IntegrationForm, InstanceReferences, InstanceDestinations],
+  imports: [LinkPipe, RouterLink, MatButtonModule, MatProgressBarModule, ContextBar, TimeText, IntegrationForm, InstanceReferences, InstanceDestinations, InlineConfirm, LoadError],
   template: `
     <jc-context-bar>
       <h1>{{ item()?.name ?? 'Integration' }}</h1>
@@ -186,7 +187,7 @@ export class InstanceDestinations {
       <a mat-button [routerLink]="['integrations'] | jcLink">All integrations</a>
     </jc-context-bar>
     @if (data.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
-    @if (data.error()) { <p class="jc-error" data-testid="integration-error">{{ error() }}</p> }
+    @if (data.error()) { <jc-load-error what="the integration" [detail]="error()" (retry)="data.reload()" /> }
 
     @if (item(); as i) {
       <section class="jc-card">
@@ -201,7 +202,7 @@ export class InstanceDestinations {
             <span class="jc-muted"> The host no longer includes this plugin, so the instance cannot run or be changed until it does.</span> }
           · every {{ i.intervalSeconds }} s · config version {{ i.configVersion }}
         </p>
-        <p class="jc-small jc-muted">Created by {{ i.createdBy }} on {{ i.createdAt | date: 'MMM d, HH:mm' }} · changed by {{ i.updatedBy }} {{ i.updatedAt | ago }}</p>
+        <p class="jc-small jc-muted">Created by {{ i.createdBy }} on <jc-time [at]="i.createdAt" /> · changed by {{ i.updatedBy }} <jc-time [at]="i.updatedAt" mode="relative" /></p>
       </section>
 
       @if (admin()) {
@@ -211,12 +212,7 @@ export class InstanceDestinations {
           @if (canEnable(i)) { <button mat-flat-button data-testid="integration-enable" [disabled]="busy() || !i.pluginName" (click)="run(enable(i))">Enable</button> }
           @if (i.state !== 'Disabled') { <button mat-button data-testid="integration-disable" [disabled]="busy()" (click)="run(disable(i))">Disable</button> }
           @if (canDelete(i)) {
-            @if (!confirmingDelete()) { <button mat-button data-testid="integration-delete" [disabled]="busy()" (click)="confirmingDelete.set(true)">Delete</button> }
-            @else {
-              <span class="jc-small">Delete {{ i.name }} and its checkpoints?</span>
-              <button mat-flat-button data-testid="integration-delete-confirm" [disabled]="busy()" (click)="remove(i)">Delete</button>
-              <button mat-button (click)="confirmingDelete.set(false)">Keep</button>
-            }
+            <jc-confirm label="Delete" [question]="'Delete ' + i.name + ' and its checkpoints?'" testid="integration-delete" [busy]="busy()" (confirmed)="remove(i)" />
           }
         </div>
       }
@@ -241,9 +237,9 @@ export class InstanceDestinations {
             <tr><th>Authentication</th><td>{{ i.health.authentication }}</td></tr>
             <tr><th>Collection</th><td>{{ i.health.collection }}</td></tr>
             <tr><th>Data</th><td>{{ i.health.freshness === 'ok' ? 'fresh' : i.health.freshness }}@if (i.health.freshnessSeconds !== null) { ({{ i.health.freshnessSeconds }} s old) }</td></tr>
-            <tr><th>Last success</th><td>{{ i.lastSuccessAt | ago }}</td></tr>
-            <tr><th>Last run</th><td>{{ i.lastRunAt | ago }}</td></tr>
-            <tr><th>Next run</th><td>{{ i.nextRunAt | ago }}</td></tr>
+            <tr><th>Last success</th><td><jc-time [at]="i.lastSuccessAt" mode="relative" /></td></tr>
+            <tr><th>Last run</th><td><jc-time [at]="i.lastRunAt" mode="relative" /></td></tr>
+            <tr><th>Next run</th><td><jc-time [at]="i.nextRunAt" mode="relative" /></td></tr>
             <tr><th>Failures in a row</th><td>{{ i.health.consecutiveFailures }}</td></tr>
             @if (i.health.lastFailure) {
               <tr><th>Last failure</th><td data-testid="integration-failure">{{ i.health.lastFailure }}@if (i.health.lastFailureDetail) { : <span data-testid="integration-failure-detail">{{ i.health.lastFailureDetail }}</span> }</td></tr>
@@ -255,7 +251,7 @@ export class InstanceDestinations {
 
       @if (checks(); as c) {
         <section class="jc-card" data-testid="integration-report">
-          <h2>Validation {{ c.passed ? 'passed' : 'failed' }}@if (c.at) { <span class="jc-muted jc-small"> · {{ c.at | ago }}</span> }</h2>
+          <h2>Validation {{ c.passed ? 'passed' : 'failed' }}@if (c.at) { <span class="jc-muted jc-small"> · <jc-time [at]="c.at" mode="relative" /></span> }</h2>
           <ul>
             @for (k of c.checks; track $index) {
               <li data-testid="integration-check"><span class="jc-badge" [class]="'jc-badge ' + (k.passed ? 'jc-health-healthy' : 'jc-health-unhealthy')">{{ k.passed ? 'pass' : 'fail' }}</span>
@@ -296,7 +292,6 @@ export class IntegrationPage {
   protected readonly editing = signal(false);
   protected readonly busy = signal(false);
   protected readonly stale = signal(false);
-  protected readonly confirmingDelete = signal(false);
   protected readonly actionError = signal('');
   /** The report of the validation just run; before one, the instance's last. */
   private readonly fresh = signal<{ passed: boolean; checks: ValidationCheckDto[]; at: string } | null>(null);
@@ -305,7 +300,7 @@ export class IntegrationPage {
     params: () => this.id(),
     stream: ({ params }) => forkJoin({ instance: this.api.instance(params), plugins: this.api.plugins() }),
   });
-  protected readonly error = computed(() => problemText(this.data.error()));
+  protected readonly error = computed(() => loadErrorText(this.data.error()));
   protected readonly item = computed(() => this.data.value()?.instance ?? null);
   protected readonly plugin = computed(() => this.data.value()?.plugins.find(p => p.key === this.item()?.pluginKey) ?? null);
   protected readonly checks = computed(() => this.fresh() ?? this.item()?.lastValidation ?? null);
@@ -314,7 +309,6 @@ export class IntegrationPage {
     // A different tenant starts afresh: no open form or draft, refusal, stale notice, report or delete confirmation from the last one.
     this.tenants.pipe(map(t => t.id), distinctUntilChanged(), skip(1), takeUntilDestroyed()).subscribe(() => {
       this.busy.set(false);
-      this.confirmingDelete.set(false);
       this.reload();
     });
   }
@@ -370,11 +364,12 @@ export class IntegrationPage {
   }
 
   protected remove(i: IntegrationInstanceDto) {
+    if (this.busy()) return;
     this.busy.set(true);
     this.actionError.set('');
     this.api.delete(i.id, i.etag).subscribe({
       next: () => { this.busy.set(false); this.router.navigate(this.links.to('integrations')); },
-      error: e => { this.confirmingDelete.set(false); this.fail(e); },
+      error: e => this.fail(e),   // busy goes false, which closes the confirm and leaves the error showing
     });
   }
 }

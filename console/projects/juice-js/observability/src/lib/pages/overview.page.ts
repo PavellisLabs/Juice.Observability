@@ -7,7 +7,7 @@ import { map } from 'rxjs';
 import { ApiService } from '../core/api.service';
 import { ContextService } from '../core/context.service';
 import { HealthState } from '../core/models';
-import { AgoPipe, ReasonPipe } from '../shared/format';
+import { ReasonPipe, TimeText } from '../shared/format';
 import { ContextBar, HealthBadge } from '../shared/ui';
 import { loadErrorText } from '../shared/telemetry';
 import { PlatformPanel } from '../shared/platform-panel';
@@ -25,7 +25,7 @@ const SHOWN = 10;
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [LinkPipe, RouterLink, MatProgressBarModule, ContextBar, HealthBadge, AgoPipe, PlatformPanel, ModuleSlots, LoadError],
+  imports: [LinkPipe, RouterLink, MatProgressBarModule, ContextBar, HealthBadge, TimeText, PlatformPanel, ModuleSlots, LoadError],
   template: `
     <jc-context-bar><h1>Overview</h1></jc-context-bar>
     @if (health.isLoading() || alerts.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
@@ -55,7 +55,7 @@ const SHOWN = 10;
             <span class="jc-badge" [class.jc-health-unhealthy]="a.severity === 'Critical'" [class.jc-health-degraded]="a.severity !== 'Critical'">{{ a.severity }}</span>
             <a [routerLink]="['alerts', a.id] | jcLink" [queryParams]="ctx.keep()">{{ a.rule }}</a>
             <span>{{ a.subjectKey }}</span>
-            <span class="jc-muted">fired {{ a.firedAt | ago }}@if (a.acknowledgedBy) { · acknowledged by {{ a.acknowledgedBy }} }</span>
+            <span class="jc-muted">fired <jc-time [at]="a.firedAt" mode="relative" />@if (a.acknowledgedBy) { · acknowledged by {{ a.acknowledgedBy }} }</span>
           </div>
         } @empty { <p class="jc-muted">Nothing firing.</p> }
         @if (firing().length > shown) {
@@ -74,7 +74,7 @@ const SHOWN = 10;
           <a [routerLink]="['services', h.subjectId] | jcLink" [queryParams]="ctx.keep({ env: h.environment })">{{ h.subjectName }}</a>
           <span class="jc-muted">{{ h.environment }}</span>
           <span>{{ h.reasons.slice(0, 3).map(reason).join(' · ') }}</span>
-          <span class="jc-muted">since {{ h.since | ago }}</span>
+          <span class="jc-muted">since <jc-time [at]="h.since" mode="relative" /></span>
         </div>
       } @empty { <p class="jc-muted">Every evaluated service is healthy.</p> }
       @if (attention().length > shown) {

@@ -1,7 +1,6 @@
 import { LinkPipe } from '../core/options';
 import { ChangeDetectionStrategy, Component, computed, inject, input, linkedSignal } from '@angular/core';
 import { apiResource } from './resource';
-import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
@@ -10,7 +9,7 @@ import { MatSelectModule } from '@angular/material/select';
 import { RouterLink } from '@angular/router';
 import { ApiService, Query } from '../core/api.service';
 import { ContextService, MAX_SEARCH_MS } from '../core/context.service';
-import { DurationPipe } from './format';
+import { DurationPipe, TimeText } from './format';
 import { cursorList } from './paging';
 import { LoadError } from './load-error';
 import { Chart, withGaps } from './ui';
@@ -45,7 +44,7 @@ export function loadErrorText(error: unknown): string {
 @Component({
   selector: 'jc-trace-table',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [LinkPipe, RouterLink, DatePipe, DurationPipe, MatProgressBarModule, MatButtonModule, LoadError],
+  imports: [LinkPipe, RouterLink, TimeText, DurationPipe, MatProgressBarModule, MatButtonModule, LoadError],
   template: `
     @if (traces.first.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
     @if (traces.first.error()) { <jc-load-error what="traces" [detail]="error()" (retry)="traces.first.reload()" /> }
@@ -57,7 +56,7 @@ export function loadErrorText(error: unknown): string {
           <tbody>
             @for (t of rows(); track t.traceId) {
               <tr>
-                <td class="jc-nowrap">{{ t.startedAt | date: 'MMM d, HH:mm:ss.SSS' }}</td>
+                <td class="jc-nowrap"><jc-time [at]="t.startedAt" precision="second" /></td>
                 <td><a [routerLink]="['traces', t.traceId] | jcLink" [queryParams]="ctx.keep()">{{ t.rootService }} · {{ t.rootOperation }}</a>
                   @if (t.services.length > 1) { <div class="jc-muted jc-small">{{ t.services.join(' → ') }}</div> }</td>
                 <td class="jc-nowrap"><span class="jc-bar" [style.width.px]="barWidth(t.durationMs)"></span>{{ t.durationMs | duration }}</td>
@@ -105,7 +104,7 @@ export class TraceTable {
 @Component({
   selector: 'jc-log-table',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [LinkPipe, RouterLink, DatePipe, MatProgressBarModule, MatButtonModule, LoadError],
+  imports: [LinkPipe, RouterLink, TimeText, MatProgressBarModule, MatButtonModule, LoadError],
   template: `
     @if (logs.first.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
     @if (logs.first.error()) { <jc-load-error what="logs" [detail]="error()" (retry)="logs.first.reload()" /> }
@@ -117,7 +116,7 @@ export class TraceTable {
           <tbody>
             @for (l of rows(); track $index) {
               <tr>
-                <td class="jc-nowrap">{{ l.timestamp | date: 'MMM d, HH:mm:ss.SSS' }}</td>
+                <td class="jc-nowrap"><jc-time [at]="l.timestamp" precision="second" /></td>
                 <td><span class="jc-badge" [class]="severityClass(l.severityNumber)">{{ l.severity || l.severityNumber }}</span></td>
                 @if (!compact()) { <td class="jc-nowrap">{{ l.service }}@if (l.instance) {<div class="jc-muted jc-small">{{ l.instance }}</div>}</td> }
                 <td><pre class="jc-body">{{ l.body }}@if (l.bodyTruncated) {…}</pre></td>
@@ -168,10 +167,10 @@ export class LogTable {
 @Component({
   selector: 'jc-metric-explorer',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, MatSelectModule, MatProgressBarModule, Chart],
+  imports: [FormsModule, MatSelectModule, MatProgressBarModule, Chart, LoadError],
   template: `
     @if (metrics.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
-    @if (metrics.error()) { <p class="jc-error">{{ metricsError() }}</p> }
+    @if (metrics.error()) { <jc-load-error what="metrics" [detail]="metricsError()" (retry)="metrics.reload()" /> }
     @if (metrics.hasValue()) {
       @if (names().length === 0) { <p class="jc-muted">No metrics reported in this window.</p> }
       @else {
@@ -223,7 +222,7 @@ export class MetricExplorer {
     const what = s.aggregation === 'rate' ? 'rate per second' : 'average';
     return `${s.name} — ${what}${s.unit ? ` (${s.unit}${s.aggregation === 'rate' ? '/s' : ''})` : ''}`;
   });
-  protected readonly metricsError = computed(() => problemText(this.metrics.error()));
+  protected readonly metricsError = computed(() => loadErrorText(this.metrics.error()));
 }
 
 /**

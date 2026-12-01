@@ -136,7 +136,10 @@ try {
   await vs('read-only', async () => {
     await victor.goto(`${base}/integrations`);
     await victor.locator('[data-testid=integrations]').waitFor({ timeout: 20000 });
-    expect(await victor.locator('[data-testid=integration-new]').count() === 0, 'a viewer has no New instance');
+    // New instance stays, disabled, naming the role it needs (UX1): neither hidden nor enabled-then-403.
+    const newInstance = victor.locator('[data-testid=integration-new]');
+    expect(await newInstance.count() === 1 && await newInstance.isDisabled(), 'a viewer sees New instance disabled');
+    expect((await victor.locator(`#${await newInstance.getAttribute('aria-describedby')}`).textContent()).includes('Needs the admin role.'), 'it names the admin role');
     await victor.locator(`[data-testid=integration-link]`, { hasText: name }).click();
     await victor.locator('[data-testid=integration-health]').waitFor({ timeout: 20000 });
     for (const id of ['integration-edit', 'integration-validate', 'integration-enable', 'integration-disable', 'integration-delete'])

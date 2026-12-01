@@ -4,11 +4,10 @@ import { apiResource } from '../shared/resource';
 import { MatPaginatorModule } from '@angular/material/paginator';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { RouterLink } from '@angular/router';
-import { SearchablePage } from '@juice-js/layout';
 import { LoadError } from '../shared/load-error';
 import { ApiService } from '../core/api.service';
 import { ContextService } from '../core/context.service';
-import { AgoPipe } from '../shared/format';
+import { TimeText } from '../shared/format';
 import { ContextBar } from '../shared/ui';
 import { loadErrorText } from '../shared/telemetry';
 import { screenPages } from '../shared/paging';
@@ -21,23 +20,25 @@ const TYPES = ['host', 'container', 'k8s-pod', 'database', 'messaging-destinatio
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [LinkPipe, RouterLink, MatPaginatorModule, MatProgressBarModule, ContextBar, AgoPipe, LoadError],
+  imports: [LinkPipe, RouterLink, MatPaginatorModule, MatProgressBarModule, ContextBar, TimeText, LoadError],
   template: `
     <jc-context-bar><h1>Resources</h1>
+      <input type="search" class="jc-page-filter" data-testid="page-filter" aria-label="Filter resources" placeholder="Filter"
+             [value]="filter()" (input)="onFilter($event)">
       @for (t of types; track t) {
         <a class="jc-chip" [class.jc-selected]="t === (type() ?? 'host')" [routerLink]="['resources'] | jcLink" [queryParams]="ctx.keep({ type: t })">{{ t }}</a>
       }
     </jc-context-bar>
     @if (resources.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
     @if (resources.error()) { <jc-load-error what="resources" [detail]="error()" (retry)="resources.reload()" /> }
-    @if (capped()) { <p class="jc-notice">Showing the first 5,000 only. Narrow the list with the search box or a filter.</p> }
+    @if (capped()) { <p class="jc-notice">Showing the first 5,000 only. Narrow the list with the filter field or a type.</p> }
     <table class="jc-table">
       <thead><tr><th>Name</th><th>Key</th><th>First seen</th><th>Last seen</th></tr></thead>
       <tbody>
         @for (r of pages.visible(); track r.id) {
           <tr><td><a [routerLink]="['resources', r.id] | jcLink" [queryParams]="ctx.keep()">{{ r.displayName }}</a></td>
-              <td class="jc-mono jc-small">{{ r.key }}</td><td>{{ r.firstSeen | ago }}</td><td>{{ r.lastSeen | ago }}</td></tr>
-        } @empty { @if (resources.hasValue()) { <tr><td colspan="4" class="jc-muted">None seen.</td></tr> } }
+              <td class="jc-mono jc-small">{{ r.key }}</td><td><jc-time [at]="r.firstSeen" mode="relative" /></td><td><jc-time [at]="r.lastSeen" mode="relative" /></td></tr>
+        } @empty { @if (resources.hasValue()) { <tr><td colspan="4" class="jc-muted">{{ filter() ? 'None match "' + filter() + '".' : 'None seen.' }}</td></tr> } }
       </tbody>
     </table>
     @if (pages.needed()) {
@@ -45,12 +46,12 @@ const TYPES = ['host', 'container', 'k8s-pod', 'database', 'messaging-destinatio
                      (page)="pages.change($event)" aria-label="Pages" />
     }`,
 })
-export class ResourcesPage implements SearchablePage {
+export class ResourcesPage {
   protected readonly ctx = inject(ContextService);
   private readonly api = inject(ApiService);
   protected readonly types = TYPES;
   readonly type = input<string>();
-  private readonly filter = signal('');
+  protected readonly filter = signal('');
 
   protected readonly resources = apiResource({
     params: () => this.type() ?? 'host',
@@ -63,5 +64,5 @@ export class ResourcesPage implements SearchablePage {
 
   protected readonly pages = screenPages(this.rows);
 
-  onSearch(query: string) { this.filter.set(query); }
+  protected onFilter(event: Event) { this.filter.set((event.target as HTMLInputElement).value); }
 }
