@@ -48,7 +48,7 @@ import { ContextBar } from '../shared/ui';
         @if (alert()) { <span class="jc-muted jc-small" data-testid="incident-with-alert">With the alert you came from.</span> }
         <div class="jc-form-actions">
           <button mat-flat-button type="submit" data-testid="incident-save" [disabled]="saving() || !roles.has('operator')" [attr.aria-describedby]="roles.has('operator') ? null : 'incident-save-needs-role'">Open incident</button>
-          <jc-needs-role role="operator" id="incident-save-needs-role" />
+          <jc-needs-role role="operator" [id]="'incident-save-needs-role'" />
           @if (saveError()) { <span class="jc-error" data-testid="incident-error">{{ saveError() }}</span> }
         </div>
       </form>

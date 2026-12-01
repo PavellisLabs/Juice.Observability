@@ -264,6 +264,11 @@ describe('silence scope (UX1 B)', () => {
     expect(q(fixture, 'silence-scope')).toBeNull();
   });
 
+  it('a user with no tenant (the tenant lookup fails) gets the page without an unhandled error', async () => {
+    const { fixture } = await openSilences('viewer', {}, { rule: 'error-rate', service: 'shop' }, { tenant$: throwError(() => ({ status: 403 })) });
+    expect(q(fixture, 'silence-scope')).not.toBeNull();
+  });
+
   it('a silence made before rule scoping (no rule keys) displays unchanged', async () => {
     const { fixture } = await openSilences('operator', { silences: () => of({ items: [silence('old')], nextCursor: null }) });
     expect(q(fixture, 'silences')!.textContent).toContain('shop');
