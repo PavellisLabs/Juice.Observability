@@ -6,7 +6,7 @@ import { RouterLink } from '@angular/router';
 import { LoadError } from '../shared/load-error';
 import { ApiService } from '../core/api.service';
 import { ContextService } from '../core/context.service';
-import { AgoPipe } from '../shared/format';
+import { TimeText } from '../shared/format';
 import { ContextBar } from '../shared/ui';
 import { cursorList } from '../shared/paging';
 import { loadErrorText, problemText } from '../shared/telemetry';
@@ -14,7 +14,7 @@ import { loadErrorText, problemText } from '../shared/telemetry';
 /** Alerts, newest first (Console requirements §14), filtered by state; 100 at a time, with the next on request. */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [LinkPipe, RouterLink, MatButtonModule, MatProgressBarModule, ContextBar, AgoPipe, LoadError],
+  imports: [LinkPipe, RouterLink, MatButtonModule, MatProgressBarModule, ContextBar, TimeText, LoadError],
   template: `
     <jc-context-bar><h1>Alerts</h1>
       @for (s of states; track s) {
@@ -33,7 +33,7 @@ import { loadErrorText, problemText } from '../shared/telemetry';
             <td>{{ a.subjectKey }}</td>
             <td>{{ a.state }}@if (a.noData) { <span class="jc-muted" title="The last evaluation had too few samples; the state is kept"> · no data</span> }</td>
             <td>{{ a.lastValue ?? '—' }}</td>
-            <td>{{ a.firedAt | ago }}</td>
+            <td><jc-time [at]="a.firedAt" mode="relative" /></td>
             <td>{{ a.acknowledgedBy ?? '—' }}</td>
           </tr>
         } @empty { @if (alerts.first.hasValue()) { <tr><td colspan="7" class="jc-muted">No {{ state() ?? 'firing' }} alerts.</td></tr> } }

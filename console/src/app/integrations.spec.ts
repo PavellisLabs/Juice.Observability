@@ -141,7 +141,10 @@ describe('integrations page (I1)', () => {
 
   it('non_admin_sees_no_mutation_controls', async () => {
     const list = await openList([PLUGIN], [INSTANCE()], false);
-    expect(q(list.fixture, 'integration-new')).toBeNull();
+    // New instance is a disabled button naming the role it needs, not a hidden one.
+    const newButton = q(list.fixture, 'integration-new') as HTMLButtonElement;
+    expect(newButton.disabled).toBe(true);
+    expect(list.fixture.nativeElement.querySelector(`#${newButton.getAttribute('aria-describedby')}`)?.textContent).toContain('Needs the admin role.');
     expect(q(list.fixture, 'integrations-readonly')).not.toBeNull();
 
     const { fixture } = await openDetail(INSTANCE({ config: null, scope: null, secretRefs: null }), {}, false);
@@ -152,7 +155,8 @@ describe('integrations page (I1)', () => {
 
     // An admin gets them.
     const admin = await openList([PLUGIN], [INSTANCE()], true);
-    expect(q(admin.fixture, 'integration-new')).not.toBeNull();
+    expect((q(admin.fixture, 'integration-new') as HTMLButtonElement).disabled).toBe(false);
+    expect(admin.fixture.nativeElement.querySelector('[data-testid="needs-role"]')).toBeNull();
   });
 
   it('stale_etag_412_shows_reload', async () => {

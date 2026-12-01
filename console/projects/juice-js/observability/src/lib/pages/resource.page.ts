@@ -6,9 +6,10 @@ import { RouterLink } from '@angular/router';
 import { ApiService } from '../core/api.service';
 import { ContextService } from '../core/context.service';
 import { EvidenceSections } from '../shared/evidence-sections';
-import { AgoPipe, ReasonPipe } from '../shared/format';
+import { ReasonPipe, TimeText } from '../shared/format';
+import { LoadError } from '../shared/load-error';
 import { ConfidenceBadge, ContextBar, HealthBadge, KeyValueTable } from '../shared/ui';
-import { LogTable, MetricExplorer, TraceTable, problemText } from '../shared/telemetry';
+import { LogTable, MetricExplorer, TraceTable, loadErrorText } from '../shared/telemetry';
 
 /**
  * A host, container, pod, database or destination (Console requirements §11): what runs on it or who uses it, its
@@ -17,7 +18,7 @@ import { LogTable, MetricExplorer, TraceTable, problemText } from '../shared/tel
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [LinkPipe, RouterLink, MatProgressBarModule, ContextBar, HealthBadge, ConfidenceBadge, KeyValueTable, TraceTable, LogTable,
-    MetricExplorer, AgoPipe, EvidenceSections],
+    MetricExplorer, TimeText, EvidenceSections, LoadError],
   template: `
     <jc-context-bar>
       <a [routerLink]="['resources'] | jcLink" [queryParams]="ctx.keep({ type: resource.value()?.type })" class="jc-crumb">Resources</a>
@@ -26,7 +27,7 @@ import { LogTable, MetricExplorer, TraceTable, problemText } from '../shared/tel
       <span class="jc-muted">{{ resource.value()?.type }}</span>
     </jc-context-bar>
     @if (resource.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
-    @if (resource.error()) { <p class="jc-error">{{ error() }}</p> }
+    @if (resource.error()) { <jc-load-error what="the resource" [detail]="error()" (retry)="resource.reload()" /> }
     @if (resource.value(); as r) {
       <div class="jc-grid-2">
         <section class="jc-card">
@@ -42,7 +43,7 @@ import { LogTable, MetricExplorer, TraceTable, problemText } from '../shared/tel
             <h2>Instances running here</h2>
             @for (i of r.instances; track i.id) {
               <div class="jc-list-row"><jc-health [state]="i.health" /><span>{{ i.instanceKey }}</span>
-                <span class="jc-muted">{{ i.environment }}</span><span class="jc-muted">{{ i.lastSeen | ago }}</span></div>
+                <span class="jc-muted">{{ i.environment }}</span><span class="jc-muted"><jc-time [at]="i.lastSeen" mode="relative" /></span></div>
             } @empty { <p class="jc-muted">No service instances seen on it.</p> }
           } @else {
             <h2>Used by</h2>
@@ -73,7 +74,7 @@ export class ResourcePage {
 
   protected readonly resource = apiResource({ params: () => this.id(), stream: ({ params }) => this.api.resource(params) });
   protected readonly topology = apiResource({ params: () => this.ctx.environment(), stream: ({ params }) => this.api.topology(params || null) });
-  protected readonly error = computed(() => problemText(this.resource.error()));
+  protected readonly error = computed(() => loadErrorText(this.resource.error()));
   protected readonly isInfrastructure = computed(() => ['host', 'container', 'k8s-pod'].includes(this.resource.value()?.type ?? ''));
   protected readonly users = computed(() => (this.topology.value()?.edges ?? []).filter(e => e.target === this.id()));
   private readonly reasonPipe = new ReasonPipe();

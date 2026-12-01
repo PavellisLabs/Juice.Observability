@@ -1,4 +1,3 @@
-import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { catchError, map, of, switchMap } from 'rxjs';
@@ -7,6 +6,7 @@ import { ContextService } from '../core/context.service';
 import { EvidenceItem, EvidenceSectionDto } from '../core/models';
 import { LinkPipe } from '../core/options';
 import { InstalledModules, OBSERVABILITY_MODULES } from '../modules/installed-modules';
+import { TimeText } from './format';
 import { apiResource } from './resource';
 
 /** Whether a concrete relative route (`slos/api-latency`) matches a route pattern (`slos/:key`): same segments, a `:name` segment takes any one. */
@@ -58,7 +58,7 @@ const SEVERITIES = new Set(['info', 'warning', 'critical']);
 @Component({
   selector: 'jc-evidence-sections',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, RouterLink, LinkPipe],
+  imports: [TimeText, RouterLink, LinkPipe],
   template: `
     @for (s of shown(); track s.key) {
       <section class="jc-card jc-evidence" [attr.data-testid]="'evidence-' + s.key">
@@ -72,7 +72,7 @@ const SEVERITIES = new Set(['info', 'warning', 'critical']);
                 <a [routerLink]="l.segments | jcLink" [queryParams]="l.query">{{ item.label }}</a>
               } @else { <span>{{ item.label }}</span> }
               @if (item.value) { <span>{{ item.value }}</span> }
-              @if (item.at) { <span class="jc-muted">{{ item.at | date: 'MMM d, HH:mm:ss' }}</span> }
+              @if (item.at) { <span class="jc-muted"><jc-time [at]="item.at" precision="second" /></span> }
             </div>
           }
           @if (s.truncated) { <p class="jc-muted">Only the first items are shown.</p> }

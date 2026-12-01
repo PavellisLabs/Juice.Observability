@@ -7,9 +7,12 @@ import { MatButtonModule } from '@angular/material/button';
 import { Router, RouterLink } from '@angular/router';
 import { ApiService } from '../core/api.service';
 import { ContextService } from '../core/context.service';
-import { AgoPipe, DurationPipe, PercentPipe, ReasonPipe } from '../shared/format';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { catchError, map, of } from 'rxjs';
+import { DurationPipe, PercentPipe, ReasonPipe, TimeText } from '../shared/format';
+import { LoadError } from '../shared/load-error';
 import { ConfidenceBadge, ContextBar, HealthBadge } from '../shared/ui';
-import { LogTable, MetricExplorer, ServiceStatsCharts, TraceTable, problemText } from '../shared/telemetry';
+import { LogTable, MetricExplorer, ServiceStatsCharts, TraceTable, loadErrorText, problemText } from '../shared/telemetry';
 import { ModuleSlots } from '../modules/module-slots';
 import { EvidenceSections } from '../shared/evidence-sections';
 
@@ -23,7 +26,7 @@ const TABS = ['overview', 'operations', 'dependencies', 'traces', 'logs', 'metri
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [LinkPipe, RouterLink, MatTabsModule, MatProgressBarModule, MatButtonModule, ContextBar, HealthBadge, ConfidenceBadge,
-    TraceTable, LogTable, MetricExplorer, ServiceStatsCharts, AgoPipe, DurationPipe, PercentPipe, ReasonPipe, ModuleSlots, EvidenceSections],
+    TraceTable, LogTable, MetricExplorer, ServiceStatsCharts, TimeText, DurationPipe, PercentPipe, ReasonPipe, ModuleSlots, EvidenceSections, LoadError],
   template: `
     <jc-context-bar>
       <a [routerLink]="['services'] | jcLink" [queryParams]="ctx.keep()" class="jc-crumb">Services</a>
@@ -33,12 +36,12 @@ const TABS = ['overview', 'operations', 'dependencies', 'traces', 'logs', 'metri
       @for (l of service.value()?.links ?? []; track l.url) { <a mat-button [href]="l.url" target="_blank" rel="noopener">{{ l.title }} ↗</a> }
     </jc-context-bar>
     @if (service.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
-    @if (service.error()) { <p class="jc-error">{{ error() }}</p> }
+    @if (service.error()) { <jc-load-error what="the service" [detail]="error()" (retry)="service.reload()" /> }
 
     @if (service.value(); as s) {
       @if (s.retiredAt) {
         <div class="jc-notice" data-testid="service-retired-notice">
-          <p><strong>Retired {{ s.retiredAt | ago }}</strong>, with no telemetry since {{ s.lastSeen | ago }}. It isn't evaluated, and the
+          <p><strong>Retired <jc-time [at]="s.retiredAt" mode="relative" /></strong>, with no telemetry since <jc-time [at]="s.lastSeen" mode="relative" />. It isn't evaluated, and the
             Services list and topology leave it out unless asked. Telemetry from it brings it back.</p>
           <p class="jc-small">Forgetting it removes the service with its instances, dependencies and health history. Alerts, incidents and the
             audit log keep their records; telemetry seen later makes it a new service.</p>
@@ -64,13 +67,29 @@ const TABS = ['overview', 'operations', 'dependencies', 'traces', 'logs', 'metri
                 </li>
               }
             </ul>
-            <div class="jc-muted jc-small">since {{ h.since | ago }} · evaluated {{ h.evaluatedAt | ago }}</div>
+            <div class="jc-muted jc-small">since <jc-time [at]="h.since" mode="relative" /> · evaluated <jc-time [at]="h.evaluatedAt" mode="relative" /></div>
             @if (h.environment && h.environment !== ctx.environment()) {
               <button mat-button (click)="ctx.set({ env: h.environment })">Investigate {{ h.environment }}</button>
             }
           </div>
         } @empty { <p class="jc-muted">{{ s.retiredAt ? 'Not evaluated while retired.' : 'No health evaluated yet: no data.' }}</p> }
       </div>
+
+      <section class="jc-card" data-testid="service-alerts">
+        <h2>Firing alerts @if (alerts.hasValue() && !alerts.error()) { <span class="jc-muted" data-testid="service-alerts-count">({{ firing().length }})</span> }</h2>
+        @if (alerts.error()) {
+          <jc-load-error what="firing alerts" [detail]="alertsError()" (retry)="alerts.reload()" />
+        } @else if (alerts.hasValue()) {
+          @for (a of firing(); track a.id) {
+            <div class="jc-list-row" data-testid="service-alert">
+              <span class="jc-badge" [class.jc-health-unhealthy]="a.severity === 'Critical'" [class.jc-health-degraded]="a.severity !== 'Critical'">{{ a.severity }}</span>
+              <a [routerLink]="['alerts', a.id] | jcLink" [queryParams]="ctx.keep()">{{ a.rule }}</a>
+              <span class="jc-muted">{{ a.environment ?? '—' }}</span>
+              <span class="jc-muted">fired <jc-time [at]="a.firedAt" mode="relative" /></span>
+            </div>
+          } @empty { <p class="jc-muted">No firing alerts.</p> }
+        } @else if (alerts.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
+      </section>
 
       <p><a mat-stroked-button [routerLink]="['timeline'] | jcLink" [queryParams]="ctx.keep({ service: id() })" data-testid="service-timeline">Timeline</a></p>
       <mat-tab-group [selectedIndex]="tabIndex()" (selectedIndexChange)="openTab($event)" animationDuration="0ms" mat-stretch-tabs="false">
@@ -88,7 +107,7 @@ const TABS = ['overview', 'operations', 'dependencies', 'traces', 'logs', 'metri
                     <td><jc-health [state]="i.health" /></td>
                     <td>{{ i.serviceVersion ?? '—' }}</td>
                     <td>{{ i.state }}</td>
-                    <td>{{ i.lastSeen | ago }}</td>
+                    <td><jc-time [at]="i.lastSeen" mode="relative" /></td>
                     <td class="jc-nowrap">
                       <a [routerLink]="[]" [queryParams]="ctx.keep({ tab: 'traces', instance: i.id })">traces</a> ·
                       <a [routerLink]="[]" [queryParams]="ctx.keep({ tab: 'logs', instance: i.id })">logs</a>
@@ -115,7 +134,7 @@ const TABS = ['overview', 'operations', 'dependencies', 'traces', 'logs', 'metri
                     <td>{{ o.requestsPerSecond.toFixed(2) }}</td>
                     <td [class.jc-bad]="o.errorRate >= 0.05">{{ o.errorRate | percent2 }}</td>
                     <td>{{ o.p50Ms | duration }}</td><td>{{ o.p95Ms | duration }}</td><td>{{ o.p99Ms | duration }}</td>
-                    <td>{{ o.lastSeen | ago }}</td>
+                    <td><jc-time [at]="o.lastSeen" mode="relative" /></td>
                     <td class="jc-nowrap">
                       <a [routerLink]="[]" [queryParams]="ctx.keep({ tab: 'traces', op: o.name, status: 'error' })">error traces</a> ·
                       <a [routerLink]="[]" [queryParams]="ctx.keep({ tab: 'traces', op: o.name, slow: o.p95Ms })">slow traces</a>
@@ -143,7 +162,7 @@ const TABS = ['overview', 'operations', 'dependencies', 'traces', 'logs', 'metri
                     <td>{{ d.edge.relation }}</td>
                     <td><jc-confidence [confidence]="d.edge.confidence" /></td>
                     <td>{{ d.edge.spanCount }}</td>
-                    <td>{{ d.edge.lastSeen | ago }}</td>
+                    <td><jc-time [at]="d.edge.lastSeen" mode="relative" /></td>
                     <td><a [routerLink]="['topology'] | jcLink" [queryParams]="ctx.keep({ edge: d.edge.id })">evidence</a> ·
                         <a [routerLink]="[]" [queryParams]="ctx.keep({ tab: 'traces', dependency: d.edge.id })">traces</a></td>
                   </tr>
@@ -155,7 +174,7 @@ const TABS = ['overview', 'operations', 'dependencies', 'traces', 'logs', 'metri
               <tbody>
                 @for (d of upstream(); track d.edge.id) {
                   <tr><td><a [routerLink]="d.link" [queryParams]="ctx.keep()">{{ d.name }}</a></td><td>{{ d.edge.relation }}</td>
-                      <td><jc-confidence [confidence]="d.edge.confidence" /></td><td>{{ d.edge.lastSeen | ago }}</td>
+                      <td><jc-confidence [confidence]="d.edge.confidence" /></td><td><jc-time [at]="d.edge.lastSeen" mode="relative" /></td>
                       <td><a [routerLink]="['topology'] | jcLink" [queryParams]="ctx.keep({ edge: d.edge.id })">evidence</a></td></tr>
                 } @empty { <tr><td class="jc-muted">No callers seen.</td></tr> }
               </tbody>
@@ -209,7 +228,22 @@ export class ServicePage {
     stream: ({ params }) => this.api.operations({ serviceId: params.id, environment: params.env, ...this.ctx.window(), limit: 200 }),
   });
 
-  protected readonly error = computed(() => problemText(this.service.error()));
+  protected readonly error = computed(() => loadErrorText(this.service.error()));
+
+  /** The tenant's id, so a different tenant reads the alerts afresh and none of the last one's rows stay. */
+  private readonly tenantId = toSignal(this.api.tenant$.pipe(map(t => t.id), catchError(() => of(null))));
+  /** Every firing alert in the selected environment; this service's are picked from them (the API has no subject filter). */
+  protected readonly alerts = apiResource({
+    params: () => ({ env: this.ctx.environment(), tenant: this.tenantId() }),
+    stream: ({ params }) => this.api.allAlerts({ state: 'firing', environment: params.env }).pipe(map(p => p.items)),
+  });
+  protected readonly alertsError = computed(() => loadErrorText(this.alerts.error()));
+  protected readonly firing = computed(() => {
+    const env = this.ctx.environment();
+    return (this.alerts.value() ?? [])
+      .filter(a => a.subjectType === 'service' && a.subjectId === this.id() && (!env || a.environment === env))
+      .sort((a, b) => Number(b.severity === 'Critical') - Number(a.severity === 'Critical') || (b.firedAt ?? '').localeCompare(a.firedAt ?? ''));
+  });
   protected readonly confirmingForget = signal(false);
   protected readonly forgetting = signal(false);
   protected readonly forgetError = signal('');

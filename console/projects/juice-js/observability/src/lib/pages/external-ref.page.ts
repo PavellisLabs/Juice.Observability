@@ -1,5 +1,4 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
-import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
@@ -8,9 +7,10 @@ import { map } from 'rxjs';
 import { ApiService } from '../core/api.service';
 import { DeclarableSubject, ExternalRefDto, ExternalRefMappingDto, IntegrationsApi } from '../core/integrations-api';
 import { LinkPipe, OBSERVABILITY_CAN_ADMIN } from '../core/options';
-import { AgoPipe } from '../shared/format';
+import { TimeText } from '../shared/format';
+import { LoadError } from '../shared/load-error';
 import { apiResource } from '../shared/resource';
-import { problemText } from '../shared/telemetry';
+import { loadErrorText, problemText } from '../shared/telemetry';
 import { ContextBar, KeyValueTable } from '../shared/ui';
 
 /**
@@ -59,7 +59,7 @@ const SUBJECT_TYPES: { type: DeclarableSubject; label: string }[] = [{ type: 'se
 @Component({
   selector: 'jc-instance-references',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [LinkPipe, RouterLink, FormsModule, MatButtonModule, MatProgressBarModule, AgoPipe],
+  imports: [LinkPipe, RouterLink, FormsModule, MatButtonModule, MatProgressBarModule, TimeText, LoadError],
   template: `
     <section class="jc-card" data-testid="instance-refs">
       <h2>References</h2>
@@ -70,13 +70,13 @@ const SUBJECT_TYPES: { type: DeclarableSubject; label: string }[] = [{ type: 'se
         <label class="jc-small"><input type="checkbox" data-testid="refs-stale" [ngModel]="staleOnly()" (ngModelChange)="staleOnly.set($event)" /> stale only</label>
       </div>
       @if (first.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
-      @if (first.error()) { <p class="jc-error" data-testid="refs-error">{{ error() }}</p> }
+      @if (first.error()) { <jc-load-error what="references" [detail]="error()" (retry)="first.reload()" /> }
       @for (r of rows(); track r.id) {
         <div class="jc-list-row jc-wrap" data-testid="ref-row">
           <span class="jc-mono jc-muted" data-testid="ref-kind">{{ r.kind }}</span>
           <a data-testid="ref-link" [routerLink]="['integrations', instanceId(), 'refs', r.id] | jcLink">{{ r.displayName }}</a>
           @if (r.stale) { <span class="jc-badge jc-health-degraded" data-testid="ref-stale">stale</span> }
-          <span class="jc-muted jc-small">{{ r.lastSeen | ago }}</span>
+          <span class="jc-muted jc-small"><jc-time [at]="r.lastSeen" mode="relative" /></span>
         </div>
       } @empty {
         @if (first.hasValue()) { <p class="jc-muted" data-testid="refs-empty">No references reported yet.</p> }
@@ -97,7 +97,7 @@ export class InstanceReferences {
     params: () => ({ id: this.instanceId(), q: this.q(), stale: this.staleOnly() }),
     stream: ({ params }) => this.api.externalRefs({ instance: params.id, q: params.q, stale: params.stale || undefined, limit: 50 }),
   });
-  protected readonly error = computed(() => problemText(this.first.error()));
+  protected readonly error = computed(() => loadErrorText(this.first.error()));
   protected readonly rows = computed(() => [...(this.first.value()?.items ?? []), ...this.extra()]);
   protected readonly cursor = computed(() => (this.next() !== undefined ? this.next() : this.first.value()?.nextCursor) ?? null);
 
@@ -127,7 +127,7 @@ export class InstanceReferences {
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [LinkPipe, RouterLink, DatePipe, FormsModule, MatButtonModule, MatProgressBarModule, ContextBar, KeyValueTable, AgoPipe],
+  imports: [LinkPipe, RouterLink, FormsModule, MatButtonModule, MatProgressBarModule, ContextBar, KeyValueTable, TimeText, LoadError],
   template: `
     <jc-context-bar>
       <a [routerLink]="['integrations'] | jcLink" class="jc-crumb">Integrations</a>
@@ -137,16 +137,16 @@ export class InstanceReferences {
       <h1 data-testid="ref-name">{{ item()?.displayName ?? 'Reference' }}</h1>
     </jc-context-bar>
     @if (data.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
-    @if (data.error()) { <p class="jc-error" data-testid="ref-load-error">{{ error() }}</p> }
+    @if (data.error()) { <jc-load-error what="the reference" [detail]="error()" (retry)="data.reload()" /> }
 
     @if (item(); as r) {
       <section class="jc-card jc-wrap" data-testid="ref-detail">
         <p>
           <span class="jc-mono" data-testid="ref-kind">{{ r.kind }}</span>
           <span class="jc-mono jc-muted" data-testid="ref-external-id"> {{ r.externalId }}</span>
-          @if (r.stale) { <span class="jc-badge jc-health-degraded" data-testid="ref-stale"> stale since {{ r.staleAt | date: 'MMM d, HH:mm' }}</span> }
+          @if (r.stale) { <span class="jc-badge jc-health-degraded" data-testid="ref-stale"> stale since <jc-time [at]="r.staleAt" /></span> }
         </p>
-        <p class="jc-small jc-muted">First seen {{ r.firstSeen | date: 'MMM d, HH:mm' }} · last seen {{ r.lastSeen | ago }}.
+        <p class="jc-small jc-muted">First seen <jc-time [at]="r.firstSeen" /> · last seen <jc-time [at]="r.lastSeen" mode="relative" />.
           Reported by the integration; external text, not verified.</p>
         <h2>Attributes</h2>
         <div data-testid="ref-attributes"><jc-kv [values]="attributes()" empty="No attributes." /></div>
@@ -162,8 +162,8 @@ export class InstanceReferences {
             <span data-testid="mapping-basis">{{ basis(m) }}</span>
             @if (m.basis !== 'inferred' && m.evidence) { <span class="jc-small jc-muted" data-testid="mapping-evidence">{{ m.evidence }}</span> }
             @if (r.stale) { <span class="jc-badge jc-health-degraded">stale</span> }
-            @if (m.supersededAt) { <span class="jc-small" data-testid="mapping-superseded">superseded {{ m.supersededAt | date: 'MMM d, HH:mm' }}</span> }
-            <span class="jc-small jc-muted">by {{ m.createdBy }} · {{ m.lastSeen | ago }}</span>
+            @if (m.supersededAt) { <span class="jc-small" data-testid="mapping-superseded">superseded <jc-time [at]="m.supersededAt" /></span> }
+            <span class="jc-small jc-muted">by {{ m.createdBy }} · <jc-time [at]="m.lastSeen" mode="relative" /></span>
           </div>
         } @empty { <p class="jc-muted" data-testid="mappings-empty">Not mapped to anything yet.</p> }
       </section>
@@ -198,7 +198,7 @@ export class InstanceReferences {
               <input type="search" aria-label="Find a subject" placeholder="Find by name or key" data-testid="subject-search"
                 [ngModel]="filter()" (ngModelChange)="filter.set($event)" />
               @if (subjects.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
-              @if (subjects.error()) { <p class="jc-error">{{ subjectsError() }}</p> }
+              @if (subjects.error()) { <jc-load-error what="subjects" [detail]="subjectsError()" (retry)="subjects.reload()" /> }
               @for (s of candidates(); track s.id) {
                 <div class="jc-list-row" data-testid="subject-option">
                   <span>{{ s.displayName }}</span><span class="jc-mono jc-muted jc-small">{{ s.key }}</span>
@@ -236,7 +236,7 @@ export class ExternalRefPage {
   protected readonly chosen = signal<{ id: string; displayName: string; key: string } | null>(null);
 
   protected readonly data = apiResource({ params: () => this.ref(), stream: ({ params }) => this.api.externalRef(params) });
-  protected readonly error = computed(() => problemText(this.data.error()));
+  protected readonly error = computed(() => loadErrorText(this.data.error()));
   protected readonly item = computed(() => this.data.value() ?? null);
   /** The plugin's attributes with long values cut, so one can't take over the page. */
   protected readonly attributes = computed(() => capValues(this.item()?.attributes ?? {}));
@@ -252,7 +252,7 @@ export class ExternalRefPage {
     stream: ({ params }) => this.core.resources(params === 'service' ? 'service' : undefined)
       .pipe(map(p => p.items.filter(i => !i.retiredAt && (params === 'service' ? i.type === 'service' : i.type !== 'service')))),
   });
-  protected readonly subjectsError = computed(() => problemText(this.subjects.error()));
+  protected readonly subjectsError = computed(() => loadErrorText(this.subjects.error()));
   protected readonly candidates = computed(() => {
     const needle = this.filter().trim().toLowerCase();
     return (this.subjects.value() ?? []).filter(s => !needle || s.displayName.toLowerCase().includes(needle) || s.key.toLowerCase().includes(needle)).slice(0, 20);

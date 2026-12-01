@@ -11,9 +11,10 @@ import type { Core, StylesheetJson } from 'cytoscape';
 import { ApiService } from '../core/api.service';
 import { ContextService } from '../core/context.service';
 import { Topology } from '../core/models';
-import { AgoPipe, DurationPipe, PercentPipe } from '../shared/format';
+import { DurationPipe, PercentPipe, TimeText } from '../shared/format';
 import { ConfidenceBadge, ContextBar, HealthBadge } from '../shared/ui';
-import { problemText } from '../shared/telemetry';
+import { LoadError } from '../shared/load-error';
+import { loadErrorText } from '../shared/telemetry';
 import { onThemeChange, themeColor } from '../shared/theme';
 
 /** A service's health → its --jc-* colour from the app's theme (observability.colors). */
@@ -46,11 +47,11 @@ const EDGE_BAD_ERROR_RATE = 0.05;
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [LinkPipe, RouterLink, MatButtonModule, MatIconModule, MatProgressBarModule, ContextBar, HealthBadge, ConfidenceBadge,
-    AgoPipe, DurationPipe, PercentPipe],
+    TimeText, DurationPipe, PercentPipe, LoadError],
   template: `
     <jc-context-bar><h1>Dependencies</h1></jc-context-bar>
     @if (topology.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
-    @if (topology.error()) { <p class="jc-error">{{ error() }}</p> }
+    @if (topology.error()) { <jc-load-error what="the dependency graph" [detail]="error()" (retry)="topology.reload()" /> }
     <div class="jc-topology">
       <div class="jc-graph-wrap">
         <div #graph class="jc-graph" aria-label="Dependency graph"></div>
@@ -67,7 +68,7 @@ const EDGE_BAD_ERROR_RATE = 0.05;
         @if (topology.value()?.truncated) { <p class="jc-muted">Showing the most recent edges only.</p> }
         @if (topology.value()?.integration?.truncated) { <p class="jc-muted" data-testid="integration-truncated">Only some of the integration edges are shown.</p> }
         @if (edgeStats.value()?.truncated) { <p class="jc-muted">Only the most recent edges are coloured.</p> }
-        @if (topology.hasValue() && topology.value()!.nodes.length === 0) { <p class="jc-muted">No dependencies seen{{ ctx.environment() ? ' in ' + ctx.environment() : '' }}.</p> }
+        @if (topology.hasValue() && !topology.error() && topology.value()!.nodes.length === 0) { <p class="jc-muted">No dependencies seen{{ ctx.environment() ? ' in ' + ctx.environment() : '' }}.</p> }
       </div>
 
       <aside class="jc-card jc-side">
@@ -79,7 +80,7 @@ const EDGE_BAD_ERROR_RATE = 0.05;
             <dl class="jc-facts">
               <dt>Integration</dt><dd class="jc-wrap" data-testid="integration-edge-name">{{ e.integration }}</dd>
               <dt>Evidence</dt><dd class="jc-wrap" data-testid="integration-edge-evidence">{{ e.evidence }}</dd>
-              <dt>Last seen</dt><dd>{{ e.lastSeen | ago }}</dd>
+              <dt>Last seen</dt><dd><jc-time [at]="e.lastSeen" mode="relative" /></dd>
             </dl>
             <a mat-stroked-button data-testid="integration-edge-instance" [routerLink]="['integrations', e.instanceId] | jcLink">Open the integration</a>
             <p><a [routerLink]="link(e.source)" [queryParams]="ctx.keep()">Open {{ name(e.source) }}</a> ·
@@ -98,7 +99,7 @@ const EDGE_BAD_ERROR_RATE = 0.05;
               <dt>Calls in window</dt><dd>{{ ev.count }}</dd>
               <dt>Error rate</dt><dd [class.jc-bad]="ev.errorRate >= 0.05">{{ ev.count ? (ev.errorRate | percent2) : 'no data' }}</dd>
               <dt>p95</dt><dd>{{ ev.p95Ms | duration }}</dd>
-              <dt>Last seen</dt><dd>{{ ev.lastSeen ?? e.lastSeen | ago }}</dd>
+              <dt>Last seen</dt><dd><jc-time [at]="ev.lastSeen ?? e.lastSeen" mode="relative" /></dd>
             </dl>
             <h3>Representative traces</h3>
             @for (t of ev.errorTraces; track t) { <div><a [routerLink]="['traces', t] | jcLink" [queryParams]="ctx.keep()" class="jc-mono">{{ t.slice(0, 16) }}…</a> <span class="jc-badge jc-health-unhealthy">error</span></div> }
@@ -131,9 +132,11 @@ export class TopologyPage implements OnDestroy {
   private cy?: Core;
   private stopThemeWatch?: () => void;
   private destroyed = false;
+  private resizeWatch?: ResizeObserver;
+  private resizeTimer?: ReturnType<typeof setTimeout>;
 
   protected readonly topology = apiResource({ params: () => this.ctx.environment(), stream: ({ params }) => this.api.topology(params || null) });
-  protected readonly error = computed(() => problemText(this.topology.error()));
+  protected readonly error = computed(() => loadErrorText(this.topology.error()));
   private readonly nodes = computed(() => new Map((this.topology.value()?.nodes ?? []).map(n => [n.id, n])));
   protected readonly selectedEdge = computed(() => this.topology.value()?.edges.find(e => e.id === this.edge()) ?? null);
   protected readonly integrationEdges = computed(() => this.topology.value()?.integration?.edges ?? []);
@@ -171,6 +174,15 @@ export class TopologyPage implements OnDestroy {
       this.cy.on('tap', 'node', e => this.choose({ node: e.target.id(), edge: null }));
       this.cy.on('tap', e => { if (e.target === this.cy) this.choose({ node: null, edge: null }); });
       this.draw(this.topology.value());
+      // The graph's box changes with the window (a phone turned, a narrow pane): re-measure and fit, once the resizing settles. Fitting doesn't
+      // change the box, so this can't loop.
+      if (typeof ResizeObserver !== 'undefined') {
+        this.resizeWatch = new ResizeObserver(() => {
+          clearTimeout(this.resizeTimer);
+          this.resizeTimer = setTimeout(() => { if (!this.destroyed) { this.cy?.resize(); this.cy?.fit(undefined, 30); } }, 100);
+        });
+        this.resizeWatch.observe(this.graph().nativeElement);
+      }
     });
     // Redraw (and so re-layout and re-fit) on new topology only: draw() also reads the selection and the edge figures,
     // which would otherwise redraw the graph on every click and time-range change. The effects below handle those.
@@ -195,7 +207,9 @@ export class TopologyPage implements OnDestroy {
         label: e.confidence.toLowerCase() === 'inferred' ? `${e.relation} (inferred)` : e.relation } })),
       ...integrationEdgeElements(topology, new Set(topology.nodes.map(n => n.id))),
     ]);
+    this.cy.resize();
     this.cy.layout({ name: 'breadthfirst', directed: true, padding: 30, spacingFactor: 1.2 }).run();
+    this.cy.fit(undefined, 30);
     const id = this.edge() ?? this.node();
     if (id) this.cy.getElementById(id).select();
     this.colourEdges();
@@ -250,6 +264,8 @@ export class TopologyPage implements OnDestroy {
 
   ngOnDestroy() {
     this.destroyed = true;
+    this.resizeWatch?.disconnect();
+    clearTimeout(this.resizeTimer);
     this.stopThemeWatch?.();
     this.cy?.destroy();
   }
