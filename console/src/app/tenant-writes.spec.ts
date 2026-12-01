@@ -3,6 +3,8 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { Subject } from 'rxjs';
 import { ApiService, OBSERVABILITY_OPTIONS } from '@juice-js/observability';
+import { IncidentAssignmentApi } from '../../projects/juice-js/observability/src/lib/core/incident-assignment-api';
+import { IntegrationsApi } from '../../projects/juice-js/observability/src/lib/core/integrations-api';
 
 const TENANT = '0193f0aa-0000-7000-8000-0000000000a1';
 
@@ -104,4 +106,60 @@ describe('ApiService tenant writes', () => {
     first.flush({});
     http.verify();
   });
+});
+
+/** Every write of the library goes once, to the tenant current when it was sent. Reads (not covered here) keep following the tenant. */
+describe('a tenant emitted mid-write neither cancels nor resends it', () => {
+  let http: HttpTestingController;
+  let tenant: Subject<{ id: string }>;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting(), { provide: OBSERVABILITY_OPTIONS, useValue: { apiBase: 'https://obs.test', basePath: '/', notificationsLink: null } }],
+    });
+    http = TestBed.inject(HttpTestingController);
+    tenant = new Subject<{ id: string }>();
+    (TestBed.inject(ApiService) as unknown as { tenant$: unknown }).tenant$ = tenant.asObservable();
+  });
+
+  /** `start` subscribes the write; t1 is current, t2 is emitted while the request is in flight. */
+  function check(start: () => { subscribe(): unknown }, method: string, path: string) {
+    start().subscribe();
+    tenant.next({ id: 't1' });
+    const first = http.expectOne(`https://obs.test/api/v1/tenants/t1${path}`);
+    expect(first.request.method).toBe(method);
+    tenant.next({ id: 't2' });
+    http.expectNone(`https://obs.test/api/v1/tenants/t2${path}`);
+    expect(first.cancelled).toBe(false);
+    first.flush({});
+    http.verify();
+  }
+
+  const integrations = () => TestBed.inject(IntegrationsApi);
+
+  it('acknowledge', () => check(() => TestBed.inject(ApiService).acknowledge('a1', 'seen'), 'POST', '/alerts/a1/acknowledgement'));
+  it('assign', () => {
+    const api = TestBed.inject(IncidentAssignmentApi);
+    (api as unknown as { tenant: unknown }).tenant = tenant.asObservable();
+    check(() => api.assign('i1', 'me'), 'PUT', '/incidents/i1/assignee');
+  });
+
+  const cases: [string, (api: IntegrationsApi) => { subscribe(): unknown }, string, string][] = [
+    ['declareMapping', a => a.declareMapping('r1', 'Service' as never, 's1', null, 'v1'), 'PUT', '/integrations/external-refs/r1/mappings/declared/Service'],
+    ['removeMapping', a => a.removeMapping('r1', 'Service' as never), 'DELETE', '/integrations/external-refs/r1/mappings/declared/Service'],
+    ['putDestinations', a => a.putDestinations('i1', [], 'v1'), 'PUT', '/integrations/instances/i1/destinations'],
+    ['create', a => a.create({} as never), 'POST', '/integrations/instances'],
+    ['update', a => a.update('i1', {} as never, 'v1'), 'PUT', '/integrations/instances/i1'],
+    ['delete', a => a.delete('i1', 'v1'), 'DELETE', '/integrations/instances/i1'],
+    ['validate', a => a.validate('i1'), 'POST', '/integrations/instances/i1/validate'],
+    ['enable', a => a.enable('i1'), 'POST', '/integrations/instances/i1/enable'],
+    ['disable', a => a.disable('i1'), 'POST', '/integrations/instances/i1/disable'],
+  ];
+  for (const [name, call, method, path] of cases) {
+    it(`integrations ${name}`, () => {
+      const api = integrations();
+      (api as unknown as { tenant: unknown }).tenant = tenant.asObservable();
+      check(() => call(api), method, path);
+    });
+  }
 });

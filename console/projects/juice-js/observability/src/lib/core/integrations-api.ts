@@ -1,6 +1,6 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable, switchMap } from 'rxjs';
+import { Observable, switchMap, take } from 'rxjs';
 import { ApiService, idempotencyKey } from './api.service';
 import { Page } from './models';
 import { OBSERVABILITY_OPTIONS } from './options';
@@ -92,36 +92,36 @@ export class IntegrationsApi {
   }
   /** With the ref's etag (If-Match, required): 428 without it, 412 when the ref changed since it was read. Admin only. */
   declareMapping(refId: string, subjectType: DeclarableSubject, subjectId: string, note: string | null, etag: string): Observable<ExternalRefDto> {
-    return this.tenant.pipe(switchMap(t => this.http.put<ExternalRefDto>(this.url(t.id, `/external-refs/${refId}/mappings/declared/${subjectType}`),
+    return this.tenant.pipe(take(1), switchMap(t => this.http.put<ExternalRefDto>(this.url(t.id, `/external-refs/${refId}/mappings/declared/${subjectType}`),
       note ? { subjectId, note } : { subjectId }, { headers: this.ifMatch(etag) })));
   }
   removeMapping(refId: string, subjectType: DeclarableSubject): Observable<void> {
-    return this.tenant.pipe(switchMap(t => this.http.delete<void>(this.url(t.id, `/external-refs/${refId}/mappings/declared/${subjectType}`))));
+    return this.tenant.pipe(take(1), switchMap(t => this.http.delete<void>(this.url(t.id, `/external-refs/${refId}/mappings/declared/${subjectType}`))));
   }
   destinations(id: string): Observable<DestinationsDto> {
     return this.tenant.pipe(switchMap(t => this.http.get<DestinationsDto>(this.url(t.id, `/instances/${id}/destinations`))));
   }
   /** Replaces the list. With the instance's etag (If-Match, required): 428 without it, 412 when the instance changed since it was read. Admin only. */
   putDestinations(id: string, destinations: DestinationDto[], etag: string): Observable<DestinationsDto> {
-    return this.tenant.pipe(switchMap(t => this.http.put<DestinationsDto>(this.url(t.id, `/instances/${id}/destinations`), { destinations }, { headers: this.ifMatch(etag) })));
+    return this.tenant.pipe(take(1), switchMap(t => this.http.put<DestinationsDto>(this.url(t.id, `/instances/${id}/destinations`), { destinations }, { headers: this.ifMatch(etag) })));
   }
   create(body: IntegrationInstanceRequest): Observable<IntegrationInstanceDto> {
-    return this.tenant.pipe(switchMap(t => this.http.post<IntegrationInstanceDto>(this.url(t.id, '/instances'), body, { headers: { 'Idempotency-Key': idempotencyKey() } })));
+    return this.tenant.pipe(take(1), switchMap(t => this.http.post<IntegrationInstanceDto>(this.url(t.id, '/instances'), body, { headers: { 'Idempotency-Key': idempotencyKey() } })));
   }
   /** With the instance's etag (If-Match): 412 when it changed since it was read. */
   update(id: string, body: IntegrationInstanceRequest, etag: string): Observable<IntegrationInstanceDto> {
-    return this.tenant.pipe(switchMap(t => this.http.put<IntegrationInstanceDto>(this.url(t.id, `/instances/${id}`), body, { headers: this.ifMatch(etag) })));
+    return this.tenant.pipe(take(1), switchMap(t => this.http.put<IntegrationInstanceDto>(this.url(t.id, `/instances/${id}`), body, { headers: this.ifMatch(etag) })));
   }
   delete(id: string, etag: string): Observable<void> {
-    return this.tenant.pipe(switchMap(t => this.http.delete<void>(this.url(t.id, `/instances/${id}`), { headers: this.ifMatch(etag) })));
+    return this.tenant.pipe(take(1), switchMap(t => this.http.delete<void>(this.url(t.id, `/instances/${id}`), { headers: this.ifMatch(etag) })));
   }
   validate(id: string): Observable<ValidateResponse> {
-    return this.tenant.pipe(switchMap(t => this.http.post<ValidateResponse>(this.url(t.id, `/instances/${id}/validate`), {})));
+    return this.tenant.pipe(take(1), switchMap(t => this.http.post<ValidateResponse>(this.url(t.id, `/instances/${id}/validate`), {})));
   }
   enable(id: string): Observable<IntegrationInstanceDto> {
-    return this.tenant.pipe(switchMap(t => this.http.post<IntegrationInstanceDto>(this.url(t.id, `/instances/${id}/enable`), {})));
+    return this.tenant.pipe(take(1), switchMap(t => this.http.post<IntegrationInstanceDto>(this.url(t.id, `/instances/${id}/enable`), {})));
   }
   disable(id: string): Observable<IntegrationInstanceDto> {
-    return this.tenant.pipe(switchMap(t => this.http.post<IntegrationInstanceDto>(this.url(t.id, `/instances/${id}/disable`), {})));
+    return this.tenant.pipe(take(1), switchMap(t => this.http.post<IntegrationInstanceDto>(this.url(t.id, `/instances/${id}/disable`), {})));
   }
 }

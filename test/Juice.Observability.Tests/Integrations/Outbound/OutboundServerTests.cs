@@ -29,13 +29,15 @@ namespace Juice.Observability.Tests.Integrations.Outbound
             .SelectMany(n => n.GetIPProperties().UnicastAddresses.Select(a => a.Address))
             .FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork && DestinationPolicy.Classify(a) == DestinationClass.Private);
 
-        private static int FreePort(IPAddress ip)
+        /// <summary>
+        /// A port nothing listens on, held so nobody else can take it: a socket bound but never listening refuses connections, and the OS cannot hand
+        /// the number out again (as a probe-then-release port could be, to another host or to an outgoing connection) while it is held.
+        /// </summary>
+        private static (Socket Holder, int Port) HoldClosedPort(IPAddress ip)
         {
-            var listener = new TcpListener(ip, 0);
-            listener.Start();
-            var port = ((IPEndPoint)listener.LocalEndpoint).Port;
-            listener.Stop();
-            return port;
+            var socket = new Socket(ip.AddressFamily, SocketType.Stream, ProtocolType.Tcp);
+            socket.Bind(new IPEndPoint(ip, 0));
+            return (socket, ((IPEndPoint)socket.LocalEndPoint!).Port);
         }
 
         private sealed class Server : IAsyncDisposable
@@ -50,7 +52,13 @@ namespace Juice.Observability.Tests.Integrations.Outbound
             public string Url(string path, int? port = null) => $"http://{Ip}:{port ?? Port}{path}";
             public IntegrationDestination Entry(int? port = null, bool allowHttp = true) => new(Ip.ToString(), port ?? Port, true, allowHttp);
 
-            public ValueTask DisposeAsync() => App.DisposeAsync();
+            public required Socket ClosedHolder { get; init; }
+
+            public async ValueTask DisposeAsync()
+            {
+                await App.DisposeAsync();
+                ClosedHolder.Dispose();
+            }
         }
 
         private static async Task<Server> StartAsync()
@@ -60,10 +68,11 @@ namespace Juice.Observability.Tests.Integrations.Outbound
             {
                 Assert.Skip("the machine has no private IPv4 address");
             }
-            int port = FreePort(ip), other = FreePort(ip), closed = FreePort(ip);
+            var (holder, closed) = HoldClosedPort(ip);
+            var other = 0;
             var builder = WebApplication.CreateSlimBuilder();
             builder.Logging.ClearProviders();
-            builder.WebHost.UseUrls($"http://{ip}:{port}", $"http://{ip}:{other}");
+            builder.WebHost.UseUrls($"http://{ip}:0", $"http://{ip}:0");
             var app = builder.Build();
             app.MapGet("/ok", (HttpContext c) =>
             {
@@ -110,7 +119,11 @@ namespace Juice.Observability.Tests.Integrations.Outbound
                 return "late";
             });
             await app.StartAsync(Ct);
-            return new Server { App = app, Ip = ip, Port = port, Other = other, Closed = closed };
+            // Kestrel bound both listeners itself (port 0), so these are the numbers it really holds.
+            var bound = app.Urls.Select(u => new Uri(u).Port).ToArray();
+            var port = bound[0];
+            other = bound[1];
+            return new Server { App = app, Ip = ip, Port = port, Other = other, Closed = closed, ClosedHolder = holder };
         }
 
         private static IntegrationHttpRequest Get(string url, Action<Dictionary<string, string>>? headers = null, IntegrationCredential? credential = null, TimeSpan? timeout = null)

@@ -143,8 +143,7 @@ export class ApiService {
   allAlerts(query: Query) { return this.all<Alert>('/alerts', query); }
   alert(id: string) { return this.get<AlertDetail>(`/alerts/${id}`); }
   acknowledge(id: string, comment: string): Observable<Alert> {
-    return this.tenant$.pipe(switchMap(t => this.http.post<Alert>(`${this.base}/tenants/${t.id}/alerts/${id}/acknowledgement`,
-      { comment }, { headers: { 'Idempotency-Key': idempotencyKey() } })));
+    return this.once<Alert>(`/alerts/${id}/acknowledgement`, { comment });
   }
 
   traces(query: Query) { return this.get<TelemetryPage<TraceSummary>>('/telemetry/traces', query); }
