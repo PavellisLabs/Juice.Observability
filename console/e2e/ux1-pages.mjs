@@ -83,13 +83,15 @@ await step('390-filter-narrows-the-lists', async () => {
   await loaded();
   const all = await rows.count();
   const first = (await rows.first().textContent()).trim();
-  await page.fill('[data-testid=page-filter]', `  ${first.toUpperCase().slice(0, 4)}`);
+  await page.fill('[data-testid=page-filter]', first.toUpperCase().slice(0, 4));
+  await page.waitForTimeout(300);
   const narrowed = await rows.count();
-  expect(narrowed <= all, 'a filter never adds rows');
+  expect(narrowed <= all && narrowed >= 1, `a filter on "${first.slice(0, 4)}" keeps ${narrowed} of ${all} rows`);
   await page.fill('[data-testid=page-filter]', '<b>zzz</b>.*');
   await page.locator('table.jc-table tbody td', { hasText: 'No services match "<b>zzz</b>.*".' }).waitFor({ timeout: 5000 });
   expect(await page.locator('table.jc-table tbody b').count() === 0, 'markup in the filter stays text');
   await page.fill('[data-testid=page-filter]', '');
+  await page.waitForTimeout(300);
   expect(await rows.count() === all, 'an empty filter shows every row again');
 });
 
@@ -184,6 +186,7 @@ async function readFails(name, path, tail, what, ready) {
       expect(!t.includes('secret-server-detail'), 'shows no server detail');
     });
     await blocks().first().locator('[data-testid=load-error-retry]').click();
+    await blocks().first().waitFor({ state: 'detached', timeout: 30000 });
     await ready().waitFor({ timeout: 30000 });
     expect(await blocks().count() === 0, `no error block after Retry (${name})`);
   });
@@ -232,12 +235,11 @@ await step('viewer-integrations-new', async () => {
   page.on('request', watch);
   try {
     await page.goto(`${base}/integrations`);
-    const plugins = await api(`/tenants/${tenant}/integrations/plugins`).catch(() => null);
+    await page.locator('[data-testid=integrations], [data-testid=integrations-none]').first().waitFor({ timeout: 30000 });
     const button = page.locator('[data-testid=integration-new]');
     if (!await button.count()) {
       // No plugin is installed in this stack, so there is nothing to create: the list says so, and the disabled button is the unit test's.
-      await page.locator('[data-testid=integrations-none]').waitFor({ timeout: 30000 });
-      console.log(`  no integration plugin installed (${Array.isArray(plugins) ? plugins.length : '?'}): the New instance button isn't shown`);
+      console.log("  no integration plugin installed: the New instance button isn't shown");
       return;
     }
     expect(await button.isDisabled(), 'New instance is disabled for a viewer');

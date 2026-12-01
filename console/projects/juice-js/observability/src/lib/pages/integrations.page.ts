@@ -51,7 +51,7 @@ export function integrationHealthText(i: IntegrationInstanceDto): string {
       @if (plugins().length && !creating()) {
         <button mat-flat-button data-testid="integration-new" [disabled]="!admin()" [attr.aria-describedby]="admin() ? null : 'integration-new-role'"
                 (click)="creating.set(true)">New instance</button>
-        <jc-needs-role role="admin" id="integration-new-role" />
+        <jc-needs-role role="admin" [id]="'integration-new-role'" />
       }
     </jc-context-bar>
     @if (data.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
