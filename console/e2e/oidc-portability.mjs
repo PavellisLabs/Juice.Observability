@@ -131,7 +131,12 @@ const viewer = await signInThroughMock(people.viewer);
   await s('no-admin-controls', async () => {
     await viewer.page.goto(`${base}/rules`);
     await viewer.page.getByTestId('rules').waitFor({ timeout: 15000 });
-    expect(await viewer.page.getByTestId('rule-new').count() === 0, 'a viewer has New rule');
+    // UX1: the button is shown disabled with the role it needs (slice D). Until that merges it is absent; present and enabled is never right.
+    const newRule = viewer.page.getByTestId('rule-new');
+    if (await newRule.count() > 0) {
+      expect(await newRule.first().isDisabled(), 'a viewer has New rule enabled');
+      expect((await viewer.page.getByTestId('needs-role').first().innerText()).includes('Needs the admin role.'), 'the disabled New rule names the role it needs');
+    }
   });
   await s('reads-allowed', async () => {
     const r = await api(viewer.token, 'GET', `/tenants/${tenant}/silences`);
