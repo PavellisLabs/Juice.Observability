@@ -17,6 +17,12 @@ const page = await signIn(browser, 'victor', problems, () => {});
 const step = steps('ux1-pages', problems)(page);
 const loaded = () => page.locator('mat-progress-bar').waitFor({ state: 'detached', timeout: 20000 }).catch(() => {});
 const text = () => page.locator('body').innerText();
+/** The page's text without its charts: an axis label ("17:20") is a tick of a scale, not a time of an event. */
+const textWithoutCharts = () => page.evaluate(() => {
+  const copy = document.body.cloneNode(true);
+  copy.querySelectorAll('jc-chart, svg, canvas').forEach(e => e.remove());
+  return copy.innerText ?? copy.textContent;
+});
 
 // ─── the API, as victor, for what the pages must agree with ───
 let bearer = null;
@@ -207,7 +213,7 @@ async function noBareTimes(name, path, ready) {
     await page.goto(`${base}/${path}`);
     await ready().waitFor({ timeout: 30000 });
     await loaded();
-    const t = await text();
+    const t = await textWithoutCharts();
     expect(!RAW_ISO.test(t), `${name}: a raw ISO time is on the page: ${RAW_ISO.exec(t)?.[0]}`);
     const bare = CLOCK_NO_ZONE.exec(t);
     expect(!bare, `${name}: a clock time without a zone: "${t.slice(Math.max(0, bare?.index - 20), (bare?.index ?? 0) + 20).replace(/\s+/g, ' ')}"`);
