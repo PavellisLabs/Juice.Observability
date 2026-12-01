@@ -9,7 +9,7 @@ import { MatSelectModule } from '@angular/material/select';
 import { RouterLink } from '@angular/router';
 import { ApiService, Query } from '../core/api.service';
 import { ContextService, MAX_SEARCH_MS } from '../core/context.service';
-import { DurationPipe, TimeText } from './format';
+import { DurationPipe, TimeText, formatUnit } from './format';
 import { cursorList } from './paging';
 import { LoadError } from './load-error';
 import { Chart, withGaps } from './ui';
@@ -177,7 +177,7 @@ export class LogTable {
         <mat-form-field subscriptSizing="dynamic" class="jc-field-wide">
           <mat-label>Metric</mat-label>
           <mat-select [value]="selected()" (valueChange)="selected.set($event)">
-            @for (m of names(); track m.name) { <mat-option [value]="m.name">{{ m.name }} <span class="jc-muted">({{ m.type }}{{ m.unit ? ', ' + m.unit : '' }})</span></mat-option> }
+            @for (m of names(); track m.name) { <mat-option [value]="m.name">{{ m.name }} <span class="jc-muted">({{ m.type }}{{ unit(m.unit) ? ', ' + unit(m.unit) : '' }})</span></mat-option> }
           </mat-select>
         </mat-form-field>
         @if (series.value(); as s) {
@@ -220,8 +220,10 @@ export class MetricExplorer {
     const s = this.series.value();
     if (!s) return '';
     const what = s.aggregation === 'rate' ? 'rate per second' : 'average';
-    return `${s.name} — ${what}${s.unit ? ` (${s.unit}${s.aggregation === 'rate' ? '/s' : ''})` : ''}`;
+    const unit = formatUnit(s.unit);
+    return `${s.name} — ${what}${unit ? ` (${unit}${s.aggregation === 'rate' ? '/s' : ''})` : ''}`;
   });
+  protected readonly unit = formatUnit;
   protected readonly metricsError = computed(() => loadErrorText(this.metrics.error()));
 }
 

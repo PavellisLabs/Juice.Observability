@@ -2,6 +2,7 @@ import { Menus } from '@juice-js/core';
 import { notificationsAdminMenus } from '@juice-js/notifications-admin';
 import { BUILTIN_MODULES, CORE_CONSOLE_MODULES, FALLBACK_MODULES, ObservabilityConsoleModule, composeModules, menusFromManifests, observabilityMenus } from '@juice-js/observability';
 import { NOTIFICATIONS_PAGES } from '../app-routing.module';
+import { relabelAlertNotifications } from '../core/menu-labels';
 import snapshot from './menu.snapshot.json';
 import { PING_LIBRARY, PING_SERVER, StubPage, entry, flat, server } from './testing';
 
@@ -13,7 +14,7 @@ const withoutGuards = (key: string, value: unknown) => (key === 'canDisplay' ? u
 const plain = (menus: Menus) => JSON.parse(JSON.stringify(menus, withoutGuards));
 /** The old static menu is frozen: pages added since (Integrations) are in the manifests only, so the snapshot is compared without them. */
 const legacy = (menus: Menus) => menus.map(m => (m.children ? { ...m, children: m.children.filter(c => c.id !== 'integrations') } : m));
-const notifications = () => notificationsAdminMenus('/alerts/notifications', 1, NOTIFICATIONS_PAGES);
+const notifications = () => relabelAlertNotifications(notificationsAdminMenus('/alerts/notifications', 1, NOTIFICATIONS_PAGES));
 const build = (servers = BUILTIN_MODULES, libraries: readonly ObservabilityConsoleModule[] = CORE_CONSOLE_MODULES, extra: object = {}) =>
   menusFromManifests({ servers, libraries, ...extra });
 

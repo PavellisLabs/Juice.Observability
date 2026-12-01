@@ -58,11 +58,12 @@ await view('hub held', async () => {  const until = Date.now() + 90000;
   expect(viewer.hub.open > 0, `the viewer's hub has no open socket (${viewer.hub.opened} opened, ${hubNoise.length} transport errors, last: ${hubNoise.at(-1) ?? 'none'})`);
 });
 
+// (A worker's row is found by its title, the raw name: the visible name is plain words, "Health evaluation".)
 // The health worker held from psql: red (unheld), then green once let go.
 const worker = 'health';
 /** Waits until the worker's row in the panel has a badge of this class. */
 const rowIs = cls => operator.waitForFunction(([w, c]) => [...document.querySelectorAll('.jc-platform .jc-list-row')].some(r =>
-  r.querySelector('strong')?.textContent?.trim() === w && r.querySelector('.jc-badge')?.classList.contains(c)), [worker, cls], { timeout: 150000, polling: 2000 });
+  r.title === w && r.querySelector('.jc-badge')?.classList.contains(c)), [worker, cls], { timeout: 150000, polling: 2000 });
 let psql;
 await op('lease held from psql', async () => {
   psql = spawn('docker', ['exec', '-i', postgres, 'psql', '-U', 'juice', '-d', 'juice_observability', '-v', 'ON_ERROR_STOP=1'], { stdio: ['pipe', 'inherit', 'inherit'] });
@@ -70,7 +71,7 @@ await op('lease held from psql', async () => {
   psql.stdin.write('SELECT pg_advisory_lock(' + leaseKey(worker) + ');\n');
   await rowIs('jc-health-unhealthy');
   const state = await operator.evaluate(w => [...document.querySelectorAll('.jc-platform .jc-list-row')]
-    .find(r => r.querySelector('strong')?.textContent?.trim() === w)?.querySelector('.jc-badge')?.textContent?.trim(), worker);
+    .find(r => r.title === w)?.querySelector('.jc-badge')?.textContent?.trim(), worker);
   expect(state === 'unheld', `the worker reads unheld (read ${state})`);
 });
 await op('lease released', async () => {

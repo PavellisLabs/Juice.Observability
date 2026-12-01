@@ -15,6 +15,8 @@ import { ConfidenceBadge, ContextBar, HealthBadge } from '../shared/ui';
 import { LogTable, MetricExplorer, ServiceStatsCharts, TraceTable, loadErrorText, problemText } from '../shared/telemetry';
 import { ModuleSlots } from '../modules/module-slots';
 import { EvidenceSections } from '../shared/evidence-sections';
+import { SeverityBadge } from '../shared/severity';
+import { relationText } from './topology.page';
 
 const TABS = ['overview', 'operations', 'dependencies', 'traces', 'logs', 'metrics'] as const;
 
@@ -26,7 +28,7 @@ const TABS = ['overview', 'operations', 'dependencies', 'traces', 'logs', 'metri
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [LinkPipe, RouterLink, MatTabsModule, MatProgressBarModule, MatButtonModule, ContextBar, HealthBadge, ConfidenceBadge,
-    TraceTable, LogTable, MetricExplorer, ServiceStatsCharts, TimeText, DurationPipe, PercentPipe, ReasonPipe, ModuleSlots, EvidenceSections, LoadError],
+    TraceTable, LogTable, MetricExplorer, ServiceStatsCharts, TimeText, DurationPipe, PercentPipe, ReasonPipe, ModuleSlots, EvidenceSections, LoadError, SeverityBadge],
   template: `
     <jc-context-bar>
       <a [routerLink]="['services'] | jcLink" [queryParams]="ctx.keep()" class="jc-crumb">Services</a>
@@ -54,6 +56,7 @@ const TABS = ['overview', 'operations', 'dependencies', 'traces', 'logs', 'metri
           @if (forgetError()) { <span class="jc-error" data-testid="forget-error">{{ forgetError() }}</span> }
         </div>
       }
+      <h2 class="jc-sr-only">Health by environment</h2>
       <div class="jc-health-strip">
         @for (h of health(); track h.environment) {
           <div class="jc-card jc-health-card" [class.jc-selected]="h.environment === ctx.environment()">
@@ -82,7 +85,7 @@ const TABS = ['overview', 'operations', 'dependencies', 'traces', 'logs', 'metri
         } @else if (alerts.hasValue()) {
           @for (a of firing(); track a.id) {
             <div class="jc-list-row" data-testid="service-alert">
-              <span class="jc-badge" [class.jc-health-unhealthy]="a.severity === 'Critical'" [class.jc-health-degraded]="a.severity !== 'Critical'">{{ a.severity }}</span>
+              <jc-severity [severity]="a.severity" />
               <a [routerLink]="['alerts', a.id] | jcLink" [queryParams]="ctx.keep()">{{ a.rule }}</a>
               <span class="jc-muted">{{ a.environment ?? '—' }}</span>
               <span class="jc-muted">fired <jc-time [at]="a.firedAt" mode="relative" /></span>
@@ -159,7 +162,7 @@ const TABS = ['overview', 'operations', 'dependencies', 'traces', 'logs', 'metri
                 @for (d of downstream(); track d.edge.id) {
                   <tr>
                     <td><a [routerLink]="d.link" [queryParams]="ctx.keep()">{{ d.name }}</a>&nbsp;<span class="jc-muted jc-small">{{ d.type }}</span></td>
-                    <td>{{ d.edge.relation }}</td>
+                    <td>{{ relation(d.edge.relation) }}</td>
                     <td><jc-confidence [confidence]="d.edge.confidence" /></td>
                     <td>{{ d.edge.spanCount }}</td>
                     <td><jc-time [at]="d.edge.lastSeen" mode="relative" /></td>
@@ -173,7 +176,7 @@ const TABS = ['overview', 'operations', 'dependencies', 'traces', 'logs', 'metri
             <table class="jc-table">
               <tbody>
                 @for (d of upstream(); track d.edge.id) {
-                  <tr><td><a [routerLink]="d.link" [queryParams]="ctx.keep()">{{ d.name }}</a></td><td>{{ d.edge.relation }}</td>
+                  <tr><td><a [routerLink]="d.link" [queryParams]="ctx.keep()">{{ d.name }}</a></td><td>{{ relation(d.edge.relation) }}</td>
                       <td><jc-confidence [confidence]="d.edge.confidence" /></td><td><jc-time [at]="d.edge.lastSeen" mode="relative" /></td>
                       <td><a [routerLink]="['topology'] | jcLink" [queryParams]="ctx.keep({ edge: d.edge.id })">evidence</a></td></tr>
                 } @empty { <tr><td class="jc-muted">No callers seen.</td></tr> }
@@ -204,6 +207,7 @@ const TABS = ['overview', 'operations', 'dependencies', 'traces', 'logs', 'metri
     <jc-evidence-sections target="service" [subjectId]="id()" />`,
 })
 export class ServicePage {
+  protected readonly relation = relationText;
   protected readonly ctx = inject(ContextService);
   private readonly api = inject(ApiService);
   private readonly router = inject(Router);

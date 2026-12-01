@@ -15,6 +15,7 @@ import { CONSOLE_MODULES } from './console-modules';
 import { authOptions, settings } from './core/settings';
 import { ShowKeyHandler } from './core/show-key.handler';
 import { signedIn } from './core/signed-in';
+import { relabelAlertNotifications } from './core/menu-labels';
 import { canAdmin, canOperate, notificationsRoles } from './core/can-admin';
 import { inboxProviders } from './core/inbox';
 import { NOTIFICATIONS_BASE_PATH, NOTIFICATIONS_PAGES } from './app-routing.module';
@@ -50,7 +51,7 @@ export class AppComponent { }
     // The menu, routes and slots of the libraries in this build (console-modules.ts), as the server's /modules lists them installed.
     provideObservabilityModules(CONSOLE_MODULES, {
       signedIn: () => inject(OAuthService).hasValidAccessToken(),
-      alertNotifications: notificationsAdminMenus(NOTIFICATIONS_BASE_PATH, 1, NOTIFICATIONS_PAGES),
+      alertNotifications: relabelAlertNotifications(notificationsAdminMenus(NOTIFICATIONS_BASE_PATH, 1, NOTIFICATIONS_PAGES)),
     }),
     // The notification pages: the host maps their API under /notifications (Juice.Notifications.Admin), on the API's origin.
     { provide: OBSERVABILITY_CAN_ADMIN, useFactory: canAdmin },

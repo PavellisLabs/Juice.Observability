@@ -11,8 +11,8 @@ import type { Core, StylesheetJson } from 'cytoscape';
 import { ApiService } from '../core/api.service';
 import { ContextService } from '../core/context.service';
 import { Topology } from '../core/models';
-import { DurationPipe, PercentPipe, TimeText } from '../shared/format';
-import { ConfidenceBadge, ContextBar, HealthBadge } from '../shared/ui';
+import { DurationPipe, PercentPipe, TimeText, humanise } from '../shared/format';
+import { ConfidenceBadge, ContextBar, HealthBadge, consoleFont } from '../shared/ui';
 import { LoadError } from '../shared/load-error';
 import { loadErrorText } from '../shared/telemetry';
 import { onThemeChange, themeColor } from '../shared/theme';
@@ -28,11 +28,26 @@ const HEALTH_TOKENS: Record<string, string> = {
  */
 export function integrationEdgeElements(topology: Topology | undefined, nodeIds: ReadonlySet<string>) {
   return (topology?.integration?.edges ?? []).filter(e => nodeIds.has(e.source) && nodeIds.has(e.target)).map(e => ({ data: {
-    id: e.id, source: e.source, target: e.target, confidence: 'declared', kind: 'integration', label: `${e.integration} · ${e.relation}` } }));
+    id: e.id, source: e.source, target: e.target, confidence: 'declared', kind: 'integration', label: `${e.integration} · ${relationText(e.relation)}` } }));
 }
 
 /** Integration edges are dotted and in their own colour, so a plugin's claim never reads as a call seen in traces. */
 export const INTEGRATION_EDGE_STYLE = { 'line-style': 'dotted', width: 2 } as const;
+
+/**
+ * An edge's relation as words: "usesDatabase" is "uses database", "calls" stays "calls". Plugin or span text, so it is only ever a string for a label,
+ * never markup; an empty one is "—".
+ */
+export function relationText(relation: string | null | undefined): string {
+  const words = humanise(relation ?? '');
+  return /^[A-Z][a-z]/.test(words) ? words[0].toLowerCase() + words.slice(1) : words;
+}
+
+/** The label of an edge in the graph: its relation as words, and "(inferred)" when the Console only infers it. */
+export function relationLabel(edge: { relation: string; confidence: string }): string {
+  const text = relationText(edge.relation);
+  return edge.confidence.toLowerCase() === 'inferred' ? `${text} (inferred)` : text;
+}
 
 /** The error rates of the health policy's defaults (phase 0 decision D4). */
 const EDGE_WARN_ERROR_RATE = 0.01;
@@ -68,14 +83,16 @@ const EDGE_BAD_ERROR_RATE = 0.05;
         @if (topology.value()?.truncated) { <p class="jc-muted">Showing the most recent edges only.</p> }
         @if (topology.value()?.integration?.truncated) { <p class="jc-muted" data-testid="integration-truncated">Only some of the integration edges are shown.</p> }
         @if (edgeStats.value()?.truncated) { <p class="jc-muted">Only the most recent edges are coloured.</p> }
-        @if (topology.hasValue() && !topology.error() && topology.value()!.nodes.length === 0) { <p class="jc-muted">No dependencies seen{{ ctx.environment() ? ' in ' + ctx.environment() : '' }}.</p> }
+        @if (topology.hasValue() && !topology.error() && drawnEdgeCount() === 0) {
+          <p class="jc-muted" data-testid="topology-empty">No dependencies seen{{ ctx.environment() ? ' in ' + ctx.environment() : '' }}. Services appear here once they send traces that call each other or a database.</p>
+        }
       </div>
 
       <aside class="jc-card jc-side">
         @if (selectedIntegrationEdge(); as e) {
           <div class="jc-wrap" data-testid="integration-edge">
             <h2>{{ name(e.source) }} → {{ name(e.target) }}</h2>
-            <p>{{ e.relation }} <jc-confidence [confidence]="e.confidence" /></p>
+            <p>{{ relation(e.relation) }} <jc-confidence [confidence]="e.confidence" /></p>
             <p class="jc-muted jc-small">Declared by an integration, not seen in traces. The text below comes from the plugin and is not verified.</p>
             <dl class="jc-facts">
               <dt>Integration</dt><dd class="jc-wrap" data-testid="integration-edge-name">{{ e.integration }}</dd>
@@ -88,7 +105,7 @@ const EDGE_BAD_ERROR_RATE = 0.05;
           </div>
         } @else if (selectedEdge(); as e) {
           <h2>{{ name(e.source) }} → {{ name(e.target) }}</h2>
-          <p>{{ e.relation }} <jc-confidence [confidence]="e.confidence" /></p>
+          <p data-testid="edge-relation">{{ relation(e.relation) }} <jc-confidence [confidence]="e.confidence" /></p>
           @if (e.confidence.toLowerCase() !== 'observed') {
             <p class="jc-muted jc-small">Inferred from span attributes (for example db.system.name or messaging.destination.name), not a call
               seen between two instrumented services.</p>
@@ -142,6 +159,9 @@ export class TopologyPage implements OnDestroy {
   protected readonly integrationEdges = computed(() => this.topology.value()?.integration?.edges ?? []);
   /** Only the edges both of whose ends are nodes are drawn, so only they count for the legend. */
   protected readonly drawnIntegrationEdges = computed(() => integrationEdgeElements(this.topology.value(), new Set(this.nodes().keys())));
+  /** The edges the graph draws (an edge whose end isn't a node is left out): none means the empty sentence, even when nodes exist. */
+  protected readonly drawnEdgeCount = computed(() =>
+    (this.topology.value()?.edges ?? []).filter(e => this.nodes().has(e.source) && this.nodes().has(e.target)).length + this.drawnIntegrationEdges().length);
   protected readonly selectedIntegrationEdge = computed(() => this.integrationEdges().find(e => e.id === this.edge()) ?? null);
   protected readonly selectedNode =computed(() => (this.node() ? this.nodes().get(this.node()!) : null) ?? null);
   protected readonly edgeStats = apiResource({
@@ -204,7 +224,7 @@ export class TopologyPage implements OnDestroy {
         color: this.color(n.type === 'service' ? HEALTH_TOKENS[n.health ?? 'Unknown'] ?? 'none' : 'muted') } })),
       ...topology.edges.filter(e => this.nodes().has(e.source) && this.nodes().has(e.target)).map(e => ({ data: {
         id: e.id, source: e.source, target: e.target, confidence: e.confidence.toLowerCase(),
-        label: e.confidence.toLowerCase() === 'inferred' ? `${e.relation} (inferred)` : e.relation } })),
+        label: relationLabel(e) } })),
       ...integrationEdgeElements(topology, new Set(topology.nodes.map(n => n.id))),
     ]);
     this.cy.resize();
@@ -231,16 +251,20 @@ export class TopologyPage implements OnDestroy {
   private graphStyle() {
     const [text, muted, line, surface, selected] = [this.color('text'), this.color('muted'), this.color('border'),
       this.color('surface'), this.color('accent')];
+    // The graph draws its own text: in the Console's font and the dense-graphics size of the type scale (--jc-font-xs, 11 px).
+    const font = consoleFont(this.graph().nativeElement);
+    this.graph().nativeElement.dataset['font'] = font;
+    const size = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--jc-font-xs')) || 11;
     return [
       { selector: 'node', style: {
-        label: 'data(label)', 'font-size': 11, color: text, 'text-valign': 'bottom', 'text-margin-y': 4,
+        label: 'data(label)', 'font-family': font, 'font-size': size, color: text, 'text-valign': 'bottom', 'text-margin-y': 4,
         'background-color': 'data(color)', width: 26, height: 26, 'border-width': 2, 'border-color': surface } },
       { selector: 'node[type = "database"]', style: { shape: 'diamond' } },
       { selector: 'node[type = "messaging-destination"]', style: { shape: 'hexagon' } },
       { selector: 'node[type = "service"]', style: { shape: 'round-rectangle' } },
       { selector: 'edge', style: {
         width: 2, 'curve-style': 'bezier', 'target-arrow-shape': 'triangle', 'line-color': muted,
-        'target-arrow-color': muted, label: 'data(label)', 'font-size': 9, color: muted, 'text-rotation': 'autorotate',
+        'target-arrow-color': muted, label: 'data(label)', 'font-family': font, 'font-size': size, color: muted, 'text-rotation': 'autorotate',
         'text-background-color': surface, 'text-background-opacity': 0.8, 'text-background-padding': '1px' } },
       { selector: 'edge[confidence = "inferred"]', style: { 'line-style': 'dashed', 'line-color': line, 'target-arrow-color': line } },
       { selector: 'edge[kind = "integration"]', style: {
@@ -257,6 +281,8 @@ export class TopologyPage implements OnDestroy {
   private choose(selection: { edge?: string | null; node?: string | null }) {
     void this.router.navigate([], { queryParams: selection, queryParamsHandling: 'merge', replaceUrl: true });
   }
+
+  protected relation(relation: string) { return relationText(relation); }
 
   name(id: string) { return this.nodes().get(id)?.displayName ?? id; }
 

@@ -9,6 +9,7 @@ import { ContextService } from '../core/context.service';
 import { HealthState } from '../core/models';
 import { ReasonPipe, TimeText } from '../shared/format';
 import { ContextBar, HealthBadge } from '../shared/ui';
+import { SeverityBadge } from '../shared/severity';
 import { loadErrorText } from '../shared/telemetry';
 import { PlatformPanel } from '../shared/platform-panel';
 import { LoadError } from '../shared/load-error';
@@ -25,7 +26,7 @@ const SHOWN = 10;
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [LinkPipe, RouterLink, MatProgressBarModule, ContextBar, HealthBadge, TimeText, PlatformPanel, ModuleSlots, LoadError],
+  imports: [LinkPipe, RouterLink, MatProgressBarModule, ContextBar, HealthBadge, SeverityBadge, TimeText, PlatformPanel, ModuleSlots, LoadError],
   template: `
     <jc-context-bar><h1>Overview</h1></jc-context-bar>
     @if (health.isLoading() || alerts.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
@@ -33,18 +34,21 @@ const SHOWN = 10;
     @if (health.error()) {
       <section class="jc-card"><jc-load-error what="service health" [detail]="error()" (retry)="health.reload()" /></section>
     } @else if (health.hasValue()) {
-      <div class="jc-tiles">
-        @for (s of order; track s) {
-          <a class="jc-card jc-tile" [routerLink]="['services'] | jcLink" [queryParams]="ctx.keep({ state: s })">
-            <jc-health [state]="s" /><strong>{{ counts()[s] ?? 0 }}</strong><span class="jc-muted">services</span>
-          </a>
-        }
-      </div>
+      <section aria-labelledby="jc-health-title">
+        <h2 id="jc-health-title" class="jc-small jc-muted" data-testid="service-health-title">Service health</h2>
+        <div class="jc-tiles">
+          @for (s of order; track s) {
+            <a class="jc-card jc-tile" [routerLink]="['services'] | jcLink" [queryParams]="ctx.keep({ state: s })">
+              <jc-health [state]="s" /><strong>{{ counts()[s] ?? 0 }}</strong><span class="jc-muted">services</span>
+            </a>
+          }
+        </div>
+      </section>
     }
 
     <section class="jc-card">
       <div class="jc-row">
-        <h2>Firing alerts @if (firing().length) { <span class="jc-muted">({{ firing().length }}@if (criticalCount()) { · {{ criticalCount() }} critical})</span> }</h2>
+        <h2>Firing alerts @if (firing().length) { <span class="jc-muted">({{ firing().length }} firing@if (criticalCount()) { · {{ criticalCount() }} critical severity})</span> }</h2>
         @if (firing().length) { <a [routerLink]="['alerts'] | jcLink" [queryParams]="ctx.keep({ state: 'firing' })">All firing alerts</a> }
       </div>
       @if (alerts.error()) {
@@ -52,7 +56,7 @@ const SHOWN = 10;
       } @else if (alerts.hasValue()) {
         @for (a of firingShown(); track a.id) {
           <div class="jc-list-row">
-            <span class="jc-badge" [class.jc-health-unhealthy]="a.severity === 'Critical'" [class.jc-health-degraded]="a.severity !== 'Critical'">{{ a.severity }}</span>
+            <jc-severity [severity]="a.severity" />
             <a [routerLink]="['alerts', a.id] | jcLink" [queryParams]="ctx.keep()">{{ a.rule }}</a>
             <span>{{ a.subjectKey }}</span>
             <span class="jc-muted">fired <jc-time [at]="a.firedAt" mode="relative" />@if (a.acknowledgedBy) { · acknowledged by {{ a.acknowledgedBy }} }</span>
