@@ -46,6 +46,7 @@ const alertA = pair ? pair[0] : firing[0];
 const alertB = pair ? pair.find(a => a.rule !== alertA.rule) : null;
 const serviceName = alertA.subjectKey.replace(/^service:/, '').replace(/@[^@]*$/, '');
 console.log(`alert A: ${alertA.rule} on ${alertA.subjectKey}; alert B: ${alertB ? alertB.rule : '(none: the demo has no second rule firing on that service)'}`);
+if (!alertB) console.log("skipped: the two checks on a second rule's alert (not held by 'Only the rule', held by 'Every alert'): the demo has no second rule firing on one service");
 
 // An alert belongs to one open incident at a time, so the removal incident takes another firing alert.
 const alertR = firing.find(a => a.id !== alertA.id) ?? alertA;
@@ -137,6 +138,7 @@ try {
     expect(made.service === serviceName, `and the service: ${made.service}`);
     expect(await held(alertA.id, made.id), 'the alert it came from is held');
     if (alertB) expect(!await held(alertB.id, made.id), `the other rule's alert (${alertB.rule}) is not held`);
+    else console.log("skipped: the other rule's alert is not held (no alert B in this demo)");
     await api('erin', 'DELETE', `${root}/silences/${made.id}`);
   });
   await es('every-alert-holds-the-service', async () => {
@@ -144,6 +146,7 @@ try {
     expect(made.ruleKeys.length === 0, `no rule keys: ${JSON.stringify(made.ruleKeys)}`);
     expect(await held(alertA.id, made.id), 'the alert is held');
     if (alertB) expect(await held(alertB.id, made.id), 'and so is the other rule');
+    else console.log('skipped: the other rule is held too (no alert B in this demo)');
     await api('erin', 'DELETE', `${root}/silences/${made.id}`);
   });
 
@@ -174,8 +177,12 @@ try {
     await erin.locator(`[data-testid=silence-cancel-${s.id}-confirm]`).click();
     const status = (await answer).status();
     await erin.waitForTimeout(800);
+    // What the API really does with a second DELETE of an ended silence is 2xx (ending twice is not an error), so this asserts that path: no error is shown,
+    // the confirm is closed, and the list was reloaded without the row. The 404/409 path (an error shown, a reload, the confirm closed) is the unit spec's.
+    expect(status < 300, `the API answers a second DELETE of an ended silence with 2xx: it answered ${status}`);
     expect(await erin.locator(`[data-testid=silence-cancel-${s.id}-confirm]`).count() === 0, 'the confirm is closed');
-    if (status >= 400) expect(await erin.locator('[data-testid=silence-cancel-error]').count() === 1, `the error shows (the API answered ${status})`);
+    expect(await erin.locator('[data-testid=silence-cancel-error]').count() === 0, 'no error is shown for a second end');
+    expect(await erin.locator(`[data-testid=silence-cancel-${s.id}]`).count() === 0, 'the ended silence is gone from the list');
   });
   await es('remove-alert-and-resolved-confirm', async () => {
     const writes = watchWrites(erin);

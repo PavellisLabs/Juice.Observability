@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, inject, input, output, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
@@ -10,6 +10,8 @@ import { Observable } from 'rxjs';
 import { ApiService } from '../core/api.service';
 import { MetricInfo, PreviewSubject, Rule, RulePreview, SignalPack } from '../core/models';
 import { OBSERVABILITY_CAN_ADMIN, OBSERVABILITY_CAN_OPERATE } from '../core/options';
+import { InlineConfirm } from '../shared/confirm';
+import { DurationInput, DurationUnit } from '../shared/duration-input';
 import { FieldError, ruleFieldErrors } from '../shared/form-errors';
 import { TimePipe, ValueUnit, formatDuration, formatValue, templateUnit } from '../shared/format';
 
@@ -60,7 +62,7 @@ const INPUT_NAME: Record<string, string> = { forDuration: 'for', recoveryDuratio
 interface FilterRow { key: string; op: 'Equals' | 'In'; values: string; }
 interface RuleForm {
   key: string; name: string; template: string; severity: string; service: string; environment: string; host: string; threshold: number | null; recoveryThreshold: number | null;
-  minimumSamples: number; scheduleSeconds: number; windowSeconds: number; forSeconds: number; recoverySeconds: number; cooldownSeconds: number; enabled: boolean;
+  minimumSamples: number; scheduleSeconds: number | null; windowSeconds: number | null; forSeconds: number | null; recoverySeconds: number | null; cooldownSeconds: number | null; enabled: boolean;
   metricName: string; metricKind: string; aggregation: string; subject: string; comparison: string; filters: FilterRow[];
 }
 
@@ -119,7 +121,8 @@ function stepText(step: string): string {
 @Component({
   selector: 'jc-rule-editor',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, MatButtonModule, MatCheckboxModule, MatFormFieldModule, MatInputModule, MatSelectModule, FieldError, TimePipe],
+  imports: [FormsModule, MatButtonModule, MatCheckboxModule, MatFormFieldModule, MatInputModule, MatSelectModule, FieldError, TimePipe, DurationInput, InlineConfirm],
+  host: { '(keydown.escape)': 'escape($event)' },
   template: `
     <section class="jc-card" data-testid="rule-form">
       <h2>{{ title() }}</h2>
@@ -189,18 +192,22 @@ function stepText(step: string): string {
           @if (unit()) { <div class="jc-muted jc-small" data-testid="rule-unit">Unit: {{ unit() }}</div> }</div>
         <div class="jc-field"><mat-form-field subscriptSizing="dynamic" class="jc-field-sm"><mat-label>Recovery threshold</mat-label><input matInput type="number" step="any" name="recoveryThreshold" [(ngModel)]="f.recoveryThreshold" (ngModelChange)="touch('recoveryThreshold')" [disabled]="ro()" [attr.aria-invalid]="bad('recoveryThreshold')" [attr.aria-describedby]="bad('recoveryThreshold') ? 'err-recoveryThreshold' : null"></mat-form-field><jc-field-error field="recoveryThreshold" [messages]="msgs('recoveryThreshold')" /></div>
         <div class="jc-field"><mat-form-field subscriptSizing="dynamic" class="jc-field-sm"><mat-label>Minimum samples</mat-label><input matInput type="number" name="minimumSamples" [(ngModel)]="f.minimumSamples" (ngModelChange)="touch('minimumSamples')" [disabled]="ro()" [attr.aria-invalid]="bad('minimumSamples')" [attr.aria-describedby]="bad('minimumSamples') ? 'err-minimumSamples' : null"></mat-form-field><jc-field-error field="minimumSamples" [messages]="msgs('minimumSamples')" /></div>
-        <div class="jc-field"><mat-form-field subscriptSizing="dynamic" class="jc-field-sm"><mat-label>Every (s)</mat-label><input matInput type="number" name="schedule" [(ngModel)]="f.scheduleSeconds" (ngModelChange)="touch('schedule')" [disabled]="ro()" [attr.aria-invalid]="bad('schedule')" [attr.aria-describedby]="bad('schedule') ? 'err-schedule' : null"></mat-form-field><jc-field-error field="schedule" [messages]="msgs('schedule')" /><div class="jc-muted jc-small" data-testid="rule-readout-schedule">{{ readout(f.scheduleSeconds) }}</div></div>
-        <div class="jc-field"><mat-form-field subscriptSizing="dynamic" class="jc-field-sm"><mat-label>Window (s)</mat-label><input matInput type="number" name="window" [(ngModel)]="f.windowSeconds" (ngModelChange)="touch('window')" [disabled]="ro()" [attr.aria-invalid]="bad('window')" [attr.aria-describedby]="bad('window') ? 'err-window' : null"></mat-form-field><jc-field-error field="window" [messages]="msgs('window')" /><div class="jc-muted jc-small" data-testid="rule-readout-window">{{ readout(f.windowSeconds) }}</div></div>
-        <div class="jc-field"><mat-form-field subscriptSizing="dynamic" class="jc-field-sm"><mat-label>Fire after (s)</mat-label><input matInput type="number" name="for" [(ngModel)]="f.forSeconds" (ngModelChange)="touch('forDuration')" [disabled]="ro()" [attr.aria-invalid]="bad('forDuration')" [attr.aria-describedby]="bad('forDuration') ? 'err-forDuration' : null"></mat-form-field><jc-field-error field="forDuration" [messages]="msgs('forDuration')" /><div class="jc-muted jc-small" data-testid="rule-readout-for">{{ readout(f.forSeconds) }}</div></div>
-        <div class="jc-field"><mat-form-field subscriptSizing="dynamic" class="jc-field-sm"><mat-label>Recover after (s)</mat-label><input matInput type="number" name="recovery" [(ngModel)]="f.recoverySeconds" (ngModelChange)="touch('recoveryDuration')" [disabled]="ro()" [attr.aria-invalid]="bad('recoveryDuration')" [attr.aria-describedby]="bad('recoveryDuration') ? 'err-recoveryDuration' : null"></mat-form-field><jc-field-error field="recoveryDuration" [messages]="msgs('recoveryDuration')" /><div class="jc-muted jc-small" data-testid="rule-readout-recovery">{{ readout(f.recoverySeconds) }}</div></div>
-        <div class="jc-field"><mat-form-field subscriptSizing="dynamic" class="jc-field-sm"><mat-label>Cooldown (s)</mat-label><input matInput type="number" name="cooldown" [(ngModel)]="f.cooldownSeconds" (ngModelChange)="touch('cooldown')" [disabled]="ro()" [attr.aria-invalid]="bad('cooldown')" [attr.aria-describedby]="bad('cooldown') ? 'err-cooldown' : null"></mat-form-field><jc-field-error field="cooldown" [messages]="msgs('cooldown')" /><div class="jc-muted jc-small" data-testid="rule-readout-cooldown">{{ readout(f.cooldownSeconds) }}</div></div>
+        <div class="jc-field"><jc-duration label="Every" name="schedule" testid="rule-duration-schedule" [units]="units" [(ngModel)]="f.scheduleSeconds" (ngModelChange)="touch('schedule')" [disabled]="ro()" [invalid]="!!bad('schedule')" [describedBy]="bad('schedule') ? 'err-schedule' : null" /><jc-field-error field="schedule" [messages]="msgs('schedule')" /><div class="jc-muted jc-small" data-testid="rule-readout-schedule">{{ readout(f.scheduleSeconds) }}</div></div>
+        <div class="jc-field"><jc-duration label="Window" name="window" testid="rule-duration-window" [units]="units" [(ngModel)]="f.windowSeconds" (ngModelChange)="touch('window')" [disabled]="ro()" [invalid]="!!bad('window')" [describedBy]="bad('window') ? 'err-window' : null" /><jc-field-error field="window" [messages]="msgs('window')" /><div class="jc-muted jc-small" data-testid="rule-readout-window">{{ readout(f.windowSeconds) }}</div></div>
+        <div class="jc-field"><jc-duration label="Fire after" name="for" testid="rule-duration-for" [units]="units" [(ngModel)]="f.forSeconds" (ngModelChange)="touch('forDuration')" [disabled]="ro()" [invalid]="!!bad('forDuration')" [describedBy]="bad('forDuration') ? 'err-forDuration' : null" /><jc-field-error field="forDuration" [messages]="msgs('forDuration')" /><div class="jc-muted jc-small" data-testid="rule-readout-for">{{ readout(f.forSeconds) }}</div></div>
+        <div class="jc-field"><jc-duration label="Recover after" name="recovery" testid="rule-duration-recovery" [units]="units" [(ngModel)]="f.recoverySeconds" (ngModelChange)="touch('recoveryDuration')" [disabled]="ro()" [invalid]="!!bad('recoveryDuration')" [describedBy]="bad('recoveryDuration') ? 'err-recoveryDuration' : null" /><jc-field-error field="recoveryDuration" [messages]="msgs('recoveryDuration')" /><div class="jc-muted jc-small" data-testid="rule-readout-recovery">{{ readout(f.recoverySeconds) }}</div></div>
+        <div class="jc-field"><jc-duration label="Cooldown" name="cooldown" testid="rule-duration-cooldown" [units]="units" [(ngModel)]="f.cooldownSeconds" (ngModelChange)="touch('cooldown')" [disabled]="ro()" [invalid]="!!bad('cooldown')" [describedBy]="bad('cooldown') ? 'err-cooldown' : null" /><jc-field-error field="cooldown" [messages]="msgs('cooldown')" /><div class="jc-muted jc-small" data-testid="rule-readout-cooldown">{{ readout(f.cooldownSeconds) }}</div></div>
         <div class="jc-field"><mat-checkbox name="enabled" [(ngModel)]="f.enabled" (ngModelChange)="touch('enabled')" [disabled]="ro()" [attr.aria-describedby]="bad('enabled') ? 'err-enabled' : null">Enabled</mat-checkbox><jc-field-error field="enabled" [messages]="msgs('enabled')" /></div>
         @if (rule() && !ro()) { <p class="jc-muted jc-small jc-form-actions">Disabling this rule, or changing its template or scope, resolves its open alerts: nothing would be watching them any more.</p> }
         @if (summary()) { <p class="jc-error jc-small jc-form-actions" role="alert" data-testid="rule-error">{{ summary() }}</p> }
         <div class="jc-form-actions">
           @if (!ro()) { <button mat-flat-button type="submit" data-testid="rule-save" [disabled]="saving()">Save</button> }
           @if (canPreview()) { <button mat-stroked-button type="button" data-testid="rule-preview" [disabled]="previewing()" (click)="preview()">{{ previewing() ? 'Previewing...' : 'Preview last 24 h' }}</button> }
-          <button mat-button type="button" (click)="closed.emit()">{{ ro() ? 'Close' : 'Cancel' }}</button>
+          @if (changed() && !ro()) {
+            <jc-confirm label="Cancel" question="Discard your changes?" confirmLabel="Discard" keepLabel="Keep editing" testid="rule-cancel" (confirmed)="closed.emit()" />
+          } @else {
+            <button mat-button type="button" data-testid="rule-cancel" (click)="closed.emit()">{{ ro() ? 'Close' : 'Cancel' }}</button>
+          }
         </div>
         @if (result(); as r) {
           <div class="jc-preview" [class.jc-stale]="stale()">
@@ -233,6 +240,10 @@ export class RuleEditor {
   private readonly destroyRef = inject(DestroyRef);
   private readonly canAdmin = inject(OBSERVABILITY_CAN_ADMIN);
   private readonly canOperate = inject(OBSERVABILITY_CAN_OPERATE);
+  private readonly injector = inject(Injector);
+  private readonly discard = viewChild(InlineConfirm);
+  /** The units a duration field offers. */
+  protected readonly units: readonly DurationUnit[] = ['s', 'min', 'h', 'd'];
 
   /** The rule being changed or viewed; none for a new one. */
   readonly rule = input<Rule | null>(null);
@@ -255,6 +266,8 @@ export class RuleEditor {
   protected readonly stale = computed(() => this.result() !== null && this.resultEdits() !== this.edits());
   protected readonly catalog = signal<MetricInfo[]>([]);
   private readonly roles = signal({ admin: false, operate: false });
+  /** Whether the person has changed anything since the form opened: Esc and Cancel then ask before they drop it. */
+  protected readonly changed = signal(false);
 
   /** Why the rule can't be changed by anyone: it comes from the deployment's file, or the platform made it. */
   protected readonly lock = computed(() => { const r = this.rule(); return r && r.managedBy !== 'api' ? (r.managedBy === 'platform' ? 'platform' : 'config') : null; });
@@ -269,6 +282,11 @@ export class RuleEditor {
 
   constructor() {
     this.refresh();
+    // The form opens with focus inside it, so Esc reaches it; closing hands focus back to what opened it (the page does that).
+    afterNextRender(() => {
+      const root = this.host.nativeElement as HTMLElement;
+      (root.querySelector<HTMLElement>('input[name="key"]:not([disabled]), input[name="name"]:not([disabled])') ?? root.querySelector<HTMLElement>('[data-testid="rule-cancel"]'))?.focus();
+    }, { injector: this.injector });
     this.api.metrics({ from: new Date(Date.now() - 86_400_000).toISOString(), to: new Date().toISOString() }).pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({ next: page => { this.catalog.set(page.items ?? []); this.catalogArrived(); }, error: () => this.catalog.set([]) });
   }
@@ -328,7 +346,23 @@ export class RuleEditor {
     this.fieldMessages.set(rest);
   }
   /** An edit: takes its own message away, leaves the others, and makes a shown preview stale. */
-  protected touch(field: string) { this.clear(field); this.edits.update(n => n + 1); }
+  protected touch(field: string) { this.clear(field); this.changed.set(true); this.edits.update(n => n + 1); }
+
+  /**
+   * Esc: a form nothing was typed in, or only viewed, closes. One with changes asks first (Discard or Keep editing), and Esc again keeps editing. An open select or
+   * list closes itself first: its own Esc is not this one.
+   */
+  protected escape(event: Event) {
+    const target = event.target as HTMLElement | null;
+    if (event.defaultPrevented || target?.closest('[aria-expanded="true"]')) return;
+    const confirm = this.discard();
+    if (confirm?.isOpen()) {
+      confirm.dismiss();
+      afterNextRender(() => (this.host.nativeElement as HTMLElement).querySelector<HTMLElement>('input:not([disabled])')?.focus(), { injector: this.injector });
+    } else if (this.ro() || !this.changed() || !confirm) this.closed.emit();
+    else confirm.ask();
+    event.preventDefault();
+  }
   private reset() { this.summary.set(''); this.fieldMessages.set({}); }
 
   /** The fields the open form shows: a message for any other never reaches the person unless it goes to the sentence. */
@@ -363,6 +397,11 @@ export class RuleEditor {
     if (!forPreview && !this.rule() && !f.key?.trim()) out['key'] = ['Key: enter a key.'];
     if (!forPreview && !f.name?.trim()) out['name'] = ['Name: enter a name.'];
     if (f.threshold === null || f.threshold === undefined || !Number.isFinite(Number(f.threshold))) out['threshold'] = ['Threshold: enter a number.'];
+    // A duration field that is empty or not a number sends nothing (it would read as 0 s): the person says how long.
+    for (const [field, label, v] of [['schedule', 'Every', f.scheduleSeconds], ['window', 'Window', f.windowSeconds], ['forDuration', 'Fire after', f.forSeconds],
+      ['recoveryDuration', 'Recover after', f.recoverySeconds], ['cooldown', 'Cooldown', f.cooldownSeconds]] as const) {
+      if (v === null || v === undefined) out[field] = [`${label}: enter how long.`];
+    }
     if (f.template !== 'MetricThreshold') return out;
     if (!f.metricName.trim()) out['metricName'] = ['Metric: enter a metric name.'];
     else if (!this.kind()) out['metricKind'] = ['Kind: choose one, this metric was not reported in the last 24 hours.'];
@@ -391,8 +430,8 @@ export class RuleEditor {
     const host = this.hostScoped();
     const body: Record<string, unknown> = {
       key: f.key, name: f.name, template: f.template, severity: f.severity, service: host ? '' : f.service.trim(), environment: host ? '' : f.environment.trim().toLowerCase(), host: host ? f.host.trim() : '',
-      threshold: f.threshold, recoveryThreshold: f.recoveryThreshold, minimumSamples: f.minimumSamples, schedule: span(f.scheduleSeconds), window: span(f.windowSeconds), forDuration: span(f.forSeconds),
-      recoveryDuration: span(f.recoverySeconds), cooldown: span(f.cooldownSeconds), enabled: f.enabled,
+      threshold: f.threshold, recoveryThreshold: f.recoveryThreshold, minimumSamples: f.minimumSamples, schedule: span(f.scheduleSeconds ?? 0), window: span(f.windowSeconds ?? 0), forDuration: span(f.forSeconds ?? 0),
+      recoveryDuration: span(f.recoverySeconds ?? 0), cooldown: span(f.cooldownSeconds ?? 0), enabled: f.enabled,
     };
     if (f.template === 'MetricThreshold') {
       body['metric'] = {

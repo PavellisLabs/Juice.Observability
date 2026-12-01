@@ -136,6 +136,11 @@ describe('the editor reads its seconds fields back', () => {
     expect(text(id(f, 'rule-readout-for'))).toBe('2 m 00 s');
     expect(text(id(f, 'rule-readout-recovery'))).toBe('2 m 00 s');
     expect(text(id(f, 'rule-readout-cooldown'))).toBe('10 m 00 s');
+    // Window is "5 min": typing 90 with the unit set to seconds is 1 m 30 s.
+    const unit = f.nativeElement.querySelector('select[aria-label="Window unit"]') as HTMLSelectElement;
+    unit.value = 's';
+    unit.dispatchEvent(new Event('change'));
+    await flush(f);
     await type(f, 'window', '90');
     expect(text(id(f, 'rule-readout-window'))).toBe('1 m 30 s');
     await type(f, 'window', '0');

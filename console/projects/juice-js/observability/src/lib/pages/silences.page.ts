@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, OnInit, computed, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCheckboxModule } from '@angular/material/checkbox';
@@ -7,8 +7,9 @@ import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatRadioModule } from '@angular/material/radio';
 import { MatSelectModule } from '@angular/material/select';
+import { Router } from '@angular/router';
 import { Observable, isObservable } from 'rxjs';
-import { InlineConfirm } from '../shared/confirm';
+import { InlineConfirm, afterReload } from '../shared/confirm';
 import { TimePipe } from '../shared/format';
 import { LoadError } from '../shared/load-error';
 import { ConsoleRoles, NeedsRole } from '../shared/roles';
@@ -79,7 +80,7 @@ import { ContextBar } from '../shared/ui';
 
     <jc-needs-role role="operator" [id]="'silences-needs-role'" />
     <table class="jc-table" data-testid="silences">
-      <thead><tr><th>Why</th><th>Holds</th><th>When</th><th>Holding</th><th>By</th><th></th></tr></thead>
+      <thead><tr><th>Why</th><th>Holds</th><th>When</th><th>Holding</th><th>By</th><th><span class="jc-sr-only">Actions</span></th></tr></thead>
       <tbody>
         @for (s of silences.value()?.items ?? []; track s.id) {
           <tr [class.jc-muted]="s.cancelledAt">
@@ -99,9 +100,11 @@ import { ContextBar } from '../shared/ui';
       </tbody>
     </table>`,
 })
-export class SilencesPage implements OnInit {
+export class SilencesPage {
   private readonly api = inject(ApiService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly injector = inject(Injector);
+  private readonly router = inject(Router);
   protected readonly roles = inject(ConsoleRoles);
   /** Filled in from an alert's "Silence this". */
   readonly service = input<string>();
@@ -139,20 +142,34 @@ export class SilencesPage implements OnInit {
   protected readonly silences = apiResource({ params: () => ({ all: this.showAll() }), stream: ({ params }) => this.api.silences({ all: params.all || null }) });
   protected readonly error = computed(() => loadErrorText(this.silences.error()));
 
-  ngOnInit() {
-    this.serviceField = this.service() ?? '';
-    this.environmentField = this.environment() ?? '';
-    this.hostField = this.host() ?? '';
-    this.rules = this.rule() ?? '';
-    this.subjects = this.subject() ?? '';
-    // From an alert: its rule and its service or host. The default holds only that rule there.
-    const subject = (this.service() ?? '').trim() || (this.host() ?? '').trim();
-    const rule = (this.rule() ?? '').trim();
-    if (rule && subject) { this.prefillRule.set(rule); this.scopeSubject.set(subject); this.scopeChoice = 'rule'; }
+  constructor() {
+    // The form follows the query parameters it was given: a navigation to this same page with others (the next alert's "Silence this") fills it again.
+    effect(() => {
+      const given = { service: this.service(), environment: this.environment(), host: this.host(), rule: this.rule(), subject: this.subject() };
+      untracked(() => this.prefill(given));
+    });
     this.watchTenant();
   }
 
-  /** The rule key belongs to the tenant it came from: when the tenant changes, nothing pre-filled stays. */
+  private prefill(given: { service?: string; environment?: string; host?: string; rule?: string; subject?: string }) {
+    this.serviceField = given.service ?? '';
+    this.environmentField = given.environment ?? '';
+    this.hostField = given.host ?? '';
+    this.rules = given.rule ?? '';
+    this.subjects = given.subject ?? '';
+    // From an alert: its rule and its service or host. The default holds only that rule there.
+    const subject = (given.service ?? '').trim() || (given.host ?? '').trim();
+    const rule = (given.rule ?? '').trim();
+    this.prefillRule.set(rule && subject ? rule : '');
+    this.scopeSubject.set(rule && subject ? subject : '');
+    this.scopeChoice = 'rule';
+    this.marks.reset();
+  }
+
+  /**
+   * The rule key belongs to the tenant it came from: when the tenant changes, nothing pre-filled stays, in the form or in the address (a reload would fill the old rule again).
+   * Core has no tenant-switch event of its own: `ApiService.tenant$` reads the tenant once. This reacts when a host's service emits a second one.
+   */
   private watchTenant() {
     const tenant$ = (this.api as { tenant$?: unknown }).tenant$;
     if (!isObservable(tenant$)) return;
@@ -169,11 +186,8 @@ export class SilencesPage implements OnInit {
   }
 
   private clearPrefill() {
-    this.serviceField = this.environmentField = this.hostField = this.rules = this.subjects = '';
-    this.prefillRule.set('');
-    this.scopeSubject.set('');
-    this.scopeChoice = 'rule';
-    this.marks.reset();
+    this.prefill({});
+    void this.router.navigate([], { queryParams: { rule: null, service: null, host: null, environment: null, subject: null }, queryParamsHandling: 'merge', replaceUrl: true });
   }
 
   /** "Only the rule" fills the rule field, "Every alert" empties it: what is posted is what the form shows. */
@@ -225,18 +239,17 @@ export class SilencesPage implements OnInit {
     });
   }
 
-  /** Ends one silence. A second call for the same row while it is in flight is ignored. A failure (another tab ended it first: 404 or 409) shows the error and reloads the list. */
+  /** Ends one silence. A second call for the same row while it is in flight is ignored, until the list has reloaded. A failure (another tab ended it first: 404 or 409) shows the error and reloads the list. */
   protected cancel(s: Silence) {
     if (this.ending().includes(s.id) || !this.roles.has('operator')) return;
     this.ending.update(e => [...e, s.id]);
     this.cancelError.set('');
     const done = () => this.ending.update(e => e.filter(x => x !== s.id));
     this.api.cancelSilence(s.id).subscribe({
-      next: () => { done(); this.silences.reload(); },
+      next: () => afterReload(this.silences, this.injector, done),
       error: e => {
-        done();
         this.cancelError.set((e as { status?: number }).status === 403 ? 'Ending a silence needs the operator or admin role.' : problemText(e));
-        this.silences.reload();
+        afterReload(this.silences, this.injector, done);
       },
     });
   }
