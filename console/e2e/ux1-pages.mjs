@@ -206,8 +206,8 @@ await readFails('integrations', 'integrations', /\/integrations\/plugins$/, 'int
 
 // ─── times: a zone on every time, no raw ISO ───
 const RAW_ISO = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
-// "Nov 30, 20:50 GMT+7" / "Dec 31 2025, 23:59:59 UTC": a clock time with its zone. A clock time with no zone after it is the defect.
-const CLOCK_NO_ZONE = /\b\d{2}:\d{2}(:\d{2})?(?![\d:]|\s+(UTC|GMT))/;
+// "Nov 30, 20:50 GMT+7" / "Dec 31 2025, 23:59:59 UTC", and with milliseconds in the trace and log tables: "Dec 2, 05:52:12.868 GMT+7": a clock time with its zone. A clock time with no zone after it is the defect.
+const CLOCK_NO_ZONE = /\b\d{2}:\d{2}(:\d{2}(\.\d{3})?)?(?![\d:.]|\s+(UTC|GMT))/;
 async function noBareTimes(name, path, ready) {
   await step(`times-${name}`, async () => {
     await page.goto(`${base}/${path}`);
