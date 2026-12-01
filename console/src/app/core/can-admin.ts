@@ -16,6 +16,26 @@ export function tokenHasRole(token: string, roleClaim: string, wanted: readonly 
   }
 }
 
+/**
+ * The roles in the access token's role claim (a string or an array), lower-cased, or null while there is no readable token (so a menu
+ * built before sign-in shows everything, as the notifications library documents). Same claim as {@link tokenHasRole}.
+ */
+export function tokenRoles(token: string, roleClaim: string): string[] | null {
+  try {
+    const payload = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    const roles = (JSON.parse(atob(payload.padEnd(Math.ceil(payload.length / 4) * 4, '='))) as Record<string, unknown>)[roleClaim];
+    return (Array.isArray(roles) ? roles : roles == null ? [] : [roles]).map(r => String(r).toLowerCase());
+  } catch {
+    return null;
+  }
+}
+
+/** The notifications menu's `roles` option: the signed-in user's roles from the configured role claim (`auth.roleClaim`). */
+export function notificationsRoles(): () => readonly string[] | null {
+  const oauth = inject(OAuthService);
+  return () => tokenRoles(oauth.getAccessToken(), settings.auth.roleClaim || 'roles');
+}
+
 function hasRole(oauth: OAuthService, wanted: readonly string[]): boolean {
   return tokenHasRole(oauth.getAccessToken(), settings.auth.roleClaim || 'roles', wanted);
 }

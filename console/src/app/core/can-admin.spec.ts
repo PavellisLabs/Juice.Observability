@@ -1,4 +1,4 @@
-import { tokenHasRole } from './can-admin';
+import { tokenHasRole, tokenRoles } from './can-admin';
 
 function jwt(payload: object): string {
   const b64 = (o: object) => btoa(JSON.stringify(o)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -22,5 +22,21 @@ describe('tokenHasRole', () => {
   it('is false for a token it cannot read', () => {
     expect(tokenHasRole('', 'roles', ['admin'])).toBe(false);
     expect(tokenHasRole('a.b.c', 'roles', ['admin'])).toBe(false);
+  });
+});
+
+describe('tokenRoles', () => {
+  it('lists the roles of the configured claim, lower-cased, from an array or a string', () => {
+    expect(tokenRoles(jwt({ roles: ['Viewer', 'admin'] }), 'roles')).toEqual(['viewer', 'admin']);
+    expect(tokenRoles(jwt({ groups: 'Operator' }), 'groups')).toEqual(['operator']);
+  });
+
+  it('does not read the default claim when another is configured', () => {
+    expect(tokenRoles(jwt({ roles: ['admin'] }), 'groups')).toEqual([]);
+  });
+
+  it('is null without a readable token, so the menu is shown before sign-in', () => {
+    expect(tokenRoles('', 'roles')).toBeNull();
+    expect(tokenRoles('a.b.c', 'roles')).toBeNull();
   });
 });

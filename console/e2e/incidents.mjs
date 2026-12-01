@@ -81,6 +81,22 @@ try {
 
   const victor = await signIn(browser, 'victor', problems, onError);
   const vs = step(victor, 'victor');
+  // The side menu follows the roles of the configured role claim (notifications-admin's menu guard): a viewer has no notifications
+  // entry (each would land on "No access here"), an operator has them.
+  const menuText = async page => {
+    await page.goto(`${base}/`);
+    await page.locator('mat-sidenav mat-list-item').first().waitFor({ timeout: 15000 });
+    await page.waitForTimeout(800);
+    return page.locator('mat-sidenav').first().innerText();
+  };
+  await vs('menu-has-no-notifications', async () => {
+    const menu = await menuText(victor);
+    expect(menu.includes('Overview'), `victor's menu is shown (${menu.slice(0, 60).replace(/\s+/g, ' ')})`);
+    expect(!menu.includes('Alert notifications'), 'a viewer has no notifications entry in the menu');
+  });
+  await as('menu-has-notifications', async () => {
+    expect((await menuText(erin)).includes('Alert notifications'), 'an operator has the notifications entry in the menu');
+  });
   await vs('read-only', async () => {
     await victor.goto(`${base}/incidents/${mine.id}`);
     await victor.locator('[data-testid=incident-assignee-name]').filter({ hasText: 'erin' }).waitFor({ timeout: 20000 });
