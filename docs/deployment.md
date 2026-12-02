@@ -244,9 +244,9 @@ worker, `retention` (one replica at a time), deletes only what is finished and u
 - **Hardening H1** (migration `H1Hardening`, additive): incidents gain an assignee (`assignee_subject`, `assignee_name`, `assigned_at`), incident events gain `assignee_subject`
   and `noticed_at` (set to the event's time for every existing event, so the first start sends no notices for history), and silences gain `subject_keys`. Retention is off after the upgrade:
   nothing is deleted until you set `Retention:Enabled=true`. The migration backfills `incident_events.noticed_at` while holding the table's lock, so on a very large table readers on old-build replicas wait during the upgrade. **Rolling back:** an older build ignores the new columns, which can stay, but it also ignores every silence's subject keys, and that
-  can fail open in two ways. A silence that names only subject keys has no other scope there, so it matches nothing and its notifications are sent. Worse, a silence with a
-  rule key **and** a subject key (what **Silence this instance** saves: rule `integration-health` plus `integration:<id>`) keeps its rule key and loses the narrowing, so on the
-  older build it holds **every** integration instance's health alerts, with no warning. Before rolling back, list the silences that carry subject keys and cancel them
+  can fail open in two ways. A silence that names only subject keys has no other scope there, so it matches nothing and its notifications are sent. Worse, a silence that combines a
+  subject key with a rule key, a service, host, environment or maximum severity (what **Silence this instance** saves: rule `integration-health` plus `integration:<id>`) keeps those and loses the subject narrowing, so on the
+  older build it holds **every** matching alert, here every integration instance's health alerts, with no warning (silences with no subject key are unaffected). Before rolling back, list the silences that carry subject keys and cancel them
   (or re-create them by service, which an older build understands):
   `SELECT id, tenant_id, rule_keys, subject_keys, starts_at, ends_at, repeat_weekly FROM silences WHERE subject_keys <> '{}' AND cancelled_at IS NULL AND (repeat_weekly OR ends_at > now());`
   The ones still in effect are the ones that matter (cancelled and ended silences are harmless). Cancel each in the Console (Silences) or with
@@ -536,8 +536,9 @@ in the e2e journey `oidc-portability`, whose tokens keep the roles in `groups` a
   `Auth:Authority` is `https://<host>/realms/<realm>`.
 - **Microsoft Entra ID.** Register the API with an application ID URI and define app roles with the values `admin`, `operator` and `viewer`;
   assign them to users or groups. **Expose an API scope** (Expose an API, for example `access`), and in the Console's `config.json` set
-  `auth.scope` to `openid profile email api://<api app id>/access`: with only `openid profile email` Entra issues a Microsoft Graph access token, whose
-  audience is not the API, and every call is 401. The Console is a separate app registration (a single-page application platform with the redirect
+  `auth.scope` to `openid profile email offline_access api://<api app id>/access`: with only `openid profile email` Entra issues a Microsoft Graph access token, whose
+  audience is not the API, and every call is 401. `offline_access` is there because the Console renews its token silently (`automaticRefresh`) with a refresh token, and Entra
+  issues one only with that scope; without it users are signed out when the access token expires, about an hour. The Console is a separate app registration (a single-page application platform with the redirect
   `<console>/auth/login-completed`) that is granted that scope. Set the API app's `requestedAccessTokenVersion` (manifest, under `api`; `accessTokenAcceptedVersion` in the older manifest) to `2`, so the issuer is
   `https://login.microsoftonline.com/<tenant>/v2.0` (the `Auth:Authority`) and `aud` is the API's client id (the `Auth:Audience`; with version 1 it would be the
   `api://` URI and the issuer `sts.windows.net`, which the API then rejects). App roles arrive in

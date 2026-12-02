@@ -21,7 +21,7 @@ this; `tests/load.sh` stays as it was (one resource per signal, the Phase 4 refe
 |---|---|
 | `stack.sh up \| down \| destroy` | The local stack as compose project `juice-scale`: own volumes and network, the scale rules and a webhook sink (no SLOs since core 2.0) (`compose.scale.yml`). It uses the working stack's host ports, so it refuses to start while that one runs. `destroy` removes its volumes, so the next `up` starts from empty |
 | `generate.mjs` | The load: a 10-service shop, 10 instances each on 20 hosts, OTLP protobuf with gzip through the main Collector into the deployment's tenant, at a multiple of 1,000 spans/s, 10,000 metric points/s and 1,000 logs/s (below) |
-| `config.mjs` | Writes the stack's 50 rules, 50 SLOs and webhook (`rules.json`, `slos.json`, `webhooks.json`) |
+| `config.mjs` | Writes the stack's 50 rules and webhook provisioning (`rules.json`, `notifications-provisioning.json`); no SLOs since core 2.0 |
 | `query-mix.mjs` | The query mix (P4), the same at every step |
 | `sample.sh` | Every 10 s: CPU and memory per container, the platform's lags and backlogs, the Collector's counters; storage every 5 minutes |
 | `run.sh <multiplier> [seconds]` | One step: 3 minutes of warm-up, then a measured window of exactly `seconds` (1,800 by default) with the generator, query mix, samplers, ingestion-freshness probe and breach-to-alert runs; the load runs on until the last breach run is over, then the Collector drains; `report.md` at the end. Ctrl+C stops every part and ends the run |
@@ -51,9 +51,9 @@ this; `tests/load.sh` stays as it was (one resource per signal, the Phase 4 refe
 ### The query mix (P4)
 
 As `erin` (reads only; not `victor`, whom the breach runs sign in as: Keycloak locks a user out for a minute after two password
-sign-ins less than a second apart): API reads at 20/s, open loop (applications, resources, health, alerts, firing alerts, topology, rules, SLOs, an
-SLO, unhealthy services, a service, its health); a trace search (a service) and a log search (`failed`) over the last hour, one each a
-second; and once a minute a signed-in browser opens Overview, Services, a service, Alerts, SLOs and a service's Traces. A page fails if
+sign-ins less than a second apart): API reads at 20/s, open loop (applications, resources, health, alerts, firing alerts, topology, rules, silences,
+incidents, unhealthy services, a service, its health; SLO reads until core 2.0); a trace search (a service) and a log search (`failed`) over the last hour, one each a
+second; and once a minute a signed-in browser opens Overview, Services, a service, Alerts, Incidents (SLOs until core 2.0) and a service's Traces. A page fails if
 it doesn't load in 30 s, throws a page error or gets an API answer of 400 or more. Rule breach-to-alert runs alongside
 (`tests/breach-to-alert.sh`, one run after another while one can still finish in the window). The token is renewed on a timer, so no
 timed read waits for Keycloak.
