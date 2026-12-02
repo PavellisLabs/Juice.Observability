@@ -457,4 +457,78 @@ describe('trace logs inline', () => {
     expect(text(q(failed.f, 'trace-logs'))).toContain("Couldn't load the logs of this trace");
     expect(q(failed.f, 'load-error-retry')).not.toBeNull();
   });
+
+  it('the Logs link carries an absolute window and no range, which the context reads as custom', async () => {
+    const { f, calls } = await open(() => of({ items: [logRec('x', '2026-11-30T10:00:00.110Z', 'c')], truncated: false, nextCursor: null }));
+    await toggle(f);
+    const request = calls[0][0] as Record<string, string>;
+    const params = new URL(q(f, 'trace-logs-open-all')!.getAttribute('href')!, 'http://x').searchParams;
+    expect(params.get('trace')).toBe(ID);
+    expect(params.get('from')).toBe(request['from']);
+    expect(params.get('to')).toBe(request['to']);
+    expect(params.has('range')).toBe(false);
+  });
+});
+
+// ---------------------------------------------------------------- focus ring scope
+
+import { IncidentPage } from '../../projects/juice-js/observability/src/lib/pages/incident.page';
+
+describe('focus ring: every container of page controls is in the ring scope', () => {
+  let scss = '';
+  let ring = '';
+  beforeAll(async () => {
+    // The stylesheet's own text (no node typings in this project: the module name is not a literal).
+    const fsName = 'node:fs';
+    const fs = (await import(/* @vite-ignore */ fsName)) as { readFileSync(path: string, encoding: string): string };
+    scss = fs.readFileSync('projects/juice-js/observability/styles/_observability.scss', 'utf8');
+    ring = /\$_ring:\s*'([^']+)'/.exec(scss)![1];
+  });
+
+  it('the scope list names the summary, action and filter containers', () => {
+    for (const c of ['.jc-summary', '.jc-summary-actions', '.jc-actions', '.jc-actions-row', '.jc-filters', '.jc-card', '.jc-context']) expect(ring.split(/,\s*/)).toContain(c);
+  });
+
+  it('the Material indicator is hidden only on the elements the ring covers', () => {
+    const covered = "a, button:not(.mdc-switch), summary, [role='button'], mat-select, .mat-mdc-select";
+    expect(scss).toContain(`:is(${covered}):focus-visible { outline`);
+    expect(scss).toContain(`:is(${covered}).mat-focus-indicator:focus-visible::before`);
+    expect(scss).not.toMatch(/\n\s*\.mat-focus-indicator:focus-visible::before/);
+  });
+
+  const outside = (f: Fx) => all(f, 'a, button, mat-select').filter(el => !el.closest(ring)).map(el => `${el.tagName} ${text(el)}`);
+
+  it('the Alert page buttons and links are all inside the scope', async () => {
+    const detail = { alert: { id: 'a1', rule: 'r', subjectKey: 'service:shop@prod', subjectType: 'service', subjectId: 's1', environment: 'prod', severity: 'Warning', state: 'Firing',
+      lastEvaluatedAt: '2026-11-29T01:00:00Z', lastValue: null, noData: false, acknowledgedAt: null, acknowledgedBy: null }, evidence: {}, acknowledgeComment: null, history: [], subjectHealth: [], links: [] };
+    setup({ alert: () => of(detail) });
+    const f = TestBed.createComponent(AlertPage);
+    f.componentRef.setInput('id', 'a1');
+    await flush(f);
+    expect(all(f, 'a, button').length).toBeGreaterThan(3);
+    expect(outside(f)).toEqual([]);
+  });
+
+  it('the Incident page buttons and links are all inside the scope', async () => {
+    const incident = { id: 'i1', title: 'Checkout', severity: 'Critical', state: 'Open', createdBy: 'erin', createdAt: '2026-11-30T10:00:00Z', updatedAt: '2026-11-30T10:05:00Z', resolvedAt: null, assignee: null, assignedAt: null };
+    setup({ incident: () => of({ incident, alerts: [], events: [], openAlerts: 0 }) });
+    const f = TestBed.createComponent(IncidentPage);
+    f.componentRef.setInput('id', 'i1');
+    await flush(f);
+    await flush(f);
+    expect(all(f, 'a, button').length).toBeGreaterThan(2);
+    expect(outside(f)).toEqual([]);
+  });
+
+  it('the Trace toolbar buttons and links are all inside the scope', async () => {
+    vi.stubGlobal('ResizeObserver', class { observe() { /* none */ } unobserve() { /* none */ } disconnect() { /* none */ } });
+    const ID = 'cd'.repeat(16);
+    setup({ trace: () => of({ traceId: ID, truncated: false, spans: [
+      { spanId: 'r', parentSpanId: null, service: 'shop/checkout', name: 'POST /orders', status: 'Ok', kind: 'Server', startedAt: '2026-11-30T10:00:00.000Z', durationMs: 120, attributes: {}, events: [], links: [] }] }) });
+    const f = TestBed.createComponent(TracePage);
+    f.componentRef.setInput('traceId', ID);
+    await flush(f);
+    expect(q(f, 'trace-logs-toggle')).not.toBeNull();
+    expect(outside(f)).toEqual([]);
+  });
 });
