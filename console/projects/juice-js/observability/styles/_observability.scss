@@ -142,6 +142,16 @@ $_fg-lift: 90%;
   .jc-notice { padding: 8px 12px; border-left: 3px solid var(--jc-warn); background: var(--jc-warn-bg); font-size: var(--jc-font-md); }
   .jc-spacer { flex: 1; }
 
+  // Keyboard focus: a 2 px ring in the accent colour (5:1 on the surface in light, 8:1 in dark), 2 px off the control. The pages' own buttons, links,
+  // selects and inputs only: the shell (toolbar, menu) is juice-layout's. Material draws its buttons and fields without an outline.
+  $_ring: '.jc-context, .jc-card, .jc-form, .jc-filter-form, .jc-table, .jc-more, .jc-load-error, .jc-topology, .jc-trace, .jc-tiles, .jc-health-strip, .jc-page-header, mat-sidenav-content';
+  :is(#{$_ring}) {
+    :is(a, button, summary, [role='button'], mat-select, .mat-mdc-select):focus-visible { outline: 2px solid var(--jc-accent); outline-offset: 2px; }
+    .jc-lookup:has(input:focus-visible), .mat-mdc-form-field:has(input:focus-visible, textarea:focus-visible) .mat-mdc-text-field-wrapper { outline: 2px solid var(--jc-accent); outline-offset: 2px; }
+  }
+  // A page's top-level table or button row sits outside those: a table is its own scope.
+  a.jc-tile:focus-visible, a.jc-chip:focus-visible { outline: 2px solid var(--jc-accent); outline-offset: 2px; }
+
   .jc-context h1 { font-size: var(--jc-font-2xl); margin: 0; font-weight: 500; }
   .jc-card h2 { font-size: var(--jc-font-xl); }
   .jc-context { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 4px 0 12px; border-bottom: 1px solid var(--jc-border); margin-bottom: 12px; }
