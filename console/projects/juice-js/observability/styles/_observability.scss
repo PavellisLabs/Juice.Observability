@@ -188,6 +188,17 @@ $_fg-lift: 90%;
   // A button label can carry a span name (a whole SQL statement, say): keep each button within the row and cut its label
   // with an ellipsis; the full text is on the button's title.
   .jc-actions > .mat-mdc-button-base { max-width: 100%; min-width: 0; }
+  // Touch targets (WCAG 2.5.8: 24 px at least; 44 px on a phone, layout's phone width). The clickable element itself gets the height, so the
+  // desktop look moves by a few pixels at most: the breadcrumb, the filter chips (and the x inside one) and the in-header text links.
+  .jc-crumb, a.jc-chip, .jc-chip > a, a.jc-touch { display: inline-flex; align-items: center; box-sizing: border-box; min-height: 24px; }
+  .jc-chip > a { justify-content: center; min-width: 24px; }
+  @media (max-width: 600px) {
+    .jc-crumb, a.jc-chip, .jc-chip > a, a.jc-touch { min-height: 44px; }
+    .jc-chip > a { min-width: 44px; }
+    // Page buttons (New rule, View, Assign, Fit, Refresh, ...): density is the host's, so the floor is set here, on the buttons the pages put in their own bars.
+    :is(.jc-context, .jc-page-header, .jc-actions, .jc-actions-row, .jc-summary-actions, .jc-filter-form, .jc-form, .jc-table) .mat-mdc-button-base { min-height: 44px; }
+    :is(.jc-context, .jc-page-header, .jc-actions, .jc-actions-row, .jc-summary-actions, .jc-filter-form, .jc-form, .jc-table) .mat-mdc-icon-button { min-width: 44px; }
+  }
   .jc-actions .mdc-button__label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   // The filters, the context bar and every other field the pages size label each field. An app theme denser than -1 hides a fill field's label (and
   // these fields have no placeholder to fall back on), so keep them at -1 whatever the app's density.
