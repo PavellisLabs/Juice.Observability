@@ -12,6 +12,7 @@ import { DurationPipe, TimeText, formatDuration, plainTraceId, preciseTime } fro
 import { LoadError } from '../shared/load-error';
 import { ContextBar, KeyValueTable } from '../shared/ui';
 import { InstanceMetric, LogTable, loadErrorText, logSeverityClass } from '../shared/telemetry';
+import { LogBody } from '../shared/log-body';
 import { themeColor } from '../shared/theme';
 
 interface Row { span: Span; depth: number; children: number; offset: number; selfError: boolean; slowest: boolean; }
@@ -44,7 +45,7 @@ const UsageMetrics = [
   changeDetection: ChangeDetectionStrategy.OnPush,
   // Fills the window; the waterfall and the span scroll on their own (styles.scss).
   host: { class: 'jc-fill-page' },
-  imports: [LinkPipe, RouterLink, TimeText, MatButtonModule, MatIconModule, MatProgressBarModule, ContextBar, KeyValueTable, LogTable, DurationPipe, InstanceMetric, LoadError],
+  imports: [LinkPipe, RouterLink, TimeText, MatButtonModule, MatIconModule, MatProgressBarModule, ContextBar, KeyValueTable, LogTable, LogBody, DurationPipe, InstanceMetric, LoadError],
   template: `
     <jc-context-bar>
       <a [routerLink]="['traces'] | jcLink" [queryParams]="ctx.keep()" class="jc-crumb">Traces</a>
@@ -93,7 +94,7 @@ const UsageMetrics = [
                         @if (r.span) { <button type="button" class="jc-link-button" data-testid="trace-log-span" [attr.aria-pressed]="r.span.spanId === selectedId()"
                           (click)="selectLog(r.span); $event.stopPropagation()">{{ r.span.name }}</button> } @else { — }
                       </td>
-                      <td class="jc-log-msg" [attr.title]="r.log.body">{{ r.log.body }}@if (r.log.bodyTruncated) {…}</td>
+                      <td class="jc-log-msg" (click)="$event.stopPropagation()"><jc-log-body [body]="r.log.body" [truncated]="r.log.bodyTruncated" /></td>
                     </tr>
                   }
                 </tbody>

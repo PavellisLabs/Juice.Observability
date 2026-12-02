@@ -533,6 +533,68 @@ describe('focus ring: every container of page controls is in the ring scope', ()
   });
 });
 
+// ---------------------------------------------------------------- log bodies
+
+import { LogsPage } from '../../projects/juice-js/observability/src/lib/pages/logs.page';
+
+describe('log bodies: clamped with a real Show more, never a scroll box', () => {
+  const STACK = Array.from({ length: 12 }, (_, i) => `   at Shop.Payments.Charge(Int32 n${i}) in Payments.cs:line ${i}`).join('\n');
+  const rec = (body: string) => ({ timestamp: '2026-11-30T10:00:00.110Z', severity: 'Error', severityNumber: 17, service: 'shop/payments', environment: null, instance: null, body,
+    bodyTruncated: false, traceId: null, spanId: null, attributes: {} });
+  const open = async (bodies: string[]) => {
+    setup({ logs: () => of({ items: bodies.map(rec), truncated: false, nextCursor: null }), resources: () => of({ items: [], nextCursor: null }) });
+    const f = TestBed.createComponent(LogsPage);
+    await flush(f);
+    return f;
+  };
+  const toggles = (f: Fx) => all(f, '[data-testid="log-body-toggle"]') as HTMLButtonElement[];
+
+  it('a long body (many lines) shows Show more; pressing it flips aria-expanded and removes the clamp; the whole text is in the DOM', async () => {
+    const f = await open([STACK]);
+    const body = f.nativeElement.querySelector('pre.jc-body') as HTMLElement;
+    expect(body.textContent).toBe(STACK);   // selectable and copyable: all of it is there, clamped only by CSS
+    expect(body.classList.contains('jc-body-clamped')).toBe(true);
+    const [button] = toggles(f);
+    expect(button.tagName).toBe('BUTTON');
+    expect(button.type).toBe('button');
+    expect(button.getAttribute('aria-expanded')).toBe('false');
+    expect(button.getAttribute('aria-controls')).toBe(body.id);
+    expect(text(button)).toBe('Show more');
+    button.click();
+    await flush(f);
+    expect(button.getAttribute('aria-expanded')).toBe('true');
+    expect(text(button)).toBe('Show less');
+    expect(body.classList.contains('jc-body-clamped')).toBe(false);
+    button.click();
+    await flush(f);
+    expect(body.classList.contains('jc-body-clamped')).toBe(true);
+  });
+
+  it('a long single line also gets the toggle; a short body has none', async () => {
+    const f = await open(['x'.repeat(500), 'Charge failed', 'one\ntwo\nthree']);
+    expect(toggles(f).length).toBe(1);
+    expect(all(f, 'pre.jc-body').map(p => p.classList.contains('jc-body-clamped'))).toEqual([true, false, false]);
+  });
+
+  it('no log body is a scroll box', async () => {
+    const f = await open([STACK]);
+    for (const el of all(f, 'pre.jc-body')) expect(getComputedStyle(el).overflowY === 'auto' || getComputedStyle(el).overflowY === 'scroll').toBe(false);
+  });
+
+  it('the trace logs section uses the same body', async () => {
+    const ID = 'ef'.repeat(16);
+    setup({ trace: () => of({ traceId: ID, truncated: false, spans: [
+      { spanId: 'r', parentSpanId: null, service: 'shop/checkout', name: 'POST /orders', status: 'Ok', kind: 'Server', startedAt: '2026-11-30T10:00:00.000Z', durationMs: 120, attributes: {}, events: [], links: [] }] }),
+      logs: () => of({ items: [{ ...rec(STACK), traceId: ID, spanId: 'r' }], truncated: false, nextCursor: null }) });
+    const f = TestBed.createComponent(TracePage);
+    f.componentRef.setInput('traceId', ID);
+    await flush(f);
+    (q(f, 'trace-logs-toggle') as HTMLButtonElement).click();
+    await flush(f);
+    expect(all(f, '[data-testid="trace-logs"] [data-testid="log-body-toggle"]').length).toBe(1);
+  });
+});
+
 // ---------------------------------------------------------------- scrollable regions
 
 import { updateScrollRegion, watchScrollRegions } from '../../projects/juice-js/observability/src/lib/shared/scroll-regions';
