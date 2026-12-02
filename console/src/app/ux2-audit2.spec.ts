@@ -687,6 +687,14 @@ describe('axe scrollable-region-focusable: a box that scrolls is a tab stop with
   };
   const settle = () => new Promise(r => setTimeout(r, 350));
 
+  it('a list below a "New incident" form is named by the page heading, not by the form\'s', () => {
+    document.body.innerHTML = '<main><h1>Incidents</h1><section class="jc-card"><h2>New incident</h2><form></form></section><table class="jc-table" id="t"></table></main>';
+    const t = document.getElementById('t')!;
+    size(t, 900, 390);
+    updateScrollRegion(t);
+    expect(nameOf(t)).toBe('Incidents');
+  });
+
   it('a heading of the app shell is never a region name, and two tables in one card with no heading between them get different names', () => {
     document.body.innerHTML = '<header><h1>Shell title</h1></header><main><div id="free"><table class="jc-table" id="x"></table></div>'
       + '<section class="jc-card"><h2>Rules</h2><table class="jc-table" id="a"><thead><tr><th>Rule</th></tr></thead></table><table class="jc-table" id="b"><thead><tr><th>Silence</th></tr></thead></table></section></main>';
