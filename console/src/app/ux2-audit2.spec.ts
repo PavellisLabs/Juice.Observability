@@ -6,6 +6,7 @@ import { EMPTY, Observable, Subject, of } from 'rxjs';
 import { ApiService, OBSERVABILITY_CAN_ADMIN, OBSERVABILITY_CAN_OPERATE, OBSERVABILITY_OPTIONS } from '@juice-js/observability';
 import { AlertsPage } from '../../projects/juice-js/observability/src/lib/pages/alerts.page';
 import { Component } from '@angular/core';
+import { ServicePage } from '../../projects/juice-js/observability/src/lib/pages/service.page';
 import { PageHeader } from '../../projects/juice-js/observability/src/lib/shared/page-header/page-header';
 import { Chart } from '../../projects/juice-js/observability/src/lib/shared/ui';
 import { InstanceMetric } from '../../projects/juice-js/observability/src/lib/shared/telemetry';
@@ -32,8 +33,8 @@ const text = (el: Element | null | undefined) => (el?.textContent ?? '').replace
 const page = <T>(items: T[]) => of({ items, nextCursor: null });
 
 function setup(api: Handlers, role: Role = 'admin') {
-  const fake = new Proxy({}, {
-    get: (_t, name: string) => (...args: unknown[]) => (api[name] as ((...a: unknown[]) => Observable<unknown>) | undefined)?.(...args) ?? EMPTY,
+  const fake = new Proxy({ tenant$: EMPTY, tenantKnown: () => false } as Record<string, unknown>, {
+    get: (t, name: string) => name in t ? t[name] : (...args: unknown[]) => (api[name] as ((...a: unknown[]) => Observable<unknown>) | undefined)?.(...args) ?? EMPTY,
   });
   const assignment = new Proxy({}, { get: (_, name: string) => () => (name === 'assignees' ? of([]) : EMPTY) });
   TestBed.resetTestingModule();
@@ -173,5 +174,30 @@ describe('inputs named like an HTML attribute leave no attribute on the host', (
     }
     expect(text(f.nativeElement.querySelector('h1'))).toBe('Dependencies');
     expect(text(f.nativeElement.querySelector('jc-chart .jc-chart-title'))).toBe('Latency');
+  });
+});
+
+// ---------------------------------------------------------------- service
+
+const SERVICE = { id: 's1', key: 'shop/orders', type: 'service', retiredAt: null, lastSeen: '2026-11-30T10:00:00Z', signalPacks: [], links: [], instances: [],
+  health: [{ subjectType: 'service', subjectId: 's1', subjectName: 'shop/orders', environment: 'production', state: 'Degraded', stale: false, reasons: ['dependency_failed:shop/payments'],
+    since: '2026-11-30T10:00:00Z', evaluatedAt: '2026-11-30T10:01:00Z' }] };
+
+describe('service: empty table headers and the link in the health reason', () => {
+  const open = async (api: Handlers = {}) => {
+    setup({ resource: () => of(SERVICE), topology: () => of({ environment: null, truncated: false, nodes: [], edges: [] }), ...api });
+    const f = TestBed.createComponent(ServicePage);
+    f.componentRef.setInput('id', 's1');
+    await flush(f);
+    return f;
+  };
+
+  it('r2 axe empty-table-header: the Instances table has no header without text', async () => {
+    const f = await open();
+    const heads = all(f, 'table thead th');
+    expect(heads.length).toBeGreaterThan(0);
+    for (const th of heads) expect(text(th), th.outerHTML).not.toBe('');
+    expect(text(heads[heads.length - 1])).toBe('Links');
+    expect(heads[heads.length - 1].querySelector('.jc-sr-only')).not.toBeNull();
   });
 });

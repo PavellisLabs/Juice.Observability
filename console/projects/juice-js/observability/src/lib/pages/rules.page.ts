@@ -55,7 +55,7 @@ import { RuleEditor, TEMPLATES } from './rule-editor';
             <td>{{ span(r.definition['forDuration']) }}</td>
             <td>
               @for (a of r.open; track a.id) {
-                <div><a [routerLink]="['alerts', a.id] | jcLink" [queryParams]="ctx.keep()">{{ a.state }}</a> {{ a.subjectKey }} = {{ a.lastValue === null || a.lastValue === undefined ? 'no data' : number(r, null, a.lastValue) }}</div>
+                <div><a class="jc-text-link" [routerLink]="['alerts', a.id] | jcLink" [queryParams]="ctx.keep()">{{ a.state }}</a> {{ a.subjectKey }} = {{ a.lastValue === null || a.lastValue === undefined ? 'no data' : number(r, null, a.lastValue) }}</div>
               } @empty { <span class="jc-muted">none</span> }
             </td>
             <td><jc-time [at]="r.lastEvaluatedAt" mode="relative" /></td>
