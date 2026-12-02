@@ -5,7 +5,14 @@ import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { EMPTY, Observable, Subject, of } from 'rxjs';
 import { ApiService, OBSERVABILITY_CAN_ADMIN, OBSERVABILITY_CAN_OPERATE, OBSERVABILITY_OPTIONS } from '@juice-js/observability';
 import { AlertsPage } from '../../projects/juice-js/observability/src/lib/pages/alerts.page';
+import { TopologyPage } from '../../projects/juice-js/observability/src/lib/pages/topology.page';
+import { ContextService } from '../../projects/juice-js/observability/src/lib/core/context.service';
 import { IncidentAssignmentApi } from '../../projects/juice-js/observability/src/lib/core/incident-assignment-api';
+
+vi.mock('cytoscape', () => {
+  const stub: unknown = new Proxy(function () { /* callable */ }, { get: (_, k) => (k === 'then' ? undefined : stub), apply: () => stub });
+  return { default: () => stub };
+});
 
 // UX audit 2, core fixes: one describe per finding id.
 
@@ -57,3 +64,38 @@ describe('r2-alerts-value: the Alerts list shows the value in the rule template 
 
 // Keep the unused-import guard quiet for helpers later describes use.
 void [Subject, q];
+
+// ---------------------------------------------------------------- dependencies
+
+describe('r2-inferred-edges and r2-graph-aria: the dependency graph', () => {
+  const openGraph = async () => {
+    const ctx = { environment: () => '', range: () => '1h', absolute: () => null, window: () => ({ from: '2026-12-01T10:00:00Z', to: '2026-12-01T11:00:00Z' }),
+      keep: (extra = {}) => extra, set: () => undefined, around: () => ({}) };
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [provideRouter([]), provideNoopAnimations(), { provide: ContextService, useValue: ctx },
+      { provide: OBSERVABILITY_OPTIONS, useValue: { apiBase: '', basePath: '/', notificationsLink: null } },
+      { provide: ApiService, useValue: { topology: () => of({ environment: null, truncated: false, nodes: [], edges: [] }), dependencyStats: () => of({ items: [], truncated: false }),
+        environments: () => of([]), tenant$: EMPTY } }] });
+    const f = TestBed.createComponent(TopologyPage);
+    await flush(f);
+    return f;
+  };
+
+  it('the graph box has a role with its label, so the label is read', async () => {
+    const box = (await openGraph()).nativeElement.querySelector('.jc-graph')!;
+    expect(box.getAttribute('aria-label')).toBe('Dependency graph');
+    expect(box.getAttribute('role')).toBe('img');
+  });
+
+  it('inferred edges are dashed in the muted colour, not the border colour', async () => {
+    const f = await openGraph();
+    const box = f.nativeElement.querySelector('.jc-graph') as HTMLElement;
+    box.style.setProperty('--jc-muted', '#444444');
+    box.style.setProperty('--jc-border', '#eeeeee');
+    const styles = (f.componentInstance as unknown as { graphStyle(): { selector: string; style: Record<string, unknown> }[] }).graphStyle();
+    const inferred = styles.find(s => s.selector === 'edge[confidence = "inferred"]')!.style;
+    expect(inferred['line-style']).toBe('dashed');
+    expect(inferred['line-color']).toBe('#444444');
+    expect(inferred['target-arrow-color']).toBe('#444444');
+  });
+});
