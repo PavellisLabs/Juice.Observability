@@ -40,6 +40,17 @@ await step('operations', async () => { await page.click('role=tab[name="Operatio
 await step('error-traces', async () => { await page.click('text=error traces >> nth=0'); await page.waitForSelector('text=Root operation'); });
 await step('trace-waterfall', async () => { await page.click('table.jc-table tbody tr td a >> nth=0'); await page.waitForSelector('.jc-waterfall .jc-wf-row'); });
 await step('span-selected', async () => { await page.click('.jc-wf-row.jc-wf-error >> text=POST /charge'); await page.waitForSelector('text=Logs of this span'); await page.waitForSelector('text=pool exhausted', { timeout: 15000 }); });
+await step('trace-logs', async () => {
+  // The trace's own logs, inline: the demo traffic logs 'Payment failed for order' under the checkout's root span; a click on the row selects that span.
+  await page.click('[data-testid="trace-logs-toggle"]');
+  await page.waitForSelector('[data-testid="trace-log-row"]:has-text("Payment failed for order")', { timeout: 20000 });
+  await page.click('[data-testid="trace-log-row"]:has-text("Payment failed for order")');
+  await page.waitForURL(/span=/);
+  await page.waitForSelector('.jc-wf-row.jc-selected');
+  await page.click('[data-testid="trace-logs-toggle"]');
+  await page.waitForSelector('[data-testid="trace-logs"]', { state: 'detached' });
+  await page.click('.jc-wf-row.jc-wf-error >> text=POST /charge');
+});
 await step('resource-usage', async () => {
   // Beside the trace: CPU, memory, GC and thread pool of each instance that served it, and the toggle survives a reload.
   await page.click('button:has-text("Resource usage")');

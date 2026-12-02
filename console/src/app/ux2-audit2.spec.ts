@@ -2,7 +2,7 @@ import { ErrorHandler } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
-import { EMPTY, Observable, Subject, of } from 'rxjs';
+import { EMPTY, Observable, Subject, of, throwError } from 'rxjs';
 import { ApiService, OBSERVABILITY_CAN_ADMIN, OBSERVABILITY_CAN_OPERATE, OBSERVABILITY_OPTIONS } from '@juice-js/observability';
 import { AlertsPage } from '../../projects/juice-js/observability/src/lib/pages/alerts.page';
 import { Component } from '@angular/core';
@@ -343,5 +343,63 @@ describe('r2-trace-title: the trace page leads with the root span', () => {
     expect(text(q(f, 'trace-title'))).toBe('shop/checkout · POST /orders');
     expect(text(q(f, 'trace-id'))).toBe(ID);
     expect(f.nativeElement.querySelector('h1')!.textContent).not.toContain(ID);
+  });
+});
+
+describe('trace logs inline', () => {
+  const ID = 'ab'.repeat(16);
+  const spans = [
+    { spanId: 'r', parentSpanId: null, service: 'shop/checkout', name: 'POST /orders', status: 'Ok', kind: 'Server', startedAt: '2026-11-30T10:00:00.000Z', durationMs: 120, attributes: {}, events: [], links: [] },
+    { spanId: 'c', parentSpanId: 'r', service: 'shop/payments', name: 'charge', status: 'Ok', kind: 'Client', startedAt: '2026-11-30T10:00:00.100Z', durationMs: 5, attributes: {}, events: [], links: [] }];
+  const logRec = (body: string, at: string, spanId: string | null) => ({ timestamp: at, severity: 'Error', severityNumber: 17, service: 'shop/payments', environment: null, instance: null, body,
+    bodyTruncated: false, traceId: ID, spanId, attributes: {} });
+  const open = async (logs: () => Observable<unknown>) => {
+    const calls: unknown[][] = [];
+    setup({ trace: () => of({ traceId: ID, truncated: false, spans }), logs: ((...a: unknown[]) => { calls.push(a); return logs(); }) as never });
+    const f = TestBed.createComponent(TracePage);
+    f.componentRef.setInput('traceId', ID);
+    await flush(f);
+    return { f, calls };
+  };
+  const toggle = async (f: Fx) => { (q(f, 'trace-logs-toggle') as HTMLButtonElement).click(); await flush(f); };
+
+  it('reads nothing until the toggle is opened, then lists the rows oldest first with their span', async () => {
+    const { f, calls } = await open(() => of({ items: [logRec('second', '2026-11-30T10:00:00.110Z', 'c'), logRec('first', '2026-11-30T10:00:00.050Z', 'r')], truncated: false, nextCursor: null }));
+    expect(calls.length).toBe(0);
+    expect(q(f, 'trace-logs')).toBeNull();
+    expect(q(f, 'trace-logs-toggle')!.getAttribute('aria-expanded')).toBe('false');
+    await toggle(f);
+    expect(calls.length).toBe(1);
+    expect((calls[0][0] as Record<string, unknown>)['traceId']).toBe(ID);
+    expect(q(f, 'trace-logs-toggle')!.getAttribute('aria-expanded')).toBe('true');
+    const rows = all(f, '[data-testid="trace-log-row"]');
+    expect(rows.map(r => text(r.children[4]))).toEqual(['first', 'second']);
+    expect(rows.map(r => text(r.children[3]))).toEqual(['POST /orders', 'charge']);
+    expect(q(f, 'trace-logs-open-all')!.getAttribute('href')).toContain(`trace=${ID}`);
+  });
+
+  it('a row click selects its span', async () => {
+    const { f } = await open(() => of({ items: [logRec('x', '2026-11-30T10:00:00.110Z', 'c')], truncated: false, nextCursor: null }));
+    await toggle(f);
+    const select = vi.spyOn(f.componentInstance as unknown as { select(id: string | null): void }, 'select').mockImplementation(() => undefined);
+    (all(f, '[data-testid="trace-log-row"]')[0]).click();
+    expect(select).toHaveBeenCalledWith('c');
+  });
+
+  it('a page of more says so and links to all of them', async () => {
+    const { f } = await open(() => of({ items: [logRec('x', '2026-11-30T10:00:00.110Z', 'c')], truncated: true, nextCursor: 'n' }));
+    await toggle(f);
+    expect(text(q(f, 'trace-logs-count'))).toBe('Showing the first 1;');
+    expect(text(q(f, 'trace-logs-open-all'))).toBe('open all in Logs ↗');
+  });
+
+  it('no logs says why; a failed read says Couldn\'t load with Retry', async () => {
+    const { f } = await open(() => of({ items: [], truncated: false, nextCursor: null }));
+    await toggle(f);
+    expect(text(q(f, 'trace-logs-empty'))).toContain("No logs carry this trace's id");
+    const failed = await open(() => throwError(() => ({ status: 500, error: { title: 'boom' } })));
+    await toggle(failed.f);
+    expect(text(q(failed.f, 'trace-logs'))).toContain("Couldn't load the logs of this trace");
+    expect(q(failed.f, 'load-error-retry')).not.toBeNull();
   });
 });

@@ -22,8 +22,10 @@ const traceParent = `00-${traceId}-0123456789abcdef-01`;
 
 await page.goto(`${base}/traces/${traceParent}?env=local`);
 await page.waitForSelector('.jc-waterfall .jc-wf-row', { timeout: 30000 });
-check((await page.locator('h1.jc-mono').innerText()) === traceId, `trace page by traceparent shows ${traceId}`);
-check(await page.locator('a:has-text("Logs of this trace")').getAttribute('href').then(h => h.includes(`trace=${traceId}`)), 'its logs link uses the plain id');
+check((await page.locator('[data-testid="trace-id"]').innerText()) === traceId, `trace page by traceparent shows ${traceId}`);
+await page.click('[data-testid="trace-logs-toggle"]');
+await page.waitForSelector('[data-testid="trace-logs-open-all"], [data-testid="trace-logs-empty"]');
+check(await page.locator('[data-testid="trace-logs-open-all"]').getAttribute('href').then(h => h.includes(`trace=${traceId}`)), 'its logs link uses the plain id');
 
 console.log('\nPROBLEMS:\n' + (problems.length ? problems.join('\n') : 'none'));
 await browser.close();
