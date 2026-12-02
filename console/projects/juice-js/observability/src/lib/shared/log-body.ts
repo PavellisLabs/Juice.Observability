@@ -21,7 +21,8 @@ let nextId = 0;
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `<pre class="jc-body" [id]="uid" [class.jc-body-clamped]="long() && !open()">{{ body() }}@if (truncated()) {…}</pre>
     @if (long()) {
-      <button type="button" class="jc-link-button" data-testid="log-body-toggle" [attr.aria-expanded]="open()" [attr.aria-controls]="uid" (click)="open.set(!open())">{{ open() ? 'Show less' : 'Show more' }}</button>
+      <button type="button" class="jc-link-button" data-testid="log-body-toggle" [attr.aria-expanded]="open()" [attr.aria-controls]="uid"
+        [attr.aria-label]="(open() ? 'Show less of' : 'Show more of') + ' this log message'" (click)="toggle($event)">{{ open() ? 'Show less' : 'Show more' }}</button>
     }`,
 })
 export class LogBody {
@@ -31,4 +32,6 @@ export class LogBody {
   protected readonly uid = `jc-log-body-${++nextId}`;
   protected readonly open = signal(false);
   protected readonly long = computed(() => isLongBody(this.body()));
+  /** Opens or closes the body; the click stops here, so a row that selects on click (the trace's logs) does not select for it. */
+  protected toggle(event: Event) { event.stopPropagation(); this.open.update(o => !o); }
 }

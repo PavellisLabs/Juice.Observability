@@ -94,7 +94,7 @@ const UsageMetrics = [
                         @if (r.span) { <button type="button" class="jc-link-button" data-testid="trace-log-span" [attr.aria-pressed]="r.span.spanId === selectedId()"
                           (click)="selectLog(r.span); $event.stopPropagation()">{{ r.span.name }}</button> } @else { — }
                       </td>
-                      <td class="jc-log-msg" (click)="$event.stopPropagation()"><jc-log-body [body]="r.log.body" [truncated]="r.log.bodyTruncated" /></td>
+                      <td class="jc-log-msg"><jc-log-body [body]="r.log.body" [truncated]="r.log.bodyTruncated" /></td>
                     </tr>
                   }
                 </tbody>
