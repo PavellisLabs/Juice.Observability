@@ -114,12 +114,17 @@ namespace Juice.Observability.Api.Integrations.Health
         /// <summary>Remembers a started run until it ends (what <see cref="WhenRunsDoneAsync"/> waits for).</summary>
         public void Track(Task run)
         {
-            _started.TryAdd(run, 0);
+            // What the set holds, and WhenRunsDoneAsync waits for, is a task that completes only after the run has left the set: waiting on the run's own
+            // task could return before its removal ran (a continuation queued to the pool), leaving HasRuns true for a moment after "all runs done".
+            var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            _started.TryAdd(done.Task, 0);
             _ = run.ContinueWith(t =>
             {
+                _ = t.Exception;
                 // Counted before the run leaves the set, so a pass that reads the runs in flight first and the count second, and finds no run, always sees the count move.
                 Interlocked.Increment(ref _runsEnded);
-                _started.TryRemove(t, out _);
+                _started.TryRemove(done.Task, out _);
+                done.SetResult();
             }, TaskScheduler.Default);
         }
 
