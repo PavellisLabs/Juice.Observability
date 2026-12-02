@@ -69,7 +69,7 @@ const EDGE_BAD_ERROR_RATE = 0.05;
     @if (topology.error()) { <jc-load-error what="the dependency graph" [detail]="error()" (retry)="topology.reload()" /> }
     <div class="jc-topology">
       <div class="jc-graph-wrap">
-        <div #graph class="jc-graph" aria-label="Dependency graph"></div>
+        <div #graph class="jc-graph" role="img" aria-label="Dependency graph"></div>
         <div class="jc-graph-legend">
           <span><i class="jc-line"></i> observed</span><span><i class="jc-line jc-dashed"></i> inferred</span>
           <span><i class="jc-line jc-line-warn"></i> errors ≥ 1%</span><span><i class="jc-line jc-line-bad"></i> errors ≥ 5%</span>
@@ -249,8 +249,7 @@ export class TopologyPage implements OnDestroy {
 
   /** The graph's look, in the app's theme colours. */
   private graphStyle() {
-    const [text, muted, line, surface, selected] = [this.color('text'), this.color('muted'), this.color('border'),
-      this.color('surface'), this.color('accent')];
+    const [text, muted, surface, selected] = [this.color('text'), this.color('muted'), this.color('surface'), this.color('accent')];
     // The graph draws its own text: in the Console's font and the dense-graphics size of the type scale (--jc-font-xs, 11 px).
     const font = consoleFont(this.graph().nativeElement);
     this.graph().nativeElement.dataset['font'] = font;
@@ -266,7 +265,8 @@ export class TopologyPage implements OnDestroy {
         width: 2, 'curve-style': 'bezier', 'target-arrow-shape': 'triangle', 'line-color': muted,
         'target-arrow-color': muted, label: 'data(label)', 'font-family': font, 'font-size': size, color: muted, 'text-rotation': 'autorotate',
         'text-background-color': surface, 'text-background-opacity': 0.8, 'text-background-padding': '1px' } },
-      { selector: 'edge[confidence = "inferred"]', style: { 'line-style': 'dashed', 'line-color': line, 'target-arrow-color': line } },
+      // The dash alone says "inferred"; the colour stays the text-muted one (a border colour is 1.3:1 on the surface, below the 3:1 a graphic needs).
+      { selector: 'edge[confidence = "inferred"]', style: { 'line-style': 'dashed', 'line-color': muted, 'target-arrow-color': muted } },
       { selector: 'edge[kind = "integration"]', style: {
         ...INTEGRATION_EDGE_STYLE, 'line-color': this.color('series-2'), 'target-arrow-color': this.color('series-2'), color: this.color('series-2') } },
       { selector: 'edge[traffic = "warn"]', style: { 'line-color': this.color('warn'), 'target-arrow-color': this.color('warn'), width: 3 } },
