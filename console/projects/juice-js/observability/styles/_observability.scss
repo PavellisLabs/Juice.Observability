@@ -292,6 +292,7 @@ $_fg-lift: 90%;
   // Room kept for what is still loading, so the content below doesn't jump when it arrives.
   .jc-skeleton { background: color-mix(in srgb, var(--jc-border) 40%, var(--jc-surface)); }
   .jc-reserve-rows { min-height: 48px; }
+  .jc-platform-head { justify-content: flex-start; flex-wrap: wrap; gap: 8px 12px; }
   .jc-platform.jc-platform-loading { min-height: 360px; }
   // The loading bar is drawn over the top of what follows it instead of pushing it down by its 4 px and back.
   mat-progress-bar { margin-bottom: -4px; position: relative; z-index: 1; }

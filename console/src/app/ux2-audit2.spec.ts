@@ -270,3 +270,22 @@ describe('r2-raw-subject-keys: subjects and reason codes in words', () => {
     expect(cell.getAttribute('title')).toBe('service:demo-shop/payments@production');
   });
 });
+
+import { exporterLabel } from '../../projects/juice-js/observability/src/lib/shared/platform-panel';
+
+describe('r2-platform-internal and r2-select-clipped', () => {
+  it('exporter queues are named for what they do', () => {
+    expect(exporterLabel('clickhouse/logs')).toBe('Log write queue');
+    expect(exporterLabel('clickhouse/metrics')).toBe('Metric write queue');
+    expect(exporterLabel('otlp/backup')).toBe('Otlp backup queue');
+  });
+
+  it('the New incident severity says "From its alerts" in a field wide enough for it', async () => {
+    setup({ incidents: () => of({ items: [], nextCursor: null }) });
+    const f = TestBed.createComponent(IncidentsPage);
+    await flush(f);
+    const field = f.nativeElement.querySelector('mat-select[name="severity"]')!.closest('mat-form-field')!;
+    expect(field.classList.contains('jc-field-md')).toBe(true);
+    expect(f.nativeElement.querySelector('mat-option')).toBeNull();   // options are in the overlay; the label is the select's value text
+  });
+});

@@ -41,6 +41,15 @@ export function platformLabel(name: string): string {
   return Object.hasOwn(PLATFORM_LABELS, caller) ? PLATFORM_LABELS[caller] : humanise(caller);
 }
 
+const SIGNAL_WORDS: Record<string, string> = { logs: 'Log', metrics: 'Metric', traces: 'Trace' };
+
+/** An exporter's sending queue by what it does: "clickhouse/logs" is "Log write queue"; an exporter this doesn't know is "<name> queue" in words. */
+export function exporterLabel(exporter: string): string {
+  const name = String(exporter ?? '');
+  const m = /^clickhouse\/(logs|metrics|traces)$/.exec(name);
+  return m ? `${SIGNAL_WORDS[m[1]]} write queue` : `${humanise(name.replace(/\//g, ' '))} queue`;
+}
+
 export function formatRate(perSecond: number | null | undefined): string {
   if (perSecond === null || perSecond === undefined) return '—';
   return perSecond >= 1000 ? `${(perSecond / 1000).toFixed(perSecond >= 100_000 ? 0 : 1)}k/s` : `${perSecond.toFixed(perSecond >= 10 ? 0 : 1)}/s`;
@@ -57,7 +66,7 @@ export function formatRate(perSecond: number | null | undefined): string {
   template: `
     @if (!hidden()) {
       <section class="jc-card jc-platform" [class.jc-platform-loading]="!o() && !error()" aria-labelledby="jc-platform-title">
-        <div class="jc-row">
+        <div class="jc-row jc-platform-head">
           <h2 id="jc-platform-title">Platform</h2>
           @if (o(); as o) {
             <span class="jc-badge" [class]="cls(o.status === 'ok' ? 'ok' : 'bad')">{{ o.status }}</span>
@@ -97,9 +106,9 @@ export function formatRate(perSecond: number | null | undefined): string {
                   </div>
                 }
                 @for (q of i.queues; track q.exporter) {
-                  <div class="jc-list-row">
+                  <div class="jc-list-row" [attr.title]="q.exporter">
                     <span class="jc-badge" [class]="cls(q.level)">{{ pct(q.fill) }}</span>
-                    <span>{{ q.exporter }} queue</span>
+                    <span>{{ queueLabel(q.exporter) }}</span>
                     <span class="jc-muted">{{ q.size | number }} of {{ q.capacity | number }}</span>
                   </div>
                 }
@@ -179,6 +188,7 @@ export class PlatformPanel {
   /** A state of `off` is a switch, not a fault or a pass: the neutral class, whatever its level says. */
   protected cls(level: PlatformLevel, state?: string): string { return `jc-badge ${state === 'off' ? 'jc-health-none' : LEVEL_CLASS[level]}`; }
   protected label(name: string): string { return platformLabel(name); }
+  protected queueLabel(exporter: string): string { return exporterLabel(exporter); }
   protected pct(share: number): string { return formatPercent(share); }
   protected rate(perSecond: number | null): string { return formatRate(perSecond); }
   protected bytes(bytes: number | null): string { return formatBytes(bytes); }
