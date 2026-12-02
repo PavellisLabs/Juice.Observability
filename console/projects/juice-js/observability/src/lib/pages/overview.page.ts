@@ -7,7 +7,7 @@ import { map } from 'rxjs';
 import { ApiService } from '../core/api.service';
 import { ContextService } from '../core/context.service';
 import { HealthState } from '../core/models';
-import { ReasonPipe, TimeText } from '../shared/format';
+import { ReasonPipe, SubjectPipe, TimeText } from '../shared/format';
 import { ContextBar, HealthBadge } from '../shared/ui';
 import { SeverityBadge } from '../shared/severity';
 import { loadErrorText } from '../shared/telemetry';
@@ -26,7 +26,7 @@ const SHOWN = 10;
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [LinkPipe, RouterLink, MatProgressBarModule, ContextBar, HealthBadge, SeverityBadge, TimeText, PlatformPanel, ModuleSlots, LoadError],
+  imports: [LinkPipe, RouterLink, MatProgressBarModule, ContextBar, HealthBadge, SeverityBadge, TimeText, PlatformPanel, ModuleSlots, LoadError, SubjectPipe],
   template: `
     <jc-context-bar><h1>Overview</h1></jc-context-bar>
     @if (health.isLoading() || alerts.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
@@ -60,7 +60,7 @@ const SHOWN = 10;
           <div class="jc-list-row">
             <jc-severity [severity]="a.severity" />
             <a [routerLink]="['alerts', a.id] | jcLink" [queryParams]="ctx.keep()">{{ a.rule }}</a>
-            <span>{{ a.subjectKey }}</span>
+            <span [attr.title]="a.subjectKey">{{ a.subjectKey | jcSubject }}</span>
             <span class="jc-muted">fired <jc-time [at]="a.firedAt" mode="relative" />@if (a.acknowledgedBy) { · acknowledged by {{ a.acknowledgedBy }} }</span>
           </div>
         } @empty { <p class="jc-muted">Nothing firing.</p> }

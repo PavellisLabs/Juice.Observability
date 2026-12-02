@@ -15,7 +15,7 @@ import { ContextService } from '../core/context.service';
 import { assigneeLabel, assigneeQuery } from '../core/incident-assignment-api';
 import { IncidentSummary } from '../core/models';
 import { OBSERVABILITY_OPTIONS } from '../core/options';
-import { TimePipe } from '../shared/format';
+import { PlainTextPipe, TimePipe } from '../shared/format';
 import { apiResource } from '../shared/resource';
 import { ConsoleRoles, NeedsRole } from '../shared/roles';
 import { SeverityBadge } from '../shared/severity';
@@ -25,7 +25,7 @@ import { ContextBar } from '../shared/ui';
 /** Operational work grouped across alerts: what's being handled, by state, and starting a new one, usually from an alert. */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [LinkPipe, RouterLink, TimePipe, FormsModule, MatButtonModule, MatCheckboxModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, MatSelectModule, ContextBar, FieldError, LoadError, NeedsRole, SeverityBadge],
+  imports: [LinkPipe, RouterLink, TimePipe, PlainTextPipe, FormsModule, MatButtonModule, MatCheckboxModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, MatSelectModule, ContextBar, FieldError, LoadError, NeedsRole, SeverityBadge],
   template: `
     <jc-context-bar>
       <h1>Incidents</h1>
@@ -60,7 +60,7 @@ import { ContextBar } from '../shared/ui';
       <tbody>
         @for (i of incidents.value()?.items ?? []; track i.id) {
           <tr>
-            <td><a [routerLink]="['incidents', i.id] | jcLink" [queryParams]="ctx.keep({ alert: null, title: null })">{{ i.title }}</a></td>
+            <td><a [routerLink]="['incidents', i.id] | jcLink" [queryParams]="ctx.keep({ alert: null, title: null })"><span [attr.title]="i.title">{{ i.title | jcPlain }}</span></a></td>
             <td><jc-severity [severity]="i.severity" /></td>
             <td>{{ i.state }}</td>
             <td data-testid="incident-assignee-cell">{{ label(i) }}</td>

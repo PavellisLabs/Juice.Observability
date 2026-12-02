@@ -9,7 +9,7 @@ import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { RouterLink } from '@angular/router';
 import { ApiService } from '../core/api.service';
 import { ContextService } from '../core/context.service';
-import { ReasonPipe, TimePipe, TimeText, formatValue, templateUnit } from '../shared/format';
+import { PlainTextPipe, ReasonPipe, SubjectPipe, TimePipe, TimeText, subjectLabel, formatValue, templateUnit } from '../shared/format';
 import { EvidenceRow, evidenceRows } from '../shared/evidence';
 import { SeverityBadge } from '../shared/severity';
 import { ConsoleRoles, NeedsRole } from '../shared/roles';
@@ -25,7 +25,7 @@ import { EvidenceSections } from '../shared/evidence-sections';
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [LinkPipe, RouterLink, FormsModule, MatButtonModule, MatFormFieldModule, MatInputModule, MatProgressBarModule,
+  imports: [LinkPipe, RouterLink, SubjectPipe, PlainTextPipe, FormsModule, MatButtonModule, MatFormFieldModule, MatInputModule, MatProgressBarModule,
     ContextBar, HealthBadge, SeverityBadge, TimePipe, TimeText, ReasonPipe, ModuleSlots, EvidenceSections, LoadError, NeedsRole],
   template: `
     <jc-context-bar>
@@ -38,7 +38,7 @@ import { EvidenceSections } from '../shared/evidence-sections';
       <div class="jc-summary">
         <jc-severity [severity]="d.alert.severity" />
         <strong>{{ d.alert.state }}</strong>
-        <span>{{ d.alert.subjectKey }}</span>
+        <span [attr.title]="d.alert.subjectKey">{{ d.alert.subjectKey | jcSubject }}</span>
         @if (d.alert.noData) { <span class="jc-muted">no data at the last evaluation: state kept</span> }
         @if (d.alert.subjectType === 'service' && d.alert.subjectId) {
           <a mat-flat-button [routerLink]="['services', d.alert.subjectId] | jcLink" [queryParams]="investigate(d.alert.environment)">Investigate</a>
@@ -96,8 +96,8 @@ import { EvidenceSections } from '../shared/evidence-sections';
             @for (i of r.items; track i.type + i.id) {
               <tr>
                 <td class="jc-nowrap">{{ i.at | jcTime: 'second' }}</td>
-                <td><strong>{{ i.title }}</strong>@if (i.detail) { <div class="jc-muted jc-small">{{ i.detail }}</div> }</td>
-                <td class="jc-small"><ul class="jc-reasons">@for (x of i.reasons; track x.code) { <li>{{ x.text }} <span class="jc-muted">(weight {{ x.points }})</span></li> }</ul></td>
+                <td><strong>{{ i.title | jcPlain }}</strong>@if (i.detail) { <div class="jc-muted jc-small">{{ i.detail | jcPlain }}</div> }</td>
+                <td class="jc-small"><ul class="jc-reasons">@for (x of i.reasons; track x.code) { <li>{{ x.text | jcPlain }} <span class="jc-muted">(weight {{ x.points }})</span></li> }</ul></td>
               </tr>
             } @empty { <tr><td colspan="3" class="jc-muted">No changes or dependency health changes in the 2 hours before this alert.</td></tr> }
           </tbody></table>
@@ -171,7 +171,7 @@ export class AlertPage {
   protected historyValue(evidence: Record<string, string>, value: number | null): string {
     return formatValue(value, templateUnit(evidence['template'] ?? '', evidence['unit']));
   }
-  incidentLink(alert: string, rule: string, subject: string) { return this.ctx.keep({ alert, title: `${rule} on ${subject}` }); }
+  incidentLink(alert: string, rule: string, subject: string) { return this.ctx.keep({ alert, title: `${rule} on ${subjectLabel(subject)}` }); }
 
   /** The instance an integration alert is about: its subject key is <c>integration:&lt;id&gt;</c> (32 hex digits), anything else gives no link. */
   integrationId(type: string, subject: string): string | null {

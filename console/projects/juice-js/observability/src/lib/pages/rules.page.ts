@@ -12,7 +12,7 @@ import { SeverityBadge } from '../shared/severity';
 import { ApiService } from '../core/api.service';
 import { ContextService } from '../core/context.service';
 import { MetricInfo, Rule } from '../core/models';
-import { TimeText, formatSpan, formatValue, templateLabel, templateUnit } from '../shared/format';
+import { SubjectPipe, TimeText, formatSpan, formatValue, templateLabel, templateUnit } from '../shared/format';
 import { ConsoleRoles, NeedsRole } from '../shared/roles';
 import { ContextBar } from '../shared/ui';
 import { loadErrorText, problemText } from '../shared/telemetry';
@@ -25,7 +25,7 @@ import { RuleEditor, TEMPLATES } from './rule-editor';
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [LinkPipe, RouterLink, MatButtonModule, MatProgressBarModule, ContextBar, TimeText, NeedsRole, RuleEditor, LoadError, SeverityBadge, InlineConfirm],
+  imports: [LinkPipe, RouterLink, MatButtonModule, MatProgressBarModule, ContextBar, TimeText, NeedsRole, RuleEditor, LoadError, SeverityBadge, InlineConfirm, SubjectPipe],
   template: `
     <jc-context-bar>
       <h1>Rules</h1>
@@ -55,7 +55,7 @@ import { RuleEditor, TEMPLATES } from './rule-editor';
             <td>{{ span(r.definition['forDuration']) }}</td>
             <td>
               @for (a of r.open; track a.id) {
-                <div><a class="jc-text-link" [routerLink]="['alerts', a.id] | jcLink" [queryParams]="ctx.keep()">{{ a.state }}</a> {{ a.subjectKey }} = {{ a.lastValue === null || a.lastValue === undefined ? 'no data' : number(r, null, a.lastValue) }}</div>
+                <div><a class="jc-text-link" [routerLink]="['alerts', a.id] | jcLink" [queryParams]="ctx.keep()">{{ a.state }}</a> <span [attr.title]="a.subjectKey">{{ a.subjectKey | jcSubject }}</span> = {{ a.lastValue === null || a.lastValue === undefined ? 'no data' : number(r, null, a.lastValue) }}</div>
               } @empty { <span class="jc-muted">none</span> }
             </td>
             <td><jc-time [at]="r.lastEvaluatedAt" mode="relative" /></td>

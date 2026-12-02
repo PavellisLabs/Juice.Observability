@@ -7,7 +7,7 @@ import { LoadError } from '../shared/load-error';
 import { ApiService } from '../core/api.service';
 import { Alert } from '../core/models';
 import { ContextService } from '../core/context.service';
-import { TimeText, formatValue, templateUnit } from '../shared/format';
+import { SubjectPipe, TimeText, formatValue, templateUnit } from '../shared/format';
 import { apiResource } from '../shared/resource';
 import { SeverityBadge } from '../shared/severity';
 import { ContextBar } from '../shared/ui';
@@ -17,7 +17,7 @@ import { loadErrorText, problemText } from '../shared/telemetry';
 /** Alerts, newest first (Console requirements §14), filtered by state; 100 at a time, with the next on request. */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [LinkPipe, RouterLink, MatButtonModule, MatProgressBarModule, ContextBar, TimeText, LoadError, SeverityBadge],
+  imports: [LinkPipe, RouterLink, MatButtonModule, MatProgressBarModule, ContextBar, TimeText, LoadError, SeverityBadge, SubjectPipe],
   template: `
     <jc-context-bar><h1>Alerts</h1>
       @for (s of states; track s) {
@@ -33,7 +33,7 @@ import { loadErrorText, problemText } from '../shared/telemetry';
           <tr>
             <td><jc-severity [severity]="a.severity" /></td>
             <td><a [routerLink]="['alerts', a.id] | jcLink" [queryParams]="ctx.keep()">{{ a.rule }}</a></td>
-            <td>{{ a.subjectKey }}</td>
+            <td [attr.title]="a.subjectKey">{{ a.subjectKey | jcSubject }}</td>
             <td>{{ a.state }}@if (a.noData) { <span class="jc-muted" title="The last evaluation had too few samples; the state is kept"> · no data</span> }</td>
             <td>{{ value(a) }}</td>
             <td><jc-time [at]="a.firedAt" mode="relative" /></td>
