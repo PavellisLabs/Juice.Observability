@@ -155,7 +155,7 @@ $_fg-lift: 90%;
     .jc-lookup:has(input:focus-visible), .mat-mdc-form-field:has(input:focus-visible, textarea:focus-visible) .mat-mdc-text-field-wrapper { outline: 2px solid var(--jc-accent); outline-offset: 2px; }
   }
   // A page's top-level table or button row sits outside those: a table is its own scope.
-  a.jc-tile:focus-visible, a.jc-chip:focus-visible { outline: 2px solid var(--jc-accent); outline-offset: 2px; }
+  table.jc-table:focus-visible, .jc-trace-logs:focus-visible, a.jc-tile:focus-visible, a.jc-chip:focus-visible { outline: 2px solid var(--jc-accent); outline-offset: 2px; }
 
   .jc-context h1 { font-size: var(--jc-font-2xl); margin: 0; font-weight: 500; }
   .jc-card h2 { font-size: var(--jc-font-xl); }
@@ -232,7 +232,7 @@ $_fg-lift: 90%;
     tr.jc-selected td { background: var(--jc-select); } }
   .jc-bar { display: inline-block; height: 6px; border-radius: var(--jc-radius-sm); background: var(--jc-accent); opacity: .5; margin-right: 6px; max-width: 80px; vertical-align: middle; }
   .jc-envs { display: flex; flex-wrap: wrap; gap: 4px 12px; }
-  .jc-body { margin: 0; white-space: pre-wrap; word-break: break-word; font-family: 'JetBrains Mono', Consolas, monospace; font-size: var(--jc-font-sm); max-height: 8em; overflow: auto; }
+  .jc-body { margin: 0; white-space: pre-wrap; word-break: break-word; font-family: 'JetBrains Mono', Consolas, monospace; font-size: var(--jc-font-sm); max-height: 8em; overflow: hidden; }   // clipped, not a scroll box a keyboard can't reach; the whole body is in the title and the Logs record
   .jc-kv { width: 100%; border-collapse: collapse; font-size: var(--jc-font-sm);
     th { text-align: left; color: var(--jc-muted); font-weight: 400; padding: 3px 8px 3px 0; vertical-align: top; width: 38%; word-break: break-all; }
     td { padding: 3px 0; word-break: break-word; font-family: 'JetBrains Mono', Consolas, monospace; } }

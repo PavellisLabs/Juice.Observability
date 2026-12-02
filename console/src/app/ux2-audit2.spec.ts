@@ -532,3 +532,56 @@ describe('focus ring: every container of page controls is in the ring scope', ()
     expect(outside(f)).toEqual([]);
   });
 });
+
+// ---------------------------------------------------------------- scrollable regions
+
+import { updateScrollRegion, watchScrollRegions } from '../../projects/juice-js/observability/src/lib/shared/scroll-regions';
+
+describe('axe scrollable-region-focusable: a box that scrolls is a tab stop with a name', () => {
+  const size = (el: HTMLElement, scroll: number, client: number) => {
+    Object.defineProperty(el, 'scrollWidth', { configurable: true, value: scroll });
+    Object.defineProperty(el, 'clientWidth', { configurable: true, value: client });
+    Object.defineProperty(el, 'scrollHeight', { configurable: true, value: 10 });
+    Object.defineProperty(el, 'clientHeight', { configurable: true, value: 10 });
+  };
+  const block = () => {
+    document.body.innerHTML = '<h1>Alerts</h1><section class="jc-card"><h2>Firing</h2><table class="jc-table"><tbody><tr><td>x</td></tr></tbody></table></section>';
+    return document.querySelector('table.jc-table') as HTMLElement;
+  };
+
+  it('an overflowing table gets tabindex 0 and a name; fitting again takes both away; a name the template gave stays', () => {
+    const t = block();
+    size(t, 900, 390);
+    updateScrollRegion(t);
+    expect(t.getAttribute('tabindex')).toBe('0');
+    expect(t.getAttribute('aria-label')).toBe('Firing table');
+    size(t, 390, 390);
+    updateScrollRegion(t);
+    expect(t.hasAttribute('tabindex')).toBe(false);
+    expect(t.hasAttribute('aria-label')).toBe(false);
+    t.setAttribute('aria-label', 'Mine');
+    size(t, 900, 390);
+    updateScrollRegion(t);
+    expect(t.getAttribute('aria-label')).toBe('Mine');
+  });
+
+  it('watching finds the regions present and the ones added later, and re-checks on resize', async () => {
+    let callback: ResizeObserverCallback = () => undefined;
+    const observed: Element[] = [];
+    vi.stubGlobal('ResizeObserver', class { constructor(cb: ResizeObserverCallback) { callback = cb; } observe(e: Element) { observed.push(e); } unobserve() { /* none */ } disconnect() { /* none */ } });
+    const t = block();
+    const stop = watchScrollRegions(document);
+    expect(observed).toContain(t);
+    const card = document.createElement('section');
+    card.className = 'jc-card jc-trace-logs';
+    document.body.appendChild(card);
+    await new Promise(r => setTimeout(r, 0));
+    expect(observed).toContain(card);
+    size(card, 800, 390);
+    callback([{ target: card } as unknown as ResizeObserverEntry], {} as ResizeObserver);
+    expect(card.getAttribute('tabindex')).toBe('0');
+    expect(card.getAttribute('aria-label')).toBeTruthy();
+    stop();
+    vi.unstubAllGlobals();
+  });
+});
