@@ -154,6 +154,7 @@ export function withGaps(points: { at: string; value: number | null }[], from: s
  */
 @Component({
   selector: 'jc-chart',
+  host: { '[attr.title]': 'null' },   // see PageHeader: the title is drawn by the component, not a native tooltip
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `<div class="jc-chart-title">{{ title() }}</div>
     @if (empty()) { <div class="jc-chart jc-chart-empty">No data in this window</div> }
