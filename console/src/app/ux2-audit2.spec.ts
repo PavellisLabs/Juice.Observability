@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { EMPTY, Observable, Subject, of, throwError } from 'rxjs';
-import { ApiService, OBSERVABILITY_CAN_ADMIN, OBSERVABILITY_CAN_OPERATE, OBSERVABILITY_OPTIONS } from '@juice-js/observability';
+import { ApiService, OBSERVABILITY_CAN_ADMIN, OBSERVABILITY_CAN_OPERATE, OBSERVABILITY_OPTIONS, provideJuiceObservability } from '@juice-js/observability';
 import { AlertsPage } from '../../projects/juice-js/observability/src/lib/pages/alerts.page';
 import { Component } from '@angular/core';
 import { AlertPage } from '../../projects/juice-js/observability/src/lib/pages/alert.page';
@@ -611,39 +611,105 @@ describe('axe scrollable-region-focusable: a box that scrolls is a tab stop with
     return document.querySelector('table.jc-table') as HTMLElement;
   };
 
-  it('an overflowing table gets tabindex 0 and a name; fitting again takes both away; a name the template gave stays', () => {
+  const nameOf = (el: HTMLElement) => document.getElementById(el.getAttribute('aria-labelledby') ?? '')?.textContent;
+
+  it('an overflowing table gets tabindex 0 and a name by reference to its heading; fitting again takes both away; a name the template gave stays', () => {
     const t = block();
     size(t, 900, 390);
     updateScrollRegion(t);
     expect(t.getAttribute('tabindex')).toBe('0');
-    expect(t.getAttribute('aria-label')).toBe('Firing table');
+    expect(nameOf(t)).toBe('Firing');   // by reference: the name follows the heading's text, no copy goes stale
+    document.querySelector('h2')!.textContent = 'Firing (3)';
+    expect(nameOf(t)).toBe('Firing (3)');
+    expect(t.getAttribute('aria-labelledby')).toBeTruthy();
+    expect(t.hasAttribute('aria-label')).toBe(false);
     size(t, 390, 390);
     updateScrollRegion(t);
     expect(t.hasAttribute('tabindex')).toBe(false);
-    expect(t.hasAttribute('aria-label')).toBe(false);
+    expect(t.hasAttribute('aria-labelledby')).toBe(false);
     t.setAttribute('aria-label', 'Mine');
     size(t, 900, 390);
     updateScrollRegion(t);
     expect(t.getAttribute('aria-label')).toBe('Mine');
+    expect(t.hasAttribute('aria-labelledby')).toBe(false);
   });
 
-  it('watching finds the regions present and the ones added later, and re-checks on resize', async () => {
-    let callback: ResizeObserverCallback = () => undefined;
-    const observed: Element[] = [];
-    vi.stubGlobal('ResizeObserver', class { constructor(cb: ResizeObserverCallback) { callback = cb; } observe(e: Element) { observed.push(e); } unobserve() { /* none */ } disconnect() { /* none */ } });
+  it('two tables in one card are named by their own preceding headings; data-scroll-label wins when there is no heading', () => {
+    document.body.innerHTML = '<section><h2>First</h2><table class="jc-table" id="a"></table><h3>Second</h3><table class="jc-table" id="b"></table></section><div><table class="jc-table" id="c" data-scroll-label="Rates"></table></div>';
+    const [a, b, c] = ['a', 'b', 'c'].map(id => document.getElementById(id)!);
+    for (const t of [a, b, c]) { size(t, 900, 390); updateScrollRegion(t); }
+    expect(nameOf(a)).toBe('First');
+    expect(nameOf(b)).toBe('Second');
+    expect(c.getAttribute('aria-label')).toBe('Rates');
+  });
+
+  it('without ResizeObserver or MutationObserver it does nothing and returns a harmless stop', () => {
+    vi.stubGlobal('ResizeObserver', undefined);
+    const t = block();
+    size(t, 900, 390);
+    const stop = watchScrollRegions(document);
+    expect(t.hasAttribute('tabindex')).toBe(false);
+    expect(() => stop()).not.toThrow();
+    vi.unstubAllGlobals();
+  });
+
+  const observers = () => {
+    const log = { observed: [] as Element[], unobserved: [] as Element[], disconnects: 0, created: 0 };
+    vi.stubGlobal('ResizeObserver', class {
+      constructor() { log.created++; }
+      observe(e: Element) { log.observed.push(e); }
+      unobserve(e: Element) { log.unobserved.push(e); }
+      disconnect() { log.disconnects++; }
+    });
+    return log;
+  };
+  const settle = () => new Promise(r => setTimeout(r, 80));
+
+  it('regions present and regions added later are watched (through the real MutationObserver); a removed one is let go; a resize re-checks', async () => {
+    const log = observers();
     const t = block();
     const stop = watchScrollRegions(document);
-    expect(observed).toContain(t);
+    expect(log.observed).toContain(t);
     const card = document.createElement('section');
     card.className = 'jc-card jc-trace-logs';
     document.body.appendChild(card);
-    await new Promise(r => setTimeout(r, 0));
-    expect(observed).toContain(card);
+    await settle();
+    expect(log.observed).toContain(card);
+    // content that grew wider without a box change is caught by the page-level re-check
     size(card, 800, 390);
-    callback([{ target: card } as unknown as ResizeObserverEntry], {} as ResizeObserver);
+    window.dispatchEvent(new Event('resize'));
+    await settle();
     expect(card.getAttribute('tabindex')).toBe('0');
-    expect(card.getAttribute('aria-label')).toBeTruthy();
+    card.remove();
+    window.dispatchEvent(new Event('resize'));
+    await settle();
+    expect(log.unobserved).toContain(card);
     stop();
+    vi.unstubAllGlobals();
+  });
+
+  it('installing twice observes once, and the observers go when the last stop is called', () => {
+    const log = observers();
+    block();
+    const stopA = watchScrollRegions(document);
+    const stopB = watchScrollRegions(document);
+    expect(log.created).toBe(1);
+    stopA();
+    stopA();   // a repeated stop counts once
+    expect(log.disconnects).toBe(0);
+    stopB();
+    expect(log.disconnects).toBe(1);
+    vi.unstubAllGlobals();
+  });
+
+  it('the provider stops the watch when its environment is destroyed', () => {
+    const log = observers();
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [provideJuiceObservability()] });
+    TestBed.inject(ApiService, null);   // the environment initializer runs when the injector is created
+    expect(log.created).toBe(1);
+    TestBed.resetTestingModule();       // destroys the environment
+    expect(log.disconnects).toBe(1);
     vi.unstubAllGlobals();
   });
 });

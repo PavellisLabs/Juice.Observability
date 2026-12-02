@@ -1,4 +1,4 @@
-import { EnvironmentProviders, Injectable, InjectionToken, Pipe, PipeTransform, inject, makeEnvironmentProviders, provideEnvironmentInitializer } from '@angular/core';
+import { DestroyRef, EnvironmentProviders, Injectable, InjectionToken, Pipe, PipeTransform, inject, makeEnvironmentProviders, provideEnvironmentInitializer } from '@angular/core';
 import { watchScrollRegions } from '../shared/scroll-regions';
 
 /** How the host app mounts Juice Observability. */
@@ -45,7 +45,11 @@ export function provideJuiceObservability(options: Partial<ObservabilityOptions>
       } satisfies ObservabilityOptions,
     },
     // A table or card that scrolls sideways on a narrow page is a tab stop with a name while it overflows.
-    provideEnvironmentInitializer(() => { if (typeof document !== 'undefined') watchScrollRegions(document); }),
+    provideEnvironmentInitializer(() => {
+      if (typeof document === 'undefined') return;
+      // Stopped with the environment (a second provider shares the one watch).
+      inject(DestroyRef).onDestroy(watchScrollRegions(document));
+    }),
   ]);
 }
 
