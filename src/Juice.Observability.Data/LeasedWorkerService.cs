@@ -53,12 +53,37 @@ namespace Juice.Observability.Data
         /// <summary>At a tick where another replica holds the lease (or this one could not take it): for a worker that has work of its own to give up.</summary>
         protected virtual Task OnLeaseNotHeldAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
+        /// <summary>
+        /// When the loop has ended (the host is stopping), while the lease is still held and before it is released: for a worker whose passes
+        /// start work that outlives them and must finish before another replica may take over (the rule scheduler's queued evaluations).
+        /// </summary>
+        protected virtual Task OnStoppingAsync() => Task.CompletedTask;
+
         protected override async Task ExecuteAsync(CancellationToken stoppingToken)
         {
             var interval = Interval;
             PlatformCaller.Set(Worker, stoppingToken);
             WorkerPulse.Register(Worker, interval, stopping: stoppingToken);
             await using var lease = WorkerLease.For(Scopes, Worker, Logger, LeaseKeyName);
+            try
+            {
+                await RunLoopAsync(lease, interval, stoppingToken);
+            }
+            finally
+            {
+                try
+                {
+                    await OnStoppingAsync();
+                }
+                catch (Exception ex)
+                {
+                    Logger.LogWarning(ex, "{Worker} did not finish its work before releasing the lease", Worker);
+                }
+            }
+        }
+
+        private async Task RunLoopAsync(WorkerLease lease, TimeSpan interval, CancellationToken stoppingToken)
+        {
             using var timer = new PeriodicTimer(interval);
             var generation = 0;
             do
