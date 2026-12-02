@@ -223,6 +223,7 @@ namespace Juice.Observability.Api.Integrations.Health
         {
             var slots = state.Slots(options.Value.MaxConcurrentRuns);
             var waited = false;
+            Guid? claimed = null;
             try
             {
                 await slots.WaitAsync(leaseLost);
@@ -231,6 +232,7 @@ namespace Juice.Observability.Api.Integrations.Health
                 {
                     return;
                 }
+                claimed = token;
                 await runner.RunAsync(instance, token, leaseLost);
             }
             catch (OperationCanceledException) when (leaseLost.IsCancellationRequested)
@@ -242,6 +244,11 @@ namespace Juice.Observability.Api.Integrations.Health
             }
             finally
             {
+                // Stopped (host stopping, lease lost or retaken, cancelled by a change): not abandoned. A claim an outcome already cleared is untouched.
+                if (claimed is { } held && leaseLost.IsCancellationRequested)
+                {
+                    await runner.ReleaseAsync(instance, held);
+                }
                 if (waited)
                 {
                     slots.Release();
