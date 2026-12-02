@@ -155,9 +155,7 @@ export class LogTable {
   protected readonly error = computed(() => loadErrorText(this.logs.first.error()));
   protected readonly moreError = computed(() => problemText(this.logs.moreError()));
 
-  severityClass(n: number) {
-    return n >= 17 ? 'jc-health-unhealthy' : n >= 13 ? 'jc-health-degraded' : n >= 9 ? 'jc-health-healthy' : 'jc-health-none';
-  }
+  severityClass(n: number) { return logSeverityClass(n); }
 }
 
 /**
@@ -311,3 +309,8 @@ export class ServiceStatsCharts {
   }
 }
 
+
+/** The badge class of a log record's OpenTelemetry severity number: error and above red, warn amber, info green, the rest neutral. */
+export function logSeverityClass(n: number): string {
+  return n >= 17 ? 'jc-health-unhealthy' : n >= 13 ? 'jc-health-degraded' : n >= 9 ? 'jc-health-healthy' : 'jc-health-none';
+}

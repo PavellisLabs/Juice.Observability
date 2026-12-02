@@ -11,12 +11,14 @@ import { Span } from '../core/models';
 import { DurationPipe, TimeText, formatDuration, plainTraceId, preciseTime } from '../shared/format';
 import { LoadError } from '../shared/load-error';
 import { ContextBar, KeyValueTable } from '../shared/ui';
-import { InstanceMetric, LogTable, loadErrorText } from '../shared/telemetry';
+import { InstanceMetric, LogTable, loadErrorText, logSeverityClass } from '../shared/telemetry';
 import { themeColor } from '../shared/theme';
 
 interface Row { span: Span; depth: number; children: number; offset: number; selfError: boolean; slowest: boolean; }
 
 const MaxUsageInstances = 8;
+/** How many log records the inline Logs section reads: the first page of the Logs page's size. */
+const LogsShown = 200;
 const UsageMarginMs = 2 * 60_000;
 
 /**
@@ -61,7 +63,7 @@ const UsageMetrics = [
         <span>{{ t.spans.length }} spans · {{ services().length }} services</span>
         @if (errors() > 0) { <span class="jc-badge jc-health-unhealthy">{{ errors() }} failed</span> }
         <button mat-button (click)="showErrorsOnly.set(!showErrorsOnly())">{{ showErrorsOnly() ? 'Show all spans' : 'Error paths only' }}</button>
-        <a mat-button [routerLink]="['logs'] | jcLink" [queryParams]="ctx.keep({ trace: id() })">Logs of this trace</a>
+        <button mat-button type="button" data-testid="trace-logs-toggle" [attr.aria-expanded]="showLogs()" (click)="showLogs.set(!showLogs())">Logs</button>
         <button mat-button [attr.aria-expanded]="showUsage()" (click)="toggleUsage()">Resource usage</button>
         @if (auditLink(); as link) {
           @if ('route' in link) { <a mat-button [routerLink]="link.route" data-testid="audit-link">Audit records ↗</a> }
@@ -70,6 +72,38 @@ const UsageMetrics = [
         @if (t.truncated) { <span class="jc-muted">Showing the first {{ t.spans.length }} spans.</span> }
       </div>
       <div class="jc-legend">@for (s of services(); track s) { <span><i [style.background]="color(s)"></i>{{ s }}</span> }</div>
+
+      @if (showLogs()) {
+        <section class="jc-card jc-trace-logs" aria-label="Logs of this trace" data-testid="trace-logs">
+          @if (logs.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
+          @if (logs.error()) { <jc-load-error what="the logs of this trace" [detail]="logsError()" (retry)="logs.reload()" /> }
+          @else if (logs.hasValue()) {
+            @if (logRows().length === 0) {
+              <p class="jc-muted" data-testid="trace-logs-empty">No logs carry this trace's id. The service may not log inside its spans, or its logs aren't exported.</p>
+            } @else {
+              <table class="jc-table jc-logs">
+                <thead><tr><th>Time</th><th>Service</th><th>Severity</th><th>Span</th><th>Message</th></tr></thead>
+                <tbody>
+                  @for (l of logRows(); track $index) {
+                    <tr data-testid="trace-log-row" [class.jc-selected]="!!l.spanId && l.spanId === selectedId()" [attr.tabindex]="spanOf(l.spanId) ? 0 : null"
+                        [class.jc-clickable]="!!spanOf(l.spanId)" (click)="selectLog(l.spanId)" (keydown.enter)="selectLog(l.spanId)">
+                      <td class="jc-nowrap"><jc-time [at]="l.timestamp" precision="millisecond" /></td>
+                      <td class="jc-nowrap"><i class="jc-dot" [style.background]="color(l.service)"></i> {{ l.service }}</td>
+                      <td><span class="jc-badge" [class]="severityClass(l.severityNumber)">{{ l.severity || l.severityNumber }}</span></td>
+                      <td class="jc-nowrap">{{ spanOf(l.spanId)?.name ?? '—' }}</td>
+                      <td class="jc-log-msg" [attr.title]="l.body">{{ l.body }}@if (l.bodyTruncated) {…}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+              <div class="jc-more">
+                <span class="jc-muted" data-testid="trace-logs-count">{{ logs.value()?.nextCursor ? 'Showing the first ' + logRows().length + '; ' : logRows().length + ' record' + (logRows().length === 1 ? '' : 's') + '. ' }}</span>
+                <a data-testid="trace-logs-open-all" [routerLink]="['logs'] | jcLink" [queryParams]="ctx.keep({ trace: id() })">{{ logs.value()?.nextCursor ? 'open all in Logs' : 'Open in Logs' }} ↗</a>
+              </div>
+            }
+          }
+        </section>
+      }
 
       @if (showUsage()) {
         <section class="jc-card jc-trace-usage" aria-label="Resource usage">
@@ -207,6 +241,20 @@ export class TracePage {
   });
 
   protected readonly showUsage = computed(() => this.usage() === 'on');
+
+  /** The inline Logs section: nothing is read until it is first opened. */
+  protected readonly showLogs = signal(false);
+  /** A trace's records are asked over its own time, with room either side (a log line lands a moment after its span starts), the first page only. */
+  protected readonly logs = apiResource({
+    params: () => (this.showLogs() && this.trace.hasValue() ? { traceId: this.id(), from: this.usageWindow().from, to: this.usageWindow().to } : undefined),
+    stream: ({ params }) => this.api.logs({ ...params, limit: LogsShown }),
+  });
+  protected readonly logsError = computed(() => loadErrorText(this.logs.error()));
+  /** Oldest first, so the lines read as the trace ran. */
+  protected readonly logRows = computed(() => [...(this.logs.value()?.items ?? [])].sort((a, b) => preciseTime(a.timestamp) - preciseTime(b.timestamp)));
+  protected readonly severityClass = logSeverityClass;
+  protected spanOf(spanId: string | null | undefined) { return spanId ? this.spans().find(s => s.spanId === spanId) ?? null : null; }
+  protected selectLog(spanId: string | null | undefined) { if (this.spanOf(spanId)) this.select(spanId!); }
   /** The instances that served this trace, in the order they joined it. */
   private readonly allInstances = computed(() => {
     const byId = new Map<string, { id: string; name: string; service: string }>();
