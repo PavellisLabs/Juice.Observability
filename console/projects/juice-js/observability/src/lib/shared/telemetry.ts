@@ -273,6 +273,11 @@ export class InstanceMetric {
         <jc-chart title="Error rate" [series]="[{ name: 'errors', points: pick('errorRate') }]" [format]="percent" />
         <jc-chart title="p95 latency" [series]="[{ name: 'p95', points: pick('p95Ms') }]" [format]="ms" />
       </div>
+    } @else if (!stats.error()) {
+      <!-- the charts' room while the figures load: the content below the charts doesn't move when they arrive -->
+      <div class="jc-grid-3" aria-hidden="true" data-testid="stats-placeholder">
+        @for (n of [1, 2, 3]; track n) { <div><div class="jc-chart-title">&nbsp;</div><div class="jc-chart jc-skeleton"></div></div> }
+      </div>
     }`,
 })
 export class ServiceStatsCharts {
