@@ -74,7 +74,8 @@ try {
 
   const pages = [
     { name: 'alert', url: `/alerts/${alertA.id}`, ready: 'alert-silence', controls: ['alert-open-incident', 'alert-silence', 'alert-acknowledge'] },
-    { name: 'silences', url: '/silences', ready: 'silence-save', controls: ['silence-save'] },
+    // A viewer gets no New form, only a note (and End now on each row, disabled with its reason beside it); an operator gets the form.
+    { name: 'silences', url: '/silences', ready: 'silence-save', viewerReady: 'silence-viewer-note', controls: ['silence-save'], viewerControls: [] },
     { name: 'incidents', url: '/incidents', ready: 'incident-save', controls: ['incident-save'] },
     { name: 'incident', url: `/incidents/${incident.id}`, ready: 'incident-assign', controls: ['incident-assign', 'incident-assign-me', 'incident-note', 'incident-move-Mitigated', 'incident-move-Resolved', `incident-remove-${alertA.id}`] },
   ];
@@ -88,9 +89,16 @@ try {
       await vs(`${label}-${p.name}-viewer-disabled`, async () => {
         await victor.setViewportSize({ width, height: 1100 });
         await victor.goto(`${base}${p.url}`);
-        await victor.locator(`[data-testid=${p.ready}]`).first().waitFor({ timeout: 20000 });
-        const controls = p.name === 'silences' ? [...p.controls, `silence-cancel-${forViewer.id}`] : p.controls;
-        if (p.name === 'silences') await victor.locator(`[data-testid=silence-cancel-${forViewer.id}]`).waitFor({ timeout: 20000 });
+        await victor.locator(`[data-testid=${p.viewerReady ?? p.ready}]`).first().waitFor({ timeout: 20000 });
+        const controls = p.name === 'silences' ? [...(p.viewerControls ?? p.controls), `silence-cancel-${forViewer.id}`] : p.controls;
+        if (p.name === 'silences') {
+          await victor.locator(`[data-testid=silence-cancel-${forViewer.id}]`).waitFor({ timeout: 20000 });
+          expect(await victor.locator('[data-testid=silence-form]').count() === 0 && await victor.locator('[data-testid=silence-save]').count() === 0, 'a viewer gets no New silence form');
+          expect((await victor.locator('[data-testid=silence-viewer-note]').innerText()).includes('operator or admin role'), 'the viewer note says which role creates a silence');
+          // the reason of End now sits in its own row, beside the button
+          const endDescribed = await victor.locator(`[data-testid=silence-cancel-${forViewer.id}]`).getAttribute('aria-describedby');
+          expect(await victor.locator(`td:has([data-testid=silence-cancel-${forViewer.id}]) #${endDescribed}`).count() === 1, 'the End now reason is in the same row cell as the button');
+        }
         for (const c of await states(victor, controls)) {
           expect(c.disabled && c.tag === 'BUTTON', `${p.name}: ${c.id} is a disabled button for a viewer (${c.tag}, disabled ${c.disabled})`);
           const described = await victor.locator(`[data-testid=${c.id}]`).first().getAttribute('aria-describedby');
