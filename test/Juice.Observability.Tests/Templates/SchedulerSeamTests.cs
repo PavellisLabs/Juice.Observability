@@ -232,6 +232,51 @@ namespace Juice.Observability.Tests.Templates
             }
         }
 
+        /// <summary>Stopping: the lease is released only after the evaluations this replica started have finished, so a replica taking over never meets one.</summary>
+        [Fact]
+        public async Task Scheduler_keeps_the_lease_until_its_running_evaluations_finish_Async()
+        {
+            LocalStack.RequireAvailable();
+            await using var database = await LocalStack.CreateDatabaseAsync();
+            var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            using var release = new ManualResetEventSlim();
+            var provider = new ThresholdSeamTests.Provider(_ =>
+            {
+                entered.TrySetResult();
+                release.Wait(TimeSpan.FromSeconds(60));   // a commit that does not notice the host stopping
+                return new Dictionary<string, RuleThreshold>();
+            });
+            await AddRuleAsync(database, ThresholdSeamTests.Rule(r =>
+            {
+                r.Key = $"stop-{_run}";
+                r.ThresholdSource = new RuleThresholdSource { Provider = "demo.p95" };
+            }));
+            var options = new RulesOptions { Tick = TimeSpan.FromMilliseconds(200), MaxConcurrency = 1, EvaluationTimeout = TimeSpan.FromMinutes(2) };
+            var registry = new RuleTemplateRegistry(BuiltInTemplates.Create(null), null, [provider], [new ModuleRuleContribution("demo", typeof(ThresholdSeamTests.Provider))]);
+            var services = new ServiceCollection().AddDbContext<PlatformDbContext>(o => PlatformDbContext.Configure(o, database.ConnectionString)).BuildServiceProvider();
+            using var scheduler = new RuleScheduler(services.GetRequiredService<IServiceScopeFactory>(),
+                ThresholdEvaluationTests.Evaluator(database, provider, TimeProvider.System), Options.Create(options),
+                Options.Create(new PlatformOptions { TenantKey = LocalStack.TenantKey }), TimeProvider.System,
+                Microsoft.Extensions.Logging.Abstractions.NullLogger<RuleScheduler>.Instance, registry);
+            await scheduler.StartAsync(Ct);
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(30), Ct);
+            var stopping = scheduler.StopAsync(CancellationToken.None);
+            try
+            {
+                await Task.Delay(1500, Ct);
+                Assert.False(stopping.IsCompleted);
+                await using var other = new WorkerLease(database.ConnectionString, "rules", Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance);
+                Assert.False(await other.TryHoldAsync(Ct), "the lease was released while an evaluation was still running");
+            }
+            finally
+            {
+                release.Set();
+                await stopping;
+            }
+            await using var taker = new WorkerLease(database.ConnectionString, "rules", Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance);
+            Assert.True(await taker.TryHoldAsync(Ct));
+        }
+
         /// <summary>1.x health: only a tick that worked is a sign of life. The leased loop's per-pass pulse is not the scheduler's.</summary>
         [Fact]
         public async Task A_scheduler_whose_ticks_fail_reports_no_pass_and_no_sign_of_life_Async()

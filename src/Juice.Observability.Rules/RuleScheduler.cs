@@ -117,6 +117,22 @@ namespace Juice.Observability.Rules
 
         protected override bool ReportsPasses => false;
 
+        /// <summary>
+        /// Evaluations this replica started finish (they were cancelled with the host) before the lease is released: the replica that takes it over
+        /// re-runs every rule, and must not meet one still committing here, nor leave it running past the host's services.
+        /// </summary>
+        protected override async Task OnStoppingAsync()
+        {
+            try
+            {
+                await Task.WhenAll(_running.Values);
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex, "A rule evaluation ended in an error while the scheduler stopped");
+            }
+        }
+
         protected override async Task OnLeaseNotHeldAsync(CancellationToken cancellationToken)
         {
             if (_held)
