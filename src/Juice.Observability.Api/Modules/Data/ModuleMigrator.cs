@@ -58,9 +58,10 @@ namespace Juice.Observability.Api.Modules.ModuleData
             var module = registration.Module;
             var pending = (await db.Database.GetPendingMigrationsAsync(ct)).ToList();
             // Before any runs: a module's migrations touch its own schema, and create (never drop or alter) the tables it adopts.
+            var first = db.GetService<IMigrationsAssembly>().Migrations.Keys.FirstOrDefault();
             foreach (var id in pending)
             {
-                Guard(registration, FirstMigration(db, id), id);
+                Guard(registration, FirstMigration(db, id), id, id == first);
             }
             if (registration.Adopts.Count > 0 && pending.Count > 0 && !(await db.Database.GetAppliedMigrationsAsync(ct)).Any())
             {
@@ -72,11 +73,15 @@ namespace Juice.Observability.Api.Modules.ModuleData
         /// <summary>
         /// Refuses a migration with an operation outside the module's own schema, other than creating an adopted table (its indexes and constraints), or one
         /// that can't be checked (raw SQL, anything this version doesn't know). A core table is in no case the module's.
+        /// Adoption is the module's first migration (the first of its assembly, pending or not): only there may an adopted table be created, and only there may
+        /// it get an index or key, and only on a table that migration creates. A later migration changing a moved table would break a rolling 1.x replica.
         /// </summary>
-        private static void Guard(ModuleDataRegistration registration, Migration migration, string id)
+        internal static void Guard(ModuleDataRegistration registration, Migration migration, string id, bool adoption)
         {
             var own = registration.Schema;
             var adopted = registration.Adopts.ToHashSet();
+            var createdHere = migration.UpOperations.OfType<CreateTableOperation>()
+                .Select(o => new AdoptedTable(o.Schema ?? own, o.Name)).ToHashSet();
             foreach (var operation in migration.UpOperations)
             {
                 // The schema and table an operation acts on; additive when it only creates.
@@ -101,9 +106,17 @@ namespace Juice.Observability.Api.Modules.ModuleData
                 var target = schema ?? own;
                 // A rename may not carry a table out of its schema either.
                 var moved = operation is RenameTableOperation rename && (rename.NewSchema ?? rename.Schema ?? own) != own;
-                var allowed = known && !moved && (target == own || (table is not null && additive && adopted.Contains(new AdoptedTable(target, table))));
+                var onAdopted = table is not null && adopted.Contains(new AdoptedTable(target, table));
+                var allowed = known && !moved && (target == own || (onAdopted && additive && adoption && createdHere.Contains(new AdoptedTable(target, table!))));
                 if (!allowed)
                 {
+                    if (known && !moved && target != own && onAdopted && additive)
+                    {
+                        throw new ModuleMigrationException(
+                            $"Module '{registration.Module}' migration {id} is refused: {operation.GetType().Name} on {target}.{table} changes an adopted table"
+                            + (adoption ? ", and the adoption migration may only add to a table it creates itself" : ", and only the module's first (adoption) migration may touch an adopted table")
+                            + ". An adopted table is shared with the core's other replicas: put the index, key or constraint on the module's own tables, or in a core release.");
+                    }
                     throw new ModuleMigrationException(
                         $"Module '{registration.Module}' migration {id} is refused: {operation.GetType().Name}"
                         + (table is null ? "" : $" on {target}.{table}") + $" is outside its schema '{own}'"
