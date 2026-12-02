@@ -97,8 +97,8 @@ const UsageMetrics = [
                 </tbody>
               </table>
               <div class="jc-more">
-                <span class="jc-muted" data-testid="trace-logs-count">{{ logs.value()?.nextCursor ? 'Showing the first ' + logRows().length + '; ' : logRows().length + ' record' + (logRows().length === 1 ? '' : 's') + '. ' }}</span>
-                <a data-testid="trace-logs-open-all" [routerLink]="['logs'] | jcLink" [queryParams]="ctx.keep({ trace: id() })">{{ logs.value()?.nextCursor ? 'open all in Logs' : 'Open in Logs' }} ↗</a>
+                <span class="jc-muted" data-testid="trace-logs-count">{{ logs.value()?.nextCursor ? 'Showing the newest ' + logRows().length + ' of this trace; ' : logRows().length + ' record' + (logRows().length === 1 ? '' : 's') + '. ' }}</span>
+                <a data-testid="trace-logs-open-all" [routerLink]="['logs'] | jcLink" [queryParams]="logsLink()">{{ logs.value()?.nextCursor ? 'open all in Logs' : 'Open in Logs' }} ↗</a>
               </div>
             }
           }
@@ -249,6 +249,8 @@ export class TracePage {
     params: () => (this.showLogs() && this.trace.hasValue() ? { traceId: this.id(), from: this.usageWindow().from, to: this.usageWindow().to } : undefined),
     stream: ({ params }) => this.api.logs({ ...params, limit: LogsShown }),
   });
+  /** The Logs page over the same window the section read (the trace and 2 minutes either side), so "all" are the ones this section is the newest of. */
+  protected readonly logsLink = computed(() => ({ ...this.ctx.keep({ trace: this.id(), from: this.usageWindow().from, to: this.usageWindow().to, range: null }) }));
   protected readonly logsError = computed(() => loadErrorText(this.logs.error()));
   /** Oldest first, so the lines read as the trace ran. */
   protected readonly logRows = computed(() => [...(this.logs.value()?.items ?? [])].sort((a, b) => preciseTime(a.timestamp) - preciseTime(b.timestamp)));
