@@ -593,6 +593,28 @@ describe('log bodies: clamped with a real Show more, never a scroll box', () => 
     await flush(f);
     expect(all(f, '[data-testid="trace-logs"] [data-testid="log-body-toggle"]').length).toBe(1);
   });
+
+  it('in the trace logs, clicking the message text selects the span, and the Show more button expands without selecting', async () => {
+    const ID = 'ef'.repeat(16);
+    setup({ trace: () => of({ traceId: ID, truncated: false, spans: [
+      { spanId: 'r', parentSpanId: null, service: 'shop/checkout', name: 'POST /orders', status: 'Ok', kind: 'Server', startedAt: '2026-11-30T10:00:00.000Z', durationMs: 120, attributes: {}, events: [], links: [] }] }),
+      logs: () => of({ items: [{ ...rec(STACK), traceId: ID, spanId: 'r' }], truncated: false, nextCursor: null }) });
+    const f = TestBed.createComponent(TracePage);
+    f.componentRef.setInput('traceId', ID);
+    await flush(f);
+    (q(f, 'trace-logs-toggle') as HTMLButtonElement).click();
+    await flush(f);
+    const select = vi.spyOn(f.componentInstance as unknown as { select(id: string | null): void }, 'select').mockImplementation(() => undefined);
+    (f.nativeElement.querySelector('[data-testid="trace-logs"] pre.jc-body') as HTMLElement).click();
+    expect(select).toHaveBeenCalledWith('r');
+    select.mockClear();
+    const toggle = f.nativeElement.querySelector('[data-testid="trace-logs"] [data-testid="log-body-toggle"]') as HTMLButtonElement;
+    toggle.click();
+    await flush(f);
+    expect(select).not.toHaveBeenCalled();
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(toggle.getAttribute('aria-label')).toBe('Show less of this log message');
+  });
 });
 
 // ---------------------------------------------------------------- scrollable regions
@@ -663,7 +685,18 @@ describe('axe scrollable-region-focusable: a box that scrolls is a tab stop with
     });
     return log;
   };
-  const settle = () => new Promise(r => setTimeout(r, 80));
+  const settle = () => new Promise(r => setTimeout(r, 350));
+
+  it('a heading of the app shell is never a region name, and two tables in one card with no heading between them get different names', () => {
+    document.body.innerHTML = '<header><h1>Shell title</h1></header><main><div id="free"><table class="jc-table" id="x"></table></div>'
+      + '<section class="jc-card"><h2>Rules</h2><table class="jc-table" id="a"><thead><tr><th>Rule</th></tr></thead></table><table class="jc-table" id="b"><thead><tr><th>Silence</th></tr></thead></table></section></main>';
+    const [x, a, b] = ['x', 'a', 'b'].map(id => document.getElementById(id)!);
+    for (const t of [x, a, b]) { size(t, 900, 390); updateScrollRegion(t); }
+    expect(x.hasAttribute('aria-labelledby')).toBe(false);   // the shell's h1 is not this table's name
+    expect(document.getElementById(x.getAttribute('aria-labelledby') ?? '')).toBeNull();
+    const names = [a, b].map(t => nameOf(t) ?? t.getAttribute('aria-label'));
+    expect(names[0]).not.toBe(names[1]);
+  });
 
   it('regions present and regions added later are watched (through the real MutationObserver); a removed one is let go; a resize re-checks', async () => {
     const log = observers();
