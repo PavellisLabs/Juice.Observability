@@ -129,6 +129,8 @@ $_fg-lift: 90%;
 @mixin _layout() {
   .jc-muted { color: var(--jc-muted); }
   .jc-small { font-size: var(--jc-font-sm); }
+  // A link inside running text is told from the text by more than its colour (WCAG 1.4.1): underlined.
+  .jc-text-link, p a:not(.jc-chip):not([class*='mat-']), li a:not(.jc-chip):not([class*='mat-']) { text-decoration: underline; text-underline-offset: 2px; }
   .jc-mono { font-family: 'JetBrains Mono', Consolas, monospace; font-size: var(--jc-font-md); }
   .jc-nowrap { white-space: nowrap; }
   .jc-bad { color: var(--jc-bad); }
@@ -207,7 +209,7 @@ $_fg-lift: 90%;
   .jc-superseded { color: var(--jc-muted); text-decoration: line-through; text-decoration-thickness: 1px; }
   .jc-wrap { overflow-wrap: anywhere; min-width: 0; }
 
-  .jc-table { width: 100%; border-collapse: collapse; background: var(--jc-surface); font-size: var(--jc-font-md); margin-bottom: 8px;
+  .jc-table { position: relative; width: 100%; border-collapse: collapse; background: var(--jc-surface); font-size: var(--jc-font-md); margin-bottom: 8px;
     th { text-align: left; font-weight: 500; color: var(--jc-muted); padding: 6px 8px; border-bottom: 1px solid var(--jc-border); white-space: nowrap; }
     td { padding: 6px 8px; border-bottom: 1px solid var(--jc-border); vertical-align: top; }
     tr.jc-selected td { background: var(--jc-select); } }

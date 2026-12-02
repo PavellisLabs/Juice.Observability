@@ -65,7 +65,7 @@ const TABS = ['overview', 'operations', 'dependencies', 'traces', 'logs', 'metri
               @for (r of h.reasons; track r) {
                 <li>
                   @if (dependencyOf(r); as dep) {
-                    {{ r | reason }} — <a [routerLink]="['services', dep.id] | jcLink" [queryParams]="ctx.keep()">open</a>
+                    {{ r | reason }} — <a class="jc-text-link" [routerLink]="['services', dep.id] | jcLink" [queryParams]="ctx.keep()">open</a>
                   } @else { {{ r | reason }} }
                 </li>
               }
@@ -101,7 +101,7 @@ const TABS = ['overview', 'operations', 'dependencies', 'traces', 'logs', 'metri
             <jc-service-stats [query]="{ serviceId: id() }" />
             <h3>Instances</h3>
             <table class="jc-table">
-              <thead><tr><th>Instance</th><th>Environment</th><th>Health</th><th>Version</th><th>State</th><th>Last seen</th><th></th></tr></thead>
+              <thead><tr><th>Instance</th><th>Environment</th><th>Health</th><th>Version</th><th>State</th><th>Last seen</th><th><span class="jc-sr-only">Links</span></th></tr></thead>
               <tbody>
                 @for (i of instances(); track i.id) {
                   <tr>
@@ -127,7 +127,7 @@ const TABS = ['overview', 'operations', 'dependencies', 'traces', 'logs', 'metri
           @if (tabIndex() === 1) {
             @if (operations.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
             <table class="jc-table">
-              <thead><tr><th>Operation</th><th>Kind</th><th>Requests</th><th title="Average over the selected time range. The chart shows each moment, so a burst reads higher there.">Avg/s</th><th>Errors</th><th>p50</th><th>p95</th><th>p99</th><th>Last seen</th><th></th></tr></thead>
+              <thead><tr><th>Operation</th><th>Kind</th><th>Requests</th><th title="Average over the selected time range. The chart shows each moment, so a burst reads higher there.">Avg/s</th><th>Errors</th><th>p50</th><th>p95</th><th>p99</th><th>Last seen</th><th><span class="jc-sr-only">Links</span></th></tr></thead>
               <tbody>
                 @for (o of operations.value()?.items ?? []; track o.name + o.kind) {
                   <tr [class.jc-selected]="o.name === operation()">
@@ -157,7 +157,7 @@ const TABS = ['overview', 'operations', 'dependencies', 'traces', 'logs', 'metri
           @if (tabIndex() === 2) {
             <h3>Calls and uses</h3>
             <table class="jc-table">
-              <thead><tr><th>Target</th><th>Relation</th><th>Evidence</th><th>Spans seen</th><th>Last seen</th><th></th></tr></thead>
+              <thead><tr><th>Target</th><th>Relation</th><th>Evidence</th><th>Spans seen</th><th>Last seen</th><th><span class="jc-sr-only">Links</span></th></tr></thead>
               <tbody>
                 @for (d of downstream(); track d.edge.id) {
                   <tr>
