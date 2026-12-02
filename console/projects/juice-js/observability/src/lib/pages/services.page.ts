@@ -28,7 +28,7 @@ const SEVERITY: HealthState[] = ['Critical', 'Unhealthy', 'Degraded', 'Offline',
       <input type="search" class="jc-page-filter" data-testid="page-filter" aria-label="Filter services" placeholder="Filter"
              [value]="filter()" (input)="onFilter($event)">
       @if (state()) { <span class="jc-chip">{{ state() }} <a [routerLink]="['services'] | jcLink" [queryParams]="ctx.keep({ retired: showRetired() || null })">×</a></span> }
-      <a class="jc-small" data-testid="services-retired" [routerLink]="['services'] | jcLink"
+      <a class="jc-small jc-touch" data-testid="services-retired" [routerLink]="['services'] | jcLink"
          [queryParams]="ctx.keep({ state: state() || null, retired: showRetired() ? null : 'true' })"
          title="Discovery retires a service after Discovery:ServiceRetireAfter without telemetry (14 days by default)">{{ showRetired() ? 'Hide retired' : 'Show retired' }}</a>
     </jc-context-bar>
