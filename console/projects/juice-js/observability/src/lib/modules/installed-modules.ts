@@ -64,6 +64,12 @@ export class InstalledModules {
     return answer ? runInInjectionContext(this.injector, answer) : this.api.tenantKnown();
   }
 
+  /** Asks again after a failure (the Retry of a page shown for it), whatever navigation saw it fail. */
+  retry(): Promise<void> {
+    if (this._state() === 'failed') { this._state.set('loading'); this.failedAt = null; }
+    return this.load();
+  }
+
   /** Asks the server once: concurrent callers share the request. After a failure the next navigation asks again, never the same one. */
   load(): Promise<void> {
     if (this.inflight) return this.inflight;
