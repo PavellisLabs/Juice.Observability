@@ -14,6 +14,9 @@ namespace Juice.Observability.Tests.Integrations.Sample
 
         public TimeSpan? RetryAfter { get; set; }
 
+        /// <summary>The detail a collection reports, instead of the one that echoes the secret.</summary>
+        public string? Detail { get; set; }
+
         public bool ThrowOnCollect { get; set; }
 
         public TimeSpan CollectDelay { get; set; }
@@ -147,7 +150,7 @@ namespace Juice.Observability.Tests.Integrations.Sample
             {
                 await hook(context, sinks, ct);
             }
-            return new CollectionOutcome(control.Result, control.Failure, $"jobs answered for {token}", 3, control.RetryAfter);
+            return new CollectionOutcome(control.Result, control.Failure, control.Detail ?? $"jobs answered for {token}", 3, control.RetryAfter);
         }
     }
 

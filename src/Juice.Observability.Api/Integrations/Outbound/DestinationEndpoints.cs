@@ -88,6 +88,6 @@ namespace Juice.Observability.Api.Integrations.Outbound
             return Results.Ok(new DestinationsDto(IntegrationDestinations.ToDtos(instance.Destinations), IntegrationMapping.Etag(instance)));
         }
 
-        private static string Cap(string text) => text.Length > MaxAuditText ? text[..MaxAuditText] : text;
+        private static string Cap(string text) => IntegrationScrubber.Cut(text, MaxAuditText);
     }
 }
