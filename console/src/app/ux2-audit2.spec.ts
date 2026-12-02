@@ -5,6 +5,7 @@ import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { EMPTY, Observable, Subject, of } from 'rxjs';
 import { ApiService, OBSERVABILITY_CAN_ADMIN, OBSERVABILITY_CAN_OPERATE, OBSERVABILITY_OPTIONS } from '@juice-js/observability';
 import { AlertsPage } from '../../projects/juice-js/observability/src/lib/pages/alerts.page';
+import { IncidentsPage } from '../../projects/juice-js/observability/src/lib/pages/incidents.page';
 import { TopologyPage } from '../../projects/juice-js/observability/src/lib/pages/topology.page';
 import { ContextService } from '../../projects/juice-js/observability/src/lib/core/context.service';
 import { IncidentAssignmentApi } from '../../projects/juice-js/observability/src/lib/core/incident-assignment-api';
@@ -33,7 +34,7 @@ function setup(api: Handlers, role: Role = 'admin') {
   const assignment = new Proxy({}, { get: (_, name: string) => () => (name === 'assignees' ? of([]) : EMPTY) });
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
-    providers: [provideRouter([]), provideNoopAnimations(), { provide: ApiService, useValue: fake }, { provide: IncidentAssignmentApi, useValue: assignment },
+    providers: [provideRouter([{ path: '**', children: [] }]), provideNoopAnimations(), { provide: ApiService, useValue: fake }, { provide: IncidentAssignmentApi, useValue: assignment },
       { provide: ErrorHandler, useValue: { handleError: () => { /* ignore */ } } },
       { provide: OBSERVABILITY_CAN_OPERATE, useValue: () => role !== 'viewer' },
       { provide: OBSERVABILITY_CAN_ADMIN, useValue: () => role === 'admin' },
@@ -97,5 +98,52 @@ describe('r2-inferred-edges and r2-graph-aria: the dependency graph', () => {
     expect(inferred['line-style']).toBe('dashed');
     expect(inferred['line-color']).toBe('#444444');
     expect(inferred['target-arrow-color']).toBe('#444444');
+  });
+});
+
+// ---------------------------------------------------------------- incidents
+
+describe('r2-incident-title-required: the New incident title', () => {
+  const open = async () => {
+    const created: unknown[] = [];
+    setup({ incidents: () => of({ items: [], nextCursor: null }), createIncident: ((b: unknown) => { created.push(b); return of({ id: 'i9' }); }) as never });
+    const f = TestBed.createComponent(IncidentsPage);
+    await flush(f);
+    return { f, created };
+  };
+  const submit = async (f: Fx) => { (q(f, 'incident-form') as HTMLFormElement).dispatchEvent(new Event('submit')); await flush(f); };
+
+  it('the Title is marked required', async () => {
+    const { f } = await open();
+    const input = q(f, 'incident-title') as HTMLInputElement;
+    expect(input.required).toBe(true);
+    expect(text(f.nativeElement.querySelector('mat-label'))).not.toBe('');
+  });
+
+  it('an empty submit shows the error under the field, flags it and sends nothing; typing clears it', async () => {
+    const { f, created } = await open();
+    await submit(f);
+    const err = f.nativeElement.querySelector('jc-field-error [data-field="title"]');
+    expect(text(err)).toBe('Title: say what happened.');
+    expect(created).toEqual([]);
+    const input = q(f, 'incident-title') as HTMLInputElement;
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+    expect(input.getAttribute('aria-describedby')).toBe('err-title');
+    input.value = 'Checkout is down';
+    input.dispatchEvent(new Event('input'));
+    await flush(f);
+    expect(f.nativeElement.querySelector('jc-field-error [data-field="title"]')).toBeNull();
+    await submit(f);
+    expect(created.length).toBe(1);
+  });
+
+  it('a title of spaces is as empty as none', async () => {
+    const { f, created } = await open();
+    const input = q(f, 'incident-title') as HTMLInputElement;
+    input.value = '   ';
+    input.dispatchEvent(new Event('input'));
+    await submit(f);
+    expect(created).toEqual([]);
+    expect(f.nativeElement.querySelector('jc-field-error [data-field="title"]')).not.toBeNull();
   });
 });

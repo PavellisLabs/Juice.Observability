@@ -1,5 +1,5 @@
 import { LinkPipe } from '../core/options';
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, OnInit, computed, inject, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCheckboxModule } from '@angular/material/checkbox';
@@ -9,6 +9,7 @@ import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSelectModule } from '@angular/material/select';
 import { Router, RouterLink } from '@angular/router';
 import { LoadError } from '../shared/load-error';
+import { FieldError, FormMarks } from '../shared/form-errors';
 import { ApiService } from '../core/api.service';
 import { ContextService } from '../core/context.service';
 import { assigneeLabel, assigneeQuery } from '../core/incident-assignment-api';
@@ -24,7 +25,7 @@ import { ContextBar } from '../shared/ui';
 /** Operational work grouped across alerts: what's being handled, by state, and starting a new one, usually from an alert. */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [LinkPipe, RouterLink, TimePipe, FormsModule, MatButtonModule, MatCheckboxModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, MatSelectModule, ContextBar, LoadError, NeedsRole, SeverityBadge],
+  imports: [LinkPipe, RouterLink, TimePipe, FormsModule, MatButtonModule, MatCheckboxModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, MatSelectModule, ContextBar, FieldError, LoadError, NeedsRole, SeverityBadge],
   template: `
     <jc-context-bar>
       <h1>Incidents</h1>
@@ -40,8 +41,8 @@ import { ContextBar } from '../shared/ui';
     @if (incidents.error()) { <jc-load-error what="incidents" [detail]="error()" (retry)="incidents.reload()" /> }
     <section class="jc-card">
       <h2>New incident</h2>
-      <form class="jc-form" data-testid="incident-form" (ngSubmit)="create()">
-        <mat-form-field subscriptSizing="dynamic" class="jc-field-wide"><mat-label>Title</mat-label><input matInput name="titleField" data-testid="incident-title" [(ngModel)]="titleField" maxlength="200"></mat-form-field>
+      <form class="jc-form" data-testid="incident-form" (ngSubmit)="create()" novalidate>
+        <div class="jc-field jc-field-wide"><mat-form-field subscriptSizing="dynamic" class="jc-field-wide"><mat-label>Title</mat-label><input matInput name="titleField" data-field="title" data-testid="incident-title" [(ngModel)]="titleField" (ngModelChange)="marks.clear('title')" maxlength="200" required [attr.aria-invalid]="marks.bad('title')" [attr.aria-describedby]="marks.describedBy('title')"></mat-form-field><jc-field-error field="title" [messages]="marks.msgs('title')" /></div>
         <mat-form-field subscriptSizing="dynamic" class="jc-field-sm"><mat-label>Severity</mat-label>
           <mat-select name="severity" [(ngModel)]="severity"><mat-option value="">As its worst alert</mat-option><mat-option value="Info">Info</mat-option><mat-option value="Warning">Warning</mat-option><mat-option value="Critical">Critical</mat-option></mat-select>
         </mat-form-field>
@@ -81,6 +82,8 @@ export class IncidentsPage implements OnInit {
   readonly alert = input<string>();
   readonly title = input<string>();
   protected readonly state = signal('');
+  private readonly el = inject<ElementRef<HTMLElement>>(ElementRef);
+  protected readonly marks = new FormMarks();
   protected readonly saving = signal(false);
   protected readonly saveError = signal('');
   protected titleField = '';
@@ -101,6 +104,8 @@ export class IncidentsPage implements OnInit {
 
   protected create() {
     if (this.saving() || !this.roles.has('operator')) return;
+    if (!this.titleField.trim()) { this.marks.mark({ title: ['Title: say what happened.'] }, '', ['title'], this.el.nativeElement); return; }
+    this.marks.reset();
     this.saving.set(true);
     this.saveError.set('');
     const alert = this.alert();
