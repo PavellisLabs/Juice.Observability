@@ -24,7 +24,7 @@ import { loadErrorText, problemText } from '../shared/telemetry';
         <a class="jc-chip" [class.jc-selected]="s === (state() ?? 'firing')" [routerLink]="['alerts'] | jcLink" [queryParams]="ctx.keep({ state: s })">{{ s }}</a>
       }
     </jc-context-bar>
-    @if (alerts.first.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
+    @if (alerts.first.isLoading()) { <mat-progress-bar class="jc-loading-bar" mode="indeterminate" /> }
     @if (alerts.first.error()) { <jc-load-error what="alerts" [detail]="error()" (retry)="alerts.first.reload()" /> }
     <table class="jc-table">
       <thead><tr><th>Severity</th><th>Rule</th><th>Subject</th><th>State</th><th>Value</th><th>Fired</th><th>Acknowledged</th></tr></thead>

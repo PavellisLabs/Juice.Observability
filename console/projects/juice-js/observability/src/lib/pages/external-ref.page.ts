@@ -69,7 +69,7 @@ const SUBJECT_TYPES: { type: DeclarableSubject; label: string }[] = [{ type: 'se
           [ngModel]="q()" (ngModelChange)="search($event)" />
         <label class="jc-small"><input type="checkbox" data-testid="refs-stale" [ngModel]="staleOnly()" (ngModelChange)="staleOnly.set($event)" /> stale only</label>
       </div>
-      @if (first.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
+      @if (first.isLoading()) { <mat-progress-bar class="jc-loading-bar" mode="indeterminate" /> }
       @if (first.error()) { <jc-load-error what="references" [detail]="error()" (retry)="first.reload()" /> }
       @for (r of rows(); track r.id) {
         <div class="jc-list-row jc-wrap" data-testid="ref-row">
@@ -136,7 +136,7 @@ export class InstanceReferences {
       <span class="jc-crumb-sep">›</span>
       <h1 data-testid="ref-name">{{ item()?.displayName ?? 'Reference' }}</h1>
     </jc-context-bar>
-    @if (data.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
+    @if (data.isLoading()) { <mat-progress-bar class="jc-loading-bar" mode="indeterminate" /> }
     @if (data.error()) { <jc-load-error what="the reference" [detail]="error()" (retry)="data.reload()" /> }
 
     @if (item(); as r) {
@@ -197,7 +197,7 @@ export class InstanceReferences {
               <h3>Map to a {{ type }}</h3>
               <input type="search" aria-label="Find a subject" placeholder="Find by name or key" data-testid="subject-search"
                 [ngModel]="filter()" (ngModelChange)="filter.set($event)" />
-              @if (subjects.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
+              @if (subjects.isLoading()) { <mat-progress-bar class="jc-loading-bar" mode="indeterminate" /> }
               @if (subjects.error()) { <jc-load-error what="subjects" [detail]="subjectsError()" (retry)="subjects.reload()" /> }
               @for (s of candidates(); track s.id) {
                 <div class="jc-list-row" data-testid="subject-option">

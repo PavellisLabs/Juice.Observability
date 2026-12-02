@@ -54,7 +54,7 @@ export function integrationHealthText(i: IntegrationInstanceDto): string {
         <jc-needs-role role="admin" [id]="'integration-new-role'" />
       }
     </jc-context-bar>
-    @if (data.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
+    @if (data.isLoading()) { <mat-progress-bar class="jc-loading-bar" mode="indeterminate" /> }
     @if (data.error()) { <jc-load-error what="integrations" [detail]="error()" (retry)="data.reload()" /> }
 
     @if (data.hasValue() && plugins().length === 0) {

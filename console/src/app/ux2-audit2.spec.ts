@@ -210,6 +210,15 @@ describe('service: empty table headers and the link in the health reason', () =>
 // ---------------------------------------------------------------- layout shift
 
 describe('layout-shift: room is kept for what is still loading', () => {
+  it('the page-level loading bar carries the class the overlap rule is scoped to (no other progress bar is touched)', async () => {
+    setup({ health: () => new Subject(), allAlerts: () => new Subject() });
+    const f = TestBed.createComponent(OverviewPage);
+    await tick(f);
+    const bars = all(f, 'mat-progress-bar');
+    expect(bars.length).toBe(1);
+    expect(bars[0].classList.contains('jc-loading-bar')).toBe(true);
+  });
+
   it('Overview: the four health tiles, the alerts rows and the attention card have their room before the data arrives', async () => {
     const health = new Subject<unknown>();
     setup({ health: () => health, allAlerts: () => new Subject() });

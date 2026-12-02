@@ -52,7 +52,7 @@ const UsageMetrics = [
       <h1 data-testid="trace-title">{{ title() }}</h1>
       <span class="jc-mono jc-muted" data-testid="trace-id">{{ id() }}</span>
     </jc-context-bar>
-    @if (trace.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
+    @if (trace.isLoading()) { <mat-progress-bar class="jc-loading-bar" mode="indeterminate" /> }
     @if (trace.error()) { <jc-load-error what="the trace" [detail]="error()" (retry)="trace.reload()" /> }
 
     @if (trace.value(); as t) {
@@ -75,7 +75,7 @@ const UsageMetrics = [
 
       @if (showLogs()) {
         <section class="jc-card jc-trace-logs" aria-label="Logs of this trace" data-testid="trace-logs">
-          @if (logs.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
+          @if (logs.isLoading()) { <mat-progress-bar class="jc-loading-bar" mode="indeterminate" /> }
           @if (logs.error()) { <jc-load-error what="the logs of this trace" [detail]="logsError()" (retry)="logs.reload()" /> }
           @else if (logs.hasValue()) {
             @if (logRows().length === 0) {

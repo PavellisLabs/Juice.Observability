@@ -32,7 +32,7 @@ const SEVERITY: HealthState[] = ['Critical', 'Unhealthy', 'Degraded', 'Offline',
          [queryParams]="ctx.keep({ state: state() || null, retired: showRetired() ? null : 'true' })"
          title="Discovery retires a service after Discovery:ServiceRetireAfter without telemetry (14 days by default)">{{ showRetired() ? 'Hide retired' : 'Show retired' }}</a>
     </jc-context-bar>
-    @if (data.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
+    @if (data.isLoading()) { <mat-progress-bar class="jc-loading-bar" mode="indeterminate" /> }
     @if (data.error()) { <jc-load-error what="services" [detail]="error()" (retry)="data.reload()" /> }
     @if (capped()) { <p class="jc-notice">Showing the first 5,000 only. Narrow the list with the filter field or a state.</p> }
     <table class="jc-table">

@@ -26,7 +26,7 @@ import { LogTable, MetricExplorer, TraceTable, loadErrorText } from '../shared/t
       <h1>{{ resource.value()?.displayName ?? '…' }}</h1>
       <span class="jc-muted">{{ resource.value()?.type }}</span>
     </jc-context-bar>
-    @if (resource.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
+    @if (resource.isLoading()) { <mat-progress-bar class="jc-loading-bar" mode="indeterminate" /> }
     @if (resource.error()) { <jc-load-error what="the resource" [detail]="error()" (retry)="resource.reload()" /> }
     @if (resource.value(); as r) {
       <div class="jc-grid-2">
