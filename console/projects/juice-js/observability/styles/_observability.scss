@@ -255,7 +255,7 @@ $_fg-lift: 90%;
   // clipped. A form with buttons or messages among its children stays a flex row.
   .jc-form.jc-form-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); align-items: start;
     > mat-form-field, > .jc-field > mat-form-field { width: 100%; min-width: 0; }
-    > .jc-field { min-width: 0; }
+    > .jc-field, > fieldset { min-width: 0; box-sizing: border-box; }
     > mat-form-field.jc-field-wide, > .jc-field.jc-field-wide { grid-column: span 2; }
     // A checkbox, radio group or slide toggle is anchored to the top of its row, not centred in it: its box then stays level with the
     // neighbouring field's input line whatever an error or hint under that field adds to the row's height. 10px is measured, for the
