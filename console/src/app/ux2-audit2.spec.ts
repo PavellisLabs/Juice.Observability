@@ -409,11 +409,24 @@ describe('trace logs inline', () => {
     expect(select).toHaveBeenCalledWith('c');
   });
 
-  it('a page of more says so and links to all of them', async () => {
-    const { f } = await open(() => of({ items: [logRec('x', '2026-11-30T10:00:00.110Z', 'c')], truncated: true, nextCursor: 'n' }));
+  it('more records than the cap: the newest are shown, the footer says "newest", and the link opens Logs over the same window', async () => {
+    // The API returns newest first, so a capped page is the newest ones; they are shown oldest first.
+    const newestFirst = Array.from({ length: 200 }, (_, i) => logRec(`m${i}`, new Date(Date.parse('2026-11-30T10:00:00.100Z') + (199 - i) * 10).toISOString(), 'c'));
+    const { f, calls } = await open(() => of({ items: newestFirst, truncated: true, nextCursor: 'n' }));
     await toggle(f);
-    expect(text(q(f, 'trace-logs-count'))).toBe('Showing the first 1;');
+    const request = calls[0][0] as Record<string, unknown>;
+    expect(request['limit']).toBe(200);
+    const rows = all(f, '[data-testid="trace-log-row"]');
+    expect(rows.length).toBe(200);
+    expect(text(rows[0].children[4])).toBe('m199');   // the oldest of the newest 200 first
+    expect(text(rows[199].children[4])).toBe('m0');
+    expect(text(q(f, 'trace-logs-count'))).toContain('Showing the newest 200');
+    expect(text(q(f, 'trace-logs-count'))).not.toContain('first');
     expect(text(q(f, 'trace-logs-open-all'))).toBe('open all in Logs ↗');
+    const href = q(f, 'trace-logs-open-all')!.getAttribute('href')!;
+    expect(href).toContain(`trace=${ID}`);
+    expect(decodeURIComponent(href)).toContain(`from=${request['from']}`);
+    expect(decodeURIComponent(href)).toContain(`to=${request['to']}`);
   });
 
   it('no logs says why; a failed read says Couldn\'t load with Retry', async () => {
