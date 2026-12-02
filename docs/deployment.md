@@ -521,7 +521,7 @@ the same way for every provider; the settings below only say which claims to rea
 | Tenant | `Auth:TenantClaim` (`platform_tenant`) | must equal this deployment's `Platform:TenantKey`; one provider may serve several deployments, and roles alone don't say which |
 
 The Console is a public client (authorization code with PKCE, redirect `<console>/auth/login-completed`, post-logout `<console>/auth/logout-completed`)
-that asks for `openid profile email`. Its `config.json` carries the role claim name, `auth.roleClaim` (`roles`), which it reads only to hide
+that asks for `auth.scope` (default `openid profile email`; some providers need an API scope added, see the recipes) and sends no other authorize parameter, such as an audience. Its `config.json` carries the role claim name, `auth.roleClaim` (`roles`), which it reads only to hide
 controls a user can't use. The API decides every request, so a wrong value there hides or shows a button, never grants anything. Set the API's
 `Auth:RoleClaim` and the Console's `auth.roleClaim` together. The Console reads no user-name claim, so there is no setting for it.
 
@@ -535,8 +535,12 @@ in the e2e journey `oidc-portability`, whose tokens keep the roles in `groups` a
   unique username, so keep users from editing it (Realm settings, "Edit username" off).
   `Auth:Authority` is `https://<host>/realms/<realm>`.
 - **Microsoft Entra ID.** Register the API with an application ID URI and define app roles with the values `admin`, `operator` and `viewer`;
-  assign them to users or groups. Set the API app's `requestedAccessTokenVersion` to `2`, so the issuer is
-  `https://login.microsoftonline.com/<tenant>/v2.0` (the `Auth:Authority`) and `aud` is the API's client id (the `Auth:Audience`). App roles arrive in
+  assign them to users or groups. **Expose an API scope** (Expose an API, for example `access`), and in the Console's `config.json` set
+  `auth.scope` to `openid profile email api://<api app id>/access`: with only `openid profile email` Entra issues a Microsoft Graph access token, whose
+  audience is not the API, and every call is 401. The Console is a separate app registration (a single-page application platform with the redirect
+  `<console>/auth/login-completed`) that is granted that scope. Set the API app's `requestedAccessTokenVersion` (manifest, under `api`; `accessTokenAcceptedVersion` in the older manifest) to `2`, so the issuer is
+  `https://login.microsoftonline.com/<tenant>/v2.0` (the `Auth:Authority`) and `aud` is the API's client id (the `Auth:Audience`; with version 1 it would be the
+  `api://` URI and the issuer `sts.windows.net`, which the API then rejects). App roles arrive in
   `roles` and `preferred_username` is in v2 tokens, so those two defaults fit (the user principal name is assigned by the directory, not edited by the user). The tenant claim needs a claims-mapping policy or an optional claim
   whose value equals `Platform:TenantKey`; set `Auth:TenantClaim` to its name.
 - **Okta.** Use a custom authorization server (the org server's access tokens aren't meant for your API): `Auth:Authority` is
@@ -545,6 +549,10 @@ in the e2e journey `oidc-portability`, whose tokens keep the roles in `groups` a
   `Auth:NameClaim=sub` (Okta's `sub` is the user's unique, provider-assigned id) or a custom claim the provider fills from a verified, unique
   attribute; use `email` only if the org enforces email verification and users cannot change it.
 - **Auth0.** Create an API whose identifier is `Auth:Audience`; `Auth:Authority` is `https://<tenant>.auth0.com/` (with the trailing slash).
+  Auth0 issues a JWT access token only when the authorize request carries `audience=`, and **the Console has no setting that adds it** (`config.json`'s
+  `auth` takes `issuer`, `clientId`, `scope`, `requireHttps` and `roleClaim` only; the Console sends no per-request audience). Without it the token is opaque and every call is
+  401. The supported way is the tenant's **Default Audience** (Settings, General, API Authorization Settings) set to the API's identifier, which Auth0 then uses
+  when a request names none. This applies to every application of the tenant that asks for no audience. A per-request audience would need a Console change.
   Enable RBAC with roles `admin`, `operator` and `viewer`. Auth0 only allows namespaced custom claims, so a post-login Action adds the roles and the
   tenant to the access token as, for example, `https://juice.example/roles` and `https://juice.example/tenant`: set `Auth:RoleClaim` and
   `Auth:TenantClaim` to those. For `Auth:NameClaim`, prefer a provider-controlled claim (the user id, or a namespaced claim an Action fills from a
