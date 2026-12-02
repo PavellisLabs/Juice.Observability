@@ -7,6 +7,7 @@ import { ApiService, OBSERVABILITY_CAN_ADMIN, OBSERVABILITY_CAN_OPERATE, OBSERVA
 import { AlertsPage } from '../../projects/juice-js/observability/src/lib/pages/alerts.page';
 import { Component } from '@angular/core';
 import { AlertPage } from '../../projects/juice-js/observability/src/lib/pages/alert.page';
+import { TracePage } from '../../projects/juice-js/observability/src/lib/pages/trace.page';
 import { OverviewPage } from '../../projects/juice-js/observability/src/lib/pages/overview.page';
 import { ServicePage } from '../../projects/juice-js/observability/src/lib/pages/service.page';
 import { PageHeader } from '../../projects/juice-js/observability/src/lib/shared/page-header/page-header';
@@ -327,5 +328,20 @@ describe('r2-alert-actions-wrap: the alert actions are one wrapping group', () =
     const group = q(f, 'alert-actions')!;
     expect(group.classList.contains('jc-summary-actions')).toBe(true);
     expect(all(f, '[data-testid="alert-actions"] > a').map(a => text(a))).toEqual(['Investigate', 'Error traces', 'Open an incident', 'Silence this']);
+  });
+});
+
+describe('r2-trace-title: the trace page leads with the root span', () => {
+  it('the h1 is "service · operation" and the id is secondary text', async () => {
+    const ID = '2931daa7' + 'a'.repeat(24);
+    setup({ trace: () => of({ traceId: ID, truncated: false, spans: [
+      { spanId: 'c', parentSpanId: 'r', service: 'shop/payments', name: 'charge', status: 'Ok', kind: 'Client', startedAt: '2026-11-30T10:00:00.100Z', durationMs: 5, attributes: {}, events: [], links: [] },
+      { spanId: 'r', parentSpanId: null, service: 'shop/checkout', name: 'POST /orders', status: 'Ok', kind: 'Server', startedAt: '2026-11-30T10:00:00.000Z', durationMs: 120, attributes: {}, events: [], links: [] }] }) });
+    const f = TestBed.createComponent(TracePage);
+    f.componentRef.setInput('traceId', ID);
+    await flush(f);
+    expect(text(q(f, 'trace-title'))).toBe('shop/checkout · POST /orders');
+    expect(text(q(f, 'trace-id'))).toBe(ID);
+    expect(f.nativeElement.querySelector('h1')!.textContent).not.toContain(ID);
   });
 });

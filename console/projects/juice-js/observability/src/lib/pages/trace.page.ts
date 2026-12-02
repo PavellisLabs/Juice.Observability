@@ -47,7 +47,8 @@ const UsageMetrics = [
     <jc-context-bar>
       <a [routerLink]="['traces'] | jcLink" [queryParams]="ctx.keep()" class="jc-crumb">Traces</a>
       <span class="jc-crumb-sep">›</span>
-      <h1 class="jc-mono">{{ id() }}</h1>
+      <h1 data-testid="trace-title">{{ title() }}</h1>
+      <span class="jc-mono jc-muted" data-testid="trace-id">{{ id() }}</span>
     </jc-context-bar>
     @if (trace.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
     @if (trace.error()) { <jc-load-error what="the trace" [detail]="error()" (retry)="trace.reload()" /> }
@@ -194,6 +195,8 @@ export class TracePage {
   protected readonly startIso = computed(() => (Number.isFinite(this.start()) ? new Date(this.start()).toISOString() : null));
   protected readonly total = computed(() =>
     Math.max(0.001, Math.max(...this.spans().map(s => preciseTime(s.startedAt) + s.durationMs)) - this.start()));
+  /** What the page is called: the root span as "service · operation"; the trace's id (shown beside it) until the spans are known. */
+  protected readonly title = computed(() => { const r = this.root(); return r ? `${r.service} · ${r.name}` : this.id(); });
   protected readonly root = computed(() => this.spans().find(s => !s.parentSpanId) ?? this.spans()[0]);
   protected readonly services = computed(() => [...new Set(this.spans().map(s => s.service))]);
   protected readonly errors = computed(() => this.spans().filter(s => s.status === 'Error').length);
