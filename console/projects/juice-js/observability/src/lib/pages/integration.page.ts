@@ -186,7 +186,7 @@ export class InstanceDestinations {
       }
       <a mat-button [routerLink]="['integrations'] | jcLink">All integrations</a>
     </jc-context-bar>
-    @if (data.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
+    @if (data.isLoading()) { <mat-progress-bar class="jc-loading-bar" mode="indeterminate" /> }
     @if (data.error()) { <jc-load-error what="the integration" [detail]="error()" (retry)="data.reload()" /> }
 
     @if (item(); as i) {

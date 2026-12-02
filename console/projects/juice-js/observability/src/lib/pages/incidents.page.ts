@@ -37,7 +37,7 @@ import { ContextBar } from '../shared/ui';
       </mat-form-field>
       <mat-checkbox [ngModel]="mine()" (ngModelChange)="mine.set($event)" name="mine" data-testid="incidents-mine">Mine</mat-checkbox>
     </jc-context-bar>
-    @if (incidents.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
+    @if (incidents.isLoading()) { <mat-progress-bar class="jc-loading-bar" mode="indeterminate" /> }
     @if (incidents.error()) { <jc-load-error what="incidents" [detail]="error()" (retry)="incidents.reload()" /> }
     <section class="jc-card">
       <h2>New incident</h2>

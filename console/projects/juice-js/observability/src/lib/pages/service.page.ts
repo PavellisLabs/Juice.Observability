@@ -37,7 +37,7 @@ const TABS = ['overview', 'operations', 'dependencies', 'traces', 'logs', 'metri
       @if (service.value()?.signalPacks?.includes('juice')) { <span class="jc-badge jc-health-none" data-testid="service-juice" title="Sends Juice signals: the Juice rule templates and outbox figures apply">Juice</span> }
       @for (l of service.value()?.links ?? []; track l.url) { <a mat-button [href]="l.url" target="_blank" rel="noopener">{{ l.title }} ↗</a> }
     </jc-context-bar>
-    @if (service.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
+    @if (service.isLoading()) { <mat-progress-bar class="jc-loading-bar" mode="indeterminate" /> }
     @if (service.error()) { <jc-load-error what="the service" [detail]="error()" (retry)="service.reload()" /> }
 
     @if (service.value(); as s) {
@@ -94,7 +94,7 @@ const TABS = ['overview', 'operations', 'dependencies', 'traces', 'logs', 'metri
         } @else { <div class="jc-reserve-rows" aria-hidden="true"></div> }
       </section>
 
-      <p><a mat-stroked-button [routerLink]="['timeline'] | jcLink" [queryParams]="ctx.keep({ service: id() })" data-testid="service-timeline">Timeline</a></p>
+      <p class="jc-actions-row"><a mat-stroked-button [routerLink]="['timeline'] | jcLink" [queryParams]="ctx.keep({ service: id() })" data-testid="service-timeline">Timeline</a></p>
       <mat-tab-group [selectedIndex]="tabIndex()" (selectedIndexChange)="openTab($event)" animationDuration="0ms" mat-stretch-tabs="false">
         <mat-tab label="Overview">
           @if (tabIndex() === 0) {
@@ -125,7 +125,7 @@ const TABS = ['overview', 'operations', 'dependencies', 'traces', 'logs', 'metri
 
         <mat-tab label="Operations">
           @if (tabIndex() === 1) {
-            @if (operations.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
+            @if (operations.isLoading()) { <mat-progress-bar class="jc-loading-bar" mode="indeterminate" /> }
             <table class="jc-table">
               <thead><tr><th>Operation</th><th>Kind</th><th>Requests</th><th title="Average over the selected time range. The chart shows each moment, so a burst reads higher there.">Avg/s</th><th>Errors</th><th>p50</th><th>p95</th><th>p99</th><th>Last seen</th><th><span class="jc-sr-only">Links</span></th></tr></thead>
               <tbody>

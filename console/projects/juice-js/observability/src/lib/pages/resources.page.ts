@@ -29,7 +29,7 @@ const TYPES = ['host', 'container', 'k8s-pod', 'database', 'messaging-destinatio
         <a class="jc-chip" [class.jc-selected]="t === (type() ?? 'host')" [routerLink]="['resources'] | jcLink" [queryParams]="ctx.keep({ type: t })">{{ t }}</a>
       }
     </jc-context-bar>
-    @if (resources.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
+    @if (resources.isLoading()) { <mat-progress-bar class="jc-loading-bar" mode="indeterminate" /> }
     @if (resources.error()) { <jc-load-error what="resources" [detail]="error()" (retry)="resources.reload()" /> }
     @if (capped()) { <p class="jc-notice">Showing the first 5,000 only. Narrow the list with the filter field or a type.</p> }
     <table class="jc-table">

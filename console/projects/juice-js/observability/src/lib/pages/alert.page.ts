@@ -32,7 +32,7 @@ import { EvidenceSections } from '../shared/evidence-sections';
       <a [routerLink]="['alerts'] | jcLink" [queryParams]="ctx.keep()" class="jc-crumb">Alerts</a><span class="jc-crumb-sep">›</span>
       <h1>{{ detail.value()?.alert?.rule ?? '…' }}</h1>
     </jc-context-bar>
-    @if (detail.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
+    @if (detail.isLoading()) { <mat-progress-bar class="jc-loading-bar" mode="indeterminate" /> }
     @if (detail.error()) { <jc-load-error what="the alert" [detail]="error()" (retry)="detail.reload()" /> }
     @if (detail.value(); as d) {
       <div class="jc-summary">

@@ -65,7 +65,7 @@ const EDGE_BAD_ERROR_RATE = 0.05;
     TimeText, DurationPipe, PercentPipe, LoadError],
   template: `
     <jc-context-bar><h1>Dependencies</h1></jc-context-bar>
-    @if (topology.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
+    @if (topology.isLoading()) { <mat-progress-bar class="jc-loading-bar" mode="indeterminate" /> }
     @if (topology.error()) { <jc-load-error what="the dependency graph" [detail]="error()" (retry)="topology.reload()" /> }
     <div class="jc-topology">
       <div class="jc-graph-wrap">
@@ -110,7 +110,7 @@ const EDGE_BAD_ERROR_RATE = 0.05;
             <p class="jc-muted jc-small">Inferred from span attributes (for example db.system.name or messaging.destination.name), not a call
               seen between two instrumented services.</p>
           }
-          @if (evidence.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
+          @if (evidence.isLoading()) { <mat-progress-bar class="jc-loading-bar" mode="indeterminate" /> }
           @if (evidence.value(); as ev) {
             <dl class="jc-facts">
               <dt>Calls in window</dt><dd>{{ ev.count }}</dd>

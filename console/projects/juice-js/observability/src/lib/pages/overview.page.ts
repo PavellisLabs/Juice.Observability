@@ -29,7 +29,7 @@ const SHOWN = 10;
   imports: [LinkPipe, RouterLink, MatProgressBarModule, ContextBar, HealthBadge, SeverityBadge, TimeText, PlatformPanel, ModuleSlots, LoadError, SubjectPipe],
   template: `
     <jc-context-bar><h1>Overview</h1></jc-context-bar>
-    @if (health.isLoading() || alerts.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
+    @if (health.isLoading() || alerts.isLoading()) { <mat-progress-bar class="jc-loading-bar" mode="indeterminate" /> }
 
     @if (health.error()) {
       <section class="jc-card"><jc-load-error what="service health" [detail]="error()" (retry)="health.reload()" /></section>

@@ -33,7 +33,7 @@ import { RuleEditor, TEMPLATES } from './rule-editor';
       <button mat-flat-button type="button" data-testid="rule-new" [disabled]="!admin()" [attr.aria-describedby]="admin() ? null : 'rule-new-needs'" (click)="startNew()">New rule</button>
       <jc-needs-role role="admin" id="rule-new-needs" />
     </jc-context-bar>
-    @if (data.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
+    @if (data.isLoading()) { <mat-progress-bar class="jc-loading-bar" mode="indeterminate" /> }
     @if (data.error()) { <jc-load-error what="rules" [detail]="error()" (retry)="data.reload()" /> }
     @if (actionError()) { <p class="jc-error" role="alert" data-testid="rule-action-error">{{ actionError() }}</p> }
     @if (open(); as o) {

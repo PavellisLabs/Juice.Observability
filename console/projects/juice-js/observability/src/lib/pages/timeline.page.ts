@@ -23,7 +23,7 @@ import { ContextBar } from '../shared/ui';
       @if (service()) { <a [routerLink]="['services', service()] | jcLink" [queryParams]="ctx.keep()" class="jc-crumb">Service</a><span class="jc-crumb-sep">›</span> }
       <h1>Timeline</h1>
     </jc-context-bar>
-    @if (timeline.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
+    @if (timeline.isLoading()) { <mat-progress-bar class="jc-loading-bar" mode="indeterminate" /> }
     @if (timeline.error()) { <jc-load-error what="the timeline" [detail]="error()" (retry)="timeline.reload()" /> }
     @if (service(); as id) { <jc-service-stats [query]="{ serviceId: id }" /> }
     @if (timeline.value(); as t) {

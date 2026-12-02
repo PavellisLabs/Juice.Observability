@@ -35,7 +35,7 @@ import { ContextBar } from '../shared/ui';
       <span class="jc-spacer"></span>
       <mat-checkbox [ngModel]="showAll()" (ngModelChange)="showAll.set($event)" data-testid="silences-all">Include ended</mat-checkbox>
     </jc-context-bar>
-    @if (silences.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
+    @if (silences.isLoading()) { <mat-progress-bar class="jc-loading-bar" mode="indeterminate" /> }
     @if (silences.error()) { <jc-load-error what="silences" [detail]="error()" (retry)="silences.reload()" /> }
 
     @if (!roles.has('operator')) {

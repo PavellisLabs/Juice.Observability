@@ -46,7 +46,7 @@ export function loadErrorText(error: unknown): string {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [LinkPipe, RouterLink, TimeText, DurationPipe, MatProgressBarModule, MatButtonModule, LoadError],
   template: `
-    @if (traces.first.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
+    @if (traces.first.isLoading()) { <mat-progress-bar class="jc-loading-bar" mode="indeterminate" /> }
     @if (traces.first.error()) { <jc-load-error what="traces" [detail]="error()" (retry)="traces.first.reload()" /> }
     @if (traces.first.hasValue()) {
       @if (rows().length === 0) { <p class="jc-muted">No traces match in this window.</p> }
@@ -106,7 +106,7 @@ export class TraceTable {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [LinkPipe, RouterLink, TimeText, MatProgressBarModule, MatButtonModule, LoadError],
   template: `
-    @if (logs.first.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
+    @if (logs.first.isLoading()) { <mat-progress-bar class="jc-loading-bar" mode="indeterminate" /> }
     @if (logs.first.error()) { <jc-load-error what="logs" [detail]="error()" (retry)="logs.first.reload()" /> }
     @if (logs.first.hasValue()) {
       @if (rows().length === 0) { <p class="jc-muted">No log records match in this window.</p> }
@@ -167,7 +167,7 @@ export class LogTable {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [FormsModule, MatSelectModule, MatProgressBarModule, Chart, LoadError],
   template: `
-    @if (metrics.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
+    @if (metrics.isLoading()) { <mat-progress-bar class="jc-loading-bar" mode="indeterminate" /> }
     @if (metrics.error()) { <jc-load-error what="metrics" [detail]="metricsError()" (retry)="metrics.reload()" /> }
     @if (metrics.hasValue()) {
       @if (names().length === 0) { <p class="jc-muted">No metrics reported in this window.</p> }
@@ -264,7 +264,7 @@ export class InstanceMetric {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [Chart, MatProgressBarModule],
   template: `
-    @if (stats.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
+    @if (stats.isLoading()) { <mat-progress-bar class="jc-loading-bar" mode="indeterminate" /> }
     @if (stats.hasValue()) {
       <div class="jc-grid-3">
         <jc-chart [title]="rates().length > 1 ? 'Requests and messages per second' : rates()[0].title" [series]="rates()" />
