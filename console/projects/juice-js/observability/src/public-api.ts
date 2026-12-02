@@ -46,5 +46,6 @@ export { formatUnit, templateLabel, humanise } from './lib/shared/format';
 export { evidenceRows, type EvidenceRow } from './lib/shared/evidence';
 export { SeverityBadge } from './lib/shared/severity';
 export { DurationInput, type DurationUnit } from './lib/shared/duration-input';
-export { PageHeader, type PageCrumb } from './lib/shared/page-header/page-header';
+// PageHeader and PageCrumb are juice-layout's (2.5): kept exported here so a host that imported them from this package builds unchanged.
+export { PageHeader, type PageCrumb } from '@juice-js/layout';
 export { consoleFont } from './lib/shared/ui';

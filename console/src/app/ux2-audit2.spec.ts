@@ -10,7 +10,7 @@ import { AlertPage } from '../../projects/juice-js/observability/src/lib/pages/a
 import { TracePage } from '../../projects/juice-js/observability/src/lib/pages/trace.page';
 import { OverviewPage } from '../../projects/juice-js/observability/src/lib/pages/overview.page';
 import { ServicePage } from '../../projects/juice-js/observability/src/lib/pages/service.page';
-import { PageHeader } from '../../projects/juice-js/observability/src/lib/shared/page-header/page-header';
+import { PageHeader } from '@juice-js/layout';
 import { Chart } from '../../projects/juice-js/observability/src/lib/shared/ui';
 import { InstanceMetric } from '../../projects/juice-js/observability/src/lib/shared/telemetry';
 import { IncidentsPage } from '../../projects/juice-js/observability/src/lib/pages/incidents.page';

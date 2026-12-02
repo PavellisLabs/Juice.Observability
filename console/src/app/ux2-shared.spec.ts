@@ -8,6 +8,7 @@ import { provideHttpClientTesting } from '@angular/common/http/testing';
 import {
   Chart, DurationInput, NeedsRole, OBSERVABILITY_CAN_ADMIN, OBSERVABILITY_CAN_OPERATE, PageHeader, SeverityBadge, consoleFont, evidenceRows, formatUnit, humanise, provideJuiceObservability, templateLabel,
 } from '@juice-js/observability';
+import { PageHeader as LayoutPageHeader } from '@juice-js/layout';
 import { settle } from './modules/testing';
 
 const TEMPLATE_KEYS = ['ErrorRate', 'LatencyP95', 'ThroughputAbsent', 'DeliveryFailureRate', 'HostMemory', 'HostCpu', 'HostDisk', 'MediatorErrors', 'ConsumerFailures',
@@ -215,6 +216,9 @@ describe('DurationInput', () => {
 });
 
 describe('PageHeader', () => {
+  it('is the layout component, re-exported (the Console no longer has its own)', () => {
+    expect(PageHeader).toBe(LayoutPageHeader);
+  });
   @Component({ imports: [PageHeader], template: `<jc-page-header title="Routes" subtitle="Who gets what" [crumbs]="[{ label: 'Alerts', link: ['/alerts'] }, { label: 'Notifications' }]"><button>Act</button></jc-page-header>` })
   class Host {}
   it('renders crumbs, one h1, the subtitle and the projected actions', () => {
