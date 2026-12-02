@@ -33,7 +33,10 @@ function setup(signedIn: boolean, withOption = true) {
   });
   const router = TestBed.inject(Router);
   const http = TestBed.inject(HttpTestingController);
-  const leaf = () => { let r = router.routerState.snapshot.root; while (r.firstChild) r = r.firstChild; return r.routeConfig?.path; };
+  const leafRoute = () => { let r = router.routerState.snapshot.root; while (r.firstChild) r = r.firstChild; return r.routeConfig; };
+  const leaf = () => leafRoute()?.path;
+  /** Whether the page on screen is the "Couldn't load" page shown while /modules can't be read. */
+  const unavailable = () => leafRoute()?.data?.['modulesUnavailable'] === true;
   /** Navigates; when the guard asks for /modules, answers it. */
   async function go(url: string, answer?: { status: number; body?: unknown } | object) {
     const navigation = router.navigateByUrl(url);
@@ -47,7 +50,7 @@ function setup(signedIn: boolean, withOption = true) {
     await settle(1);
     return leaf();
   }
-  return { state, router, http, leaf, go, libraries };
+  return { state, router, http, leaf, unavailable, go, libraries };
 }
 
 describe('Module routes and the installed modules (core 2.0 M3, E7)', () => {
@@ -88,7 +91,8 @@ describe('Module routes and the installed modules (core 2.0 M3, E7)', () => {
   it('modules_failure_falls_back_to_core_retries_next_navigation', async () => {
     const { go, http } = setup(true);
     const modules = TestBed.inject(InstalledModules);
-    expect(await go('/ping', { status: 500 })).toBe('**');
+    expect(await go('/ping', { status: 500 })).toBe('ping');   // the Couldn't load page, not Not found
+    expect(modules.state()).toBe('failed');
     expect(modules.state()).toBe('failed');
     expect([...modules.names()]).toEqual(['core']);
     // the same navigation asked once; the core's pages still work
@@ -104,14 +108,36 @@ describe('Module routes and the installed modules (core 2.0 M3, E7)', () => {
   });
 
   it('a pre_M3_answer_with_no_manifests_counts_as_a_failure', async () => {
-    const { go } = setup(true);
+    const { go, unavailable } = setup(true);
     const modules = TestBed.inject(InstalledModules);
     // an older server lists its modules, none with a Console manifest
     const old = { items: [{ name: 'core', displayName: 'Core', kind: 'internal', console: null }, { name: 'integrations', displayName: 'Integrations', kind: 'internal', console: null }] };
-    expect(await go('/ping', old)).toBe('**');
+    expect(await go('/ping', old)).toBe('ping');
+    expect(unavailable()).toBe(true);
     expect(modules.state()).toBe('failed');
     expect([...modules.names()]).toEqual(['core']);
     expect(modules.modules()).toBe(FALLBACK_MODULES);
+  });
+
+  it('r2_modules_fail_a_module_page_says_couldnt_load_not_not_found', async () => {
+    const { go, unavailable, router, http } = setup(true);
+    const modules = TestBed.inject(InstalledModules);
+    expect(await go('/integrations', { status: 500 })).toBe('integrations');
+    expect(unavailable()).toBe(true);
+    // a core page is still itself, and a path that no library has is still Not found
+    expect(await go('/services')).toBe('services');
+    expect(unavailable()).toBe(false);
+    expect(await go('/nothing-here')).toBe('**');
+    // Retry asks again, and once the answer arrives the page is the module's own
+    expect(modules.state()).toBe('failed');
+    const retry = modules.retry();
+    await settle(2);
+    http.expectOne(MODULES_URL).flush(WITH_PING);
+    await retry;
+    await router.navigateByUrl('/integrations', { onSameUrlNavigation: 'reload' });
+    await settle(1);
+    expect(modules.state()).toBe('loaded');
+    expect(unavailable()).toBe(false);
   });
 
   it('concurrent_guards_share_one_request', async () => {

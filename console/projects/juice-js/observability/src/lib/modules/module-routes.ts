@@ -3,6 +3,7 @@ import { CanMatchFn, Route, Routes } from '@angular/router';
 import { MENUS, MenuService } from '@juice-js/core';
 import { ObservabilityConsoleModule } from './console-module';
 import { InstalledModules, OBSERVABILITY_MODULES, OBSERVABILITY_MODULES_OPTIONS, ObservabilityModulesOptions } from './installed-modules';
+import { ModulesUnavailablePage } from './modules-unavailable.page';
 import { composeModules } from './module-compose';
 import { MODULE_MENU, ModuleMenuService } from './module-menu';
 
@@ -18,16 +19,27 @@ export function installed(name: string): CanMatchFn {
   };
 }
 
+/** Matches only when the list of modules couldn't be read: a module's page can't be told from a missing one then, so it says so instead of "Not found". */
+export function modulesUnavailable(): CanMatchFn {
+  return () => {
+    const modules = inject(InstalledModules);
+    return modules.signedIn() && modules.state() === 'failed';
+  };
+}
+
 /**
  * The routes of the libraries in a build, relative to the host's base path. The core's have no guard; every other module's route matches only when
- * that module is installed. The host adds its own guards (sign-in) as before.
+ * that module is installed, or, while the list of modules can't be read, shows the "Couldn't load … Retry" page. The host adds its own guards (sign-in) as before.
  */
 export function observabilityModuleRoutes(modules: readonly ObservabilityConsoleModule[]): Routes {
   const { modules: composed, warnings } = composeModules(modules);
   for (const warning of warnings) console.warn(`[observability] ${warning}`);
   return composed.flatMap(module => module.name === 'core'
     ? module.routes
-    : module.routes.map((route): Route => ({ ...route, canMatch: [...(route.canMatch ?? []), installed(module.name)] })));
+    : module.routes.flatMap((route): Route[] => [
+      { ...route, canMatch: [...(route.canMatch ?? []), installed(module.name)] },
+      { path: route.path, data: { modulesUnavailable: true }, canMatch: [modulesUnavailable()], component: ModulesUnavailablePage },
+    ]));
 }
 
 /**
