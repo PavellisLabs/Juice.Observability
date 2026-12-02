@@ -243,8 +243,14 @@ worker, `retention` (one replica at a time), deletes only what is finished and u
 
 - **Hardening H1** (migration `H1Hardening`, additive): incidents gain an assignee (`assignee_subject`, `assignee_name`, `assigned_at`), incident events gain `assignee_subject`
   and `noticed_at` (set to the event's time for every existing event, so the first start sends no notices for history), and silences gain `subject_keys`. Retention is off after the upgrade:
-  nothing is deleted until you set `Retention:Enabled=true`. The migration backfills `incident_events.noticed_at` while holding the table's lock, so on a very large table readers on old-build replicas wait during the upgrade. **Rolling back:** an older build ignores the new columns, which can stay. A silence that names only subject keys has no
-  other scope there, so it matches nothing and its notifications are sent (it fails open); cancel or re-create such silences by service before rolling back if you rely on them.
+  nothing is deleted until you set `Retention:Enabled=true`. The migration backfills `incident_events.noticed_at` while holding the table's lock, so on a very large table readers on old-build replicas wait during the upgrade. **Rolling back:** an older build ignores the new columns, which can stay, but it also ignores every silence's subject keys, and that
+  can fail open in two ways. A silence that names only subject keys has no other scope there, so it matches nothing and its notifications are sent. Worse, a silence with a
+  rule key **and** a subject key (what **Silence this instance** saves: rule `integration-health` plus `integration:<id>`) keeps its rule key and loses the narrowing, so on the
+  older build it holds **every** integration instance's health alerts, with no warning. Before rolling back, list the silences that carry subject keys and cancel them
+  (or re-create them by service, which an older build understands):
+  `SELECT id, tenant_id, rule_keys, subject_keys, starts_at, ends_at, repeat_weekly FROM silences WHERE subject_keys <> '{}' AND cancelled_at IS NULL AND (repeat_weekly OR ends_at > now());`
+  The ones still in effect are the ones that matter (cancelled and ended silences are harmless). Cancel each in the Console (Silences) or with
+  `DELETE /api/v1/tenants/<tenant id>/silences/<id>`.
 
 SLOs are the `slos` module's now, not the core's: the core keeps their tables and their burn rules' keys, and a site with no module for them leaves both as they are (`GET /api/v1/modules` lists `slos` under `unclaimed` while it holds rows).
 
