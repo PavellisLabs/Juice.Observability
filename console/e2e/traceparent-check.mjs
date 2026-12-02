@@ -23,9 +23,17 @@ const traceParent = `00-${traceId}-0123456789abcdef-01`;
 await page.goto(`${base}/traces/${traceParent}?env=local`);
 await page.waitForSelector('.jc-waterfall .jc-wf-row', { timeout: 30000 });
 check((await page.locator('[data-testid="trace-id"]').innerText()) === traceId, `trace page by traceparent shows ${traceId}`);
+// The Logs section reads the trace's logs by the plain id (never the traceparent), and either links to all of them or says there are none.
+const logsRequest = page.waitForRequest(r => r.url().includes('/telemetry/logs'), { timeout: 30000 });
 await page.click('[data-testid="trace-logs-toggle"]');
-await page.waitForSelector('[data-testid="trace-logs-open-all"], [data-testid="trace-logs-empty"]');
-check(await page.locator('[data-testid="trace-logs-open-all"]').getAttribute('href').then(h => h.includes(`trace=${traceId}`)), 'its logs link uses the plain id');
+check(new URL((await logsRequest).url()).searchParams.get('traceId') === traceId, 'the logs are asked by the plain trace id');
+await page.waitForSelector('[data-testid="trace-logs-open-all"], [data-testid="trace-logs-empty"]', { timeout: 30000 });
+if (await page.locator('[data-testid="trace-logs-open-all"]').count()) {
+  const link = new URL(await page.locator('[data-testid="trace-logs-open-all"]').getAttribute('href'), base).searchParams;
+  check(link.get('trace') === traceId && !!link.get('from') && !!link.get('to'), 'its logs link uses the plain id and the window');
+} else {
+  check((await page.locator('[data-testid="trace-logs-empty"]').innerText()).includes("No logs carry this trace's id"), 'a trace with no logs says so');
+}
 
 console.log('\nPROBLEMS:\n' + (problems.length ? problems.join('\n') : 'none'));
 await browser.close();
