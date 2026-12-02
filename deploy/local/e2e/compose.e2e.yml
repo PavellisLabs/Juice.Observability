@@ -126,6 +126,11 @@ services:
       dockerfile: deploy/local/e2e/Dockerfile.e2e
     environment:
       Notifications__ConsoleUrl: http://${PUBLIC_HOST:-localhost}:${E2E_API_PORT}
+      # console/e2e/notifications-admin/*.mjs: the journeys' webhook receiver is plain http on the host's private address, which the pipeline sends to
+      # only when told to, and signs with the secret named env:NOTIFICATIONS_SECRET_E2E_HOOK (the default ApiSecretEnvPrefix + E2E_HOOK). A fixed test
+      # value (lib.mjs's HOOK_SECRET default) is fine: this stack is isolated and its secrets are generated per run.
+      Notifications__Delivery__AllowHttpToAllowlisted: "true"
+      NOTIFICATIONS_SECRET_E2E_HOOK: m48-e2e-signing-secret-0123456789abcdef
       Integrations__Grafana__BaseUrl: http://${PUBLIC_HOST:-localhost}:${E2E_GRAFANA_PORT}
       # The test module's plugin sample.jobs (console/e2e/integrations.mjs): its secret, and runs close enough together to reach Failed in minutes.
       JUICE_INTEGRATION_SAMPLE_TOKEN: e2e-sample-token

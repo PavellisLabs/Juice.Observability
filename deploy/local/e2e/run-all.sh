@@ -2,7 +2,7 @@
 # The whole live end-to-end suite on a stack of its own, next to the shared one (which it never touches):
 #   deploy/local/e2e/run-all.sh                 run everything, write a summary, tear the stack down
 #   KEEP_STACK=1 deploy/local/e2e/run-all.sh    leave the stack up afterwards (the summary prints how to reach and remove it)
-#   ONLY="rule-editor modules" ...              only these journeys (the names of console/e2e/*.mjs); SKIP_DOTNET=1 skips the .NET tests
+#   ONLY="rule-editor modules" ...              only these journeys (the names of console/e2e/*.mjs; notifications-admin/<name> or notifications-admin for the four of console/e2e/notifications-admin/); SKIP_DOTNET=1 skips the .NET tests
 #   E2E_DOTNET_FULL=1 ...                       the whole test project against this stack, not only HostCollector_* and SampleService_*
 #   E2E_PROJECT=juice-obs-e2e-2 ...             the compose project name (default juice-obs-e2e; never juice-observability)
 #   API_IMAGE=<image> ...                       core 2.0 M6: platform-api runs this image (the core image, or a distribution image built from it) and the
@@ -240,12 +240,22 @@ for f in e2e/*.mjs; do
   case "$n" in lib|stack|demo-traffic|oidc-portability) continue ;; esac
   [[ " ${journeys[*]} " == *" $n "* ]] || journeys+=("$n")
 done
+# The notification pages embedded in the Console (console/e2e/notifications-admin/): named notifications-admin/<journey>.
+for f in e2e/notifications-admin/*.mjs; do
+  n="$(basename "$f" .mjs)"
+  [[ "$n" == lib ]] && continue
+  journeys+=("notifications-admin/$n")
+done
 run_oidc2=1
 if [[ -n "${ONLY:-}" ]]; then
+  all=("${journeys[@]}")
   journeys=()
   run_oidc2=0
   for n in $ONLY; do
-    if [[ "$n" == oidc-portability ]]; then run_oidc2=1; else journeys+=("$n"); fi
+    if [[ "$n" == oidc-portability ]]; then run_oidc2=1
+    elif [[ "$n" == notifications-admin ]]; then
+      for a in "${all[@]}"; do [[ "$a" == notifications-admin/* ]] && journeys+=("$a"); done
+    else journeys+=("$n"); fi
   done
 fi
 
@@ -260,10 +270,11 @@ for j in "${journeys[@]}"; do
     continue
   fi
   started=$SECONDS
-  timeout 1500 node "e2e/$j.mjs" >"$logs/$j.log" 2>&1
+  log="$logs/${j//\//-}.log"
+  timeout 1500 node "e2e/$j.mjs" >"$log" 2>&1
   code=$?
   # Strict: a journey that "skipped" (exit 0, a line "skipped: ..." in its log) has checked nothing: under the harness that is a failure.
-  if [[ $code -eq 0 && "${E2E_STRICT:-1}" == 1 ]] && grep -q "^skipped" "$logs/$j.log"; then code=skipped; fi
+  if [[ $code -eq 0 && "${E2E_STRICT:-1}" == 1 ]] && grep -q "^skipped" "$log"; then code=skipped; fi
   say "$j exit=$code ($((SECONDS-started)) s)"
   [[ $code -eq 0 ]] || fails=$((fails+1))
 done
