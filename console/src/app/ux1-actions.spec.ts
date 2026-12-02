@@ -121,14 +121,14 @@ describe('viewer controls (UX1 B)', () => {
     expect(fixture.nativeElement.querySelector('[data-testid="needs-role"]')).toBeNull();
   });
 
-  it('Silences: the form submit and End now are disabled with the reason, and nothing is posted', async () => {
+  it('Silences: a viewer gets no New form, End now is disabled with the reason beside it, and nothing is posted', async () => {
     const { fixture, calls } = await openSilences('viewer', { silences: () => of({ items: [silence('s1')], nextCursor: null }) });
-    await why(fixture);
-    expect(btn(fixture, 'silence-save').disabled).toBe(true);
+    expect(q(fixture, 'silence-form')).toBeNull();
+    expect(q(fixture, 'silence-viewer-note')!.textContent).toContain('operator or admin role');
     expect(btn(fixture, 'silence-cancel-s1').disabled).toBe(true);
-    expect(fixture.nativeElement.querySelector(`#${btn(fixture, 'silence-save').getAttribute('aria-describedby')}`)!.textContent).toContain(REASON);
-    expect(fixture.nativeElement.querySelector(`#${btn(fixture, 'silence-cancel-s1').getAttribute('aria-describedby')}`)!.textContent).toContain(REASON);
-    btn(fixture, 'silence-save').click();
+    const reason = fixture.nativeElement.querySelector(`#${btn(fixture, 'silence-cancel-s1').getAttribute('aria-describedby')}`)!;
+    expect(reason.textContent).toContain(REASON);
+    expect(reason.closest('td')).toBe(btn(fixture, 'silence-cancel-s1').closest('td'));   // in the row, next to the button
     btn(fixture, 'silence-cancel-s1').click();
     await flush(fixture);
     expect(q(fixture, 'silence-cancel-s1-confirm')).toBeNull();
@@ -277,7 +277,7 @@ describe('silence scope (UX1 B)', () => {
     const unhandled: unknown[] = [];
     config.onUnhandledError = e => unhandled.push(e);
     try {
-      const { fixture, errors } = await openSilences('viewer', {}, { rule: 'error-rate', service: 'shop' }, { tenant$: throwError(() => ({ status: 403 })) });
+      const { fixture, errors } = await openSilences('operator', {}, { rule: 'error-rate', service: 'shop' }, { tenant$: throwError(() => ({ status: 403 })) });
       await pause(60);   // an unhandled rxjs error is thrown on a timer
       await flush(fixture);
       expect(q(fixture, 'silence-scope')).not.toBeNull();
