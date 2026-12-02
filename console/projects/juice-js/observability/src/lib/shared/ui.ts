@@ -8,7 +8,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatSelectModule } from '@angular/material/select';
 import { Router } from '@angular/router';
-import { catchError, map, of } from 'rxjs';
+import { catchError, map, of, tap } from 'rxjs';
 import type { ECharts, EChartsOption } from 'echarts';
 import { ApiService } from '../core/api.service';
 import { ContextService, RANGES } from '../core/context.service';
@@ -83,6 +83,7 @@ export class KeyValueTable {
         <mat-select [value]="ctx.environment()" (valueChange)="ctx.set({ env: $event || null })">
           <mat-option value="">All</mat-option>
           @for (e of environments(); track e.id) { <mat-option [value]="e.key">{{ e.key }}</mat-option> }
+          @if (unknownEnvironment(); as unknown) { <mat-option [value]="unknown" data-testid="unknown-environment">{{ unknown }}{{ environmentsLoaded() ? ' (not seen)' : '' }}</mat-option> }
         </mat-select>
       </mat-form-field>
       <mat-form-field subscriptSizing="dynamic" class="jc-field-sm">
@@ -105,7 +106,13 @@ export class ContextBar {
   private readonly router = inject(Router);
   private readonly links = inject(ObservabilityLinks);
   protected readonly ranges = Object.keys(RANGES);
-  protected readonly environments = toSignal(this.api.environments().pipe(map(p => p.items), catchError(() => of([]))), { initialValue: [] });
+  protected readonly environmentsLoaded = signal(false);
+  protected readonly environments = toSignal(this.api.environments().pipe(map(p => p.items ?? []), tap(() => this.environmentsLoaded.set(true)), catchError(() => of([]))), { initialValue: [] });
+  /** An environment named in the address that none of the data has (a typo, a retired one): the select shows it rather than nothing, so the empty page reads as "nothing there". */
+  protected readonly unknownEnvironment = computed(() => {
+    const env = this.ctx.environment();
+    return env && !this.environments().some(e => e.key === env) ? env : null;
+  });
   protected query = '';
   protected readonly message = signal('');
 
