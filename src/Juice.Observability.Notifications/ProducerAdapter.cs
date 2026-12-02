@@ -340,8 +340,18 @@ namespace Juice.Observability.Notifications
                     }
                     catch (Exception release) when (!cancellationToken.IsCancellationRequested)
                     {
-                        // The selector succeeded: its answer stands. A savepoint that cannot be released means the connection is going; the alert's own writes fail next.
-                        logger.LogWarning(release, "Could not release the escalation selector's savepoint for alert {Alert}", alert.Id);
+                        // The selector succeeded, so its answer stands. But it may have swallowed a database error of its own, leaving the transaction aborted
+                        // (25P02): rolling back to the savepoint clears that, so the alert's writes still commit.
+                        try
+                        {
+                            await transaction.RollbackToSavepointAsync(savepoint, cancellationToken);
+                            logger.LogWarning(release, "The escalation selector left the transaction aborted for alert {Alert}; rolled back to its savepoint", alert.Id);
+                        }
+                        catch (Exception rollback)
+                        {
+                            // Neither works: the connection is gone, and the alert's own writes surface it.
+                            logger.LogWarning(rollback, "Could not release or roll back to the escalation selector's savepoint for alert {Alert}", alert.Id);
+                        }
                     }
                 }
                 if (string.IsNullOrEmpty(picked))

@@ -64,6 +64,9 @@ folder `Modules:integrations:SecretDirectory`, links resolved). Resolved values 
 not a value inside a larger encoded blob, a partial echo, or one the plugin splits or hashes, and a plugin that injects its own `ILogger<T>`
 instead of using the context's logger bypasses it. Do not give a plugin a secret you would not give its author.
 
+An integration run that is abandoned without releasing its claim (a crash, a SIGKILL after the host's stop timeout, or a host stop slower than the 5 s grace) counts as one failed
+run when its claim expires; three in a row (`FailedAfter`) make the instance Failed and fire the `integration-health` alert. A graceful stop or a lease handover releases the claim and counts nothing.
+
 **Upgrading from 1.x** (the whole upgrade, with and without the private modules, is [below](#upgrading-from-1x-to-20)). 2.0 removes the legacy webhooks, the shadow run and the migration tool on purpose, so nothing in the old
 configuration is ignored: each of these refuses the start, with a message that names the key that replaces it.
 

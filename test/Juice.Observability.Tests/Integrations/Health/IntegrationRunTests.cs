@@ -332,7 +332,7 @@ namespace Juice.Observability.Tests.Integrations.Health
         }
 
         [Fact]
-        public async Task Retaken_lease_cancels_runs_in_flight_no_outcome_written()
+        public async Task Retaken_lease_cancels_runs_in_flight_and_releases_their_claims_counting_no_failure()
         {
             await using var host = await IntegrationHealthHost.StartAsync();
             var id = await host.AddAsync();
@@ -347,7 +347,8 @@ namespace Juice.Observability.Tests.Integrations.Health
             await host.State.WhenRunsDoneAsync();
 
             // The stale run's claim was released (it is no abandoned run): no failure, and nothing left claimed. The instance being due again, the
-            // retaken pass may have run it afresh, which is a success of its own.
+            // retaken pass may have run it afresh, which is a success of its own, so this does not assert that no outcome or checkpoint exists: that the
+            // stale run writes nothing is pinned deterministically by Two_workers_lease_handover_instance_claimed_once (the token check in the write).
             var run = await host.GetAsync(id);
             Assert.Equal((IntegrationState.Enabled, 0), Shape(run));
             Assert.Null(run.RunToken);

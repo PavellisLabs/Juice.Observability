@@ -129,6 +129,40 @@ namespace Juice.Observability.Tests.M5Seams
             }
         }
 
+        /// <summary>A selector that catches its own database error and answers: the transaction is aborted all the same, and releasing the savepoint fails with 25P02.</summary>
+        private sealed class SwallowingSelector(PlatformDbContext db) : IAlertEscalationSelector
+        {
+            public async Task<string?> SelectAsync(AlertEscalationContext alert, CancellationToken ct)
+            {
+                try
+                {
+                    await db.Database.ExecuteSqlRawAsync("SELECT * FROM escalation_policies_missing_during_upgrade", ct);
+                }
+                catch (Npgsql.PostgresException)
+                {
+                }
+                return "on-call";
+            }
+        }
+
+        /// <summary>Needs the local stack (unrun until the stack is free).</summary>
+        [Fact]
+        public async Task Selector_swallowing_its_own_database_error_still_escalates_and_commits_the_notification()
+        {
+            LocalStack.RequireAvailable();
+            await using var database = await LocalStack.CreateDatabaseAsync();
+            await using var factory = Factory(database, new LogCapture(), s => s.AddScoped<IAlertEscalationSelector>(sp => new SwallowingSelector(sp.GetRequiredService<PlatformDbContext>())));
+            _ = factory.Server;
+            await PipelinePolicyAsync(factory, "on-call");
+            var (_, transition) = await FireAsync(database);
+
+            await PlanAsync(factory, database, transition);
+
+            Assert.Equal("on-call", Assert.Single(await RequestsAsync(database)).Labels[ObservabilityTypes.EscalationPolicyLabel]);
+            await using var db = database.Context();
+            Assert.NotNull((await db.AlertTransitions.SingleAsync(t => t.Id == transition, Ct)).NotificationsPlannedAt);
+        }
+
         [Fact]
         public async Task Selector_failing_a_statement_in_the_transaction_does_not_roll_the_notification_back()
         {
