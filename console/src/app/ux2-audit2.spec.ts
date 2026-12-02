@@ -246,7 +246,7 @@ describe('layout-shift: room is kept for what is still loading', () => {
 
 // ---------------------------------------------------------------- raw keys
 
-import { plainText, subjectLabel } from '../../projects/juice-js/observability/src/lib/shared/format';
+import { plainKeys, reasonText, subjectLabel } from '../../projects/juice-js/observability/src/lib/shared/format';
 
 describe('r2-raw-subject-keys: subjects and reason codes in words', () => {
   it('subjectLabel', () => {
@@ -257,10 +257,24 @@ describe('r2-raw-subject-keys: subjects and reason codes in words', () => {
     expect(subjectLabel(null)).toBe('');
   });
 
-  it('plainText rewrites keys and codes inside a sentence and leaves the rest', () => {
-    expect(plainText('error_rate_high on service:demo-shop/payments@production.')).toBe('error rate high on demo-shop/payments · production.');
-    expect(plainText('instance_quorum_unhealthy')).toBe('instance quorum unhealthy');
-    expect(plainText('Deployed v2 of the API')).toBe('Deployed v2 of the API');
+  it('reasonText rewrites keys and the known reason codes inside a sentence and leaves the rest', () => {
+    expect(reasonText('error_rate_high on service:demo-shop/payments@production.')).toBe('error rate high on demo-shop/payments · production.');
+    expect(reasonText('instance_quorum_unhealthy')).toBe('instance quorum unhealthy');
+    expect(reasonText('Deployed v2 of the API')).toBe('Deployed v2 of the API');
+    expect(reasonText('db_pool exhausted')).toBe('db_pool exhausted');   // not a reason code
+  });
+
+  it('plainKeys leaves what a person typed exactly as typed, underscores included', () => {
+    expect(plainKeys('db_pool exhausted')).toBe('db_pool exhausted');
+    expect(plainKeys('error_rate_high is my note')).toBe('error_rate_high is my note');
+    expect(plainKeys('Rule on service:shop/orders@prod')).toBe('Rule on shop/orders · prod');
+  });
+
+  it('an incident titled with underscores shows as typed in the list', async () => {
+    setup({ incidents: () => of({ items: [{ id: 'i1', title: 'db_pool exhausted', severity: 'Warning', state: 'Open', createdBy: 'e', createdAt: '2026-11-30T10:00:00Z', updatedAt: '2026-11-30T10:00:00Z', resolvedAt: null, assignee: null, assignedAt: null }], nextCursor: null }) });
+    const f = TestBed.createComponent(IncidentsPage);
+    await flush(f);
+    expect(text(f.nativeElement.querySelector('[data-testid="incidents"] tbody td a'))).toBe('db_pool exhausted');
   });
 
   it('the Alerts list shows the label, and keeps the key in the title', async () => {

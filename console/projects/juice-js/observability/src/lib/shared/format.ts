@@ -276,12 +276,21 @@ export function subjectLabel(key: string | null | undefined): string {
   return environment ? `${base} · ${environment}` : base;
 }
 
-/** Server text with its keys in words: a subject key as {@link subjectLabel}, and a reason code (`instance_quorum_unhealthy`) with spaces. */
-export function plainText(text: string | null | undefined): string {
+/** Text with the subject keys in it in words (`service:a/b@prod` is "a/b · prod"). Everything else, snake_case words a person typed included, is left exactly as it is. */
+export function plainKeys(text: string | null | undefined): string {
   if (!text) return text ?? '';
-  return text
-    .replace(/\b(?:service|host|integration|resource):[^\s,;()]*[^\s,;().]/gi, key => subjectLabel(key))
-    .replace(/\b[a-z]+(?:_[a-z]+)+\b/g, code => code.replace(/_/g, ' '));
+  return text.replace(/\b(?:service|host|integration|resource):[^\s,;()]*[^\s,;().]/gi, key => subjectLabel(key));
+}
+
+/** The machine reason codes the health and correlation evaluators write: only these are turned into words. */
+const REASON_CODES = new Set([
+  'error_rate_high', 'error_rate_elevated', 'error_rate_ok', 'instance_quorum_unhealthy', 'no_telemetry_within_grace', 'no_active_instances',
+  'insufficient_coverage', 'insufficient_evidence', 'services_unhealthy', 'memory_high', 'no_data',
+]);
+
+/** Server-written reason text: subject keys as {@link plainKeys}, and the known reason codes (`instance_quorum_unhealthy`) with spaces. Never for text a person typed. */
+export function reasonText(text: string | null | undefined): string {
+  return plainKeys(text).replace(/\b[a-z]+(?:_[a-z]+)+\b/g, code => (REASON_CODES.has(code) ? code.replace(/_/g, ' ') : code));
 }
 
 @Pipe({ name: 'jcSubject' })
@@ -291,5 +300,10 @@ export class SubjectPipe implements PipeTransform {
 
 @Pipe({ name: 'jcPlain' })
 export class PlainTextPipe implements PipeTransform {
-  transform(text: string | null | undefined) { return plainText(text); }
+  transform(text: string | null | undefined) { return plainKeys(text); }
+}
+
+@Pipe({ name: 'jcReasonText' })
+export class ReasonTextPipe implements PipeTransform {
+  transform(text: string | null | undefined) { return reasonText(text); }
 }

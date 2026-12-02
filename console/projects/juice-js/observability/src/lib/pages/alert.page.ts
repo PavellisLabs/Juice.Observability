@@ -9,7 +9,7 @@ import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { RouterLink } from '@angular/router';
 import { ApiService } from '../core/api.service';
 import { ContextService } from '../core/context.service';
-import { PlainTextPipe, ReasonPipe, SubjectPipe, TimePipe, TimeText, subjectLabel, formatValue, templateUnit } from '../shared/format';
+import { PlainTextPipe, ReasonPipe, ReasonTextPipe, SubjectPipe, TimePipe, TimeText, subjectLabel, formatValue, templateUnit } from '../shared/format';
 import { EvidenceRow, evidenceRows } from '../shared/evidence';
 import { SeverityBadge } from '../shared/severity';
 import { ConsoleRoles, NeedsRole } from '../shared/roles';
@@ -25,7 +25,7 @@ import { EvidenceSections } from '../shared/evidence-sections';
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [LinkPipe, RouterLink, SubjectPipe, PlainTextPipe, FormsModule, MatButtonModule, MatFormFieldModule, MatInputModule, MatProgressBarModule,
+  imports: [LinkPipe, RouterLink, SubjectPipe, PlainTextPipe, ReasonTextPipe, FormsModule, MatButtonModule, MatFormFieldModule, MatInputModule, MatProgressBarModule,
     ContextBar, HealthBadge, SeverityBadge, TimePipe, TimeText, ReasonPipe, ModuleSlots, EvidenceSections, LoadError, NeedsRole],
   template: `
     <jc-context-bar>
@@ -99,7 +99,7 @@ import { EvidenceSections } from '../shared/evidence-sections';
               <tr>
                 <td class="jc-nowrap">{{ i.at | jcTime: 'second' }}</td>
                 <td><strong>{{ i.title | jcPlain }}</strong>@if (i.detail) { <div class="jc-muted jc-small">{{ i.detail | jcPlain }}</div> }</td>
-                <td class="jc-small"><ul class="jc-reasons">@for (x of i.reasons; track x.code) { <li>{{ x.text | jcPlain }} <span class="jc-muted">(weight {{ x.points }})</span></li> }</ul></td>
+                <td class="jc-small"><ul class="jc-reasons">@for (x of i.reasons; track x.code) { <li>{{ x.text | jcReasonText }} <span class="jc-muted">(weight {{ x.points }})</span></li> }</ul></td>
               </tr>
             } @empty { <tr><td colspan="3" class="jc-muted">No changes or dependency health changes in the 2 hours before this alert.</td></tr> }
           </tbody></table>
