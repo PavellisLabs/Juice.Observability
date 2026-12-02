@@ -70,7 +70,7 @@ import { EvidenceSections } from '../shared/evidence-sections';
           <p class="jc-notice" data-testid="alert-silenced">Notifications are held until {{ s.endsAt | jcTime }}: “{{ s.comment }}” ({{ s.createdBy }}). The alert itself still fires and resolves.</p>
         }
         @for (i of n.incidents; track i.id) {
-          <p>In incident <a [routerLink]="['incidents', i.id] | jcLink" [queryParams]="ctx.keep()">{{ i.title }}</a> ({{ i.state }})</p>
+          <p>In incident <a class="jc-text-link" [routerLink]="['incidents', i.id] | jcLink" [queryParams]="ctx.keep()">{{ i.title }}</a> ({{ i.state }})</p>
         }
       }
       <div class="jc-grid-2">
