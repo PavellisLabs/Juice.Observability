@@ -1,5 +1,6 @@
 using Juice.Observability.Data;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace Juice.Observability.Api.Endpoints
 {
@@ -103,7 +104,7 @@ namespace Juice.Observability.Api.Endpoints
                 else
                 {
                     // "me" is the caller's own subject; a caller with none (a client's token) is assigned nothing.
-                    var subject = assignee == "me" ? IncidentAssignmentEndpoints.SubjectOf(http.User) : assignee;
+                    var subject = assignee == "me" ? IncidentAssignmentEndpoints.SubjectOf(http.User, http.RequestServices.GetRequiredService<IOptions<AuthOptions>>().Value) : assignee;
                     query = subject is null ? query.Where(_ => false) : query.Where(i => i.AssigneeSubject == subject);
                 }
             }
