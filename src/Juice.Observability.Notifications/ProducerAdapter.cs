@@ -313,7 +313,6 @@ namespace Juice.Observability.Notifications
                 {
                     picked = await _selector.SelectAsync(new AlertEscalationContext(alert.Id, rule.Key, alert.Severity.ToString(), context.Environment, alert.SubjectKey,
                         Labels(rule, alert, context, NotificationPlan.Firing)), cancellationToken);
-                    if (transaction is not null) await transaction.ReleaseSavepointAsync(savepoint, cancellationToken);
                 }
                 catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
                 {
@@ -332,6 +331,18 @@ namespace Juice.Observability.Notifications
                         }
                     }
                     return null;
+                }
+                if (transaction is not null)
+                {
+                    try
+                    {
+                        await transaction.ReleaseSavepointAsync(savepoint, cancellationToken);
+                    }
+                    catch (Exception release) when (!cancellationToken.IsCancellationRequested)
+                    {
+                        // The selector succeeded: its answer stands. A savepoint that cannot be released means the connection is going; the alert's own writes fail next.
+                        logger.LogWarning(release, "Could not release the escalation selector's savepoint for alert {Alert}", alert.Id);
+                    }
                 }
                 if (string.IsNullOrEmpty(picked))
                 {

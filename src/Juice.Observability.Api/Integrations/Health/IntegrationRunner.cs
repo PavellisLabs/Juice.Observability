@@ -31,17 +31,19 @@ namespace Juice.Observability.Api.Integrations.Health
             var version = seen.Version;
             if (seen.RunToken is not null)
             {
-                // Due with a claim still on it: the run before this one ended with no outcome recorded (the host died, or the write failed past its
-                // fallback), and it would be claimed again every RunTimeout without anything showing. It counts as a failed run in a row, so it goes
-                // Degraded and then Failed, which the integration-health alert fires on; and it backs off like any failing instance.
+                // Due with a claim still on it: the run before this one was never released (a graceful stop, a lost lease or a cancelled run release
+                // theirs, see ReleaseAsync) and recorded no outcome: the host died or hung, or the write failed past its fallback. It would be claimed
+                // again every RunTimeout without anything showing. It counts as one failed run in a row (Degraded, then Failed, which the
+                // integration-health alert fires on) and the instance backs off like any failing one: it is NOT run now, so the count and the runs
+                // metric are this claim's alone and the next, ordinary claim starts from the incremented failures.
                 var decision = IntegrationOutcomes.Decide(new CollectionOutcome(CollectionResult.Failed, IntegrationFailure.Internal), seen.ConsecutiveFailures, Options.FailedAfter);
-                var later = until + IntegrationBackoff.Delay(decision, TimeSpan.FromSeconds(seen.IntervalSeconds), Options.MaxBackoff, 0);
+                var later = clock.GetUtcNow() + IntegrationBackoff.Delay(decision, TimeSpan.FromSeconds(seen.IntervalSeconds), Options.MaxBackoff, 0);
                 var failures = decision.Failures;
                 var newState = decision.State;
                 var reason = $"The previous run recorded no outcome, {failures} in a row";
                 var stale = await db.Instances.Where(i => i.Id == id && i.NextRunAt == nextRunAt && i.Version == version && Active.Contains(i.State))
                     .ExecuteUpdateAsync(s => s
-                        .SetProperty(i => i.RunToken, (Guid?)token)
+                        .SetProperty(i => i.RunToken, (Guid?)null)
                         .SetProperty(i => i.NextRunAt, (DateTimeOffset?)later)
                         .SetProperty(i => i.State, newState)
                         .SetProperty(i => i.StateReason, reason)
@@ -55,11 +57,35 @@ namespace Juice.Observability.Api.Integrations.Health
                     logger.LogWarning("Integration {Plugin} instance {Instance}: the previous run recorded no outcome ({Failures} in a row, now {State})",
                         seen.PluginKey, id.ToString("N"), failures, newState);
                 }
-                return stale == 1 ? token : null;
+                return null;
             }
             var rows = await db.Instances.Where(i => i.Id == id && i.NextRunAt == nextRunAt && i.Version == version && Active.Contains(i.State))
                 .ExecuteUpdateAsync(s => s.SetProperty(i => i.RunToken, (Guid?)token).SetProperty(i => i.NextRunAt, (DateTimeOffset?)until), ct);
             return rows == 1 ? token : null;
+        }
+
+        /// <summary>
+        /// Gives the claim back without an outcome: a run that was stopped (the host stopping, the lease lost or taken again, the run cancelled) was not
+        /// abandoned, so it is no failure. Only the claim of this token is cleared, and the instance is due now. Written with its own short timeout,
+        /// since the token of the run is cancelled by then.
+        /// </summary>
+        public async Task ReleaseAsync(IntegrationInstance instance, Guid token)
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            try
+            {
+                await using var scope = scopes.CreateAsyncScope();
+                var db = scope.ServiceProvider.GetRequiredService<IntegrationsDbContext>();
+                var id = instance.Id;
+                var now = clock.GetUtcNow();
+                await db.Instances.Where(i => i.Id == id && i.RunToken == token)
+                    .ExecuteUpdateAsync(s => s.SetProperty(i => i.RunToken, (Guid?)null).SetProperty(i => i.NextRunAt, (DateTimeOffset?)now), timeout.Token);
+            }
+            catch (Exception e) when (e is not OutOfMemoryException)
+            {
+                // Not released: the claim expires, and counts as an abandoned run.
+                logger.LogWarning(e, "Integration {Plugin} instance {Instance}: the claim of a stopped run could not be released", instance.PluginKey, instance.Id.ToString("N"));
+            }
         }
 
         /// <summary>Runs the claimed instance and writes its outcome. Returns false when nothing was written (the lease was lost, or the claim no longer held).</summary>

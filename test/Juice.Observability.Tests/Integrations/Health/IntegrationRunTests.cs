@@ -184,24 +184,47 @@ namespace Juice.Observability.Tests.Integrations.Health
             Assert.True(run.NextRunAt > DateTimeOffset.UtcNow.AddMinutes(4), "backed off, not due again at once");
         }
 
+        /// <summary>A claim taken and never released or recorded (the host died or hung): after its time, the next claim counts it as one failed run and backs off.</summary>
+        private static async Task<Guid?> ClaimAsync(IntegrationHealthHost host, Guid id)
+        {
+            await using var scope = host.Services.CreateAsyncScope();
+            return await scope.ServiceProvider.GetRequiredService<IntegrationRunner>().ClaimAsync(await host.GetAsync(id), Ct);
+        }
+
         [Fact]
-        public async Task Runs_that_keep_recording_no_outcome_make_the_instance_failed_and_the_alert_fires()
+        public async Task A_claim_that_expired_unreleased_counts_one_failure_degrades_and_backs_off()
         {
             await using var host = await IntegrationHealthHost.StartAsync(Settings(failedAfter: 3));
             var id = await host.AddAsync();
-            await host.UpdateAsync(id, i => { i.RunToken = Guid.NewGuid(); i.ConsecutiveFailures = 2; });   // a claim that expired with no outcome
-            var seen = await host.GetAsync(id);
+            Assert.NotNull(await ClaimAsync(host, id));   // the run that then crashed
+            await host.MakeDueAsync(id);                  // its claim expired
 
-            await using (var scope = host.Services.CreateAsyncScope())
+            Assert.Null(await ClaimAsync(host, id));      // counted, and not run now: the next claim starts clean
+
+            var run = await host.GetAsync(id);
+            Assert.Equal((IntegrationState.Degraded, 1), Shape(run));
+            Assert.Null(run.RunToken);
+            Assert.Equal(("Failed", "Internal"), (run.LastOutcome, run.LastFailure));
+            Assert.Contains("no outcome", run.StateReason);
+            Assert.True(run.NextRunAt > DateTimeOffset.UtcNow.AddMinutes(4), "backed off");
+        }
+
+        [Fact]
+        public async Task Three_crashes_in_a_row_make_the_instance_failed_and_the_alert_fires()
+        {
+            await using var host = await IntegrationHealthHost.StartAsync(Settings(failedAfter: 3));
+            var id = await host.AddAsync();
+            for (var crash = 1; crash <= 3; crash++)
             {
-                Assert.NotNull(await scope.ServiceProvider.GetRequiredService<IntegrationRunner>().ClaimAsync(seen, Ct));
+                await host.MakeDueAsync(id);
+                Assert.NotNull(await ClaimAsync(host, id));
+                await host.MakeDueAsync(id);
+                Assert.Null(await ClaimAsync(host, id));
+                Assert.Equal(crash, (await host.GetAsync(id)).ConsecutiveFailures);
             }
-            await host.OnePassAsync();   // reconciles the alerts with what the claim left
-
-            var claimed = await host.GetAsync(id);
-            Assert.Equal((IntegrationState.Failed, 3), Shape(claimed));
-            Assert.Contains("no outcome", claimed.StateReason);
-            Assert.NotNull(claimed.RunToken);
+            await host.OnePassAsync();   // backed off, so not run: the pass only reconciles the alerts
+            var failed = await host.GetAsync(id);
+            Assert.Equal(IntegrationState.Failed, failed.State);
             var alert = Assert.Single(await host.AlertsAsync());
             Assert.Equal((AlertState.Firing, IntegrationHealthRule.SubjectKey(id)), (alert.State, alert.SubjectKey));
         }
@@ -260,7 +283,7 @@ namespace Juice.Observability.Tests.Integrations.Health
             Assert.Null(second);
 
             // The first worker's run outlives its claim: the claim expired, and another replica took the instance.
-            await host.MakeDueAsync(id);
+            await runner.ReleaseAsync(seenByBoth, first!.Value);   // a stopped run gives its claim back, and is not a failure
             var other = await runner.ClaimAsync(await host.GetAsync(id), Ct);
             Assert.NotNull(other);
             Assert.NotEqual(first, other);
@@ -269,8 +292,8 @@ namespace Juice.Observability.Tests.Integrations.Health
             Assert.False(await runner.RunAsync(seenByBoth, first!.Value, CancellationToken.None));
             var held = await host.GetAsync(id);
             Assert.Equal(other, held.RunToken);
-            // The expired claim itself counted as a failed run (it recorded no outcome), but the stale run wrote nothing of its own.
-            Assert.Equal(("Failed", "Internal", IntegrationState.Degraded), (held.LastOutcome, held.LastFailure, held.State));
+            Assert.Null(held.LastOutcome);
+            Assert.Equal((IntegrationState.Enabled, 0), Shape(held));
             Assert.Empty(await host.CheckpointsAsync(id));
             // The current one is accepted.
             Assert.True(await runner.RunAsync(held, other!.Value, CancellationToken.None));
@@ -299,6 +322,13 @@ namespace Juice.Observability.Tests.Integrations.Health
             Assert.Equal(IntegrationState.Enabled, run.State);
             Assert.Empty(await host.CheckpointsAsync(id));
             Assert.False(host.State.HasRuns);
+            // The stopped run gave its claim back: no failure, and the instance is due now.
+            Assert.Null(run.RunToken);
+            Assert.Equal(0, run.ConsecutiveFailures);
+            Assert.True(run.NextRunAt <= DateTimeOffset.UtcNow);
+            host.Control.CollectDelay = TimeSpan.Zero;
+            await host.PassAsync();
+            Assert.Equal("Succeeded", (await host.GetAsync(id)).LastOutcome);
         }
 
         [Fact]
@@ -316,8 +346,12 @@ namespace Juice.Observability.Tests.Integrations.Health
             await first;
             await host.State.WhenRunsDoneAsync();
 
-            Assert.Null((await host.GetAsync(id)).LastOutcome);
-            Assert.Empty(await host.CheckpointsAsync(id));
+            // The stale run's claim was released (it is no abandoned run): no failure, and nothing left claimed. The instance being due again, the
+            // retaken pass may have run it afresh, which is a success of its own.
+            var run = await host.GetAsync(id);
+            Assert.Equal((IntegrationState.Enabled, 0), Shape(run));
+            Assert.Null(run.RunToken);
+            Assert.NotEqual("Failed", run.LastOutcome);
         }
 
         // The tests that read the worker pulse (a long run's pass times) are in IntegrationWorkerPulseTests: that state is the process's, so they run alone.
