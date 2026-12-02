@@ -179,14 +179,18 @@ export async function fireAlert(run, service = `svc-${run}`) {
 
 // ─── The browser ──────────────────────────────────────────────────────────
 
-import { signIn as platformSignIn } from '../lib.mjs';
+import { signIn as platformSignIn, isHubTransportError } from '../lib.mjs';
 export { launch, steps, expect, finish } from '../lib.mjs';
 
 /**
  * A page signed in as `user`, at `path`. Page errors go to `problems`, failed calls to `refused` (a journey that expects some sorts them).
  */
 export async function signIn(browser, user, problems, refused, path = pages) {
-  const page = await platformSignIn(browser, user, problems, e => refused.push(e));
+  // The inbox hub's negotiate is aborted when the journey navigates mid-request (SignalR logs "Failed to fetch" and retries): the core journeys
+  // (platform.mjs) set it aside with the same filter; any other console error or refused call still counts. What was set aside is page.hubNoise.
+  const hubNoise = [];
+  const page = await platformSignIn(browser, user, problems, e => (isHubTransportError(e) ? hubNoise : refused).push(e));
+  page.hubNoise = hubNoise;
   if (path !== '/') await page.goto(`${base}${path}`);
   return page;
 }

@@ -32,7 +32,10 @@ try {
     await alice.waitForURL(u => u.pathname.startsWith(`${pages}/tenants/`), { timeout: 15000 });
     // Its items, open or closed (a closed group's are in the page, hidden).
     const menu = await alice.locator('juice-expandable-menu', { hasText: 'Alert notifications' }).first().evaluate(e => e.textContent);
-    for (const label of ['Deliveries', 'Routes', 'Integrations', 'Types', 'Settings']) expect(menu.includes(label), `the menu group lists ${label}`);
+    // The labels the shipped menu has (src/app/modules/menu.snapshot.json, the group "Alert notifications"): "Delivery channels" is the page once called Integrations.
+    for (const label of ['Overview', 'Deliveries', 'Notifications', 'Correlations', 'Storms', 'Delivery channels', 'Routes', 'Mutes', 'Destination allowlist', 'Types', 'Settings'])
+      expect(menu.includes(label), `the menu group lists ${label}`);
+    expect(!menu.includes('Integrations'), 'the menu group no longer lists Integrations (it is Delivery channels)');
     expect(!menu.includes('Subscribers') && !menu.includes('Groups'), 'the menu group has no people pages (embedded)');
     expect(!menu.includes('Escalation policies'), 'the menu group has no escalation policy page (the escalation module adds it)');
   });
