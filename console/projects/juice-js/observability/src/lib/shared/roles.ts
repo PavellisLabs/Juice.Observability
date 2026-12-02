@@ -33,7 +33,8 @@ export class ConsoleRoles {
   // Eager: the answer comes from the token, which no input or signal of this component announces.
   changeDetection: ChangeDetectionStrategy.Eager,
   // The id names the reason span only: the host must not repeat it (two elements with one id make aria-describedby ambiguous).
-  host: { '[attr.id]': 'null' },
+  // The `role` input must not stay behind as an HTML role="operator" attribute: an invalid ARIA role (axe aria-roles). Pro templates use the input too.
+  host: { '[attr.id]': 'null', '[attr.role]': 'null' },
   template: `@if (!roles.has(role())) { <span class="jc-needs-role" [attr.id]="id()" data-testid="needs-role">{{ roles.reason(role()) }}</span> }`,
 })
 export class NeedsRole {
