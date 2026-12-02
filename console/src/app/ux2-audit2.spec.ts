@@ -311,7 +311,10 @@ describe('r2-platform-internal and r2-select-clipped', () => {
     await flush(f);
     const field = f.nativeElement.querySelector('mat-select[name="severity"]')!.closest('mat-form-field')!;
     expect(field.classList.contains('jc-field-md')).toBe(true);
-    expect(f.nativeElement.querySelector('mat-option')).toBeNull();   // options are in the overlay; the label is the select's value text
+    // The default option's text is what the closed select shows.
+    await flush(f);
+    expect(text(f.nativeElement.querySelector('mat-select[name="severity"]'))).toBe('From its alerts');
+    expect(text(f.nativeElement.querySelector('mat-select[name="severity"]'))).not.toContain('worst');
   });
 });
 
@@ -330,7 +333,7 @@ describe('r2-unknown-env-blank: an environment the data does not have', () => {
 
   it('the select shows an unknown value with a note, instead of an empty select', async () => {
     const f = await open('prodution');
-    expect(text(f.nativeElement.querySelector('mat-select'))).toContain('prodution (not seen)');
+    expect(text(f.nativeElement.querySelector('mat-select'))).toContain('prodution (not in this list)');
   });
 
   it('a known environment has no extra option', async () => {
