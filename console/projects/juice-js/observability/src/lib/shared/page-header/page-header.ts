@@ -12,6 +12,7 @@ export interface PageCrumb { label: string; link?: readonly unknown[] | string }
   selector: 'jc-page-header',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RouterLink],
+  host: { '[attr.title]': 'null' },   // the input is named like the HTML attribute: a static title="…" must not stay on the host as a native tooltip
   template: `<header class="jc-page-header">
     @for (c of crumbs(); track $index) {
       @if (c.link) { <a class="jc-crumb" [routerLink]="$any(c.link)">{{ c.label }}</a> } @else { <span class="jc-crumb">{{ c.label }}</span> }

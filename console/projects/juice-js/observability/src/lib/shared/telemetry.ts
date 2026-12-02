@@ -233,6 +233,7 @@ export class MetricExplorer {
  */
 @Component({
   selector: 'jc-instance-metric',
+  host: { '[attr.title]': 'null' },
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [Chart],
   template: `<jc-chart [title]="title()" [series]="[{ name: name(), points: points() }]" [format]="format()" [marks]="marks()" />`,

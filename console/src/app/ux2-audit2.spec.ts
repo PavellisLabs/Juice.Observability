@@ -5,6 +5,10 @@ import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { EMPTY, Observable, Subject, of } from 'rxjs';
 import { ApiService, OBSERVABILITY_CAN_ADMIN, OBSERVABILITY_CAN_OPERATE, OBSERVABILITY_OPTIONS } from '@juice-js/observability';
 import { AlertsPage } from '../../projects/juice-js/observability/src/lib/pages/alerts.page';
+import { Component } from '@angular/core';
+import { PageHeader } from '../../projects/juice-js/observability/src/lib/shared/page-header/page-header';
+import { Chart } from '../../projects/juice-js/observability/src/lib/shared/ui';
+import { InstanceMetric } from '../../projects/juice-js/observability/src/lib/shared/telemetry';
 import { IncidentsPage } from '../../projects/juice-js/observability/src/lib/pages/incidents.page';
 import { TopologyPage } from '../../projects/juice-js/observability/src/lib/pages/topology.page';
 import { ContextService } from '../../projects/juice-js/observability/src/lib/core/context.service';
@@ -145,5 +149,29 @@ describe('r2-incident-title-required: the New incident title', () => {
     await submit(f);
     expect(created).toEqual([]);
     expect(f.nativeElement.querySelector('jc-field-error [data-field="title"]')).not.toBeNull();
+  });
+});
+
+// ---------------------------------------------------------------- host attributes
+
+describe('inputs named like an HTML attribute leave no attribute on the host', () => {
+  @Component({
+    imports: [PageHeader, Chart, InstanceMetric],
+    template: `<jc-page-header title="Dependencies" /><jc-chart title="Latency" /><jc-instance-metric title="CPU" name="cpu" instanceId="i" from="2026-12-01T10:00:00Z" to="2026-12-01T11:00:00Z" />`,
+  })
+  class Host { }
+
+  it('jc-page-header, jc-chart and jc-instance-metric have no title attribute (no duplicate native tooltip)', async () => {
+    vi.stubGlobal('ResizeObserver', class { observe() { /* none */ } unobserve() { /* none */ } disconnect() { /* none */ } });
+    setup({});
+    const f = TestBed.createComponent(Host);
+    await flush(f);
+    for (const tag of ['jc-page-header', 'jc-chart', 'jc-instance-metric']) {
+      const el = f.nativeElement.querySelector(tag) as HTMLElement;
+      expect(el, tag).not.toBeNull();
+      expect(el.hasAttribute('title'), tag).toBe(false);
+    }
+    expect(text(f.nativeElement.querySelector('h1'))).toBe('Dependencies');
+    expect(text(f.nativeElement.querySelector('jc-chart .jc-chart-title'))).toBe('Latency');
   });
 });
