@@ -8,6 +8,7 @@ import {
   BUILTIN_MODULES, CORE_CONSOLE_MODULES, FALLBACK_MODULES, InstalledModules, ModuleMenuService, ObservabilityConsoleModule, installed, menusFromManifests,
   evidenceLink, observabilityModuleRoutes, provideJuiceObservability, provideObservabilityModules,
 } from '@juice-js/observability';
+import { ModulesUnavailablePage } from '../../../projects/juice-js/observability/src/lib/modules/modules-unavailable.page';
 import { NotFoundPage, PING_LIBRARY, PING_SERVER, StubPage, flat, settle, stubbed } from './testing';
 
 const MODULES_URL = '/api/v1/modules';
@@ -93,7 +94,6 @@ describe('Module routes and the installed modules (core 2.0 M3, E7)', () => {
     const modules = TestBed.inject(InstalledModules);
     expect(await go('/ping', { status: 500 })).toBe('ping');   // the Couldn't load page, not Not found
     expect(modules.state()).toBe('failed');
-    expect(modules.state()).toBe('failed');
     expect([...modules.names()]).toEqual(['core']);
     // the same navigation asked once; the core's pages still work
     expect(await go('/services')).toBe('services');
@@ -136,6 +136,32 @@ describe('Module routes and the installed modules (core 2.0 M3, E7)', () => {
     await retry;
     await router.navigateByUrl('/integrations', { onSameUrlNavigation: 'reload' });
     await settle(1);
+    expect(modules.state()).toBe('loaded');
+    expect(unavailable()).toBe(false);
+  });
+
+  it('the page Retry button asks /modules once when it fails again, and opens the module page when it answers', async () => {
+    const { go, http, router, unavailable } = setup(true);
+    const modules = TestBed.inject(InstalledModules);
+    expect(await go('/integrations', { status: 500 })).toBe('integrations');
+    expect(unavailable()).toBe(true);
+    const page = TestBed.createComponent(ModulesUnavailablePage);
+    page.detectChanges();
+    const retry = () => (page.nativeElement.querySelector('[data-testid="load-error-retry"]') as HTMLButtonElement).click();
+    // Retry, and it fails again: one request, no second one from a same-address navigation
+    retry();
+    await settle(3);
+    http.expectOne(MODULES_URL).flush({}, { status: 500, statusText: 'error' });
+    await settle(4);
+    http.expectNone(MODULES_URL);
+    expect(modules.state()).toBe('failed');
+    expect(router.url).toBe('/integrations');
+    // Retry, and it answers: the module page opens, with no further request
+    retry();
+    await settle(3);
+    http.expectOne(MODULES_URL).flush(WITH_PING);
+    await settle(4);
+    http.expectNone(MODULES_URL);
     expect(modules.state()).toBe('loaded');
     expect(unavailable()).toBe(false);
   });
