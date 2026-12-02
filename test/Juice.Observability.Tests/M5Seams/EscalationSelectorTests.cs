@@ -119,6 +119,34 @@ namespace Juice.Observability.Tests.M5Seams
             Assert.Contains(logs.At(LogLevel.Warning), e => e.Message.Contains("ghost-policy", StringComparison.Ordinal) && e.Message.Contains(alert.ToString(), StringComparison.Ordinal));
         }
 
+        /// <summary>A selector that reads through the alert's own connection and transaction: its failing statement aborts it (25P02), so the alert's writes need a savepoint round the call.</summary>
+        private sealed class PoisoningSelector(PlatformDbContext db) : IAlertEscalationSelector
+        {
+            public async Task<string?> SelectAsync(AlertEscalationContext alert, CancellationToken ct)
+            {
+                await db.Database.ExecuteSqlRawAsync("SELECT * FROM escalation_policies_missing_during_upgrade", ct);
+                return null;
+            }
+        }
+
+        [Fact]
+        public async Task Selector_failing_a_statement_in_the_transaction_does_not_roll_the_notification_back()
+        {
+            LocalStack.RequireAvailable();
+            await using var database = await LocalStack.CreateDatabaseAsync();
+            var logs = new LogCapture();
+            await using var factory = Factory(database, logs, s => s.AddScoped<IAlertEscalationSelector>(sp => new PoisoningSelector(sp.GetRequiredService<PlatformDbContext>())));
+            _ = factory.Server;
+            var (_, transition) = await FireAsync(database);
+
+            await PlanAsync(factory, database, transition);
+
+            Assert.False(Assert.Single(await RequestsAsync(database)).Labels.ContainsKey(ObservabilityTypes.EscalationPolicyLabel));
+            await using var db = database.Context();
+            Assert.NotNull((await db.AlertTransitions.SingleAsync(t => t.Id == transition, Ct)).NotificationsPlannedAt);
+            Assert.Contains(logs.At(LogLevel.Error), e => e.Message.Contains("selector failed", StringComparison.Ordinal));
+        }
+
         [Fact]
         public async Task Selector_failing_or_absent_the_alert_still_goes_out_unescalated()
         {

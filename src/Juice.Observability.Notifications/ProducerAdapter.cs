@@ -304,15 +304,33 @@ namespace Juice.Observability.Notifications
             if (_selector is not null)
             {
                 string? picked;
+                // The selector may read through this context (a module's does, on the same connection and transaction as the alert's writes): a
+                // statement of its that fails aborts the transaction (25P02) unless it ran behind a savepoint, and the alert would roll back with it.
+                var transaction = db.Database.CurrentTransaction;
+                const string savepoint = "escalation_selector";
+                if (transaction is not null) await transaction.CreateSavepointAsync(savepoint, cancellationToken);
                 try
                 {
                     picked = await _selector.SelectAsync(new AlertEscalationContext(alert.Id, rule.Key, alert.Severity.ToString(), context.Environment, alert.SubjectKey,
                         Labels(rule, alert, context, NotificationPlan.Firing)), cancellationToken);
+                    if (transaction is not null) await transaction.ReleaseSavepointAsync(savepoint, cancellationToken);
                 }
                 catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
                 {
                     // An alert is never held back by its selector: it goes out without escalating.
                     logger.LogError(ex, "The escalation selector failed for alert {Alert}; it is sent without escalating", alert.Id);
+                    if (transaction is not null)
+                    {
+                        try
+                        {
+                            await transaction.RollbackToSavepointAsync(savepoint, cancellationToken);
+                        }
+                        catch (Exception rollback)
+                        {
+                            // The failure was not the selector's alone (the connection is gone): the alert's own writes fail next, as they would.
+                            logger.LogWarning(rollback, "Could not roll back to the escalation selector's savepoint for alert {Alert}", alert.Id);
+                        }
+                    }
                     return null;
                 }
                 if (string.IsNullOrEmpty(picked))
