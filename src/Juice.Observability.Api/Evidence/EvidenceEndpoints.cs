@@ -54,8 +54,9 @@ namespace Juice.Observability.Api.Evidence
             {
                 return Problem(StatusCodes.Status404NotFound, "Resource not found", "No such resource.");
             }
-            // Unchanged: an unknown environment is a 404 for a service only; a non-service resource never checked it.
-            if (isService && environmentId is { } environment && !await db.Environments.AsNoTracking().AnyAsync(e => e.TenantId == tenantId && e.Id == environment, ct))
+            // The environment is checked for every target (W-36): an id that isn't this tenant's answers as an unknown one, and the contributors
+            // only ever see a value the core has read.
+            if (environmentId is { } environment && !await db.Environments.AsNoTracking().AnyAsync(e => e.TenantId == tenantId && e.Id == environment, ct))
             {
                 return Problem(StatusCodes.Status404NotFound, "Environment not found", "No such environment.");
             }
