@@ -33,13 +33,13 @@ const SHOWN = 10;
 
     @if (health.error()) {
       <section class="jc-card"><jc-load-error what="service health" [detail]="error()" (retry)="health.reload()" /></section>
-    } @else if (health.hasValue()) {
-      <section aria-labelledby="jc-health-title">
+    } @else if (health.hasValue() || health.isLoading()) {
+      <section aria-labelledby="jc-health-title" [attr.aria-busy]="health.hasValue() ? null : 'true'">
         <h2 id="jc-health-title" class="jc-small jc-muted" data-testid="service-health-title">Service health</h2>
         <div class="jc-tiles">
           @for (s of order; track s) {
             <a class="jc-card jc-tile" [routerLink]="['services'] | jcLink" [queryParams]="ctx.keep({ state: s })">
-              <jc-health [state]="s" /><strong>{{ counts()[s] ?? 0 }}</strong><span class="jc-muted">services</span>
+              <jc-health [state]="s" /><strong>{{ health.hasValue() ? (counts()[s] ?? 0) : '–' }}</strong><span class="jc-muted">services</span>
             </a>
           }
         </div>
@@ -53,7 +53,9 @@ const SHOWN = 10;
       </div>
       @if (alerts.error()) {
         <jc-load-error what="firing alerts" [detail]="alertsError()" (retry)="alerts.reload()" />
-      } @else if (alerts.hasValue()) {
+      } @else if (!alerts.hasValue()) {
+        <div class="jc-reserve-rows" aria-hidden="true"></div>
+      } @else {
         @for (a of firingShown(); track a.id) {
           <div class="jc-list-row">
             <jc-severity [severity]="a.severity" />
@@ -69,6 +71,9 @@ const SHOWN = 10;
       }
     </section>
 
+    @if (!health.hasValue() && !health.error()) {
+      <section class="jc-card" aria-hidden="true"><h2>Services needing attention</h2><div class="jc-reserve-rows"></div></section>
+    }
     @if (health.hasValue()) {
     <section class="jc-card">
       <h2>Services needing attention @if (attention().length) { <span class="jc-muted">({{ attention().length }})</span> }</h2>

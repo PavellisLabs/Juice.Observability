@@ -6,6 +6,7 @@ import { EMPTY, Observable, Subject, of } from 'rxjs';
 import { ApiService, OBSERVABILITY_CAN_ADMIN, OBSERVABILITY_CAN_OPERATE, OBSERVABILITY_OPTIONS } from '@juice-js/observability';
 import { AlertsPage } from '../../projects/juice-js/observability/src/lib/pages/alerts.page';
 import { Component } from '@angular/core';
+import { OverviewPage } from '../../projects/juice-js/observability/src/lib/pages/overview.page';
 import { ServicePage } from '../../projects/juice-js/observability/src/lib/pages/service.page';
 import { PageHeader } from '../../projects/juice-js/observability/src/lib/shared/page-header/page-header';
 import { Chart } from '../../projects/juice-js/observability/src/lib/shared/ui';
@@ -27,6 +28,8 @@ type Fx = { nativeElement: HTMLElement; whenStable(): Promise<unknown>; detectCh
 type Role = 'viewer' | 'operator' | 'admin';
 
 const flush = async (f: Fx) => { f.detectChanges(); await f.whenStable(); f.detectChanges(); };
+/** One render and a short wait: for a page whose request is still pending (whenStable would wait for it). */
+const tick = async (f: Fx) => { f.detectChanges(); await new Promise(r => setTimeout(r, 20)); f.detectChanges(); };
 const q = (f: Fx, testid: string) => f.nativeElement.querySelector(`[data-testid="${testid}"]`) as HTMLElement | null;
 const all = (f: Fx, selector: string) => Array.from(f.nativeElement.querySelectorAll(selector)) as HTMLElement[];
 const text = (el: Element | null | undefined) => (el?.textContent ?? '').replace(/\s+/g, ' ').trim();
@@ -199,5 +202,42 @@ describe('service: empty table headers and the link in the health reason', () =>
     for (const th of heads) expect(text(th), th.outerHTML).not.toBe('');
     expect(text(heads[heads.length - 1])).toBe('Links');
     expect(heads[heads.length - 1].querySelector('.jc-sr-only')).not.toBeNull();
+  });
+});
+
+// ---------------------------------------------------------------- layout shift
+
+describe('layout-shift: room is kept for what is still loading', () => {
+  it('Overview: the four health tiles, the alerts rows and the attention card have their room before the data arrives', async () => {
+    const health = new Subject<unknown>();
+    setup({ health: () => health, allAlerts: () => new Subject() });
+    const f = TestBed.createComponent(OverviewPage);
+    await tick(f);
+    const tiles = all(f, '.jc-tile strong').map(e => text(e));
+    expect(tiles.length).toBeGreaterThanOrEqual(4);
+    expect(new Set(tiles)).toEqual(new Set(['–']));
+    expect(all(f, '.jc-reserve-rows').length).toBe(2);   // firing alerts, services needing attention
+    expect(text(f.nativeElement)).not.toContain('Nothing firing');
+    health.next({ items: [{ subjectType: 'service', subjectId: 's1', subjectName: 'orders', environment: 'production', state: 'Healthy', stale: false, reasons: [], since: '2026-12-01T09:00:00Z' }], nextCursor: null });
+    health.complete();
+    await tick(f);
+    expect(all(f, '.jc-tile strong').map(e => text(e)).filter(t => t === '1').length).toBe(1);
+    expect(all(f, '.jc-tile strong').map(e => text(e))).not.toContain('–');
+  });
+
+  it('Service: three chart-sized placeholders stand where the charts will be, and give way to them', async () => {
+    const stats = new Subject<unknown>();
+    setup({ resource: () => of(SERVICE), topology: () => of({ environment: null, truncated: false, nodes: [], edges: [] }), serviceStats: () => stats, allAlerts: () => new Subject() });
+    const f = TestBed.createComponent(ServicePage);
+    f.componentRef.setInput('id', 's1');
+    await tick(f);
+    expect(all(f, '[data-testid="stats-placeholder"] .jc-chart.jc-skeleton').length).toBe(3);
+    expect(f.nativeElement.querySelector('jc-chart')).toBeNull();
+    expect(all(f, '[data-testid="service-alerts"] .jc-reserve-rows').length).toBe(1);
+    stats.next({ stepSeconds: 60, points: [] });
+    stats.complete();
+    await tick(f);
+    expect(q(f, 'stats-placeholder')).toBeNull();
+    expect(all(f, 'jc-chart').length).toBe(3);
   });
 });

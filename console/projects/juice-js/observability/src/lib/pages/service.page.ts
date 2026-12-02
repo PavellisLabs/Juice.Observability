@@ -91,7 +91,7 @@ const TABS = ['overview', 'operations', 'dependencies', 'traces', 'logs', 'metri
               <span class="jc-muted">fired <jc-time [at]="a.firedAt" mode="relative" /></span>
             </div>
           } @empty { <p class="jc-muted">No firing alerts.</p> }
-        } @else if (alerts.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
+        } @else { <div class="jc-reserve-rows" aria-hidden="true"></div> }
       </section>
 
       <p><a mat-stroked-button [routerLink]="['timeline'] | jcLink" [queryParams]="ctx.keep({ service: id() })" data-testid="service-timeline">Timeline</a></p>

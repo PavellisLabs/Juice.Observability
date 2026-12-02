@@ -56,7 +56,7 @@ export function formatRate(perSecond: number | null | undefined): string {
   imports: [DecimalPipe, LoadError],
   template: `
     @if (!hidden()) {
-      <section class="jc-card jc-platform" aria-labelledby="jc-platform-title">
+      <section class="jc-card jc-platform" [class.jc-platform-loading]="!o() && !error()" aria-labelledby="jc-platform-title">
         <div class="jc-row">
           <h2 id="jc-platform-title">Platform</h2>
           @if (o(); as o) {
