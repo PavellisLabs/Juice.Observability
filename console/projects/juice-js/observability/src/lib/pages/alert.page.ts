@@ -40,6 +40,7 @@ import { EvidenceSections } from '../shared/evidence-sections';
         <strong>{{ d.alert.state }}</strong>
         <span [attr.title]="d.alert.subjectKey">{{ d.alert.subjectKey | jcSubject }}</span>
         @if (d.alert.noData) { <span class="jc-muted">no data at the last evaluation: state kept</span> }
+        <div class="jc-summary-actions" data-testid="alert-actions">
         @if (d.alert.subjectType === 'service' && d.alert.subjectId) {
           <a mat-flat-button [routerLink]="['services', d.alert.subjectId] | jcLink" [queryParams]="investigate(d.alert.environment)">Investigate</a>
           <a mat-stroked-button [routerLink]="['services', d.alert.subjectId] | jcLink" [queryParams]="investigate(d.alert.environment, { tab: 'traces', status: 'error' })">Error traces</a>
@@ -62,6 +63,7 @@ import { EvidenceSections } from '../shared/evidence-sections';
             <jc-needs-role role="operator" [id]="'alert-needs-role'" />
           }
         }
+        </div>
       </div>
       @if (notifications.value(); as n) {
         @for (s of n.silences; track s.id) {

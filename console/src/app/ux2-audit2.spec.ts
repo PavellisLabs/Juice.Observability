@@ -6,6 +6,7 @@ import { EMPTY, Observable, Subject, of } from 'rxjs';
 import { ApiService, OBSERVABILITY_CAN_ADMIN, OBSERVABILITY_CAN_OPERATE, OBSERVABILITY_OPTIONS } from '@juice-js/observability';
 import { AlertsPage } from '../../projects/juice-js/observability/src/lib/pages/alerts.page';
 import { Component } from '@angular/core';
+import { AlertPage } from '../../projects/juice-js/observability/src/lib/pages/alert.page';
 import { OverviewPage } from '../../projects/juice-js/observability/src/lib/pages/overview.page';
 import { ServicePage } from '../../projects/juice-js/observability/src/lib/pages/service.page';
 import { PageHeader } from '../../projects/juice-js/observability/src/lib/shared/page-header/page-header';
@@ -312,5 +313,19 @@ describe('r2-unknown-env-blank: an environment the data does not have', () => {
     const f = await open('production');
     expect(text(f.nativeElement.querySelector('mat-select'))).toBe('production');
     expect(q(f, 'unknown-environment')).toBeNull();
+  });
+});
+
+describe('r2-alert-actions-wrap: the alert actions are one wrapping group', () => {
+  it('Investigate, Error traces, Open an incident and Silence this share a group', async () => {
+    const detail = { alert: { id: 'a1', rule: 'r', subjectKey: 'service:shop@prod', subjectType: 'service', subjectId: 's1', environment: 'prod', severity: 'Warning', state: 'Firing',
+      lastEvaluatedAt: '2026-11-29T01:00:00Z', lastValue: null, noData: false, acknowledgedAt: null, acknowledgedBy: null }, evidence: {}, acknowledgeComment: null, history: [], subjectHealth: [], links: [] };
+    setup({ alert: () => of(detail) });
+    const f = TestBed.createComponent(AlertPage);
+    f.componentRef.setInput('id', 'a1');
+    await flush(f);
+    const group = q(f, 'alert-actions')!;
+    expect(group.classList.contains('jc-summary-actions')).toBe(true);
+    expect(all(f, '[data-testid="alert-actions"] > a').map(a => text(a))).toEqual(['Investigate', 'Error traces', 'Open an incident', 'Silence this']);
   });
 });
