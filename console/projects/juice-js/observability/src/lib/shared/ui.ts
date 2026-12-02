@@ -83,7 +83,7 @@ export class KeyValueTable {
         <mat-select [value]="ctx.environment()" (valueChange)="ctx.set({ env: $event || null })">
           <mat-option value="">All</mat-option>
           @for (e of environments(); track e.id) { <mat-option [value]="e.key">{{ e.key }}</mat-option> }
-          @if (unknownEnvironment(); as unknown) { <mat-option [value]="unknown" data-testid="unknown-environment">{{ unknown }}{{ environmentsLoaded() ? ' (not seen)' : '' }}</mat-option> }
+          @if (unknownEnvironment(); as unknown) { <mat-option [value]="unknown" data-testid="unknown-environment">{{ unknown }}{{ environmentsLoaded() ? ' (not in this list)' : '' }}</mat-option> }
         </mat-select>
       </mat-form-field>
       <mat-form-field subscriptSizing="dynamic" class="jc-field-sm">
