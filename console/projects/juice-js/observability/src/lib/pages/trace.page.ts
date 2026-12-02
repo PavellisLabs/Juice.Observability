@@ -63,7 +63,7 @@ const UsageMetrics = [
         <span>{{ t.spans.length }} spans · {{ services().length }} services</span>
         @if (errors() > 0) { <span class="jc-badge jc-health-unhealthy">{{ errors() }} failed</span> }
         <button mat-button (click)="showErrorsOnly.set(!showErrorsOnly())">{{ showErrorsOnly() ? 'Show all spans' : 'Error paths only' }}</button>
-        <button mat-button type="button" data-testid="trace-logs-toggle" [attr.aria-expanded]="showLogs()" (click)="showLogs.set(!showLogs())">Logs</button>
+        <button mat-button type="button" data-testid="trace-logs-toggle" aria-controls="jc-trace-logs" [attr.aria-expanded]="showLogs()" (click)="showLogs.set(!showLogs())">Logs</button>
         <button mat-button [attr.aria-expanded]="showUsage()" (click)="toggleUsage()">Resource usage</button>
         @if (auditLink(); as link) {
           @if ('route' in link) { <a mat-button [routerLink]="link.route" data-testid="audit-link">Audit records ↗</a> }
@@ -74,7 +74,7 @@ const UsageMetrics = [
       <div class="jc-legend">@for (s of services(); track s) { <span><i [style.background]="color(s)"></i>{{ s }}</span> }</div>
 
       @if (showLogs()) {
-        <section class="jc-card jc-trace-logs" aria-label="Logs of this trace" data-testid="trace-logs">
+        <section id="jc-trace-logs" class="jc-card jc-trace-logs" aria-label="Logs of this trace" data-testid="trace-logs">
           @if (logs.isLoading()) { <mat-progress-bar class="jc-loading-bar" mode="indeterminate" /> }
           @if (logs.error()) { <jc-load-error what="the logs of this trace" [detail]="logsError()" (retry)="logs.reload()" /> }
           @else if (logs.hasValue()) {
@@ -84,14 +84,16 @@ const UsageMetrics = [
               <table class="jc-table jc-logs">
                 <thead><tr><th>Time</th><th>Service</th><th>Severity</th><th>Span</th><th>Message</th></tr></thead>
                 <tbody>
-                  @for (l of logRows(); track $index) {
-                    <tr data-testid="trace-log-row" [class.jc-selected]="!!l.spanId && l.spanId === selectedId()" [attr.tabindex]="spanOf(l.spanId) ? 0 : null"
-                        [class.jc-clickable]="!!spanOf(l.spanId)" (click)="selectLog(l.spanId)" (keydown.enter)="selectLog(l.spanId)">
-                      <td class="jc-nowrap"><jc-time [at]="l.timestamp" precision="millisecond" /></td>
-                      <td class="jc-nowrap"><i class="jc-dot" [style.background]="color(l.service)"></i> {{ l.service }}</td>
-                      <td><span class="jc-badge" [class]="severityClass(l.severityNumber)">{{ l.severity || l.severityNumber }}</span></td>
-                      <td class="jc-nowrap">{{ spanOf(l.spanId)?.name ?? '—' }}</td>
-                      <td class="jc-log-msg" [attr.title]="l.body">{{ l.body }}@if (l.bodyTruncated) {…}</td>
+                  @for (r of logView(); track $index) {
+                    <tr data-testid="trace-log-row" [class.jc-selected]="!!r.span && r.span.spanId === selectedId()" [class.jc-clickable]="!!r.span" (click)="selectLog(r.span)">
+                      <td class="jc-nowrap"><jc-time [at]="r.log.timestamp" precision="millisecond" /></td>
+                      <td class="jc-nowrap"><i class="jc-dot" [style.background]="color(r.log.service)"></i> {{ r.log.service }}</td>
+                      <td><span class="jc-badge" [class]="severityClass(r.log.severityNumber)">{{ r.log.severity || r.log.severityNumber }}</span></td>
+                      <td class="jc-nowrap">
+                        @if (r.span) { <button type="button" class="jc-link-button" data-testid="trace-log-span" [attr.aria-pressed]="r.span.spanId === selectedId()"
+                          (click)="selectLog(r.span); $event.stopPropagation()">{{ r.span.name }}</button> } @else { — }
+                      </td>
+                      <td class="jc-log-msg" [attr.title]="r.log.body">{{ r.log.body }}@if (r.log.bodyTruncated) {…}</td>
                     </tr>
                   }
                 </tbody>
@@ -255,8 +257,10 @@ export class TracePage {
   /** Oldest first, so the lines read as the trace ran. */
   protected readonly logRows = computed(() => [...(this.logs.value()?.items ?? [])].sort((a, b) => preciseTime(a.timestamp) - preciseTime(b.timestamp)));
   protected readonly severityClass = logSeverityClass;
-  protected spanOf(spanId: string | null | undefined) { return spanId ? this.spans().find(s => s.spanId === spanId) ?? null : null; }
-  protected selectLog(spanId: string | null | undefined) { if (this.spanOf(spanId)) this.select(spanId!); }
+  private readonly spanById = computed(() => new Map(this.spans().map(s => [s.spanId, s] as const)));
+  /** Each record with its span, looked up once. */
+  protected readonly logView = computed(() => this.logRows().map(log => ({ log, span: (log.spanId ? this.spanById().get(log.spanId) : undefined) ?? null })));
+  protected selectLog(span: Span | null) { if (span) this.select(span.spanId); }
   /** The instances that served this trace, in the order they joined it. */
   private readonly allInstances = computed(() => {
     const byId = new Map<string, { id: string; name: string; service: string }>();

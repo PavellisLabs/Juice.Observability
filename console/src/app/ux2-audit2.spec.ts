@@ -409,6 +409,22 @@ describe('trace logs inline', () => {
     expect(select).toHaveBeenCalledWith('c');
   });
 
+  it('the span cell is a real button (Enter and Space work natively), one click selects once, and the toggle controls the section', async () => {
+    const { f } = await open(() => of({ items: [logRec('x', '2026-11-30T10:00:00.110Z', 'c'), logRec('orphan', '2026-11-30T10:00:00.120Z', null)], truncated: false, nextCursor: null }));
+    await toggle(f);
+    const select = vi.spyOn(f.componentInstance as unknown as { select(id: string | null): void }, 'select').mockImplementation(() => undefined);
+    const buttons = all(f, '[data-testid="trace-log-span"]') as HTMLButtonElement[];
+    expect(buttons.length).toBe(1);   // the record with no span has none
+    expect(buttons[0].tagName).toBe('BUTTON');
+    expect(buttons[0].type).toBe('button');
+    expect(text(buttons[0])).toBe('charge');
+    buttons[0].click();
+    expect(select).toHaveBeenCalledTimes(1);
+    expect(select).toHaveBeenCalledWith('c');
+    const toggleButton = q(f, 'trace-logs-toggle')!;
+    expect(q(f, 'trace-logs')!.id).toBe(toggleButton.getAttribute('aria-controls'));
+  });
+
   it('more records than the cap: the newest are shown, the footer says "newest", and the link opens Logs over the same window', async () => {
     // The API returns newest first, so a capped page is the newest ones; they are shown oldest first.
     const newestFirst = Array.from({ length: 200 }, (_, i) => logRec(`m${i}`, new Date(Date.parse('2026-11-30T10:00:00.100Z') + (199 - i) * 10).toISOString(), 'c'));
