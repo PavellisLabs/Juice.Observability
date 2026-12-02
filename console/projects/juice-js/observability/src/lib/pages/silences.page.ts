@@ -38,6 +38,9 @@ import { ContextBar } from '../shared/ui';
     @if (silences.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
     @if (silences.error()) { <jc-load-error what="silences" [detail]="error()" (retry)="silences.reload()" /> }
 
+    @if (!roles.has('operator')) {
+      <p class="jc-muted" data-testid="silence-viewer-note">Creating a silence needs the operator or admin role. Existing silences are listed below.</p>
+    } @else {
     <section class="jc-card">
       <h2>New</h2>
       <form class="jc-form jc-form-grid" data-testid="silence-form" (ngSubmit)="create()" novalidate>
@@ -77,8 +80,8 @@ import { ContextBar } from '../shared/ui';
         </div>
       </form>
     </section>
+    }
 
-    <jc-needs-role role="operator" [id]="'silences-needs-role'" />
     <table class="jc-table" data-testid="silences">
       <thead><tr><th>Why</th><th>Holds</th><th>When</th><th>Holding</th><th>By</th><th><span class="jc-sr-only">Actions</span></th></tr></thead>
       <tbody>
@@ -92,7 +95,8 @@ import { ContextBar } from '../shared/ui';
             <td class="jc-row-actions">
               @if (!s.cancelledAt && !over(s)) {
                 <jc-confirm label="End now" question="End this silence now?" [testid]="'silence-cancel-' + s.id" [busy]="ending().includes(s.id)"
-                  [disabled]="!roles.has('operator')" [describedBy]="roles.has('operator') ? null : 'silences-needs-role'" (confirmed)="cancel(s)" />
+                  [disabled]="!roles.has('operator')" [describedBy]="roles.has('operator') ? null : 'silence-cancel-needs-role-' + s.id" (confirmed)="cancel(s)" />
+                <jc-needs-role role="operator" [id]="'silence-cancel-needs-role-' + s.id" />
               }
             </td>
           </tr>
