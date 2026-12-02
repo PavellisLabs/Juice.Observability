@@ -8,9 +8,11 @@ import { PING_LIBRARY, PING_SERVER, StubPage, entry, flat, server } from './test
 
 /**
  * Plain data, as the snapshot is: undefined members drop out. The `canDisplay` guards (notifications-admin 0.2.0-alpha.76 puts its menu
- * guard on every item) are classes, not snapshot data, so they are dropped too.
+ * guard on every item) are classes, not snapshot data, so they are dropped too. `activePaths` (layout 2.5, set by notifications-admin 0.2.0-alpha.85
+ * on its own entries so the go/ redirect keeps the right entry lit) belongs to that package's menu, not to the frozen Console snapshot: it is
+ * dropped here and asserted on its own below.
  */
-const withoutGuards = (key: string, value: unknown) => (key === 'canDisplay' ? undefined : value);
+const withoutGuards = (key: string, value: unknown) => (key === 'canDisplay' || key === 'activePaths' ? undefined : value);
 const plain = (menus: Menus) => JSON.parse(JSON.stringify(menus, withoutGuards));
 /** The old static menu is frozen: pages added since (Integrations) are in the manifests only, so the snapshot is compared without them. */
 const legacy = (menus: Menus) => menus.map(m => (m.children ? { ...m, children: m.children.filter(c => c.id !== 'integrations') } : m));
@@ -32,6 +34,12 @@ describe('Console menu from manifests (core 2.0 M3, E7)', () => {
     expect(plain(observabilityMenus('/observability/', 5))).toEqual(plain(legacy(snapshot.mounted as Menus)));
     // the core no longer has an Automation group or an Approvals entry: the agents module's manifest adds them
     expect(flat(build()).some(m => m.id === 'approvals' || m.id === 'agents' || m.id === 'observability-automation')).toBe(false);
+  });
+
+  it('notifications_entries_keep_active_paths (menu)', () => {
+    // the entries that go through /go/ redirects stay lit on the page they land on: notifications-admin supplies the patterns, the Console passes them through
+    const deliveries = flat(build(BUILTIN_MODULES, CORE_CONSOLE_MODULES, { alertNotifications: notifications() })).find(m => m.id === 'notifications-admin-deliveries') as { activePaths?: string[] } | undefined;
+    expect(deliveries?.activePaths?.length).toBeGreaterThan(0);
   });
 
   it('core_only_no_dead_links (menu)', () => {
