@@ -5,8 +5,10 @@ import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { RouterLink } from '@angular/router';
 import { LoadError } from '../shared/load-error';
 import { ApiService } from '../core/api.service';
+import { Alert } from '../core/models';
 import { ContextService } from '../core/context.service';
-import { TimeText } from '../shared/format';
+import { TimeText, formatValue, templateUnit } from '../shared/format';
+import { apiResource } from '../shared/resource';
 import { SeverityBadge } from '../shared/severity';
 import { ContextBar } from '../shared/ui';
 import { cursorList } from '../shared/paging';
@@ -33,7 +35,7 @@ import { loadErrorText, problemText } from '../shared/telemetry';
             <td><a [routerLink]="['alerts', a.id] | jcLink" [queryParams]="ctx.keep()">{{ a.rule }}</a></td>
             <td>{{ a.subjectKey }}</td>
             <td>{{ a.state }}@if (a.noData) { <span class="jc-muted" title="The last evaluation had too few samples; the state is kept"> · no data</span> }</td>
-            <td>{{ a.lastValue ?? '—' }}</td>
+            <td>{{ value(a) }}</td>
             <td><jc-time [at]="a.firedAt" mode="relative" /></td>
             <td>{{ a.acknowledgedBy ?? '—' }}</td>
           </tr>
@@ -57,6 +59,14 @@ export class AlertsPage {
   readonly state = input<string>();
   protected readonly alerts = cursorList(
     () => ({ state: this.state() ?? 'firing', environment: this.ctx.environment() }), params => params, q => this.api.alerts(q));
+  /** The rules, to know each alert's template and so the unit of its value; without them a value is still rounded to 3 significant digits. */
+  private readonly rules = apiResource({ stream: () => this.api.rules() });
+  private readonly templates = computed(() => {
+    const map = new Map<string, string>();
+    for (const rule of this.rules.value()?.items ?? []) { map.set(rule.key, rule.template); map.set(rule.name, rule.template); }
+    return map;
+  });
+  protected value(a: Alert): string { return formatValue(a.lastValue, templateUnit(this.templates().get(a.rule) ?? '')); }
   protected readonly error = computed(() => loadErrorText(this.alerts.first.error()));
   protected readonly moreError = computed(() => problemText(this.alerts.moreError()));
 }
