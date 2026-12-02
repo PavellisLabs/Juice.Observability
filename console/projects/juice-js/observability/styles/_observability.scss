@@ -232,7 +232,10 @@ $_fg-lift: 90%;
     tr.jc-selected td { background: var(--jc-select); } }
   .jc-bar { display: inline-block; height: 6px; border-radius: var(--jc-radius-sm); background: var(--jc-accent); opacity: .5; margin-right: 6px; max-width: 80px; vertical-align: middle; }
   .jc-envs { display: flex; flex-wrap: wrap; gap: 4px 12px; }
-  .jc-body { margin: 0; white-space: pre-wrap; word-break: break-word; font-family: 'JetBrains Mono', Consolas, monospace; font-size: var(--jc-font-sm); max-height: 8em; overflow: hidden; }   // clipped, not a scroll box a keyboard can't reach; the whole body is in the title and the Logs record
+  .jc-body { margin: 0; white-space: pre-wrap; word-break: break-word; font-family: 'JetBrains Mono', Consolas, monospace; font-size: var(--jc-font-sm); overflow-wrap: anywhere; }
+  // A long message shows a few lines until its Show more is pressed (jc-log-body); never an inner scroll box. Clipped by line-clamp, the text is still all there to select and copy.
+  .jc-body.jc-body-clamped { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
+  .jc-body + .jc-link-button { font-size: var(--jc-font-sm); margin-top: 2px; }
   .jc-kv { width: 100%; border-collapse: collapse; font-size: var(--jc-font-sm);
     th { text-align: left; color: var(--jc-muted); font-weight: 400; padding: 3px 8px 3px 0; vertical-align: top; width: 38%; word-break: break-all; }
     td { padding: 3px 0; word-break: break-word; font-family: 'JetBrains Mono', Consolas, monospace; } }
@@ -300,7 +303,7 @@ $_fg-lift: 90%;
   .jc-skeleton { background: color-mix(in srgb, var(--jc-border) 40%, var(--jc-surface)); }
   .jc-reserve-rows { min-height: 48px; }
   .jc-trace-logs { overflow-x: auto; }
-  .jc-trace-logs .jc-log-msg { max-width: 60ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .jc-trace-logs .jc-log-msg { max-width: 60ch; min-width: 20ch; }
   .jc-trace-logs tr.jc-clickable { cursor: pointer; }
   // A real button that reads as a link: Enter and Space work natively.
   .jc-link-button { background: none; border: 0; padding: 0; font: inherit; color: var(--jc-accent); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }

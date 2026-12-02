@@ -12,6 +12,7 @@ import { ContextService, MAX_SEARCH_MS } from '../core/context.service';
 import { DurationPipe, TimeText, formatUnit } from './format';
 import { cursorList } from './paging';
 import { LoadError } from './load-error';
+import { LogBody } from './log-body';
 import { Chart, withGaps } from './ui';
 
 /** Shows a request's failure as a short line instead of a broken page. */
@@ -104,7 +105,7 @@ export class TraceTable {
 @Component({
   selector: 'jc-log-table',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [LinkPipe, RouterLink, TimeText, MatProgressBarModule, MatButtonModule, LoadError],
+  imports: [LinkPipe, RouterLink, TimeText, MatProgressBarModule, MatButtonModule, LoadError, LogBody],
   template: `
     @if (logs.first.isLoading()) { <mat-progress-bar class="jc-loading-bar" mode="indeterminate" /> }
     @if (logs.first.error()) { <jc-load-error what="logs" [detail]="error()" (retry)="logs.first.reload()" /> }
@@ -119,7 +120,7 @@ export class TraceTable {
                 <td class="jc-nowrap"><jc-time [at]="l.timestamp" precision="millisecond" /></td>
                 <td><span class="jc-badge" [class]="severityClass(l.severityNumber)">{{ l.severity || l.severityNumber }}</span></td>
                 @if (!compact()) { <td class="jc-nowrap">{{ l.service }}@if (l.instance) {<div class="jc-muted jc-small">{{ l.instance }}</div>}</td> }
-                <td><pre class="jc-body" [attr.title]="l.body">{{ l.body }}@if (l.bodyTruncated) {…}</pre></td>
+                <td><jc-log-body [body]="l.body" [truncated]="l.bodyTruncated" /></td>
                 @if (!compact()) { <td class="jc-nowrap">
                   @if (l.traceId) {
                     <a [routerLink]="['traces', l.traceId] | jcLink" [queryParams]="ctx.keep(l.spanId ? { span: l.spanId } : {})">{{ l.spanId ? 'span' : 'trace' }} ↗</a>
