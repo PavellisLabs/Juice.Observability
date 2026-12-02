@@ -301,6 +301,8 @@ $_fg-lift: 90%;
   .jc-trace-logs { overflow-x: auto; }
   .jc-trace-logs .jc-log-msg { max-width: 60ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .jc-trace-logs tr.jc-clickable { cursor: pointer; }
+  // A real button that reads as a link: Enter and Space work natively.
+  .jc-link-button { background: none; border: 0; padding: 0; font: inherit; color: var(--jc-accent); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
   .jc-trace-logs tr.jc-selected { background: var(--jc-select); }
   .jc-platform-head { justify-content: flex-start; flex-wrap: wrap; gap: 8px 12px; }
   .jc-platform.jc-platform-loading { min-height: 360px; }
