@@ -163,6 +163,28 @@ namespace Juice.Observability.Tests.Integrations.Instances
             }
         }
 
+        [Theory]
+        [InlineData(496)]
+        [InlineData(497)]
+        [InlineData(498)]
+        [InlineData(499)]
+        [InlineData(500)]
+        public void Scrubber_cut_never_leaves_a_lone_surrogate(int emojiAt)
+        {
+            var text = new string('a', emojiAt) + "😀😀tail";
+            var cleaned = IntegrationScrubber.Clean(text, [])!;
+            Assert.True(cleaned.Length <= IntegrationScrubber.MaxText);
+            Assert.EndsWith("…", cleaned, StringComparison.Ordinal);
+            for (var i = 0; i < cleaned.Length; i++)
+            {
+                Assert.False(char.IsHighSurrogate(cleaned[i]) && (i + 1 >= cleaned.Length || !char.IsLowSurrogate(cleaned[i + 1])), $"lone high surrogate at {i}");
+                Assert.False(char.IsLowSurrogate(cleaned[i]) && (i == 0 || !char.IsHighSurrogate(cleaned[i - 1])), $"lone low surrogate at {i}");
+            }
+            _ = new System.Text.UTF8Encoding(false, true).GetBytes(cleaned);   // what the database driver does: strict
+            var cut = IntegrationScrubber.Cut(text, emojiAt + 1);
+            _ = new System.Text.UTF8Encoding(false, true).GetBytes(cut);
+        }
+
         [Fact]
         public void Scrubber_removes_every_secret_value()
         {

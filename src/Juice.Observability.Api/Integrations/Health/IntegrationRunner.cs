@@ -29,6 +29,34 @@ namespace Juice.Observability.Api.Integrations.Health
             var id = seen.Id;
             var nextRunAt = seen.NextRunAt;
             var version = seen.Version;
+            if (seen.RunToken is not null)
+            {
+                // Due with a claim still on it: the run before this one ended with no outcome recorded (the host died, or the write failed past its
+                // fallback), and it would be claimed again every RunTimeout without anything showing. It counts as a failed run in a row, so it goes
+                // Degraded and then Failed, which the integration-health alert fires on; and it backs off like any failing instance.
+                var decision = IntegrationOutcomes.Decide(new CollectionOutcome(CollectionResult.Failed, IntegrationFailure.Internal), seen.ConsecutiveFailures, Options.FailedAfter);
+                var later = until + IntegrationBackoff.Delay(decision, TimeSpan.FromSeconds(seen.IntervalSeconds), Options.MaxBackoff, 0);
+                var failures = decision.Failures;
+                var newState = decision.State;
+                var reason = $"The previous run recorded no outcome, {failures} in a row";
+                var stale = await db.Instances.Where(i => i.Id == id && i.NextRunAt == nextRunAt && i.Version == version && Active.Contains(i.State))
+                    .ExecuteUpdateAsync(s => s
+                        .SetProperty(i => i.RunToken, (Guid?)token)
+                        .SetProperty(i => i.NextRunAt, (DateTimeOffset?)later)
+                        .SetProperty(i => i.State, newState)
+                        .SetProperty(i => i.StateReason, reason)
+                        .SetProperty(i => i.ConsecutiveFailures, failures)
+                        .SetProperty(i => i.LastOutcome, nameof(CollectionResult.Failed))
+                        .SetProperty(i => i.LastFailure, nameof(IntegrationFailure.Internal))
+                        .SetProperty(i => i.LastFailureDetail, "The run ended without recording an outcome"), ct);
+                if (stale == 1)
+                {
+                    state.Run(seen.PluginKey, id, "failed", IntegrationFailure.Internal);
+                    logger.LogWarning("Integration {Plugin} instance {Instance}: the previous run recorded no outcome ({Failures} in a row, now {State})",
+                        seen.PluginKey, id.ToString("N"), failures, newState);
+                }
+                return stale == 1 ? token : null;
+            }
             var rows = await db.Instances.Where(i => i.Id == id && i.NextRunAt == nextRunAt && i.Version == version && Active.Contains(i.State))
                 .ExecuteUpdateAsync(s => s.SetProperty(i => i.RunToken, (Guid?)token).SetProperty(i => i.NextRunAt, (DateTimeOffset?)until), ct);
             return rows == 1 ? token : null;
@@ -62,7 +90,24 @@ namespace Juice.Observability.Api.Integrations.Health
                 await using var read = scopes.CreateAsyncScope();
                 entities = await RefResolver.ResolveAsync(read.ServiceProvider.GetRequiredService<PlatformDbContext>(), instance.TenantId, batch, leaseLost);
             }
-            var (written, counts, changes) = await WriteAsync(instance, token, decision, detail, pending, batch, entities, now, now + delay, leaseLost);
+            bool written;
+            RefCommitCounts counts;
+            ChangeCommitCounts changes;
+            try
+            {
+                (written, counts, changes) = await WriteAsync(instance, token, decision, detail, pending, batch, entities, now, now + delay, leaseLost);
+            }
+            catch (Exception e) when (e is not OperationCanceledException && e is not OutOfMemoryException && !leaseLost.IsCancellationRequested)
+            {
+                // The outcome could not be stored (a value the database refuses, a sink batch that fails): the claim would stay and the instance would be
+                // run again every RunTimeout, never failing. A bare Failed/Internal outcome under the same claim takes it out of that loop; what the run
+                // collected (checkpoints, sink batches) is dropped, as for any failed run. If this write fails too, the next claim counts the expiry.
+                logger.LogError(e, "Integration {Plugin} instance {Instance}: the outcome could not be recorded; recording the run as failed", instance.PluginKey, instance.Id.ToString("N"));
+                decision = IntegrationOutcomes.Decide(new CollectionOutcome(CollectionResult.Failed, IntegrationFailure.Internal), instance.ConsecutiveFailures, Options.FailedAfter);
+                delay = IntegrationBackoff.Delay(decision, TimeSpan.FromSeconds(instance.IntervalSeconds), Options.MaxBackoff, 0);
+                (written, counts, changes) = await WriteAsync(instance, token, decision, null, new Dictionary<string, IntegrationCheckpoint>(), SinkBatch.Empty, ResolvedEntities.None,
+                    now, now + delay, leaseLost);
+            }
             if (written)
             {
                 state.SinkWrite(instance.PluginKey, instance.Id, RunSinks.RefsSink, "committed", counts.Refs);

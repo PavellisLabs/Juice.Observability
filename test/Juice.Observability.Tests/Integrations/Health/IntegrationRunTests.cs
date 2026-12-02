@@ -148,6 +148,64 @@ namespace Juice.Observability.Tests.Integrations.Health
             Assert.DoesNotContain(IntegrationHealthHost.Canary, run.LastFailureDetail + run.StateReason);
         }
 
+        [Fact]
+        public async Task Detail_with_an_emoji_at_the_cap_is_recorded_not_looped()
+        {
+            await using var host = await IntegrationHealthHost.StartAsync();
+            var id = await host.AddAsync();
+            host.Control.Result = CollectionResult.Failed;
+            host.Control.Failure = IntegrationFailure.Remote;
+            host.Control.Detail = new string('a', 498) + "😀 and more";
+
+            await host.PassAsync();
+
+            var run = await host.GetAsync(id);
+            Assert.Null(run.RunToken);
+            Assert.Equal((IntegrationState.Degraded, 1), Shape(run));
+            Assert.Equal("Remote", run.LastFailure);
+            Assert.StartsWith(new string('a', 498), run.LastFailureDetail);
+        }
+
+        [Fact]
+        public async Task An_outcome_that_cannot_be_stored_is_recorded_as_failed_and_the_instance_leaves_the_loop()
+        {
+            await using var host = await IntegrationHealthHost.StartAsync();
+            var id = await host.AddAsync();
+            host.Control.Result = CollectionResult.Failed;
+            host.Control.Failure = IntegrationFailure.Remote;
+            host.Control.Detail = "bad \0 text";   // PostgreSQL text refuses NUL: the outcome write throws
+
+            await host.PassAsync();
+
+            var run = await host.GetAsync(id);
+            Assert.Null(run.RunToken);   // the claim is released, not left to expire and be taken again
+            Assert.Equal((IntegrationState.Degraded, 1), Shape(run));
+            Assert.Equal(("Failed", "Internal", null), (run.LastOutcome, run.LastFailure, run.LastFailureDetail));
+            Assert.True(run.NextRunAt > DateTimeOffset.UtcNow.AddMinutes(4), "backed off, not due again at once");
+        }
+
+        [Fact]
+        public async Task Runs_that_keep_recording_no_outcome_make_the_instance_failed_and_the_alert_fires()
+        {
+            await using var host = await IntegrationHealthHost.StartAsync(Settings(failedAfter: 3));
+            var id = await host.AddAsync();
+            await host.UpdateAsync(id, i => { i.RunToken = Guid.NewGuid(); i.ConsecutiveFailures = 2; });   // a claim that expired with no outcome
+            var seen = await host.GetAsync(id);
+
+            await using (var scope = host.Services.CreateAsyncScope())
+            {
+                Assert.NotNull(await scope.ServiceProvider.GetRequiredService<IntegrationRunner>().ClaimAsync(seen, Ct));
+            }
+            await host.OnePassAsync();   // reconciles the alerts with what the claim left
+
+            var claimed = await host.GetAsync(id);
+            Assert.Equal((IntegrationState.Failed, 3), Shape(claimed));
+            Assert.Contains("no outcome", claimed.StateReason);
+            Assert.NotNull(claimed.RunToken);
+            var alert = Assert.Single(await host.AlertsAsync());
+            Assert.Equal((AlertState.Firing, IntegrationHealthRule.SubjectKey(id)), (alert.State, alert.SubjectKey));
+        }
+
         // ─── Races ────────────────────────────────────────────────────────────
 
         [Fact]
@@ -211,7 +269,8 @@ namespace Juice.Observability.Tests.Integrations.Health
             Assert.False(await runner.RunAsync(seenByBoth, first!.Value, CancellationToken.None));
             var held = await host.GetAsync(id);
             Assert.Equal(other, held.RunToken);
-            Assert.Null(held.LastOutcome);
+            // The expired claim itself counted as a failed run (it recorded no outcome), but the stale run wrote nothing of its own.
+            Assert.Equal(("Failed", "Internal", IntegrationState.Degraded), (held.LastOutcome, held.LastFailure, held.State));
             Assert.Empty(await host.CheckpointsAsync(id));
             // The current one is accepted.
             Assert.True(await runner.RunAsync(held, other!.Value, CancellationToken.None));

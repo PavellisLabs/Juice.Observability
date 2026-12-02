@@ -98,8 +98,22 @@ namespace Juice.Observability.Api.Integrations
         public static string? Clean(string? text, IEnumerable<string> secretValues, int max = MaxText)
         {
             var scrubbed = Scrub(text, secretValues);
-            return scrubbed is { } s && s.Length > max ? string.Concat(s.AsSpan(0, max - 1), "…") : scrubbed;
+            if (scrubbed is not { } s || s.Length <= max)
+            {
+                return scrubbed;
+            }
+            // On a code-point boundary: a cut between the halves of a surrogate pair leaves a lone surrogate, which PostgreSQL's strict UTF-8 refuses.
+            var keep = max - 1;
+            if (keep > 0 && char.IsHighSurrogate(s[keep - 1]))
+            {
+                keep--;
+            }
+            return string.Concat(s.AsSpan(0, keep), "…");
         }
+
+        /// <summary>The first <paramref name="max"/> chars of <paramref name="text"/>, never ending inside a surrogate pair.</summary>
+        public static string Cut(string text, int max)
+            => text.Length <= max ? text : text.Substring(0, max > 0 && char.IsHighSurrogate(text[max - 1]) ? max - 1 : max);
 
         private static IEnumerable<string> Forms(string value)
         {
