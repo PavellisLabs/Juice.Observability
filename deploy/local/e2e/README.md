@@ -21,6 +21,16 @@ Keycloak's), runs the journey, then recreates `platform-api` again without them 
 `ONLY=oidc-portability` runs just this phase. A restart of one container inside the run was judged less fragile than a separate stack or mode: it reuses the
 built image and the database, and the other journeys have finished by then.
 
+## The embedded notification pages (`notifications-admin/*`)
+
+The four journeys in `console/e2e/notifications-admin/` (`configure`, `deliveries`, `no-access`, `secrets`) run after the others, named
+`notifications-admin/<name>` (`ONLY="notifications-admin/no-access"`, or `ONLY=notifications-admin` for all four; their logs are `notifications-admin-<name>.log`).
+They cover the Notifications pages embedded in the Console: the core's own `/notifications/api/v1/access`, the viewer/operator/admin mapping from the core's
+roles, the Alerts › Notifications menu, a signed webhook delivery from a real alert, and secret scoping. They need the embedded pipeline (the release image has it),
+not the test module `sample`, so they are not in `core-host-only.txt`. `compose.e2e.yml` gives `platform-api` `Notifications__Delivery__AllowHttpToAllowlisted=true`
+and `NOTIFICATIONS_SECRET_E2E_HOOK` (the journeys' signing secret, a fixed test value: the stack is isolated). The journeys' webhook receiver binds the host's
+private IPv4 address and the container reaches it over the LAN; on Linux CI that may need `extra_hosts: ["host.docker.internal:host-gateway"]` (unverified).
+
 ## Results
 
 The stack folder is deleted at teardown, so the run copies its logs, `summary.txt` and the .NET test trx (`dotnet-test.trx`) to

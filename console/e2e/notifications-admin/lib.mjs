@@ -2,17 +2,16 @@
 // notification pipeline. They are the Notifications Console's 4c journeys (deliveries, configure, secrets, no-access) run as the
 // platform's own roles: alice (admin) configures, erin (operator) reads and retries, victor (viewer) sees nothing.
 //
-// The host: BASE (default http://localhost:5180), the pipeline in `new` (Notifications:Pipeline=new), Notifications:Delivery:
-// AllowHttpToAllowlisted=true (the receiver is plain HTTP on this machine), its tenant TENANT (default the platform tenant of
-// deploy/local/.env), and NOTIFICATIONS_SECRET_E2E_HOOK in its environment (the webhook's signing secret, HOOK_SECRET here). Alerts come
-// from telemetry: OTLP (default the main Collector, https://localhost:4318), which stamps the host's tenant; STACK_SECRETS names the
-// stack's secrets folder when this checkout isn't the one scripts/init.sh ran in.
+// run-all.sh (deploy/local/e2e) runs them as notifications-admin/<name> on the isolated e2e stack, whose API image carries the embedded pipeline
+// (always on; the old Notifications:Pipeline key is obsolete, docs/deployment.md). It exports BASE and KEYCLOAK and JUICE_STACK_DEPLOY (the
+// stack's .env and secrets/), and compose.e2e.yml gives platform-api Notifications:Delivery:AllowHttpToAllowlisted=true (the receiver is plain
+// HTTP) and NOTIFICATIONS_SECRET_E2E_HOOK = HOOK_SECRET's default here (the webhook's signing secret; a fixed test value on an isolated stack).
+// By hand against the shared stack the defaults are BASE http://localhost:5180 and its .env, and the host needs the same two settings. The tenant
+// is TENANT (default JUICE_PLATFORM_TENANT_ID of the stack's .env). Alerts come from telemetry: OTLP (default the Collector on
+// JUICE_STACK_COLLECTOR_PORT, https), which stamps the host's tenant; STACK_SECRETS names a secrets folder other than the stack's.
 //
-// A host of its own beside the stack's (a branch not yet in the image): run it on :4200 (a redirect the Console's client allows) on the
-// platform tenant (Platform:TenantKey = JUICE_PLATFORM_TENANT_ID of deploy/local/.env), because the browser's juice-console token carries
-// that tenant and the notification pages rightly refuse a caller of another deployment. Link deploy/local/secrets into the checkout (or set
-// STACK_SECRETS), and serve the Console a config.json with the stack's issuer (http://PUBLIC_HOST:8080/realms/juice) and
-// "requireHttps": false. Then run the journeys with BASE=http://localhost:4200.
+// The webhook receiver binds this machine's private IPv4 address and platform-api (in a container) reaches it over that LAN address.
+// Not yet verified inside the e2e stack; on Linux CI platform-api may need `extra_hosts: ["host.docker.internal:host-gateway"]` or a host firewall rule.
 import { request } from 'node:https';
 import { createServer } from 'node:http';
 import { networkInterfaces } from 'node:os';
