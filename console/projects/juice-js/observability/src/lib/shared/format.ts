@@ -262,3 +262,34 @@ export function humanise(key: string): string {
   const words = spaced.split(' ').map(w => (w.length > 1 && w === w.toUpperCase() && /[A-Z]/.test(w) ? w : w.toLowerCase()));
   return words.join(' ').replace(/^./u, c => c.toUpperCase());
 }
+
+/**
+ * A subject key as people name it: `service:demo-shop/payments@production` is "demo-shop/payments · production"; another type keeps its type
+ * ("host web-1 · production"). Text that isn't such a key is returned unchanged.
+ */
+export function subjectLabel(key: string | null | undefined): string {
+  if (key === null || key === undefined) return '';
+  const m = /^([a-z][a-z-]*):(.+?)(?:@([^@\s]+))?$/i.exec(key.trim());
+  if (!m || /\s/.test(m[2])) return key;
+  const [, type, name, environment] = m;
+  const base = type.toLowerCase() === 'service' ? name : `${type.toLowerCase()} ${name}`;
+  return environment ? `${base} · ${environment}` : base;
+}
+
+/** Server text with its keys in words: a subject key as {@link subjectLabel}, and a reason code (`instance_quorum_unhealthy`) with spaces. */
+export function plainText(text: string | null | undefined): string {
+  if (!text) return text ?? '';
+  return text
+    .replace(/\b(?:service|host|integration|resource):[^\s,;()]*[^\s,;().]/gi, key => subjectLabel(key))
+    .replace(/\b[a-z]+(?:_[a-z]+)+\b/g, code => code.replace(/_/g, ' '));
+}
+
+@Pipe({ name: 'jcSubject' })
+export class SubjectPipe implements PipeTransform {
+  transform(key: string | null | undefined) { return subjectLabel(key); }
+}
+
+@Pipe({ name: 'jcPlain' })
+export class PlainTextPipe implements PipeTransform {
+  transform(text: string | null | undefined) { return plainText(text); }
+}

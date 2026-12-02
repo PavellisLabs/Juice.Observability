@@ -13,7 +13,7 @@ import { ContextService } from '../core/context.service';
 import { AssignedIncidentDetail, ASSIGN_TO_ME, UNASSIGNED, IncidentAssignmentApi, assignBody, assigneeChoices } from '../core/incident-assignment-api';
 import { IncidentDetail, IncidentEvent } from '../core/models';
 import { InlineConfirm, afterReload } from '../shared/confirm';
-import { TimePipe } from '../shared/format';
+import { PlainTextPipe, SubjectPipe, TimePipe } from '../shared/format';
 import { LoadError } from '../shared/load-error';
 import { apiResource } from '../shared/resource';
 import { ConsoleRoles, NeedsRole } from '../shared/roles';
@@ -35,12 +35,12 @@ const MOVES: Record<string, string[]> = {
 /** One incident: its state and the moves from it, its alerts, and who did what. Resolving it changes no alert, and says so if some are still open. */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [LinkPipe, RouterLink, TimePipe, FormsModule, MatButtonModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, MatSelectModule, ContextBar, ModuleSlots,
+  imports: [LinkPipe, RouterLink, TimePipe, SubjectPipe, PlainTextPipe, FormsModule, MatButtonModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, MatSelectModule, ContextBar, ModuleSlots,
     LoadError, InlineConfirm, NeedsRole, SeverityBadge],
   template: `
     <jc-context-bar>
       <a [routerLink]="['incidents'] | jcLink" [queryParams]="ctx.keep()" class="jc-crumb">Incidents</a><span class="jc-crumb-sep">›</span>
-      <h1>{{ detail.value()?.incident?.title ?? '…' }}</h1>
+      <h1 [attr.title]="detail.value()?.incident?.title ?? null">{{ (detail.value()?.incident?.title | jcPlain) || '…' }}</h1>
     </jc-context-bar>
     @if (detail.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
     @if (detail.error()) { <jc-load-error what="the incident" [detail]="error()" (retry)="detail.reload()" /> }
@@ -96,7 +96,7 @@ const MOVES: Record<string, string[]> = {
           @for (a of d.alerts; track a.id) {
             <tr>
               <td><a [routerLink]="['alerts', a.id] | jcLink" [queryParams]="ctx.keep()">{{ a.rule }}</a></td>
-              <td>{{ a.subjectKey }}</td><td><jc-severity [severity]="a.severity" /></td><td>{{ a.state }}</td>
+              <td [attr.title]="a.subjectKey">{{ a.subjectKey | jcSubject }}</td><td><jc-severity [severity]="a.severity" /></td><td>{{ a.state }}</td>
               <td class="jc-row-actions">
                 <jc-confirm label="Remove" question="Remove this alert from the incident?" [testid]="'incident-remove-' + a.id" [busy]="removing().includes(a.id)"
                   [disabled]="!roles.has('operator')" [describedBy]="describedBy('incident-action-needs-role')" (confirmed)="removeAlert(a.id)" />

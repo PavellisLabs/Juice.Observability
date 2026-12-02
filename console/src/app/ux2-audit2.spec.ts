@@ -241,3 +241,32 @@ describe('layout-shift: room is kept for what is still loading', () => {
     expect(all(f, 'jc-chart').length).toBe(3);
   });
 });
+
+// ---------------------------------------------------------------- raw keys
+
+import { plainText, subjectLabel } from '../../projects/juice-js/observability/src/lib/shared/format';
+
+describe('r2-raw-subject-keys: subjects and reason codes in words', () => {
+  it('subjectLabel', () => {
+    expect(subjectLabel('service:demo-shop/payments@production')).toBe('demo-shop/payments · production');
+    expect(subjectLabel('service:demo-shop/payments')).toBe('demo-shop/payments');
+    expect(subjectLabel('host:web-1@staging')).toBe('host web-1 · staging');
+    expect(subjectLabel('already words')).toBe('already words');
+    expect(subjectLabel(null)).toBe('');
+  });
+
+  it('plainText rewrites keys and codes inside a sentence and leaves the rest', () => {
+    expect(plainText('error_rate_high on service:demo-shop/payments@production.')).toBe('error rate high on demo-shop/payments · production.');
+    expect(plainText('instance_quorum_unhealthy')).toBe('instance quorum unhealthy');
+    expect(plainText('Deployed v2 of the API')).toBe('Deployed v2 of the API');
+  });
+
+  it('the Alerts list shows the label, and keeps the key in the title', async () => {
+    setup({ alerts: () => page([alertRow()]) });
+    const f = TestBed.createComponent(AlertsPage);
+    await flush(f);
+    const cell = all(f, 'tbody tr')[0].children[2] as HTMLElement;
+    expect(text(cell)).toBe('demo-shop/payments · production');
+    expect(cell.getAttribute('title')).toBe('service:demo-shop/payments@production');
+  });
+});
