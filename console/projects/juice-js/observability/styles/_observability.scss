@@ -176,6 +176,8 @@ $_fg-lift: 90%;
   .jc-tile { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; strong { font-size: var(--jc-font-fig); } }
   .jc-list-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--jc-border); }
   .jc-list-row:last-child { border-bottom: 0; }
+  // The actions of a page's summary wrap as one group, so they break evenly rather than leave one button alone on a second line.
+  .jc-summary-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
   .jc-summary { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin-bottom: 8px; }
   .jc-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; min-width: 0; }
   // A button label can carry a span name (a whole SQL statement, say): keep each button within the row and cut its label
