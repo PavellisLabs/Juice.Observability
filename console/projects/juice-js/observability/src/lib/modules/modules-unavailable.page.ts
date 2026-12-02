@@ -17,6 +17,8 @@ export class ModulesUnavailablePage {
   private readonly router = inject(Router);
   protected async retry() {
     await this.modules.retry();
+    // Failed again: this page stays, and the same-address navigation (whose guard would ask once more) is not made.
+    if (this.modules.state() !== 'loaded') return;
     await this.router.navigateByUrl(this.router.url, { onSameUrlNavigation: 'reload' });
   }
 }
