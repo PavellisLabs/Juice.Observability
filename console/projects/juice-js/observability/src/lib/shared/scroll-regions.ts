@@ -11,7 +11,8 @@ const follows = (a: Node, b: Node) => !!(a.compareDocumentPosition(b) & Node.DOC
 
 /** The nearest heading inside the region's container that comes before it. */
 function precedingHeading(el: Element, container: Element): Element | null {
-  const before = [...container.querySelectorAll(HEADINGS)].filter(h => follows(h, el) && !el.contains(h));
+  // Only a heading of this very block: one inside a card, form or section of its own (a "New incident" form above the list) names that block, not this table.
+  const before = [...container.querySelectorAll(HEADINGS)].filter(h => follows(h, el) && !el.contains(h) && h.closest(CONTAINER) === container);
   return before.length ? before[before.length - 1] : null;
 }
 
