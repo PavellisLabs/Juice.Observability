@@ -289,3 +289,28 @@ describe('r2-platform-internal and r2-select-clipped', () => {
     expect(f.nativeElement.querySelector('mat-option')).toBeNull();   // options are in the overlay; the label is the select's value text
   });
 });
+
+import { ContextBar } from '../../projects/juice-js/observability/src/lib/shared/ui';
+
+describe('r2-unknown-env-blank: an environment the data does not have', () => {
+  const open = async (env: string) => {
+    const ctx = { environment: () => env, range: () => '1h', absolute: () => null, keep: () => ({}), set: () => undefined };
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [provideRouter([]), provideNoopAnimations(), { provide: ContextService, useValue: ctx },
+      { provide: ApiService, useValue: { environments: () => of({ items: [{ id: 'e1', key: 'production' }] }) } }] });
+    const f = TestBed.createComponent(ContextBar);
+    await flush(f);
+    return f;
+  };
+
+  it('the select shows an unknown value with a note, instead of an empty select', async () => {
+    const f = await open('prodution');
+    expect(text(f.nativeElement.querySelector('mat-select'))).toContain('prodution (not seen)');
+  });
+
+  it('a known environment has no extra option', async () => {
+    const f = await open('production');
+    expect(text(f.nativeElement.querySelector('mat-select'))).toBe('production');
+    expect(q(f, 'unknown-environment')).toBeNull();
+  });
+});
