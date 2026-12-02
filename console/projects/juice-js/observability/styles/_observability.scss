@@ -19,7 +19,7 @@
 @use 'sass:list';
 @use 'sass:map';
 @use 'sass:meta';
-@use 'page-header';
+@use '@juice-js/layout/page-header';
 
 @function _hue($palette, $light, $dark, $is-dark) {
   @return mat.m2-get-color-from-palette($palette, if(sass($is-dark): $dark; else: $light));
@@ -392,6 +392,5 @@ $_warn: mat.m2-define-palette(mat.$m2-red-palette);
 :where(.dark) { @include _colors(mat.m2-define-dark-theme((color: (
   primary: mat.m2-define-palette(mat.$m2-teal-palette, 300), accent: $_accent, warn: $_warn))), (), null, true); }
 
-// The type scale and the radii every font-size and border-radius above reads. 11px only for dense graphics (graph and waterfall labels).
-:where(:root) { --jc-font-xs: 11px; --jc-font-sm: 12px; --jc-font-md: 13px; --jc-font-lg: 14px; --jc-font-xl: 16px; --jc-font-2xl: 20px; --jc-font-fig: 24px;
-  --jc-radius-sm: 4px; --jc-radius: 8px; --jc-radius-pill: 999px; }
+// The type scale and the radii (--jc-font-*, --jc-radius-*) every font-size and border-radius above reads come from layout.theme() (juice-layout 2.5),
+// which owns them for all the Juice Consoles. The pages need layout.theme() in the app for them: an app's own values win.
