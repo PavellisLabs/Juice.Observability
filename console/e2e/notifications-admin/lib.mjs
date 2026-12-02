@@ -210,23 +210,36 @@ export function holds(text, secret) {
 /**
  * Every answer `page` gets from the host from now on, with its body. `read()` waits for the bodies still being read, then gives the answers
  * and those of the API whose body couldn't be read (a check's blind spot).
+ *
+ * A body the browser can't hand over (Playwright rejects `text()` when the page navigated on while the request was still in flight, e.g. the
+ * type page's template preview) is not skipped: with `user` given, a side-effect-free call (any GET, and the POST of templates/preview, which only
+ * renders) is made again as that user and ITS body is scanned in the answer's place (`replayed`). Any other unread API answer stays unread, and the
+ * journey fails on it; `error` says why the read failed.
  */
-export function collectAnswers(page) {
+export function collectAnswers(page, user) {
   const answers = [];
   const reading = [];
   page.on('response', r => {
     if (!r.url().startsWith(base)) return;
-    const answer = { url: r.url(), status: r.status(), text: null };
+    const req = r.request();
+    const answer = { url: r.url(), status: r.status(), text: null, error: null, method: req.method(), post: req.postData() };
     answers.push(answer);
     if (r.status() === 204 || (r.status() >= 300 && r.status() < 400)) {
       answer.text = '';
       return;
     }
-    reading.push(r.text().then(t => { answer.text = t; }, () => {}));
+    reading.push(r.text().then(t => { answer.text = t; }, e => { answer.error = String(e?.message ?? e).split('\n')[0]; }));
   });
+  const replayable = a => user && (a.method === 'GET' || (a.method === 'POST' && /\/notifications\/api\/v1\/tenants\/[^/]+\/templates\/preview$/.test(new URL(a.url).pathname)));
   return {
     async read() {
       await Promise.all(reading);
+      for (const a of answers.filter(a => a.text === null && a.url.includes('/api/') && replayable(a))) {
+        let body;
+        try { body = a.post ? JSON.parse(a.post) : undefined; } catch { continue; }
+        const again = await as(user, a.method, a.url.slice(base.length), body);
+        if (again.status < 500) { a.text = again.text; a.replayed = true; }
+      }
       return { answers, unread: answers.filter(a => a.text === null && a.url.includes('/api/')) };
     },
   };

@@ -41,7 +41,7 @@ try {
     await page.getByTestId('overview-tiles').waitFor({ timeout: 15000 }).catch(() => {});
     await page.waitForLoadState('networkidle').catch(() => {});
     const step = steps('na-secrets', problems)(page, user);
-    const collected = collectAnswers(page);
+    const collected = collectAnswers(page, user);
     await step('every-page', async () => {
       let leaked = [];
       for (const route of routes) {
@@ -64,7 +64,7 @@ try {
       const api = answers.filter(a => a.url.includes('/notifications/api/'));
       const inAnswers = answers.flatMap(a => found(a.text ?? '').map(s => `${a.url.replace(base, '')}: ${s.slice(0, 3)}…`));
       expect(api.length >= routes.length && unread.length === 0 && inAnswers.length === 0,
-        `${user}: no secret in any of ${answers.length} answers (${api.length} from the notifications API) (${inAnswers.join('; ') || 'none'}; unread ${unread.map(a => a.url).join(', ') || 'none'})`);
+        `${user}: no secret in any of ${answers.length} answers (${api.length} from the notifications API) (${inAnswers.join('; ') || 'none'}; unread ${unread.map(a => `${a.url} (${a.error})`).join(', ') || 'none'}; ${answers.filter(a => a.replayed).length} read again as ${user})`);
     });
     await page.context().close();
   }
