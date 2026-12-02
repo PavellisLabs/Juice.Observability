@@ -59,8 +59,8 @@ namespace Juice.Observability.Api
             {
                 return InboxAccessResult.NotAMember;
             }
-            // A client's own token (a service account: its client_id is its azp) is a program, not a person: it never becomes a subscriber.
-            if (user.FindFirst("client_id")?.Value is { Length: > 0 } client && user.FindFirst("azp")?.Value is { } azp && string.Equals(client, azp, StringComparison.Ordinal))
+            // A program's own token (a service principal, by the rules of Auth:MachineClaims) is not a person: it never becomes a subscriber.
+            if (auth.Value.IsMachine(user))
             {
                 return InboxAccessResult.NotAPerson;
             }

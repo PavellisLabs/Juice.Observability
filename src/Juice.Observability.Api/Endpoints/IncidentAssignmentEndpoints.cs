@@ -69,9 +69,9 @@ namespace Juice.Observability.Api.Endpoints
             return tenant;
         }
 
-        /// <summary>The caller's sign-in subject (<c>sub</c>), or null for a token with none.</summary>
-        internal static string? SubjectOf(ClaimsPrincipal user)
-            => user.FindFirstValue("sub") is { Length: > 0 and <= MaxSubject } subject ? subject : null;
+        /// <summary>The caller's sign-in subject (<c>sub</c>), or null for a token with none or a program's token (never a person to assign).</summary>
+        internal static string? SubjectOf(ClaimsPrincipal user, AuthOptions auth)
+            => !auth.IsMachine(user) && user.FindFirstValue("sub") is { Length: > 0 and <= MaxSubject } subject ? subject : null;
 
         /// <summary>The caller's name to show: the one the inbox would record (the configured <c>Auth:NameClaim</c>), else the token's <c>name</c>.</summary>
         private static string NameOf(ClaimsPrincipal user, string subject, string nameClaim)
@@ -132,11 +132,12 @@ namespace Juice.Observability.Api.Endpoints
             IncidentAssigneeDto? assignee = null;
             if (requested is not null)
             {
-                var callerSubject = SubjectOf(http.User);
+                var auth = http.RequestServices.GetRequiredService<IOptions<AuthOptions>>().Value;
+                var callerSubject = SubjectOf(http.User, auth);
                 // "me" is the caller (the Console doesn't read its own token), as for the list filter.
                 if (requested == "me" && callerSubject is not null) requested = callerSubject;
                 var people = callerSubject is not null && requested == callerSubject ? [] : await PeopleAsync(http.RequestServices, clock.GetUtcNow(), ct);
-                assignee = IncidentAssignment.Resolve(requested, callerSubject, callerSubject is null ? "" : NameOf(http.User, callerSubject, http.RequestServices.GetRequiredService<IOptions<AuthOptions>>().Value.EffectiveNameClaim), people);
+                assignee = IncidentAssignment.Resolve(requested, callerSubject, callerSubject is null ? "" : NameOf(http.User, callerSubject, auth.EffectiveNameClaim), people);
                 if (assignee is null)
                 {
                     mutation.Audit(AuditOutcome.Failed, incidentId.ToString(), new() { ["reason"] = "not_assignable" });

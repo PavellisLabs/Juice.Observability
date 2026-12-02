@@ -34,6 +34,19 @@ namespace Juice.Observability.Api
         /// <summary>The claim carrying the caller's user name, the actor recorded in the audit trail.</summary>
         public string NameClaim { get; set; } = DefaultNameClaim;
 
+        /// <summary>
+        /// What makes a token a program's (a service principal: client credentials, app-only) and not a person's: it is never named as an assignee, never
+        /// becomes an inbox subscriber. A list of rules (<c>Auth:MachineClaims:0:Claim</c> ...); a token is a machine's when ANY rule matches.
+        /// Unset or empty: <see cref="MachineClaimRule.Defaults"/>. Setting it replaces the defaults, it doesn't add to them.
+        /// </summary>
+        public List<MachineClaimRule>? MachineClaims { get; set; }
+
+        /// <summary>The configured rules, or the defaults when none are set.</summary>
+        public IReadOnlyList<MachineClaimRule> EffectiveMachineClaims => MachineClaims is { Count: > 0 } rules ? rules : MachineClaimRule.Defaults;
+
+        /// <summary>The one place that decides person or program: whether any rule matches this token.</summary>
+        public bool IsMachine(ClaimsPrincipal user) => EffectiveMachineClaims.Any(rule => rule.Matches(user));
+
         public const string DefaultRoleClaim = "roles";
         public const string DefaultNameClaim = "preferred_username";
 
@@ -42,6 +55,54 @@ namespace Juice.Observability.Api
 
         /// <summary>The configured name claim, or the default when the setting is blank.</summary>
         public string EffectiveNameClaim => string.IsNullOrWhiteSpace(NameClaim) ? DefaultNameClaim : NameClaim.Trim();
+    }
+
+    /// <summary>
+    /// One rule of <c>Auth:MachineClaims</c>; every condition it names must hold. <see cref="Claim"/> is present, or has <see cref="Value"/> when that is set,
+    /// or equals the value of the claim <see cref="SameAs"/> names; every claim of <see cref="Require"/> is present and none of <see cref="Forbid"/> is.
+    /// Values compare exactly (ordinal). A rule with no <see cref="Claim"/> never matches.
+    /// </summary>
+    public sealed class MachineClaimRule
+    {
+        public string Claim { get; set; } = "";
+
+        public string? Value { get; set; }
+
+        public string? SameAs { get; set; }
+
+        public string[]? Require { get; set; }
+
+        public string[]? Forbid { get; set; }
+
+        /// <summary>
+        /// Chosen so that no provider's user token matches (the client claims alone, such as <c>azp</c> or Okta's <c>cid</c>, are on user tokens too).
+        /// Keycloak service account: <c>client_id</c> equals <c>azp</c>. Entra app-only: <c>idtyp=app</c> (v2 optional claim), or <c>azp</c>/<c>appid</c>
+        /// with <c>tid</c> and <c>oid</c> and no <c>scp</c> (a delegated token always has scopes). Okta client credentials: <c>cid</c> equals <c>sub</c>
+        /// (a user's <c>sub</c> is their login). Auth0 machine to machine: <c>gty=client-credentials</c>.
+        /// </summary>
+        public static readonly IReadOnlyList<MachineClaimRule> Defaults =
+        [
+            new() { Claim = "client_id", SameAs = "azp" },
+            new() { Claim = "idtyp", Value = "app" },
+            new() { Claim = "azp", Require = ["tid", "oid"], Forbid = ["scp"] },
+            new() { Claim = "appid", Require = ["tid", "oid"], Forbid = ["scp"] },
+            new() { Claim = "cid", SameAs = "sub" },
+            new() { Claim = "gty", Value = "client-credentials" },
+        ];
+
+        public bool Matches(ClaimsPrincipal user)
+        {
+            if (string.IsNullOrWhiteSpace(Claim)) return false;
+            var values = Values(user, Claim);
+            if (values.Count == 0) return false;
+            if (Value is { Length: > 0 } value && !values.Contains(value, StringComparer.Ordinal)) return false;
+            if (SameAs is { Length: > 0 } other && !Values(user, other).Any(o => values.Contains(o, StringComparer.Ordinal))) return false;
+            if (Require?.Any(c => Values(user, c).Count == 0) == true) return false;
+            return Forbid?.All(c => Values(user, c).Count == 0) != false;
+        }
+
+        private static List<string> Values(ClaimsPrincipal user, string type)
+            => user.FindAll(type.Trim()).Select(c => c.Value).Where(v => v.Length > 0).ToList();
     }
 
     public static class Roles
