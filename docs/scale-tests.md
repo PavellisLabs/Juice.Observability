@@ -19,7 +19,7 @@ this; `tests/load.sh` stays as it was (one resource per signal, the Phase 4 refe
 
 | Part | What it does |
 |---|---|
-| `stack.sh up \| down \| destroy` | The local stack as compose project `juice-scale`: own volumes and network, the scale rules, SLOs and a webhook sink (`compose.scale.yml`). It uses the working stack's host ports, so it refuses to start while that one runs. `destroy` removes its volumes, so the next `up` starts from empty |
+| `stack.sh up \| down \| destroy` | The local stack as compose project `juice-scale`: own volumes and network, the scale rules and a webhook sink (no SLOs since core 2.0) (`compose.scale.yml`). It uses the working stack's host ports, so it refuses to start while that one runs. `destroy` removes its volumes, so the next `up` starts from empty |
 | `generate.mjs` | The load: a 10-service shop, 10 instances each on 20 hosts, OTLP protobuf with gzip through the main Collector into the deployment's tenant, at a multiple of 1,000 spans/s, 10,000 metric points/s and 1,000 logs/s (below) |
 | `config.mjs` | Writes the stack's 50 rules, 50 SLOs and webhook (`rules.json`, `slos.json`, `webhooks.json`) |
 | `query-mix.mjs` | The query mix (P4), the same at every step |

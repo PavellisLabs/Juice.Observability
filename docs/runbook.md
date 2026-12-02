@@ -256,7 +256,8 @@ A site without the module keeps the six agent tables (`agents`, `agent_enrollmen
 
 **Going back:** the 2.0 migration (`RemoveLegacyNotifications`) has a Down, and it restores the schema, not the data. The 1.x webhook tables
 come back empty, and every escalation policy gets empty steps and the 1.x default of stopping on acknowledge, not what its row held. Restore
-the backup from step 1 for the data.
+the backup from step 1 for the data. Before rolling back past the hardening release, cancel silences that carry subject keys (an older build ignores
+the keys, so a per-instance silence would hold every instance's health alerts): see [Upgrading and rolling back](deployment.md#upgrading-and-rolling-back).
 
 **Drilled:** `tests/upgrade-drill.sh` installs a release (`FROM=api-1.2.0`), gives it the reference load for 10 minutes, upgrades it in
 place with steps 2–5 and checks that nothing was lost and every new piece works on the old data ([drills](drills.md)). From 1.2.0, `compose up` took 36–73 s to the stack up again (the Collector is down for part of it: senders retry, as for any Collector restart).
