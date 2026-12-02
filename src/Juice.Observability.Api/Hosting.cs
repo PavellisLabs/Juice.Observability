@@ -42,7 +42,13 @@ namespace Juice.Observability.Api
         public List<MachineClaimRule>? MachineClaims { get; set; }
 
         /// <summary>The configured rules, or the defaults when none are set.</summary>
-        public IReadOnlyList<MachineClaimRule> EffectiveMachineClaims => MachineClaims is { Count: > 0 } rules ? rules : MachineClaimRule.Defaults;
+        public IReadOnlyList<MachineClaimRule> EffectiveMachineClaims => ValidMachineClaims is { Count: > 0 } rules ? rules : MachineClaimRule.Defaults;
+
+        /// <summary>The configured rules that are valid (see <see cref="MachineClaimRule.IsValid"/>); an invalid one is dropped, never a rule that matches too much or nothing.</summary>
+        public List<MachineClaimRule>? ValidMachineClaims => MachineClaims?.Where(r => r.IsValid).ToList();
+
+        /// <summary>How many configured rules are dropped as invalid.</summary>
+        public int DroppedMachineClaims => MachineClaims?.Count(r => !r.IsValid) ?? 0;
 
         /// <summary>The one place that decides person or program: whether any rule matches this token.</summary>
         public bool IsMachine(ClaimsPrincipal user) => EffectiveMachineClaims.Any(rule => rule.Matches(user));
@@ -90,9 +96,16 @@ namespace Juice.Observability.Api
             new() { Claim = "gty", Value = "client-credentials" },
         ];
 
+        /// <summary>
+        /// A rule needs a <see cref="Claim"/>; an optional setting is omitted or non-blank (an empty <see cref="Value"/> or <see cref="SameAs"/> would turn a
+        /// comparison into a presence check, so it is refused: to test presence, omit <see cref="Value"/>), and so is each name in the lists.
+        /// </summary>
+        public bool IsValid => !string.IsNullOrWhiteSpace(Claim) && (Value is null || !string.IsNullOrWhiteSpace(Value)) && (SameAs is null || !string.IsNullOrWhiteSpace(SameAs))
+            && (Require?.All(c => !string.IsNullOrWhiteSpace(c)) ?? true) && (Forbid?.All(c => !string.IsNullOrWhiteSpace(c)) ?? true);
+
         public bool Matches(ClaimsPrincipal user)
         {
-            if (string.IsNullOrWhiteSpace(Claim)) return false;
+            if (!IsValid) return false;
             var values = Values(user, Claim);
             if (values.Count == 0) return false;
             if (Value is { Length: > 0 } value && !values.Contains(value, StringComparer.Ordinal)) return false;
@@ -127,6 +140,10 @@ namespace Juice.Observability.Api
         {
             var auth = configuration.GetSection(AuthOptions.Section).Get<AuthOptions>() ?? new AuthOptions();
             services.Configure<AuthOptions>(configuration.GetSection(AuthOptions.Section));
+            if (auth.DroppedMachineClaims > 0)
+            {
+                services.AddSingleton<IHostedService>(sp => new MachineClaimsWarning(sp.GetRequiredService<ILogger<MachineClaimsWarning>>(), auth.DroppedMachineClaims));
+            }
             var inbox = NotificationsInboxExtensions.IsEnabled(configuration);
             services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
                 .AddJwtBearer(options =>
@@ -307,5 +324,20 @@ namespace Juice.Observability.Api
     internal static class ClaimsPrincipalExtensions
     {
         public static string Actor(this ClaimsPrincipal user) => user.Identity?.Name ?? user.FindFirstValue("sub") ?? "unknown";
+    }
+}
+
+namespace Juice.Observability.Api
+{
+    /// <summary>Says once at startup that <c>Auth:MachineClaims</c> rules were dropped as invalid (no claim name, or an empty Value or SameAs).</summary>
+    internal sealed class MachineClaimsWarning(ILogger<MachineClaimsWarning> logger, int dropped) : IHostedService
+    {
+        public Task StartAsync(CancellationToken cancellationToken)
+        {
+            logger.LogWarning("{Count} Auth:MachineClaims rule(s) ignored: a rule needs a Claim, and Value/SameAs/Require/Forbid entries must not be empty (omit Value to test presence).", dropped);
+            return Task.CompletedTask;
+        }
+
+        public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
     }
 }

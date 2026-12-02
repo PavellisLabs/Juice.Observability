@@ -76,10 +76,35 @@ namespace Juice.Observability.Tests
             Assert.False(auth.IsMachine(Token(("sub", "u-1"), ("acct_type", "human"))));
             // An empty list is "not set": the defaults.
             Assert.True(new AuthOptions { MachineClaims = [] }.IsMachine(Token(("sub", "x"), ("gty", "client-credentials"))));
-            // A rule with no claim name never matches.
-            Assert.False(new AuthOptions { MachineClaims = [new()] }.IsMachine(Token(("sub", "x"), ("gty", "client-credentials"))));
+            // A rule with no claim name is dropped, so the defaults stand.
+            Assert.True(new AuthOptions { MachineClaims = [new()] }.IsMachine(Token(("sub", "x"), ("gty", "client-credentials"))));
         }
 
+
+        [Fact]
+        public void Invalid_rules_are_dropped_and_never_replace_the_defaults()
+        {
+            var machine = Token(("sub", "x"), ("gty", "client-credentials"));
+            var user = Token(("sub", "u"), ("azp", "spa"), ("preferred_username", "erin"));
+            // A blank claim (an empty template variable) is not "rules are set".
+            var blank = new AuthOptions { MachineClaims = [new() { Claim = "" }, new() { Claim = "  ", Value = "x" }] };
+            Assert.Equal(2, blank.DroppedMachineClaims);
+            Assert.True(blank.IsMachine(machine));
+            // An empty Value is not a presence check: it would make every user with an azp a program.
+            var emptyValue = new AuthOptions { MachineClaims = [new() { Claim = "azp", Value = "" }] };
+            Assert.Equal(1, emptyValue.DroppedMachineClaims);
+            Assert.False(emptyValue.IsMachine(user));
+            Assert.True(emptyValue.IsMachine(machine));   // the defaults stand
+            Assert.Equal(1, new AuthOptions { MachineClaims = [new() { Claim = "azp", SameAs = "" }] }.DroppedMachineClaims);
+            Assert.Equal(1, new AuthOptions { MachineClaims = [new() { Claim = "azp", Require = [""] }] }.DroppedMachineClaims);
+            // A valid rule beside an invalid one still replaces the defaults; presence is a rule with no Value.
+            var mixed = new AuthOptions { MachineClaims = [new() { Claim = "" }, new() { Claim = "bot" }] };
+            Assert.True(mixed.IsMachine(Token(("sub", "b"), ("bot", "1"))));
+            Assert.False(mixed.IsMachine(machine));
+            // The same from configuration (Auth__MachineClaims__0__Claim= in a template).
+            var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Auth:MachineClaims:0:Claim"] = "" }).Build();
+            Assert.True(configuration.GetSection(AuthOptions.Section).Get<AuthOptions>()!.IsMachine(machine));
+        }
         [Fact]
         public void Rules_bind_from_configuration()
         {
