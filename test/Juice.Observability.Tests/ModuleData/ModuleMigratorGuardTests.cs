@@ -103,5 +103,36 @@ namespace Juice.Observability.Tests.ModuleData
             Assert.Throws<ModuleMigrationException>(() => Guard(b => b.DropTable("slos", "public"), adoption));
             Assert.Throws<ModuleMigrationException>(() => Guard(b => b.AddColumn<string>("x", "slos", schema: "public", nullable: true), adoption));
         }
+
+        [Fact]
+        public void The_refusal_in_the_adoption_migration_lists_the_tables_it_creates()
+        {
+            var e = Assert.Throws<ModuleMigrationException>(() => Guard(b => { CreateSlos(b); b.CreateIndex("ix_v", "slo_versions", "x", schema: "public"); }, adoption: true));
+            Assert.Contains("it creates: public.slos", e.Message);
+            Assert.Contains("public.slo_versions", e.Message);
+        }
+
+        [Fact]
+        public void Only_the_lowest_id_is_the_adoption_migration_whatever_the_enumeration_order()
+        {
+            const string first = "20261130000000_Adopt", second = "20261201000000_Later";
+            var migrations = new Dictionary<string, Migration>
+            {
+                [second] = new Ops(b => Additive(b, "index")),
+                [first] = new Ops(b => { CreateSlos(b); Additive(b, "index"); }),
+            };
+            Assert.Equal(first, ModuleMigrator.AdoptionId(migrations.Keys));
+
+            // Both pending, listed with the later one first: the first is judged as adoption, the second is refused.
+            var e = Assert.Throws<ModuleMigrationException>(() => ModuleMigrator.GuardPending(Registration, migrations.Keys, [second, first], id => migrations[id]));
+            Assert.Contains(second, e.Message);
+            Assert.Contains("only the module's first (adoption) migration", e.Message);
+
+            // Only the second pending (the first applied): still refused, the first is not "the first pending".
+            Assert.Throws<ModuleMigrationException>(() => ModuleMigrator.GuardPending(Registration, migrations.Keys, [second], id => migrations[id]));
+
+            // Only the adoption migration pending: allowed.
+            ModuleMigrator.GuardPending(Registration, migrations.Keys, [first], id => migrations[id]);
+        }
     }
 }

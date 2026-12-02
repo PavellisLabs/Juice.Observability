@@ -58,16 +58,25 @@ namespace Juice.Observability.Api.Modules.ModuleData
             var module = registration.Module;
             var pending = (await db.Database.GetPendingMigrationsAsync(ct)).ToList();
             // Before any runs: a module's migrations touch its own schema, and create (never drop or alter) the tables it adopts.
-            var first = db.GetService<IMigrationsAssembly>().Migrations.Keys.FirstOrDefault();
-            foreach (var id in pending)
-            {
-                Guard(registration, FirstMigration(db, id), id, id == first);
-            }
+            GuardPending(registration, db.GetService<IMigrationsAssembly>().Migrations.Keys, pending, id => FirstMigration(db, id));
             if (registration.Adopts.Count > 0 && pending.Count > 0 && !(await db.Database.GetAppliedMigrationsAsync(ct)).Any())
             {
                 await AdoptAsync(registration, db, connection, pending[0], logger, ct);
             }
             await db.Database.MigrateAsync(ct);
+        }
+
+        /// <summary>The adoption migration: the lowest id (ordinal) of the module's migrations, however they are enumerated.</summary>
+        internal static string? AdoptionId(IEnumerable<string> allIds) => allIds.OrderBy(x => x, StringComparer.Ordinal).FirstOrDefault();
+
+        /// <summary>Guards every pending migration; only the adoption one (see <see cref="AdoptionId"/>) is judged as such.</summary>
+        internal static void GuardPending(ModuleDataRegistration registration, IEnumerable<string> allIds, IEnumerable<string> pending, Func<string, Migration> load)
+        {
+            var first = AdoptionId(allIds);
+            foreach (var id in pending)
+            {
+                Guard(registration, load(id), id, id == first);
+            }
         }
 
         /// <summary>
@@ -114,7 +123,8 @@ namespace Juice.Observability.Api.Modules.ModuleData
                     {
                         throw new ModuleMigrationException(
                             $"Module '{registration.Module}' migration {id} is refused: {operation.GetType().Name} on {target}.{table} changes an adopted table"
-                            + (adoption ? ", and the adoption migration may only add to a table it creates itself" : ", and only the module's first (adoption) migration may touch an adopted table")
+                            + (adoption ? ", and the adoption migration may only add to a table it creates itself (it creates: "
+                                + (createdHere.Count == 0 ? "none" : string.Join(", ", createdHere.Select(t => $"{t.Schema}.{t.Name}"))) + ")" : ", and only the module's first (adoption) migration may touch an adopted table")
                             + ". An adopted table is shared with the core's other replicas: put the index, key or constraint on the module's own tables, or in a core release.");
                     }
                     throw new ModuleMigrationException(
