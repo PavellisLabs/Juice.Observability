@@ -127,7 +127,7 @@ describe('r2-incident-title-required: the New incident title', () => {
     const { f } = await open();
     const input = q(f, 'incident-title') as HTMLInputElement;
     expect(input.required).toBe(true);
-    expect(text(f.nativeElement.querySelector('mat-label'))).not.toBe('');
+    expect(text(input.labels![0])).not.toBe('');
   });
 
   it('an empty submit shows the error under the field, flags it and sends nothing; typing clears it', async () => {
@@ -214,7 +214,7 @@ describe('layout-shift: room is kept for what is still loading', () => {
     setup({ health: () => new Subject(), allAlerts: () => new Subject() });
     const f = TestBed.createComponent(OverviewPage);
     await tick(f);
-    const bars = all(f, 'mat-progress-bar');
+    const bars = all(f, '[role="progressbar"]');
     expect(bars.length).toBe(1);
     expect(bars[0].classList.contains('jc-loading-bar')).toBe(true);
   });
@@ -309,12 +309,12 @@ describe('r2-platform-internal and r2-select-clipped', () => {
     setup({ incidents: () => of({ items: [], nextCursor: null }) });
     const f = TestBed.createComponent(IncidentsPage);
     await flush(f);
-    const field = f.nativeElement.querySelector('mat-select[name="severity"]')!.closest('mat-form-field')!;
-    expect(field.classList.contains('jc-field-md')).toBe(true);
+    const field = f.nativeElement.querySelector('[data-testid="incident-severity"]')!.closest('.jc-field-md')!;
+    expect(field).not.toBeNull();
     // The default option's text is what the closed select shows.
     await flush(f);
-    expect(text(f.nativeElement.querySelector('mat-select[name="severity"]'))).toBe('From its alerts');
-    expect(text(f.nativeElement.querySelector('mat-select[name="severity"]'))).not.toContain('worst');
+    expect(text(f.nativeElement.querySelector('[data-testid="incident-severity"]'))).toBe('From its alerts');
+    expect(text(f.nativeElement.querySelector('[data-testid="incident-severity"]'))).not.toContain('worst');
   });
 });
 
@@ -333,12 +333,12 @@ describe('r2-unknown-env-blank: an environment the data does not have', () => {
 
   it('the select shows an unknown value with a note, instead of an empty select', async () => {
     const f = await open('prodution');
-    expect(text(f.nativeElement.querySelector('mat-select'))).toContain('prodution (not in this list)');
+    expect(text(f.nativeElement.querySelector('[role="combobox"]'))).toContain('prodution (not in this list)');
   });
 
   it('a known environment has no extra option', async () => {
     const f = await open('production');
-    expect(text(f.nativeElement.querySelector('mat-select'))).toBe('production');
+    expect(text(f.nativeElement.querySelector('[role="combobox"]'))).toBe('production');
     expect(q(f, 'unknown-environment')).toBeNull();
   });
 });

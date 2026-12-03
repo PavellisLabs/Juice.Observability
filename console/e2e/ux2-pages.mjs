@@ -8,7 +8,7 @@
 //   service   no heading level is skipped, on the Overview and Dependencies tabs.
 //   node e2e/ux2-pages.mjs
 // Needs the stack up with demo traffic. Screenshots land in e2e/shots/.
-import { base, expect, finish, headingSkips, launch, signIn, steps, tokenFor } from './lib.mjs';
+import { base, expect, finish, headingSkips, launch, shell, signIn, steps, tokenFor } from './lib.mjs';
 
 const problems = [];
 const browser = await launch();
@@ -22,7 +22,7 @@ const api = async path => {
   return r.json();
 };
 const tenant = (await api('/tenants')).items[0].id;
-const loaded = page => page.locator('mat-progress-bar').waitFor({ state: 'detached', timeout: 20000 }).catch(() => {});
+const loaded = page => shell.loadingBar(page).waitFor({ state: 'detached', timeout: 20000 }).catch(() => {});
 const sideways = page => page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, inner: window.innerWidth }));
 const expectFits = async (page, what) => {
   const l = await sideways(page);
@@ -114,11 +114,11 @@ for (const [who, user] of [['viewer', 'victor'], ['operator', 'erin']]) {
 
   await s('metrics units have no braces', async () => {
     await page.goto(`${base}/metrics?env=production&range=1h`);
-    await page.locator('mat-select').first().waitFor({ timeout: 30000 });
+    await page.getByRole('combobox').first().waitFor({ timeout: 30000 });
     await loaded(page);
     await page.waitForTimeout(500);
     // The Metric picker is the last select on the page (after Service and Host).
-    await page.locator('mat-select').last().click().catch(() => {});
+    await page.getByRole('combobox').last().click().catch(() => {});
     await page.waitForTimeout(300);
     const text = await page.evaluate(() => document.body.innerText);
     expect(!/[{}]/.test(text), `a brace shows in the metrics page: ${(/.{0,30}[{}].{0,30}/.exec(text) ?? [''])[0]}`);

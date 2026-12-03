@@ -30,7 +30,7 @@ export function afterReload(resource: { reload(): boolean; isLoading(): boolean 
   template: `
     @if (!open()) {
       @if (primary()) {
-        <button mat-flat-button type="button" [attr.data-testid]="testid()" [disabled]="disabled() || busy()"
+        <button mat-flat-button type="button" class="jc-primary-action" [attr.data-testid]="testid()" [disabled]="disabled() || busy()"
           [attr.aria-describedby]="describedBy()" (click)="start()">{{ label() }}</button>
       } @else {
         <button mat-stroked-button type="button" [attr.data-testid]="testid()" [disabled]="disabled() || busy()"

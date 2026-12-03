@@ -6,7 +6,7 @@
 // Needs the local stack and the demo traffic (e2e/demo-traffic.mjs) for a service page; an alert page is visited when an alert exists.
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { base, expect, finish, launch, signIn, steps } from './lib.mjs';
+import { base, expect, finish, launch, shell, signIn, steps } from './lib.mjs';
 
 const problems = [];
 const browser = await launch();
@@ -17,15 +17,15 @@ const manifests = JSON.parse(readFileSync(fileURLToPath(new URL('../projects/jui
 const NOT_FOUND = /page (was )?not found|not found\s+your requested resource|\b404\b/i;   // the Console's not-found page: "Not found / Your requested resource could not be found"
 
 const GROUPS = ['Alert notifications', 'Explore', 'Automation', 'Configure'];   // entries that open a group of their own
-const entries = () => page.locator('mat-sidenav mat-list-item');
+const entries = () => shell.navItems(page);
 const escape = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-/** An entry by its label. The items are mat-list-items without an href (the router link is on the item), so they're found by their text, after the icon's ligature. */
+/** An entry by its label. The items have no href (the router link is on the item), so they're found by their text, after the icon's ligature. */
 const entry = label => entries().filter({ hasText: new RegExp(`(^|\\s)${escape(label)}\\s*$`) }).first();
-const visibleLabels = () => entries().evaluateAll(els => els.filter(e => e.getClientRects().length > 0).map(e => {
+const visibleLabels = () => entries().evaluateAll((els, icons) => els.filter(e => e.getClientRects().length > 0).map(e => {
   const copy = e.cloneNode(true);
-  copy.querySelectorAll('mat-icon').forEach(i => i.remove());
+  copy.querySelectorAll(icons).forEach(i => i.remove());
   return copy.textContent.replace(/\s+/g, ' ').trim();
-}).filter(Boolean));
+}).filter(Boolean), shell.decoration);
 
 /** The labels of the side menu's entries (groups included), each group opened in turn. */
 async function menuEntries() {

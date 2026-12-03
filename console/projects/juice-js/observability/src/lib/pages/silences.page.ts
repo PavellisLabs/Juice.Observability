@@ -45,7 +45,7 @@ import { ContextBar } from '../shared/ui';
       <h2>New</h2>
       <form class="jc-form jc-form-grid" data-testid="silence-form" (ngSubmit)="create()" novalidate>
         <div class="jc-field"><mat-form-field subscriptSizing="dynamic"><mat-label>Kind</mat-label>
-          <mat-select name="kind" data-field="kind" [(ngModel)]="kind" [attr.aria-describedby]="marks.describedBy('kind')"><mat-option value="Silence">Silence, from now</mat-option><mat-option value="Maintenance">Maintenance window</mat-option></mat-select>
+          <mat-select name="kind" data-testid="silence-kind" data-field="kind" [(ngModel)]="kind" [attr.aria-describedby]="marks.describedBy('kind')"><mat-option value="Silence">Silence, from now</mat-option><mat-option value="Maintenance">Maintenance window</mat-option></mat-select>
         </mat-form-field><jc-field-error field="kind" [messages]="marks.msgs('kind')" /></div>
         <div class="jc-field jc-field-wide"><mat-form-field subscriptSizing="dynamic" class="jc-field-wide"><mat-label>Why</mat-label><input matInput name="comment" data-field="comment" data-testid="silence-comment" [(ngModel)]="comment" (ngModelChange)="marks.clear('comment')" maxlength="500" required [attr.aria-invalid]="marks.bad('comment')" [attr.aria-describedby]="marks.describedBy('comment')"></mat-form-field><jc-field-error field="comment" [messages]="marks.msgs('comment')" /></div>
         @if (kind === 'Maintenance') {

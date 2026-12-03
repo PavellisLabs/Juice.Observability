@@ -47,9 +47,9 @@ describe('ux2 overview (critical-two-meanings)', () => {
     const badges = Array.from((f.nativeElement as HTMLElement).querySelectorAll('.jc-sev'));
     expect(badges.length).toBe(4);
     expect(badges.map(b => b.className.match(/jc-sev-(\w+)/)![1])).toEqual(['critical', 'critical', 'warning', 'info']);
-    expect(badges.every(b => b.querySelector('mat-icon'))).toBe(true);
+    expect(badges.every(b => b.querySelector('[data-testid="sev-icon"]'))).toBe(true);
     // The tiles' health badges carry no icon: the icon is what separates a severity from a health state.
-    expect(f.nativeElement.querySelector('.jc-tile jc-health mat-icon')).toBeNull();
+    expect(f.nativeElement.querySelector('.jc-tile jc-health [data-testid="sev-icon"], .jc-tile jc-health [role="img"], .jc-tile jc-health svg')).toBeNull();
   });
 });
 

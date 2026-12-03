@@ -11,7 +11,7 @@ const KNOWN = { critical: 'error', warning: 'warning', info: 'info' } as const;
   selector: 'jc-severity',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [MatIconModule],
-  template: `<span class="jc-badge jc-sev" [class]="'jc-sev-' + tone()"><mat-icon aria-hidden="true">{{ icon() }}</mat-icon>{{ text() }}</span>`,
+  template: `<span class="jc-badge jc-sev" [class]="'jc-sev-' + tone()"><mat-icon aria-hidden="true" data-testid="sev-icon">{{ icon() }}</mat-icon>{{ text() }}</span>`,
 })
 export class SeverityBadge {
   readonly severity = input<string | null | undefined>();

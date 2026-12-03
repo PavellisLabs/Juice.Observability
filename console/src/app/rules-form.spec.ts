@@ -168,7 +168,7 @@ describe('rules form', () => {
     click(f, 'rule-save');
     await flush(f);
     await new Promise(r => setTimeout(r, 10));
-    expect(document.activeElement?.closest('mat-select')?.getAttribute('name')).toBe('template');
+    expect(document.activeElement?.closest('[role="combobox"]')?.getAttribute('data-testid')).toBe('rule-template');
     f.nativeElement.remove();
   });
 
@@ -226,10 +226,12 @@ describe('rules form', () => {
   it('labels are not clipped: a label that must fit one grid column stays short, longer ones sit in a wide field', async () => {
     // jsdom has no layout, so this guards the cause of the clipping: a label longer than a column (200px at 16px type is about 22 characters).
     const { fixture } = await openNew();
-    const fields = Array.from(fixture.nativeElement.querySelectorAll('.jc-form mat-form-field')) as HTMLElement[];
+    // A field is a `.jc-field` with a label and a control that is not a checkbox (a checkbox's own label is not a field label).
+    const fields = (Array.from(fixture.nativeElement.querySelectorAll('.jc-form .jc-field')) as HTMLElement[])
+      .filter(f => f.querySelector('label') && !f.querySelector('input[type="checkbox"]'));
     expect(fields.length).toBeGreaterThan(10);
     for (const field of fields) {
-      const label = field.querySelector('mat-label')!.textContent!.trim();
+      const label = field.querySelector('label')!.textContent!.trim();
       const wide = field.classList.contains('jc-field-wide');
       expect(label.length, label).toBeLessThanOrEqual(wide ? 48 : 22);
     }

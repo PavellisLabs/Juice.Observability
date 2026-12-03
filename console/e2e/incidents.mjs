@@ -10,7 +10,7 @@ import { randomBytes } from 'node:crypto';
 const skip = reason => { console.log(`skipped: ${reason}`); process.exit(0); };
 let lib;
 try { lib = await import('./lib.mjs'); } catch (e) { skip(`the local stack's deploy/local/.env can't be read (${e.code ?? e.message})`); }
-const { launch, signIn, tokenFor, steps, expect, finish, base, keycloak } = lib;
+const { launch, signIn, tokenFor, steps, expect, finish, base, keycloak, shell } = lib;
 const reachable = async url => { try { return (await fetch(url, { signal: AbortSignal.timeout(4000) })).status < 500; } catch { return false; } };
 if (!await reachable(`${keycloak}/realms/juice`) || !await reachable(base)) skip(`the local stack or the Console at ${base} isn't up`);
 
@@ -85,9 +85,9 @@ try {
   // entry (each would land on "No access here"), an operator has them.
   const menuText = async page => {
     await page.goto(`${base}/`);
-    await page.locator('mat-sidenav mat-list-item').first().waitFor({ timeout: 15000 });
+    await shell.navItems(page).first().waitFor({ timeout: 15000 });
     await page.waitForTimeout(800);
-    return page.locator('mat-sidenav').first().innerText();
+    return shell.menuText(page);
   };
   await vs('menu-has-no-notifications', async () => {
     const menu = await menuText(victor);

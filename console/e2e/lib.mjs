@@ -175,3 +175,30 @@ export async function offScale(page, selector = '[class*="jc-"]') {
     return [...out];
   }, selector);
 }
+
+/**
+ * The layout shell's DOM (the side menu, its entries, the scrolling content region, the toolbar and the bell), named in this one place: a journey
+ * that needs the shell asks for it here, so moving to another layout version changes these lines and no journey. Selectors match both the 2.5
+ * shell (mat-sidenav, mat-list-item) and the 3.x one (juice-sidebar, .juice-nav__item); everything else in the journeys is roles, test ids or `jc-` classes.
+ */
+export const shell = {
+  /** The side menu. */
+  sidebar: ':is(mat-sidenav, juice-sidebar, .juice-sidebar)',
+  /** One entry of the side menu (a group's header is one too). */
+  navItem: ':is(mat-list-item, .juice-nav__item)',
+  /** The scrolling content region (the skip link's target). */
+  content: '#main-content',
+  /** Text fields in the toolbar. */
+  toolbarInput: ':is(mat-toolbar, [role="banner"]) input',
+  /** What decorates an entry or a badge and is not its text: icons are `role=img`/`aria-hidden`/svg. */
+  decoration: '[role="img"], [aria-hidden="true"], svg',
+  navItems: page => page.locator(`${shell.sidebar} ${shell.navItem}`),
+  /** The text of the whole side menu. */
+  menuText: page => page.locator(shell.sidebar).first().innerText(),
+  /** The page's loading bar(s): the library's `jc-loading-bar`s are progress bars. */
+  loadingBar: page => page.getByRole('progressbar'),
+  /** The header bell's button. */
+  bell: page => page.locator('juice-notification-bell').getByRole('button'),
+  /** The bell's unread count: its accessible name says "Notifications <n> unread" when there are some, and just "Notifications" when not. */
+  bellCount: async page => Number(/(\d+)\+?\s+unread/i.exec(await shell.bell(page).first().getAttribute('aria-label').catch(() => '') ?? '')?.[1] ?? 0),
+};

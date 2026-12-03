@@ -9,13 +9,13 @@
 //   viewer   victor sees New instance disabled with the admin reason, and no write request is made while he clicks it.
 //   node e2e/ux1-pages.mjs
 // Needs the stack up with demo traffic. Screenshots land in e2e/shots/.
-import { base, expect, finish, launch, signIn, steps, tokenFor } from './lib.mjs';
+import { base, expect, finish, launch, shell, signIn, steps, tokenFor } from './lib.mjs';
 
 const problems = [];
 const browser = await launch();
 const page = await signIn(browser, 'victor', problems, () => {});
 const step = steps('ux1-pages', problems)(page);
-const loaded = () => page.locator('mat-progress-bar').waitFor({ state: 'detached', timeout: 20000 }).catch(() => {});
+const loaded = () => shell.loadingBar(page).waitFor({ state: 'detached', timeout: 20000 }).catch(() => {});
 const text = () => page.locator('body').innerText();
 /** The page's text without its charts: an axis label ("17:20") is a tick of a scale, not a time of an event. */
 const textWithoutCharts = () => page.evaluate(() => {
@@ -64,7 +64,7 @@ const expectFits = async what => {
   expect(l.avatar && l.avatar.width > 0 && l.avatar.left >= 0 && l.avatar.right <= l.inner, `${what}: the toolbar avatar isn't fully visible (${JSON.stringify(l.avatar)})`);
 };
 /** No toolbar search box is left on a page that filters in itself: nothing in the toolbar is a text field but the trace lookup. */
-const toolbarBoxes = () => page.evaluate(() => [...document.querySelectorAll('mat-toolbar input, juice-search-bar input')].filter(i => i.getClientRects().length > 0).length);
+const toolbarBoxes = () => page.evaluate(sel => [...document.querySelectorAll(`${sel}, juice-search-bar input`)].filter(i => i.getClientRects().length > 0).length, shell.toolbarInput);
 
 await page.setViewportSize({ width: 390, height: 844 });
 
