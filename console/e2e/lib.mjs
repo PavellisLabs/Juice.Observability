@@ -233,13 +233,9 @@ export const shell = {
   loadingBar: page => page.getByRole('progressbar'),
   /** The header bell's button. */
   bell: page => page.locator('juice-notification-bell').getByRole('button'),
-  /**
-   * The bell's unread count, read from the button's accessible name: "Notifications N unread" ("99+" when the count is capped, no number when
-   * there is nothing unread), which is the same on layout 2.5 (a matBadge) and layout 3 (a `juice-count`). A capped "99+" reads as 99.
-   */
+  /** The unread count from the bell's name ("Notifications N unread", "99+" capped, no number at 0): the same on layout 2.5 and 3. */
   bellCount: async page => {
     const label = await shell.bell(page).getAttribute('aria-label').catch(() => '');
-    const m = /(\d+)\+?\s+unread/i.exec(label ?? '');
-    return m ? Number(m[1]) : 0;
+    return Number(/(\d+)\+?\s+unread/i.exec(label ?? '')?.[1] ?? 0);
   },
 };
