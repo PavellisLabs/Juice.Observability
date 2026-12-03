@@ -9,7 +9,8 @@
 const skip = reason => { console.log(`skipped: ${reason}`); process.exit(0); };
 let lib;
 try { lib = await import('./lib.mjs'); } catch (e) { skip(`the local stack's deploy/local/.env can't be read (${e.code ?? e.message})`); }
-const { launch, signIn, base, keycloak, finish } = lib;
+const { launch, signIn, base, keycloak, finish, shell } = lib;
+const S = shell.form;   // the measured elements (the form-field, its fill and infix, the checkbox and its box), named in lib.mjs's shell
 const reachable = async url => { try { return (await fetch(url, { signal: AbortSignal.timeout(4000) })).status < 500; } catch { return false; } };
 if (!await reachable(`${keycloak}/realms/juice`) || !await reachable(base)) skip(`the local stack or the Console at ${base} isn't up`);
 
@@ -30,16 +31,10 @@ const forms = {
  * In the page: every field box in a row starts at the same top. The fill containers (not the hints or errors under them) of the fields that
  * share a row (the same form, overlapping vertically) are compared; the result lists each row's spread.
  */
-// A field is the first element of a `.jc-field` cell that has a label and a control that is not a checkbox; a checkbox is an `input[type=checkbox]`
-// with its own `label`. (No component tags or Material classes: these hold for whichever field and checkbox components the Console uses.)
-// (Each in-page function below repeats the one `cellsOf` line: page.evaluate sends a function's source alone.)
-const rowSpread =({ formId }) => {
-  const cellsOf = form => [...form.querySelectorAll('.jc-field')].filter(c => c.firstElementChild?.querySelector('label') && !c.querySelector('input[type=checkbox]'));
+const rowSpread = ({ formId, S }) => {
   const form = document.querySelector(`[data-testid="${formId}"]`) ?? document.querySelector('form.jc-form, form') ?? document;
-  // A cell's field: its first element, through any single-child wrapper (a component's host around the field).
-  const fieldOf = c => { let f = c.firstElementChild; while (f.children.length === 1) f = f.firstElementChild; return f; };
-  const fills = cellsOf(form).map(fieldOf).filter(f => f.getClientRects().length > 0)
-    .map(f => ({ r: f.getBoundingClientRect(), label: f.querySelector('label')?.textContent.trim() }))
+  const fills = [...form.querySelectorAll(S.field)].filter(f => f.getClientRects().length > 0)
+    .map(f => ({ r: (f.querySelector(S.fieldFill) ?? f).getBoundingClientRect(), label: f.querySelector(S.fieldLabel)?.textContent.trim() }))
     .sort((a, b) => a.r.top - b.r.top);
   const rows = [];
   for (const x of fills) {
@@ -53,14 +48,12 @@ const rowSpread =({ formId }) => {
 };
 
 /** In the page: every checkbox in the form's page that shares a row with a field, and how far its box centre is from that field's input centre. */
-const measure = ({ withErrors, formId }) => {
+const measure = ({ withErrors, formId, S }) => {
   const root = formId ? document.querySelector(`[data-testid="${formId}"]`) ?? document : document;
   const form = root.tagName === 'FORM' ? root : document.querySelector('form.jc-form, form') ?? document;
   const visible = el => el.getClientRects().length > 0;
-  const cellsOf = form => [...form.querySelectorAll('.jc-field')].filter(c => c.firstElementChild?.querySelector('label') && !c.querySelector('input[type=checkbox]'));
-  const boxes = [...form.querySelectorAll('input[type=checkbox]')].filter(visible);
-  const fieldOf = c => { let f = c.firstElementChild; while (f.children.length === 1) f = f.firstElementChild; return f; };
-  const fields = cellsOf(form).map(fieldOf).filter(visible);
+  const boxes = [...form.querySelectorAll(S.checkbox)].filter(visible);
+  const fields = [...form.querySelectorAll(S.field)].filter(visible);
   if (withErrors) {
     for (const f of fields) {
       const wrap = f.closest('.jc-field') ?? f.parentElement;
@@ -73,8 +66,8 @@ const measure = ({ withErrors, formId }) => {
   }
   const out = [];
   for (const cb of boxes) {
-    // The input is centred on the visible box in Material's checkbox (and is the box in a native one).
-    const c = cb.getBoundingClientRect();
+    const control = cb.querySelector(S.checkboxControl) ?? cb.querySelector('input');
+    const c = control.getBoundingClientRect();
     const cy = c.top + c.height / 2;
     const cell = cb.closest('.jc-field') ?? cb;
     for (const f of fields) {
@@ -83,9 +76,9 @@ const measure = ({ withErrors, formId }) => {
       if (fieldCell === cell) continue;
       const cellTop = cell.getBoundingClientRect().top, fieldTop = fieldCell.getBoundingClientRect().top;
       if (Math.abs(cellTop - fieldTop) > 1) continue; // not the same row
-      const input = f.querySelector('input:not([type=checkbox]), [role=combobox], textarea') ?? f;
+      const input = f.querySelector(S.fieldInfix) ?? f;
       const r = input.getBoundingClientRect();
-      out.push({ box: cb.labels[0]?.textContent.trim().slice(0, 30) || cb.getAttribute('name'), delta: Math.round((cy - (r.top + r.height / 2)) * 10) / 10, field: fr.width });
+      out.push({ box: cb.textContent.trim().slice(0, 30) || cb.getAttribute('name'), delta: Math.round((cy - (r.top + r.height / 2)) * 10) / 10, field: fr.width });
     }
   }
   return out;
@@ -110,29 +103,28 @@ try {
         if (f.prepare) await f.prepare(page);
         await page.waitForTimeout(300);
         // No label loses its tail to its field's width (at 390 px above all).
-        const clipped = await page.evaluate(id => [...(document.querySelector(`[data-testid="${id}"]`) ?? document).querySelectorAll('.jc-field')]
-          .filter(c => c.firstElementChild?.querySelector('label') && !c.querySelector('input[type=checkbox]')).flatMap(c => [...c.firstElementChild.querySelectorAll('label')])
-          .filter(l => l.getClientRects().length > 0 && l.scrollWidth > l.clientWidth + 1).map(l => l.textContent.trim()), f.form);
+        const clipped = await page.evaluate(([id, S]) => [...(document.querySelector(`[data-testid="${id}"]`) ?? document).querySelectorAll(S.fieldLabels)]
+          .filter(l => l.getClientRects().length > 0 && l.scrollWidth > l.clientWidth + 1).map(l => l.textContent.trim()), [f.form, S]);
         check(clipped.length === 0, `${name} at ${width}px, ${theme}: no label is clipped${clipped.length ? ` (${clipped.join(', ')})` : ''}`);
         // A checkbox's label (its first line, when it wraps) sits level with the box.
-        const labels = await page.evaluate(id => [...(document.querySelector(`[data-testid="${id}"]`) ?? document).querySelectorAll('input[type=checkbox]')]
+        const labels = await page.evaluate(([id, S]) => [...(document.querySelector(`[data-testid="${id}"]`) ?? document).querySelectorAll(S.checkbox)]
           .filter(cb => cb.getClientRects().length > 0).map(cb => {
-            const box = cb.getBoundingClientRect();
+            const box = cb.querySelector(S.checkboxControl).getBoundingClientRect();
             // The first line of the label's own text (the first text node with something in it), not its box.
-            const walker = document.createTreeWalker(cb.labels[0], NodeFilter.SHOW_TEXT);
+            const walker = document.createTreeWalker(cb.querySelector('label'), NodeFilter.SHOW_TEXT);
             let text;
             while ((text = walker.nextNode()) && !text.textContent.trim()) { /* skip whitespace */ }
             const range = document.createRange();
             range.selectNodeContents(text);
             const line = [...range.getClientRects()].find(r => r.width > 0);
-            return { text: cb.labels[0].textContent.trim().slice(0, 30), delta: Math.round((line.top + line.height / 2 - (box.top + box.height / 2)) * 10) / 10 };
-          }), f.form);
+            return { text: cb.textContent.trim().slice(0, 30), delta: Math.round((line.top + line.height / 2 - (box.top + box.height / 2)) * 10) / 10 };
+          }), [f.form, S]);
         const off = labels.filter(l => Math.abs(l.delta) > TOLERANCE);
         check(off.length === 0, `${name} at ${width}px, ${theme}: ${labels.length} checkbox label(s) level with their box${off.length ? ` (off: ${off.map(l => `${l.text} ${l.delta}px`).join(', ')})` : ''}`);
         for (const withErrors of [false, true]) {
-          const rows = await page.evaluate(measure, { withErrors, formId: f.form });
+          const rows = await page.evaluate(measure, { withErrors, formId: f.form, S });
           const at = `${name} at ${width}px, ${theme}${withErrors ? ', neighbours with errors' : ''}`;
-          const spreads = await page.evaluate(rowSpread, { formId: f.form });
+          const spreads = await page.evaluate(rowSpread, { formId: f.form, S });
           const ragged = spreads.filter(s => s.spread > TOLERANCE);
           rowsChecked += spreads.length;
           check(ragged.length === 0, `${at}: ${spreads.length} row(s) of fields start at one top${ragged.length ? ` (ragged: ${ragged.map(s => s.tops).join(' | ')})` : ''}`);

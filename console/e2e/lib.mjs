@@ -189,9 +189,20 @@ export const shell = {
   /** The scrolling content region (the skip link's target). */
   content: '#main-content',
   /** Text fields in the toolbar. */
-  toolbarInput: ':is(mat-toolbar, [role="banner"]) input',
-  /** What decorates an entry or a badge and is not its text: icons are `role=img`/`aria-hidden`/svg. */
-  decoration: '[role="img"], [aria-hidden="true"], svg',
+  toolbarInput: 'mat-toolbar input',
+  /** What decorates an entry and is not its text (stripped from its label). */
+  decoration: 'mat-icon',
+  /** The elements a geometry journey measures (forms-layout): the form-field, its fill, infix and labels, and the checkbox and its box. */
+  form: {
+    field: 'mat-form-field', fieldFill: '.mdc-text-field', fieldLabel: 'mat-label', fieldLabels: 'mat-form-field label',
+    fieldInfix: '.mat-mdc-form-field-infix input, .mat-mdc-form-field-infix mat-select, .mat-mdc-form-field-infix',
+    checkbox: 'mat-checkbox', checkboxControl: '.mdc-checkbox__background',
+  },
+  /** An enabled select (a disabled one carries this class), and a flat (primary) button, as the journeys count them. */
+  enabledSelect: 'mat-select:not(.mat-mdc-select-disabled)',
+  flatButton: '.mat-mdc-unelevated-button',
+  /** The unread badge's text on the bell. */
+  bellBadge: '.mat-badge-content',
   navItems: page => page.locator(`${shell.sidebar} ${shell.navItem}`),
   /** The text of the whole side menu. */
   menuText: page => page.locator(shell.sidebar).first().innerText(),
@@ -199,6 +210,6 @@ export const shell = {
   loadingBar: page => page.getByRole('progressbar'),
   /** The header bell's button. */
   bell: page => page.locator('juice-notification-bell').getByRole('button'),
-  /** The bell's unread count: its accessible name says "Notifications <n> unread" when there are some, and just "Notifications" when not. */
-  bellCount: async page => Number(/(\d+)\+?\s+unread/i.exec(await shell.bell(page).first().getAttribute('aria-label').catch(() => '') ?? '')?.[1] ?? 0),
+  /** The bell's unread count, read from the badge's text as before. */
+  bellCount: async page => Number((await shell.bell(page).locator(shell.bellBadge).first().textContent().catch(() => '0'))?.trim() || 0),
 };
