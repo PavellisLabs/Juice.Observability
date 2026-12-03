@@ -1,7 +1,8 @@
 // Checks paging and the trace page's scrolling against the running stack (needs telemetry in "local" over the last 24 h).
 import { localDir, localPath, localUrl, keycloakUrl } from './stack.mjs';
 import { chromium } from 'playwright-core';
-import { shell } from './lib.mjs';
+// The scrolling content region: this journey has no lib.mjs import (it reads the .env itself), so the name is kept here; see `shell.content` in lib.mjs.
+const CONTENT = '#main-content';
 import { readFileSync, mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -69,7 +70,7 @@ const scroll = await page.evaluate(sel => {
     window: document.documentElement.scrollHeight - document.documentElement.clientHeight,
     detail: detail.scrollHeight > detail.clientHeight, detailBottom: Math.round(detail.getBoundingClientRect().bottom), viewport: innerHeight,
   };
-}, shell.content);
+}, CONTENT);
 check(scroll.layout <= 0 && scroll.window <= 0, `trace page: layout overflow ${scroll.layout}px, window overflow ${scroll.window}px`);
 check(scroll.detailBottom <= scroll.viewport, `trace page: span pane ends at ${scroll.detailBottom}px of ${scroll.viewport}px, scrolls itself: ${scroll.detail}`);
 await page.screenshot({ path: `${out}02-trace.png` });
