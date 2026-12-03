@@ -99,14 +99,22 @@ export async function receiver() {
 
 /** The destination allowlist entry, integration, target and route (to the alert types) that send to `hook`, made as alice through the API. */
 export async function webhookSetup(hook, run) {
-  const keys = { integration: `e2e-hooks-${run}`, target: `e2e-hook-${run}`, route: `e2e-alerts-${run}`, routes: [] };
+  const keys = { integration: `e2e-hooks-${run}`, target: `e2e-hook-${run}`, route: `e2e-alerts-${run}`, routes: [], allowlist: null };
   const listed = await must('alice', 'GET', adminPath('allowlist'));
   const existing = listed.find(a => a.destination === hook.address || a.destination === `${hook.address}/32`);
-  await must('alice', 'PUT', adminPath('allowlist'), { destination: existing?.destination ?? hook.address,
-    ports: [...new Set([...(existing?.ports ?? []), hook.port])] });
-  await must('alice', 'PUT', adminPath(`integrations/${keys.integration}`), { channel: 'webhook', kind: 'webhook', secretRef: hookSecretRef });
-  await must('alice', 'PUT', adminPath(`integrations/${keys.integration}/targets/${keys.target}`), { address: hook.url });
-  await routeAlerts(keys, run);
+  // The entry as found (its ports, or null when there was none), for webhookTeardown to put back: the port added here is this run's alone.
+  keys.allowlist = { destination: existing?.destination ?? hook.address, ports: existing ? [...existing.ports] : null };
+  try {
+    await must('alice', 'PUT', adminPath('allowlist'), { destination: keys.allowlist.destination,
+      ports: [...new Set([...(existing?.ports ?? []), hook.port])] });
+    await must('alice', 'PUT', adminPath(`integrations/${keys.integration}`), { channel: 'webhook', kind: 'webhook', secretRef: hookSecretRef });
+    await must('alice', 'PUT', adminPath(`integrations/${keys.integration}/targets/${keys.target}`), { address: hook.url });
+    await routeAlerts(keys, run);
+  } catch (e) {
+    // Setup didn't finish: what it changed is put back, over the original failure (a failure of that is not reported).
+    await webhookTeardown(keys).catch(() => {});
+    throw e;
+  }
   return keys;
 }
 
@@ -121,11 +129,24 @@ export async function routeAlerts(keys, ruleRun) {
   keys.routes.push(route);
 }
 
-/** The setup {@link webhookSetup} made stops sending: its route removed and its integration disabled (one that has sent can't be deleted). */
+/**
+ * The setup {@link webhookSetup} made stops sending: its route removed and its integration disabled (one that has sent can't be deleted), and
+ * the allowlist entry back as it was found (its ports, or removed when there was none; every run would otherwise keep its port, and the
+ * entry takes 20). Each step runs even if another failed; the first failure is thrown at the end.
+ */
 export async function webhookTeardown(keys) {
-  for (const route of keys.routes) await must('alice', 'DELETE', adminPath(`routes/${route}`), undefined, { allow: [404] });
-  await must('alice', 'PUT', adminPath(`integrations/${keys.integration}`), { channel: 'webhook', kind: 'webhook', secretRef: hookSecretRef, enabled: false },
-    { allow: [404] });
+  const errors = [];
+  const attemptStep = async step => { try { await step(); } catch (e) { errors.push(e); } };
+  for (const route of keys.routes) await attemptStep(() => must('alice', 'DELETE', adminPath(`routes/${route}`), undefined, { allow: [404] }));
+  await attemptStep(() => must('alice', 'PUT', adminPath(`integrations/${keys.integration}`), { channel: 'webhook', kind: 'webhook', secretRef: hookSecretRef,
+    enabled: false }, { allow: [404] }));
+  if (keys.allowlist) {
+    const { destination, ports } = keys.allowlist;
+    await attemptStep(() => (ports
+      ? must('alice', 'PUT', adminPath('allowlist'), { destination, ports })
+      : must('alice', 'DELETE', `${adminPath('allowlist')}?destination=${encodeURIComponent(destination)}`, undefined, { allow: [404] })));
+  }
+  if (errors.length) throw errors[0];
 }
 
 // ─── Alerts from telemetry ────────────────────────────────────────────────
