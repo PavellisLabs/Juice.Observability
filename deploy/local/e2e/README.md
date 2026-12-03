@@ -10,6 +10,18 @@ KEEP_STACK=1 deploy/local/e2e/run-all.sh             # leave the stack up (the s
 E2E_DOTNET_FULL=1 deploy/local/e2e/run-all.sh        # the whole test project against this stack
 ```
 
+## A kept stack stops getting telemetry (`KEEP_STACK=1`)
+
+`run-all.sh` starts two background generators for the demo shop (`console/e2e/demo-traffic.mjs` and `deploy/local/e2e/demo-orders.mjs`, both with a 7200 s
+limit) as children of the runner, and its EXIT trap (`teardown`) kills them, also with `KEEP_STACK=1`. After the runner exits, nothing sends telemetry to
+the kept stack any more, and the Console's charts and the metric windows (about 15 minutes) run empty: a journey that needs a chart series (`ux2-kit`'s
+Service page waits for `svg text`; `rule-editor`'s subject preview at 390 px is probably the same) then fails on a kept stack although it passes on a fresh
+one (seen 4 Dec 2026: `ux2-kit` 0 of 10 and `rule-editor` 8 of 10 in a loop on a kept stack, both 3 of 3 on a fresh stack, on the branch and on its base).
+
+So: **a loop of telemetry journeys longer than about 15 minutes needs a fresh stack per loop** (`ONLY=<journey>` on a new `E2E_PROJECT`), not `KEEP_STACK=1` and
+a repeat. Journeys that don't read telemetry (the `notifications-admin/*` ones, `inbox/bell`, `signin`-style checks) are fine on a kept stack: `secrets` ran 25 of 25
+in a row on one. (Not tried: restarting the two generators by hand against a kept stack's Collector port.)
+
 ## The second identity provider (`oidc-portability`)
 
 `console/e2e/oidc-portability.mjs` proves the platform against a provider that isn't Keycloak (W-31): `ghcr.io/navikt/mock-oauth2-server` (pinned in
