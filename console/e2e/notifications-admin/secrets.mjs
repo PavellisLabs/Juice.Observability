@@ -15,21 +15,24 @@ const secrets = [...new Set([...Object.entries(env).filter(([k]) => /SECRET|PASS
   .filter(v => v && v.length >= 8);
 const found = text => secrets.filter(s => holds(text, s));
 
-// An alert delivered, signed with the secret: it was read and used, so it was there to leak.
 const hook = await receiver();
-const keys = await webhookSetup(hook, run);
-await fireAlert(run);
-const signed = await until(async () => hook.received.filter(r => r.signature), rs => rs.length > 0, 60);
-const delivery = ((await must('alice', 'GET', adminPath(`deliveries?integration=${keys.integration}`))).items ?? [])[0];
-const notification = ((await must('alice', 'GET', adminPath('notifications?type=observability.alert.firing'))).items ?? [])[0];
-const correlation = ((await must('alice', 'GET', adminPath('correlations'))).items ?? [])[0];
-const routes = ['', 'deliveries', 'notifications', 'correlations', 'storms', 'integrations', `integrations/${keys.integration}`, 'routes', 'mutes',
-  'allowlist', 'types', 'types/observability.alert.firing', 'settings',
-  ...(delivery ? [`deliveries/${delivery.id}`] : []), ...(notification ? [`notifications/${notification.id}`] : []),
-  ...(correlation ? [`correlations/${correlation.application}/${encodeURIComponent(correlation.key)}`] : [])];
-
-const browser = await launch();
+let keys;
+let browser;
+// The setup is inside the try too: a failure of it (an alert that never fires) still has the teardown put the allowlist back.
 try {
+  // An alert delivered, signed with the secret: it was read and used, so it was there to leak.
+  keys = await webhookSetup(hook, run);
+  await fireAlert(run);
+  const signed =await until(async () => hook.received.filter(r => r.signature), rs => rs.length > 0, 60);
+  const delivery =((await must('alice', 'GET', adminPath(`deliveries?integration=${keys.integration}`))).items ?? [])[0];
+  const notification =((await must('alice', 'GET', adminPath('notifications?type=observability.alert.firing'))).items ?? [])[0];
+  const correlation =((await must('alice', 'GET', adminPath('correlations'))).items ?? [])[0];
+  const routes =['', 'deliveries', 'notifications', 'correlations', 'storms', 'integrations', `integrations/${keys.integration}`, 'routes', 'mutes',
+    'allowlist', 'types', 'types/observability.alert.firing', 'settings',
+    ...(delivery ? [`deliveries/${delivery.id}`] : []), ...(notification ? [`notifications/${notification.id}`] : []),
+    ...(correlation ? [`correlations/${correlation.application}/${encodeURIComponent(correlation.key)}`] : [])];
+
+  browser = await launch();
   const setup = await browser.newPage();
   await steps('na-secrets', problems)(setup)('seeded', async () => {
     expect(secrets.length >= 8, `secrets to look for: ${secrets.length}`);
@@ -69,9 +72,10 @@ try {
     await page.context().close();
   }
 } finally {
-  await browser.close();
+  await browser?.close();
   await hook.close();
-  await webhookTeardown(keys).catch(e => problems.push(`teardown: ${e.message}`));
+  // Its allowlist port among it, also after a failed run (the original failure stays; a failure of the cleanup is only reported).
+  if (keys) await webhookTeardown(keys).catch(e => problems.push(`teardown: ${e.message}`));
 }
 if (refused.length) problems.push(`API calls refused: ${refused.join('; ')}`);
 finish(problems);
