@@ -1,6 +1,7 @@
 // Checks paging and the trace page's scrolling against the running stack (needs telemetry in "local" over the last 24 h).
 import { localDir, localPath, localUrl, keycloakUrl } from './stack.mjs';
 import { chromium } from 'playwright-core';
+import { shell } from './lib.mjs';
 import { readFileSync, mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -60,15 +61,15 @@ await page.waitForSelector('.jc-waterfall .jc-wf-row');
 await page.click('.jc-wf-row >> nth=3');
 await page.waitForSelector('.jc-span-detail');
 await page.waitForTimeout(1500);
-const scroll = await page.evaluate(() => {
-  const content = document.querySelector('mat-sidenav-content');
+const scroll = await page.evaluate(sel => {
+  const content = document.querySelector(sel);
   const detail = document.querySelector('.jc-span-detail');
   return {
     layout: content ? content.scrollHeight - content.clientHeight : -1,
     window: document.documentElement.scrollHeight - document.documentElement.clientHeight,
     detail: detail.scrollHeight > detail.clientHeight, detailBottom: Math.round(detail.getBoundingClientRect().bottom), viewport: innerHeight,
   };
-});
+}, shell.content);
 check(scroll.layout <= 0 && scroll.window <= 0, `trace page: layout overflow ${scroll.layout}px, window overflow ${scroll.window}px`);
 check(scroll.detailBottom <= scroll.viewport, `trace page: span pane ends at ${scroll.detailBottom}px of ${scroll.viewport}px, scrolls itself: ${scroll.detail}`);
 await page.screenshot({ path: `${out}02-trace.png` });

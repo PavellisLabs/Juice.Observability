@@ -142,7 +142,7 @@ describe('alert page (UX2 R)', () => {
     const { fixture } = await openAlert();
     const badge = fixture.nativeElement.querySelector('jc-severity .jc-sev-critical') as HTMLElement;
     expect(badge).not.toBeNull();
-    expect(badge.querySelector('mat-icon')).not.toBeNull();
+    expect(badge.querySelector('[data-testid="sev-icon"]')).not.toBeNull();
     expect(fixture.nativeElement.querySelector('.jc-health-unhealthy')).toBeNull();
   });
 
@@ -179,7 +179,7 @@ describe('incident moves are verbs, with one next step emphasised (UX2 R)', () =
   for (const [state, next, labels] of cases) {
     it(`${state}: exactly one flat button, "${next}", and the labels are ${labels.join(', ')}`, async () => {
       const { fixture } = await openIncident('operator', {}, incidentDetail({ state }, [{ id: 'a9', rule: 'r', subjectKey: 'service:x', severity: 'Warning', state: 'Firing' }]));
-      const flat = all(fixture, '.mat-mdc-unelevated-button').map(b => text(b));
+      const flat = all(fixture, '.jc-primary-action').map(b => text(b));
       expect(flat).toEqual([next]);
       const moves = all(fixture, '[data-testid^="incident-move-"]').map(b => text(b));
       expect(moves.sort()).toEqual([...labels].sort());
@@ -192,7 +192,7 @@ describe('incident moves are verbs, with one next step emphasised (UX2 R)', () =
     const select = fixture.nativeElement.querySelector('[data-testid="incident-assignee-select"]') as HTMLElement;
     select.click();
     await flush(fixture);
-    const options = Array.from(document.querySelectorAll('mat-option')).map(o => text(o));
+    const options = Array.from(document.querySelectorAll('[role="option"]')).map(o => text(o));
     expect(options[0]).toBe('No one');
     expect(options).not.toContain('Unassigned');
   });

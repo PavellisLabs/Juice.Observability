@@ -78,16 +78,16 @@ const type = async (f: Fx, name: string, value: string) => {
   await flush(f);
 };
 const choose = async (f: Fx, name: string, text: string) => {
-  const select = f.nativeElement.querySelector(`mat-select[name="${name}"]`) as HTMLElement;
-  (select.querySelector('.mat-mdc-select-trigger') as HTMLElement).click();
+  const select = f.nativeElement.querySelector(`[data-testid="rule-${name}"]`) as HTMLElement;
+  select.click();
   await flush(f);
-  const option = Array.from(document.querySelectorAll('mat-option')).find(o => o.textContent!.trim() === text) as HTMLElement;
+  const option = Array.from(document.querySelectorAll('[role="option"]')).find(o => o.textContent!.trim() === text) as HTMLElement;
   option.click();
   await flush(f);
 };
 const has = (f: Fx, selector: string) => f.nativeElement.querySelector(selector) !== null;
 const marked = (f: Fx) => (Array.from(f.nativeElement.querySelectorAll('[data-testid="rule-field-error"]')) as HTMLElement[]).map(e => e.dataset['field']).sort();
-const options = (f: Fx, name: string) => (f.nativeElement.querySelector(`mat-select[name="${name}"]`)?.getAttribute('data-options') ?? '').split(',').filter(Boolean);
+const options = (f: Fx, name: string) => (f.nativeElement.querySelector(`[data-testid="rule-${name}"]`)?.getAttribute('data-options') ?? '').split(',').filter(Boolean);
 
 async function open(api: Api, roles: Options = {}, testid = 'rule-new') {
   const ctx = setup({ ...base, ...api }, roles);
@@ -127,10 +127,10 @@ describe('building rules', () => {
     const { f, calls } = await open({ createRule: () => EMPTY });
     await choose(f, 'template', 'MetricThreshold');
     await type(f, 'metricName', 'system.memory.usage');
-    expect(has(f, 'mat-select[name="metricKind"]')).toBe(false);
+    expect(has(f, '[data-testid="rule-metricKind"]')).toBe(false);
     expect(f.nativeElement.querySelector('[data-testid="rule-kind"]')?.textContent).toContain('Gauge');
     await type(f, 'metricName', 'my.own.metric');
-    expect(has(f, 'mat-select[name="metricKind"]')).toBe(true);
+    expect(has(f, '[data-testid="rule-metricKind"]')).toBe(true);
     await type(f, 'key', 'k');
     await type(f, 'name', 'n');
     await type(f, 'threshold', '1');
@@ -195,7 +195,7 @@ describe('building rules', () => {
     await click(f, 'rule-filter-add');
     await type(f, 'filterKey-0', 'state');
     await type(f, 'filterValues-0', 'used');
-    const select = f.nativeElement.querySelector('mat-select[name="template"]')!;
+    const select = f.nativeElement.querySelector('[data-testid="rule-template"]')!;
     expect(select.getAttribute('data-options')!.split(',')).toEqual(
       ['ErrorRate', 'LatencyP95', 'ThroughputAbsent', 'DeliveryFailureRate', 'HostMemory', 'HostCpu', 'HostDisk', 'MediatorErrors', 'ConsumerFailures', 'MetricThreshold']);
     await click(f, 'rule-save');
@@ -344,7 +344,7 @@ describe('roles and ownership', () => {
     expect(id(f, 'rule-readonly')!.textContent).toContain('From the rules file. Change it there.');
     expect(id(f, 'rule-save')).toBeNull();
     for (const input of Array.from(f.nativeElement.querySelectorAll('[data-testid="rule-form"] input')) as HTMLInputElement[]) expect(input.disabled, input.name).toBe(true);
-    expect(f.nativeElement.querySelector('mat-select[name="template"]')!.getAttribute('aria-disabled')).toBe('true');
+    expect(f.nativeElement.querySelector('[data-testid="rule-template"]')!.getAttribute('aria-disabled')).toBe('true');
     f.nativeElement.querySelector('form')!.dispatchEvent(new Event('submit'));
     await flush(f);
     expect(calls['updateRule']).toBeUndefined();
@@ -418,10 +418,10 @@ describe('review lows', () => {
     const { f } = await open({ metrics: () => late });
     await choose(f, 'template', 'MetricThreshold');
     await type(f, 'metricName', 'queue.depth');
-    expect(has(f, 'mat-select[name="metricKind"]')).toBe(true);
+    expect(has(f, '[data-testid="rule-metricKind"]')).toBe(true);
     late.next({ truncated: false, items: [{ name: 'queue.depth', type: 'sum', monotonic: false, unit: '1', description: '' }] });
     await flush(f);
-    expect(has(f, 'mat-select[name="metricKind"]')).toBe(false);
+    expect(has(f, '[data-testid="rule-metricKind"]')).toBe(false);
     expect(options(f, 'aggregation')).toEqual(['Last']);
   });
 
@@ -437,7 +437,7 @@ describe('review lows', () => {
 
   it('the definition a preview echoes (enabled: true) never changes the form: a disabled rule stays disabled, and is saved so', async () => {
     const { f, calls } = await open({ rules: () => page([{ ...metricRule, enabled: false }]), previewRule: () => of(preview({ definition: { ...metricRule.definition, enabled: true, threshold: 99 } })), updateRule: () => of({}) }, {}, 'rule-edit-m1');
-    const enabled = () => f.nativeElement.querySelector('mat-checkbox[name="enabled"] input') as HTMLInputElement;
+    const enabled = () => f.nativeElement.querySelector('[data-testid="rule-enabled"] input[type="checkbox"]') as HTMLInputElement;
     expect(enabled().checked).toBe(false);
     await click(f, 'rule-preview');
     expect(enabled().checked).toBe(false);

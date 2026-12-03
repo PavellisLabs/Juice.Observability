@@ -5,13 +5,13 @@
 //               narrowed to one service, it shows that service's stats above.
 //   node e2e/inventory.mjs
 // Needs deploy/local up with the platform profile, the hostmetrics pipeline running, and demo traffic (e2e/demo-traffic.mjs) for a service.
-import { base, expect, finish, launch, signIn, steps } from './lib.mjs';
+import { base, expect, finish, launch, shell, signIn, steps } from './lib.mjs';
 
 const problems = [];
 const browser = await launch();
 const page = await signIn(browser, 'victor', problems);
 const step = steps('inventory', problems)(page);
-const loaded = () => page.locator('mat-progress-bar').waitFor({ state: 'detached', timeout: 20000 }).catch(() => {});
+const loaded = () => shell.loadingBar(page).waitFor({ state: 'detached', timeout: 20000 }).catch(() => {});
 const rows = () => page.locator('table.jc-table tbody tr');
 
 for (const type of ['host', 'container', 'k8s-pod', 'database', 'messaging-destination']) {

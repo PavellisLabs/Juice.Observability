@@ -3,14 +3,14 @@
 // her bell counts 1; opening the item lands on /alerts/<id>. victor (viewer) isn't a recipient: his bell stays at zero.
 //   BASE=… node e2e/inbox/bell.mjs        (CONSOLE_DIST=<ng build output>/browser to try a build first; see e2e/lib.mjs)
 // Run on the local stack after slice B (the host side) has merged.
-import { launch, signIn, steps, expect, finish, base } from '../lib.mjs';
+import { launch, signIn, steps, expect, finish, base, shell } from '../lib.mjs';
 import { fireAlert, must, platformPath, until } from '../notifications-admin/lib.mjs';
 
 const run = Date.now().toString(36);
 const problems = [];
 const browser = await launch();
-const bell = page => page.locator('juice-notification-bell button');
-const badge = async page => Number((await bell(page).locator('.mat-badge-content').first().textContent().catch(() => '0'))?.trim() || 0);
+const bell = shell.bell;
+const badge = shell.bellCount;
 
 try {
   const step = steps('inbox-bell', problems);

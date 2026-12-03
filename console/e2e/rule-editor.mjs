@@ -55,8 +55,8 @@ const getRule = async () => {
 
 const form = page => page.getByTestId('rule-form');
 const pick = async (page, name, option) => {
-  await form(page).locator(`mat-select[name=${name}]`).click();
-  await page.locator('mat-option', { hasText: new RegExp(`^\\s*${option}\\s*$`) }).first().click();
+  await form(page).getByTestId(`rule-${name}`).click();
+  await page.getByRole('option').filter({ hasText: new RegExp(`^\\s*${option}\\s*$`) }).first().click();
 };
 const fill = (page, name, value) => form(page).locator(`input[name=${name}]`).fill(String(value));
 // A duration field is a number and a unit (UX2 R): this types seconds, whatever unit it showed.
@@ -210,7 +210,7 @@ const alice = await signIn(browser, 'alice', problems, onError('alice'));
   await s('disable', async () => {
     await alice.getByTestId(`rule-edit-${key}`).click();
     await form(alice).waitFor();
-    await form(alice).locator('mat-checkbox[name=enabled] input').uncheck();
+    await form(alice).getByTestId('rule-enabled').getByRole('checkbox').uncheck();
     await alice.getByTestId('rule-save').click();
     await alice.getByTestId(`rule-edit-${key}`).waitFor({ timeout: 15000 });
     await alice.waitForTimeout(500);
@@ -238,7 +238,7 @@ const alice = await signIn(browser, 'alice', problems, onError('alice'));
     const live = await form(alice).locator('input:not([disabled]):not([type=hidden])').count();
     expect(live === 0, `${live} inputs are enabled on a config rule`);
     expect(await alice.getByTestId('rule-edit-host-cpu').count() === 0, 'a config rule has a Change button');
-    const live2 = await form(alice).locator('mat-select:not(.mat-mdc-select-disabled), button:not([disabled])')
+    const live2 = await form(alice).locator('[role="combobox"]:not([aria-disabled="true"]), button:not([disabled])')
       .evaluateAll(els => els.map(e => (e.textContent ?? '').trim()).filter(t => !/^(Cancel|Close|Preview last 24 h)$/.test(t)));
     expect(live2.length === 0, `enabled controls on a config rule: ${live2.join(', ')}`);
   });

@@ -81,7 +81,7 @@ const MOVES: Record<string, string[]> = {
               <jc-confirm [label]="moveLabel(d.incident.state, m)" question="Resolve this incident?" [primary]="isNext(d.incident.state, m)" testid="incident-move-Resolved" [busy]="sending()" [disabled]="!roles.has('operator')"
                 [describedBy]="describedBy('incident-action-needs-role')" (confirmed)="move(m)" />
             } @else if (isNext(d.incident.state, m)) {
-              <button mat-flat-button type="button" [attr.data-testid]="'incident-move-' + m" [disabled]="sending() || !roles.has('operator')" [attr.aria-describedby]="describedBy('incident-action-needs-role')" (click)="move(m)">{{ moveLabel(d.incident.state, m) }}</button>
+              <button mat-flat-button type="button" class="jc-primary-action" [attr.data-testid]="'incident-move-' + m" [disabled]="sending() || !roles.has('operator')" [attr.aria-describedby]="describedBy('incident-action-needs-role')" (click)="move(m)">{{ moveLabel(d.incident.state, m) }}</button>
             } @else {
               <button mat-stroked-button type="button" [attr.data-testid]="'incident-move-' + m" [disabled]="sending() || !roles.has('operator')" [attr.aria-describedby]="describedBy('incident-action-needs-role')" (click)="move(m)">{{ moveLabel(d.incident.state, m) }}</button>
             }

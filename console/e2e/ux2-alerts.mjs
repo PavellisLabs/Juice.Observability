@@ -154,7 +154,7 @@ try {
           await erin.goto(`${base}/incidents/${incidents[state]}`);
           await erin.getByTestId('incident-state').waitFor({ timeout: 20000 });
           await setTheme(erin, dark);
-          const flat = await erin.locator('section.jc-card .mat-mdc-unelevated-button:visible').allInnerTexts();
+          const flat = await erin.locator('section.jc-card .jc-primary-action:visible').allInnerTexts();
           expect(flat.length === 1 && flat[0].trim() === next, `${state}: the flat buttons are [${flat.map(t => t.trim()).join(', ')}], want [${next}]`);
           const moves = (await erin.locator('[data-testid^=incident-move-]').allInnerTexts()).map(t => t.trim()).sort();
           expect(JSON.stringify(moves) === JSON.stringify([...expected].sort()), `${state}: the moves are [${moves.join(', ')}], want [${expected.join(', ')}]`);

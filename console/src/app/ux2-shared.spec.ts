@@ -104,7 +104,7 @@ describe('SeverityBadge', () => {
     f.componentInstance.s = s;
     f.detectChanges();
     const badge = (f.nativeElement as HTMLElement).querySelector('.jc-sev')!;
-    return { text: badge.textContent!.trim(), cls: badge.className, icon: badge.querySelector('mat-icon')!.textContent!.trim() };
+    return { text: badge.textContent!.trim(), cls: badge.className, icon: badge.querySelector('[data-testid="sev-icon"]')!.textContent!.trim() };
   }
   afterEach(() => TestBed.resetTestingModule());
 
@@ -232,7 +232,7 @@ describe('PageHeader', () => {
     expect(el.querySelector('a.jc-crumb')!.getAttribute('href')).toBe('/alerts');
     expect(el.querySelector('.jc-page-subtitle')!.textContent).toBe('Who gets what');
     expect(el.querySelector('header button')!.textContent).toBe('Act');
-    expect(el.querySelector('mat-select')).toBeNull();
+    expect(el.querySelector('[role="combobox"]')).toBeNull();
     TestBed.resetTestingModule();
   });
 });

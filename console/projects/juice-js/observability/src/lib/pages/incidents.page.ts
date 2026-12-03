@@ -44,7 +44,7 @@ import { ContextBar } from '../shared/ui';
       <form class="jc-form" data-testid="incident-form" (ngSubmit)="create()" novalidate>
         <div class="jc-field jc-field-wide"><mat-form-field subscriptSizing="dynamic" class="jc-field-wide"><mat-label>Title</mat-label><input matInput name="titleField" data-field="title" data-testid="incident-title" [(ngModel)]="titleField" (ngModelChange)="marks.clear('title')" maxlength="200" required [attr.aria-invalid]="marks.bad('title')" [attr.aria-describedby]="marks.describedBy('title')"></mat-form-field><jc-field-error field="title" [messages]="marks.msgs('title')" /></div>
         <mat-form-field subscriptSizing="dynamic" class="jc-field-md"><mat-label>Severity</mat-label>
-          <mat-select name="severity" [(ngModel)]="severity"><mat-option value="">From its alerts</mat-option><mat-option value="Info">Info</mat-option><mat-option value="Warning">Warning</mat-option><mat-option value="Critical">Critical</mat-option></mat-select>
+          <mat-select name="severity" data-testid="incident-severity" [(ngModel)]="severity"><mat-option value="">From its alerts</mat-option><mat-option value="Info">Info</mat-option><mat-option value="Warning">Warning</mat-option><mat-option value="Critical">Critical</mat-option></mat-select>
         </mat-form-field>
         <mat-form-field subscriptSizing="dynamic" class="jc-field-wide"><mat-label>Note</mat-label><input matInput name="note" [(ngModel)]="note" maxlength="2000"></mat-form-field>
         @if (alert()) { <span class="jc-muted jc-small" data-testid="incident-with-alert">With the alert you came from.</span> }
