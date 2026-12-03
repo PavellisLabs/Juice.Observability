@@ -5,7 +5,7 @@
 //   node e2e/platform.mjs
 // Needs the stack with the platform profile up. Screenshots land in e2e/shots/.
 import { spawn } from 'node:child_process';
-import { launch, signIn, steps, expect, finish, isHubTransportError } from './lib.mjs';
+import { launch, signIn, steps, expect, finish, isHubTransportError, maskHubNoise } from './lib.mjs';
 
 /** WorkerLease.KeyOf: FNV-1a over "juice.observability.worker:" + the worker, as a signed 64-bit number. */
 function leaseKey(worker) {
@@ -24,7 +24,7 @@ const step = steps('platform', problems);
 // the hub's transport, retried by the client, not what this journey checks, so it is noted, not failed. What stays a failure: any other console error, and a
 // hub that refused the person (401/403, kept by lib.mjs) or never held an open socket by the end (checked below).
 const hubNoise = [];
-const onError = e => (isHubTransportError(e) ? hubNoise : problems).push(e);
+const onError = e => (isHubTransportError(e) ? hubNoise.push(maskHubNoise(e)) : problems.push(e));
 // (signIn itself sets the hub's failed WebSocket apart into page.hubNoise; allNoise() counts both.)
 const pages = [];
 const allNoise = () => [...hubNoise, ...pages.flatMap(p => p.hubNoise)];
@@ -36,6 +36,10 @@ expect(isHubTransportError('erin console: Failed to load resource: net::ERR_NO_B
 expect(isHubTransportError("erin console: WebSocket connection to 'ws://localhost:54448/notifications/hubs/inbox?tenant=1&id=abc&access_token=x' failed: Error in connection establishment: net::ERR_NO_BUFFER_SPACE [at http://localhost:54448/chunk-zMZmX-OM.js]"), "the browser's failed hub WebSocket line is hub noise");
 expect(isHubTransportError("erin console: [2026-12-03T14:09:32.534Z] Error: Failed to start the transport 'WebSockets': Error: WebSocket failed to connect. [at http://localhost:54448/chunk-zMZmX-OM.js]"), "SignalR's failed-transport line is hub noise");
 expect(!isHubTransportError("erin console: WebSocket connection to 'ws://localhost:54448/other/socket' failed: Error in connection establishment: net::ERR_NO_BUFFER_SPACE [at http://localhost:54448/main.js]"), 'a failed non-hub WebSocket is not hub noise');
+expect(!isHubTransportError("erin console: WebSocket connection to 'ws://localhost:54448/notifications/hubs/inbox?id=a' failed: Error during WebSocket handshake: Unexpected response code: 401 [at http://localhost:54448/main.js]"), 'a rejected handshake (401) is not hub noise');
+expect(!isHubTransportError("erin console: WebSocket connection to 'ws://localhost:54448/notifications/hubs/inbox?id=a' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED [at http://localhost:54448/main.js]"), 'a refused connection is not hub noise');
+expect(!isHubTransportError("erin console: [2026-12-03T14:09:32.534Z] Error: Failed to start the transport 'ServerSentEvents': Error: x [at http://localhost:54448/main.js]"), 'a failed SSE transport is not hub noise');
+expect(!isHubTransportError("erin console: WebSocket connection to 'ws://localhost:54448/notifications/hubs-other/x' failed: Error in connection establishment: net::ERR_NO_BUFFER_SPACE [at http://localhost:54448/main.js]"), 'another path is not hub noise');
 expect(isHubTransportError('victor console: [2026-11-30T17:23:35.051Z] Error: Failed to start the connection: Error: x [at http://localhost/main.js]'), "SignalR's own line is hub noise");
 
 const operator = await signIn(browser, 'erin', problems, onError);

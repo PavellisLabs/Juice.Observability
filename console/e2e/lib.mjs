@@ -68,10 +68,11 @@ export async function signIn(browser, user, problems, onError = e => problems.pu
   page.on('pageerror', e => problems.push(`${user} pageerror: ${e.message}`));
   // The resource a console error is about (a failed load names none in its text) goes after it, so a journey can tell the hub's from any other URL's.
   page.hubNoise = [];
+  signedIn.push(page);
   page.on('console', m => {
     if (m.type() !== 'error') return;
     const text = `${user} console: ${m.text()}${m.location()?.url ? ` [at ${m.location().url}]` : ''}`;
-    if (isHubSocketNoise(text)) { page.hubNoise.push(text); console.log(`hub websocket noise tolerated (${user}): ${text.replace(/access_token=[^&' ]*/g, 'access_token=…').slice(0, 220)}`); } else onError(text);
+    if (isHubSocketNoise(text)) { const line = maskHubNoise(text); page.hubNoise.push(line); console.log(`hub websocket noise tolerated (${user}): ${line.slice(0, 220)}`); } else onError(text);
   });
   page.on('response', r => { if (r.url().includes('/api/') && r.status() >= 400) onError(`${user} http ${r.status()} ${r.url()}`); });
   // The inbox hub (the bell's SignalR connection), seen from outside: how many of its WebSockets are open now, how many were ever opened, and the
@@ -120,13 +121,19 @@ export function steps(journey, problems) {
  * a resource under /notifications/hubs/ (its `[at url]`), or SignalR's own log line (`[timestamp] Error|Warning: ...`) about starting, negotiating or losing
  * the connection. The same wording about any other URL (a failed /api/ fetch with ERR_NO_BUFFER_SPACE) is not the hub's, and stays an error.
  */
+const signedIn = [];
+
+/** A hub noise line without the tokens in its URL (the access token and the connection id). */
+export const maskHubNoise = text => text.replace(/(access_token|[?&]id)=[^&' ]*/g, (m, k) => `${k === 'access_token' ? 'access_token' : k}=…`);
+
 /**
  * The two lines a failed hub WebSocket leaves (the machine out of ephemeral ports, ERR_NO_BUFFER_SPACE, or a refused upgrade), after which SignalR falls back
  * to server-sent events or long polling: the browser's `WebSocket connection to '<host>/notifications/hubs/...' failed` (the URL is in the text; the `[at]` names
  * a JS chunk) and SignalR's `Failed to start the transport 'WebSockets'`. Nothing else: a failed WebSocket to another URL, or any other error, is not it.
  */
 export function isHubSocketNoise(text) {
-  return /console: WebSocket connection to '[^']*\/notifications\/hubs\//.test(text) || /console: (\[[^\]]*\] )?(Error|Warning): Failed to start the transport '/.test(text);
+  return /console: WebSocket connection to '[^']*\/notifications\/hubs\/[^']*' failed: Error in connection establishment: net::ERR_NO_BUFFER_SPACE/.test(text)
+    || /console: (\[[^\]]*\] )?Error: Failed to start the transport 'WebSockets'/.test(text);
 }
 
 export function isHubTransportError(text) {
@@ -139,6 +146,8 @@ export const expect =(cond, what) => { if (!cond) throw new Error(what); };
 
 /** Prints the problems and exits 1 if there are any. */
 export function finish(problems) {
+  const noise = signedIn.flatMap(p => p.hubNoise ?? []);
+  if (noise.length) console.log(`hub websocket noise tolerated in this run: ${noise.length} (first: ${noise[0].slice(0, 220)})`);
   console.log(problems.length ? `PROBLEMS:\n  ${problems.join('\n  ')}` : 'PROBLEMS: none');
   process.exit(problems.length ? 1 : 0);
 }
