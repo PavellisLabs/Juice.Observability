@@ -25,14 +25,21 @@ const step = steps('platform', problems);
 // hub that refused the person (401/403, kept by lib.mjs) or never held an open socket by the end (checked below).
 const hubNoise = [];
 const onError = e => (isHubTransportError(e) ? hubNoise : problems).push(e);
+// (signIn itself sets the hub's failed WebSocket apart into page.hubNoise; allNoise() counts both.)
+const pages = [];
+const allNoise = () => [...hubNoise, ...pages.flatMap(p => p.hubNoise)];
 
 // The tolerance is the hub's alone: the same words about another URL must still fail.
 expect(!isHubTransportError('erin console: Failed to load resource: net::ERR_NO_BUFFER_SPACE [at http://localhost/api/v1/alerts]'), 'an /api/ load error is not hub noise');
 expect(!isHubTransportError('erin console: Connection disconnected. [at http://localhost/api/v1/alerts]'), 'a /api/ "Connection disconnected" is not hub noise');
 expect(isHubTransportError('erin console: Failed to load resource: net::ERR_NO_BUFFER_SPACE [at http://localhost/notifications/hubs/inbox?x=1]'), 'a hub load error is hub noise');
+expect(isHubTransportError("erin console: WebSocket connection to 'ws://localhost:54448/notifications/hubs/inbox?tenant=1&id=abc&access_token=x' failed: Error in connection establishment: net::ERR_NO_BUFFER_SPACE [at http://localhost:54448/chunk-zMZmX-OM.js]"), "the browser's failed hub WebSocket line is hub noise");
+expect(isHubTransportError("erin console: [2026-12-03T14:09:32.534Z] Error: Failed to start the transport 'WebSockets': Error: WebSocket failed to connect. [at http://localhost:54448/chunk-zMZmX-OM.js]"), "SignalR's failed-transport line is hub noise");
+expect(!isHubTransportError("erin console: WebSocket connection to 'ws://localhost:54448/other/socket' failed: Error in connection establishment: net::ERR_NO_BUFFER_SPACE [at http://localhost:54448/main.js]"), 'a failed non-hub WebSocket is not hub noise');
 expect(isHubTransportError('victor console: [2026-11-30T17:23:35.051Z] Error: Failed to start the connection: Error: x [at http://localhost/main.js]'), "SignalR's own line is hub noise");
 
 const operator = await signIn(browser, 'erin', problems, onError);
+pages.push(operator);
 const op = step(operator, 'operator');
 await op('panel', async () => {
   await operator.waitForSelector('#jc-platform-title', { timeout: 30000 });
@@ -43,6 +50,7 @@ await op('panel', async () => {
 });
 
 const viewer = await signIn(browser, 'victor', problems, onError);
+pages.push(viewer);
 const view = step(viewer, 'viewer');
 await view('no panel', async () => {
   await viewer.waitForSelector('h1:has-text("Overview")', { timeout: 30000 });
@@ -55,7 +63,7 @@ await view('no panel', async () => {
 await view('hub held', async () => {  const until = Date.now() + 90000;
   while (viewer.hub.open === 0 && Date.now() < until && viewer.hub.refused.length === 0) await viewer.waitForTimeout(1000);
   expect(viewer.hub.refused.length === 0, `the hub refused the viewer: ${viewer.hub.refused.join(', ')}`);
-  expect(viewer.hub.open > 0, `the viewer's hub has no open socket (${viewer.hub.opened} opened, ${hubNoise.length} transport errors, last: ${hubNoise.at(-1) ?? 'none'})`);
+  expect(viewer.hub.open > 0, `the viewer's hub has no open socket (${viewer.hub.opened} opened, ${allNoise().length} transport errors, last: ${allNoise().at(-1) ?? 'none'})`);
 });
 
 // (A worker's row is found by its title, the raw name: the visible name is plain words, "Health evaluation".)
@@ -87,5 +95,5 @@ for (const [who, page] of [['erin', operator], ['victor', viewer]]) {
 }
 
 await browser.close();
-if (hubNoise.length) console.log(`hub transport errors tolerated (the client reconnects): ${hubNoise.length}\n  ${hubNoise.join('\n  ')}`);
+if (allNoise().length) console.log(`hub transport errors tolerated (the client reconnects): ${allNoise().length}\n  ${allNoise().map(e => e.replace(/access_token=[^&' ]*/g, 'access_token=…').slice(0, 220)).join('\n  ')}`);
 finish(problems);
