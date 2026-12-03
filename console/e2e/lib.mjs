@@ -226,8 +226,6 @@ export const shell = {
   /** An enabled select (a disabled one carries this class), and a flat (primary) button, as the journeys count them. */
   enabledSelect: 'mat-select:not(.mat-mdc-select-disabled)',
   flatButton: '.mat-mdc-unelevated-button',
-  /** The unread badge's text on the bell. */
-  bellBadge: '.mat-badge-content',
   navItems: page => page.locator(`${shell.sidebar} ${shell.navItem}`),
   /** The text of the whole side menu. */
   menuText: page => page.locator(shell.sidebar).first().innerText(),
@@ -235,6 +233,13 @@ export const shell = {
   loadingBar: page => page.getByRole('progressbar'),
   /** The header bell's button. */
   bell: page => page.locator('juice-notification-bell').getByRole('button'),
-  /** The bell's unread count, read from the badge's text as before. */
-  bellCount: async page => Number((await shell.bell(page).locator(shell.bellBadge).first().textContent().catch(() => '0'))?.trim() || 0),
+  /**
+   * The bell's unread count, read from the button's accessible name: "Notifications N unread" ("99+" when the count is capped, no number when
+   * there is nothing unread), which is the same on layout 2.5 (a matBadge) and layout 3 (a `juice-count`). A capped "99+" reads as 99.
+   */
+  bellCount: async page => {
+    const label = await shell.bell(page).getAttribute('aria-label').catch(() => '');
+    const m = /(\d+)\+?\s+unread/i.exec(label ?? '');
+    return m ? Number(m[1]) : 0;
+  },
 };
