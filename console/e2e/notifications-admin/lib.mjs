@@ -200,7 +200,7 @@ export async function fireAlert(run, service = `svc-${run}`) {
 
 // ─── The browser ──────────────────────────────────────────────────────────
 
-import { signIn as platformSignIn, isHubTransportError } from '../lib.mjs';
+import { signIn as platformSignIn, isHubTransportError, maskHubNoise } from '../lib.mjs';
 export { launch, steps, expect, finish } from '../lib.mjs';
 
 /**
@@ -210,7 +210,10 @@ export async function signIn(browser, user, problems, refused, path = pages) {
   // The inbox hub's negotiate is aborted when the journey navigates mid-request (SignalR logs "Failed to fetch" and retries): the core journeys
   // (platform.mjs) set it aside with the same filter; any other console error or refused call still counts. What was set aside is page.hubNoise.
   // (lib.mjs's signIn already sets the hub's failed WebSocket apart into page.hubNoise; this adds the negotiate failures to it.)
-  const page = await platformSignIn(browser, user, problems, e => (isHubTransportError(e) ? page.hubNoise : refused).push(e));
+  const noise = []; // exists before the sign-in's events can arrive; becomes page.hubNoise below
+  const page = await platformSignIn(browser, user, problems, e => (isHubTransportError(e) ? noise.push(maskHubNoise(e)) : refused.push(e)));
+  noise.push(...page.hubNoise);
+  page.hubNoise = noise;
   if (path !== '/') await page.goto(`${base}${path}`);
   return page;
 }
