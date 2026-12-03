@@ -23,11 +23,11 @@ try {
   // An alert delivered, signed with the secret: it was read and used, so it was there to leak.
   keys = await webhookSetup(hook, run);
   await fireAlert(run);
-  const signed =await until(async () => hook.received.filter(r => r.signature), rs => rs.length > 0, 60);
-  const delivery =((await must('alice', 'GET', adminPath(`deliveries?integration=${keys.integration}`))).items ?? [])[0];
-  const notification =((await must('alice', 'GET', adminPath('notifications?type=observability.alert.firing'))).items ?? [])[0];
-  const correlation =((await must('alice', 'GET', adminPath('correlations'))).items ?? [])[0];
-  const routes =['', 'deliveries', 'notifications', 'correlations', 'storms', 'integrations', `integrations/${keys.integration}`, 'routes', 'mutes',
+  const signed = await until(async () => hook.received.filter(r => r.signature), rs => rs.length > 0, 60);
+  const delivery = ((await must('alice', 'GET', adminPath(`deliveries?integration=${keys.integration}`))).items ?? [])[0];
+  const notification = ((await must('alice', 'GET', adminPath('notifications?type=observability.alert.firing'))).items ?? [])[0];
+  const correlation = ((await must('alice', 'GET', adminPath('correlations'))).items ?? [])[0];
+  const routes = ['', 'deliveries', 'notifications', 'correlations', 'storms', 'integrations', `integrations/${keys.integration}`, 'routes', 'mutes',
     'allowlist', 'types', 'types/observability.alert.firing', 'settings',
     ...(delivery ? [`deliveries/${delivery.id}`] : []), ...(notification ? [`notifications/${notification.id}`] : []),
     ...(correlation ? [`correlations/${correlation.application}/${encodeURIComponent(correlation.key)}`] : [])];
