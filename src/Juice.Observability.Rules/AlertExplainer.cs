@@ -91,10 +91,8 @@ namespace Juice.Observability.Rules
             [RuleTemplate.ScrapeTargetDown] = new(Count, "scrape", ScrapeTargetClause,
                 f => "It resolves when a scrape succeeds" + (f.Rule.RecoveryDuration > TimeSpan.Zero ? $" and keeps succeeding for {Span(f.Rule.RecoveryDuration)}" : ""),
                 f => $"{f.Subject} had no scrape result in the last {f.Window}: it is no longer scraped, or the Collector is down. The alert keeps its state."),
-            // The value is the age in minutes of the last successful health pass, so it is a breach, the band or a recovery; no data is no state yet or health switched off.
-            [RuleTemplate.HealthStalled] = new(Minutes, "age of the last evaluation", HealthStalledClause, null,
-                f => f.Detail("held") == "health_disabled" ? "The health worker is switched off (Health:Enabled): nothing to judge. Disable this rule too."
-                    : "No health state yet: nothing to judge."),
+            // The value is the age in minutes of the last successful health pass, so it is a breach, the band or a recovery; no data is no state yet.
+            [RuleTemplate.HealthStalled] = new(Minutes, "age of the last evaluation", HealthStalledClause, null, _ => "No health state yet: nothing to judge."),
             [RuleTemplate.IntegrationHealth] = new(Count, "", f => $"{f.Detail("instance", "An integration instance")} ({f.Detail("plugin", "plugin")}) failed "
                 + $"{f.Detail("consecutiveFailures", "N")} checks in a row: {Cut(f.Detail("failure", "the failure"), 200)}", _ => "It resolves at its next successful check"),
         };
