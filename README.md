@@ -1,6 +1,7 @@
 # Juice Observability Platform
 
-Turns telemetry from Juice services into a resource model, health, rules, alerts and investigation workflows.
+Turns OpenTelemetry from any app into a resource model, health, rules, alerts and investigation workflows.
+Why this and when to pick another tool: [docs/why.md](docs/why.md).
 
 This repository is the **public core** (MIT) of Juice Observability 2.0: what one site needs to collect telemetry, see health, be alerted and stay
 secure, offline, plus the extension points that private modules plug into. See [what's in the public core](docs/public-core.md) and the
