@@ -2,10 +2,7 @@
 # Juice Observability: Platform API (and its workers) serving Juice Console. Build from the repository root, with no secrets:
 #   docker build -t juice-observability .
 # The release image (ghcr.io/pavellislabs/juice-observability, W-34) is built exactly so, by release.yml's image job.
-# Until the Juice.Notifications alphas are replaced by stable packages (they sit on GitHub Packages, which nuget.config lists), a build can still be
-# given the credentials as OPTIONAL build secrets, never in a layer:
-#   docker build --secret id=github_package_username,env=GITHUB_PACKAGE_USERNAME --secret id=github_package_token,env=GITHUB_PACKAGE_TOKEN -t juice-observability .
-# The pin PR that makes every dependency stable deletes the two mount lines below with the github source of nuget.config.
+# The two optional github_package_* secret mounts below are unused now (every pin is stable, nuget.config lists nuget.org only) and can be deleted.
 FROM node:24.22.0-alpine AS console
 WORKDIR /console
 COPY console/package.json console/package-lock.json ./

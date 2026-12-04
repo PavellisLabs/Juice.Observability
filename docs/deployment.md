@@ -24,8 +24,7 @@ tests/verify.sh                                     # ingestion, tenant stamping
 docker compose --profile test stop otel-collector-test
 ```
 
-The API's image restores the Juice.Notifications packages from GitHub Packages (`nuget.config`): set `GITHUB_PACKAGE_USERNAME` and
-`GITHUB_PACKAGE_TOKEN` (a token with `read:packages`) in the environment before `--build`. They reach the build as secrets, never a layer.
+The API's image restores every package from nuget.org (`nuget.config`) and needs no token.
 
 `init.sh` asks for the tenant Id, or takes it from `JUICE_PLATFORM_TENANT_ID`: the tenant's Id from juice-tenants, a GUID (the tenant
 pattern, juice-docs decision record). Locally it defaults to the local stacks' tenant, `0193f0aa-0000-7000-8000-0000000000a1`. Set `PUBLIC_HOST` before it runs, or run
@@ -425,8 +424,7 @@ image is the API and its workers; ClickHouse, PostgreSQL, the Collector and the 
 A site mounts its own `wwwroot/config.json` over the Console's ([configuration](#configuration)). `GET /api/v1/modules` says which image it is: the core
 image lists no module but `core` and `integrations`.
 
-Building the image yourself from this repository is `docker build .` at the root. While the Juice.Notifications packages are prereleases, the build
-needs the GitHub Packages credentials that [Install](#install) names; the published core image is built from stable pins only.
+Building the image yourself from this repository is `docker build .` at the root. The build needs no credentials; the published core image is built from stable pins only.
 
 ## Upgrading from 1.x to 2.0
 

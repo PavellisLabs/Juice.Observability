@@ -66,7 +66,7 @@ if (existsSync(consoleDir)) {
 
 if (bad.length) {
   console.error(bad.join('\n'));
-  console.error(`::error::${tag} is a stable tag but ${bad.length} pin(s) are not stable. A stable core pins no prerelease: release the dependency's stable version first (for the Juice.Notifications alphas that is Notifications 0.2.0, owner action O1), then pin it.`);
+  console.error(`::error::${tag} is a stable tag but ${bad.length} pin(s) are not stable. A stable core pins no prerelease: release the dependency's stable version first, then pin it.`);
   process.exit(1);
 }
 console.log(`${tag}: every pin is stable`);
