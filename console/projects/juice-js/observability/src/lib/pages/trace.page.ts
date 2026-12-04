@@ -1,5 +1,5 @@
 import { LinkPipe, ObservabilityLinks } from '../core/options';
-import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, effect, inject, input, signal } from '@angular/core';
 import { apiResource } from '../shared/resource';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
@@ -33,7 +33,34 @@ const UsageMetrics = [
   { title: 'Thread pool queue', name: 'dotnet.thread_pool.queue.length', level: true, format: (v: number) => String(Math.round(v * 10) / 10) },
 ];
 
-/** A stable colour per service, from a small palette that reads in both themes. */
+const HttpMethods = /^(GET|HEAD|POST|PUT|DELETE|PATCH|OPTIONS|CONNECT|TRACE)$/;
+const TargetMax = 200;
+
+/** Where a client span named just `POST` went: the RPC service and method, else the URL's host and path (never its query or user info). */
+export function spanTarget(span: Span): string | null {
+  if ((span.kind !== 'Client' && span.kind !== 'Producer') || !HttpMethods.test(span.name)) return null;
+  const a = span.attributes;
+  let target = [a['rpc.service'], a['rpc.method']].filter(Boolean).join('/');
+  const url = a['url.full'] ?? a['http.url'];
+  if (!target && url) {
+    try { const u = new URL(url); target = u.host + u.pathname; } catch { /* not a URL: the address below */ }
+  }
+  target ||= a['server.address'] ?? '';
+  return target ? (target.length > TargetMax ? target.slice(0, TargetMax) + '…' : target) : null;
+}
+
+/** The failed span deepest in the tree (a span whose parent is missing is a root); the earliest started wins a tie. */
+export function deepestFailed(spans: Span[]): Span | null {
+  const byId = new Map(spans.map(s => [s.spanId, s]));
+  const depth = (s: Span) => { let d = 0; for (let p = byId.get(s.parentSpanId ?? ''); p && d <= spans.length; p = byId.get(p.parentSpanId ?? '')) d++; return d; };
+  let best: Span | null = null, bestDepth = -1;
+  for (const s of spans) {
+    if (s.status !== 'Error') continue;
+    const d = depth(s);
+    if (d > bestDepth || (d === bestDepth && preciseTime(s.startedAt) < preciseTime(best!.startedAt))) { best = s; bestDepth = d; }
+  }
+  return best;
+}
 
 /**
  * A trace as a waterfall (Console requirements §6): the span hierarchy with timing relative to the trace start, so
@@ -62,7 +89,9 @@ const UsageMetrics = [
         <span><jc-time [at]="startIso()" precision="second" /></span>
         <span>{{ total() | duration }}</span>
         <span>{{ t.spans.length }} spans · {{ services().length }} services</span>
-        @if (errors() > 0) { <span class="jc-badge jc-health-unhealthy">{{ errors() }} failed</span> }
+        @if (errors() > 0) {
+          <button type="button" class="jc-badge jc-health-unhealthy" data-testid="trace-failed" [attr.aria-label]="errors() + ' failed: go to the deepest failure'" (click)="jumpToFailure()">{{ errors() }} failed</button>
+        }
         <button mat-button (click)="showErrorsOnly.set(!showErrorsOnly())">{{ showErrorsOnly() ? 'Show all spans' : 'Error paths only' }}</button>
         <button mat-button type="button" data-testid="trace-logs-toggle" aria-controls="jc-trace-logs" [attr.aria-expanded]="showLogs()" (click)="showLogs.set(!showLogs())">Logs</button>
         <button mat-button [attr.aria-expanded]="showUsage()" (click)="toggleUsage()">Resource usage</button>
@@ -131,8 +160,9 @@ const UsageMetrics = [
           <div class="jc-wf-head"><span>Span</span><span class="jc-wf-scale">
             @for (tick of ticks(); track tick.at) { <span [style.left.%]="tick.at">{{ tick.label }}</span> }</span></div>
           @for (r of visible(); track r.span.spanId) {
-            <div class="jc-wf-row" role="treeitem" [class.jc-selected]="r.span.spanId === selectedId()"
-                 [class.jc-wf-error]="r.selfError" (click)="select(r.span.spanId)" tabindex="0" (keydown.enter)="select(r.span.spanId)">
+            <div class="jc-wf-row" role="treeitem" [attr.data-span-id]="r.span.spanId" [attr.aria-level]="r.depth + 1"
+                 [attr.aria-selected]="r.span.spanId === selectedId()" [attr.aria-expanded]="r.children > 0 ? !collapsed().has(r.span.spanId) : null"
+                 [class.jc-selected]="r.span.spanId === selectedId()" [class.jc-wf-error]="r.selfError" [class.jc-wf-path]="failure().path.has(r.span.spanId)" (click)="select(r.span.spanId)" tabindex="0" (keydown.enter)="select(r.span.spanId)">
               <span class="jc-wf-name" [style.padding-left.px]="r.depth * 14">
                 @if (r.children > 0) {
                   <button class="jc-wf-toggle" (click)="toggle(r.span.spanId, $event)" [attr.aria-label]="collapsed().has(r.span.spanId) ? 'Expand' : 'Collapse'">
@@ -140,6 +170,8 @@ const UsageMetrics = [
                 } @else { <span class="jc-wf-toggle"></span> }
                 <i class="jc-dot" [style.background]="color(r.span.service)"></i>
                 <span class="jc-wf-service">{{ r.span.service }}</span>&nbsp;<span>{{ r.span.name }}</span>
+                @if (target(r.span); as t) { <span class="jc-muted jc-wf-target" [title]="t">{{ t }}</span> }
+                @if (failure().path.has(r.span.spanId)) { <span class="jc-sr">(leads to a failure)</span> }
                 @if (r.selfError) { <mat-icon class="jc-wf-icon jc-bad" title="Failed">error</mat-icon> }
                 @if (r.slowest) { <mat-icon class="jc-wf-icon" title="Among the slowest spans">schedule</mat-icon> }
                 @if (collapsed().has(r.span.spanId)) { <span class="jc-muted jc-small">+{{ r.children }}</span> }
@@ -154,7 +186,7 @@ const UsageMetrics = [
 
         @if (selected(); as s) {
           <aside class="jc-card jc-span-detail">
-            <div class="jc-row"><h2>{{ s.name }}</h2><button mat-icon-button (click)="select(null)" aria-label="Close"><mat-icon>close</mat-icon></button></div>
+            <div class="jc-row"><h2>{{ s.name }}@if (target(s); as t) { <span class="jc-muted jc-small"> {{ t }}</span> }</h2><button mat-icon-button (click)="close(s.spanId)" aria-label="Close"><mat-icon>close</mat-icon></button></div>
             <div class="jc-span-facts">
               <span class="jc-badge" [class.jc-health-unhealthy]="s.status === 'Error'" [class.jc-health-healthy]="s.status === 'Ok'">{{ s.status }}</span>
               <span>{{ s.kind }}</span><span>{{ s.durationMs | duration }}</span>
@@ -209,7 +241,21 @@ export class TracePage {
   protected readonly ctx = inject(ContextService);
   private readonly api = inject(ApiService);
   private readonly router = inject(Router);
+  private readonly injector = inject(Injector);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  /** The trace the page last chose a span for: it opens on the deepest failure once, and leaves the selection to the user after. */
+  private autoSelected = '';
   private readonly links = inject(ObservabilityLinks);
+
+  constructor() {
+    effect(() => {
+      const t = this.trace.value();
+      if (!t || t.traceId === this.autoSelected) return;
+      this.autoSelected = t.traceId;
+      const failed = this.span() ? null : deepestFailed(t.spans);
+      if (failed) { this.select(failed.spanId); this.reveal(failed.spanId, false); }
+    });
+  }
 
   /** A trace id, or a W3C traceparent such as a Juice.Audit record before 10.4 holds; links from either open the trace. */
   readonly traceId = input.required<string>();
@@ -237,6 +283,17 @@ export class TracePage {
   protected readonly root = computed(() => this.spans().find(s => !s.parentSpanId) ?? this.spans()[0]);
   protected readonly services = computed(() => [...new Set(this.spans().map(s => s.service))]);
   protected readonly errors = computed(() => this.spans().filter(s => s.status === 'Error').length);
+  /** The failed spans and, above them, the ancestors that lead to one: the path the waterfall marks and "error paths only" keeps. */
+  protected readonly failure = computed(() => {
+    const parentOf = new Map(this.spans().map(s => [s.spanId, s.parentSpanId]));
+    const failed = new Set(this.spans().filter(s => s.status === 'Error').map(s => s.spanId));
+    const path = new Set<string>();
+    for (const id of failed) {
+      for (let p = parentOf.get(id); p && parentOf.has(p) && !path.has(p); p = parentOf.get(p)) path.add(p);
+    }
+    return { failed, path };
+  });
+  protected readonly target = spanTarget;
   protected readonly selected = computed(() => this.spans().find(s => s.spanId === this.selectedId()) ?? null);
   protected readonly spanLogQuery = computed(() => {
     const s = this.selected();
@@ -308,14 +365,8 @@ export class TracePage {
   /** Hides collapsed subtrees; "error paths only" keeps failed spans and their ancestors. */
   protected readonly visible = computed(() => {
     const rows = this.rows();
-    const parentOf = new Map(this.spans().map(s => [s.spanId, s.parentSpanId]));
-    let keep: Set<string> | null = null;
-    if (this.showErrorsOnly()) {
-      keep = new Set<string>();
-      for (const r of rows.filter(r => r.selfError)) {
-        for (let id: string | null | undefined = r.span.spanId; id; id = parentOf.get(id)) keep.add(id);
-      }
-    }
+    const { failed, path } = this.failure();
+    const keep = this.showErrorsOnly() ? new Set([...failed, ...path]) : null;
     const out: Row[] = [];
     let hiddenBelow: number | null = null;
     for (const r of rows) {
@@ -362,6 +413,32 @@ export class TracePage {
 
   select(spanId: string | null) {
     void this.router.navigate([], { queryParams: { span: spanId }, queryParamsHandling: 'merge', replaceUrl: true });
+  }
+
+  /** Selects the deepest failed span, opens the branches above it and focuses its row. */
+  protected jumpToFailure() {
+    const failed = deepestFailed(this.spans());
+    if (!failed) return;
+    const parentOf = new Map(this.spans().map(s => [s.spanId, s.parentSpanId]));
+    const collapsed = new Set(this.collapsed());
+    for (let p = parentOf.get(failed.spanId); p; p = parentOf.get(p)) collapsed.delete(p);
+    this.collapsed.set(collapsed);
+    this.select(failed.spanId);
+    this.reveal(failed.spanId, true);
+  }
+
+  /** Closing the detail would drop the focus with it: the row it showed gets it back. */
+  protected close(spanId: string) {
+    this.select(null);
+    this.reveal(spanId, true);
+  }
+
+  private reveal(spanId: string, focus: boolean) {
+    afterNextRender(() => {
+      const row = Array.from(this.host.nativeElement.querySelectorAll<HTMLElement>('.jc-wf-row')).find(r => r.dataset['spanId'] === spanId);
+      row?.scrollIntoView?.({ block: 'nearest' });
+      if (focus) row?.focus();
+    }, { injector: this.injector });
   }
 
   private windowAround(span: Span) {

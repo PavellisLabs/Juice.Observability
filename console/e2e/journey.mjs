@@ -39,6 +39,25 @@ await step('service-payments', async () => { await page.click('text=demo-shop/pa
 await step('operations', async () => { await page.click('role=tab[name="Operations"]'); await page.waitForSelector('text=POST /charge'); });
 await step('error-traces', async () => { await page.click('text=error traces >> nth=0'); await page.waitForSelector('text=Root operation'); });
 await step('trace-waterfall', async () => { await page.click('table.jc-table tbody tr td a >> nth=0'); await page.waitForSelector('.jc-waterfall .jc-wf-row'); });
+await step('trace-cause', async () => {
+  // The trace opens on its deepest failure: a failed row with no failed row below it, the rows above it marked, and the badge selects the same one.
+  await page.waitForURL(/span=/);
+  const selected = page.locator('.jc-wf-row.jc-selected');
+  await selected.and(page.locator('.jc-wf-error')).waitFor();
+  const check = await page.evaluate(() => {
+    const rows = [...document.querySelectorAll('.jc-wf-row')], i = rows.findIndex(r => r.classList.contains('jc-selected')), n = Number(rows[i].getAttribute('aria-level'));
+    const below = []; for (let j = i + 1; j < rows.length && Number(rows[j].getAttribute('aria-level')) > n; j++) below.push(rows[j]);
+    return { failedBelow: below.filter(r => r.classList.contains('jc-wf-error')).length, pathAbove: rows.slice(0, i).some(r => r.classList.contains('jc-wf-path')) };
+  });
+  if (check.failedBelow || !check.pathAbove) throw new Error(`the selected failure is not the deepest, or its path is not marked: ${JSON.stringify(check)}`);
+  const url = page.url();
+  await page.getByRole('button', { name: 'Close' }).click();
+  await page.waitForURL(u => !u.toString().includes('span='));
+  await page.waitForTimeout(500);
+  if (page.url().includes('span=')) throw new Error('the trace selected a span again after Close');
+  await page.getByTestId('trace-failed').click();
+  await page.waitForURL(u => u.toString() === url);
+});
 await step('span-selected', async () => { await page.click('.jc-wf-row.jc-wf-error >> text=POST /charge'); await page.waitForSelector('text=Logs of this span'); await page.waitForSelector('text=pool exhausted', { timeout: 15000 }); });
 await step('log-attributes', async () => {
   // The log's template is filled from its attributes (no raw {Reason} left), and the Attributes button lists them, stack trace included.
