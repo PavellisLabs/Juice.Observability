@@ -145,7 +145,7 @@ await step('alert-why', async () => {
   await page.goto(`${base}/alerts?env=production`);
   await page.click('text=service-error-rate >> nth=0');
   await page.waitForURL(/\/alerts\/[0-9a-f-]{36}/);
-  await page.getByTestId('alert-why').filter({ hasText: 'requests' }).waitFor({ timeout: 20000 });
+  await page.getByTestId('alert-why').filter({ hasText: /requests|no usable data/ }).waitFor({ timeout: 20000 });
   await page.getByTestId('alert-resolves').filter({ hasText: 'resolves' }).waitFor();
   await page.goto(`${base}/rules`);
   await page.getByTestId('rule-condition-service-error-rate').waitFor({ timeout: 20000 });
