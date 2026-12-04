@@ -237,6 +237,14 @@ set `"Enabled": false` on `service-down` in your copy of `rules.json` and add on
 A site that keeps its own copy of `rules.json` adds the entry by hand. A Critical alert reaches people through a route that matches `severity: critical` (the provisioning file above); there is no default route.
 Rolling back to a build before this one: disable `service-down` first, as that build can't read the `ServiceDown` template.
 
+### Scrape target down
+
+`rules.json` ships `scrape-target-down`, enabled: a Warning alert for each Prometheus target ([prometheus.md](prometheus.md)) whose scrapes all failed (`up` 0) in a 1-minute window, for 3 minutes. It names the job
+and the target (`instance`), one alert each, and resolves 1 minute after a scrape succeeds again. It reads one ClickHouse query a minute on the receiver's `up` points, and it fires only for a target that is still being
+scraped: a target that is removed from the scrape configuration, or a stopped Collector, leaves no points, which is no data, so an open alert stays as it is until the target is scraped again. A stopped Collector
+is what the environment alert of **Service down** is for. Nothing alerts when no site scrape is configured. To drop a target you no longer want watched, remove it from the scrape configuration; a rule scoped to one job
+takes `"Service": "<job>"`. Rolling back to a build before this one: disable `scrape-target-down` first, as that build can't read the `ScrapeTargetDown` template.
+
 ### Retention of finished rows
 
 Silences, incidents and the core's notification rows (`notification_holds`, `notification_parked_calls`) otherwise grow for ever. A leased

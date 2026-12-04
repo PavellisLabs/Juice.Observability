@@ -86,8 +86,9 @@ The rules are these (W-33):
   metric are MetricThreshold rules, which take any name.
 - **A target that is down isn't yet a service that is unhealthy.** The receiver also stores the scrape's own series (`up`, `scrape_duration_seconds`,
   `scrape_samples_scraped`) under the job's service, and `up` is 0 when the scrape fails. Those points keep arriving, so the service's health, which
-  reads the freshness of its points, doesn't change when the target dies. Alert on it with a MetricThreshold rule on `up` (Min, below 1). Health that
-  reads a source's own status is the SRC track's work.
+  reads the freshness of its points, doesn't change when the target dies. The shipped `scrape-target-down` rule alerts on it: a Warning for each target
+  (job and instance) whose scrapes all failed for 3 minutes ([deployment guide](deployment.md#scrape-target-down)). Health that reads a source's own
+  status is the SRC track's work.
 - **The Collector scrapes from where it runs.** It needs a network path to every target and, for a target that needs a credential, the credential
   in its configuration (use `${env:NAME}`, never a value in the file).
 
