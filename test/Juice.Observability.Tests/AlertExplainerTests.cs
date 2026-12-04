@@ -169,7 +169,7 @@ namespace Juice.Observability.Tests
 
             var environment = RuleTemplates.ServiceDown(DownAt, TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(5),
                 [new("", Subject, "prod", HealthState.Offline, DownAt, DownAt - TimeSpan.FromMinutes(10), DownAt, [])], []).Single(o => o.ServiceName == "*").Detail!;
-            var explained = AlertExplainer.Explain(rule, EvidenceOf(rule, 1, 1, detail: environment.ToDictionary(d => d.Key, d => d.Value)), AlertState.Firing, "service:*@prod");
+            var explained = AlertExplainer.Explain(rule, EvidenceOf(rule, 1, 1, detail: environment.ToDictionary(d => d.Key, d => d.Value)), AlertState.Firing, "environment:prod");
             Assert.Equal("No service in prod has sent telemetry since 2026-12-04 10:10 UTC (1 Offline), for 5 min.", explained.Why);
             Assert.Equal("It resolves when telemetry returns and stays for 2 min. The services or the telemetry pipeline (Collector, ClickHouse) are down, "
                 + "and alerts for single services there are held while it is open.", explained.Resolves);
@@ -186,7 +186,7 @@ namespace Juice.Observability.Tests
             Assert.Equal("Every service in prod is silent: see the environment alert.", Held("environment_silent"));
             Assert.Equal("hd-contents-demo has been Offline for more than 1 d: no new alert opens for it, and an open one keeps its state.", Held("offline_over_1d"));
             Assert.Equal("No service in prod has sent telemetry, and the Offline ones have been Offline for more than 1 d: no new environment alert opens, and an open one keeps its state.",
-                AlertExplainer.Explain(rule, EvidenceOf(rule, null, 1, Condition.NoData, new() { ["held"] = "offline_over_1d", ["environment"] = "prod", ["scope"] = "environment" }), AlertState.Firing, "service:*@prod").Why);
+                AlertExplainer.Explain(rule, EvidenceOf(rule, null, 1, Condition.NoData, new() { ["held"] = "offline_over_1d", ["environment"] = "prod", ["scope"] = "environment" }), AlertState.Firing, "environment:prod").Why);
             Assert.Equal("No health state was found for hd-contents-demo: the alert keeps its state.", Explain(rule, EvidenceOf(rule, null, 1, Condition.NoData)).Why);
         }
 

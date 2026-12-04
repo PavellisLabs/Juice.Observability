@@ -76,6 +76,15 @@ namespace Juice.Observability.Tests.Alerting
         }
 
         [Fact]
+        public void A_host_that_is_starting_holds_even_when_the_states_are_old()
+        {
+            var starting = RuleTemplates.HealthStalled(At, At - TimeSpan.FromHours(2), starting: true);
+
+            Assert.Null(starting.Value);
+            Assert.Equal(Condition.NoData, AlertLifecycle.Classify(Stalled(), starting.Value, starting.Samples));
+        }
+
+        [Fact]
         public void A_state_stamped_ahead_of_the_clock_reads_0_and_the_subject_is_the_deployment()
         {
             var ahead = RuleTemplates.HealthStalled(At, At + TimeSpan.FromMinutes(2));
@@ -202,10 +211,16 @@ namespace Juice.Observability.Tests.Alerting
             await SetAsync(database, "theirs", At - TimeSpan.FromSeconds(10), tenant: "other");
             var templates = new RuleTemplates(new ClickHouseTelemetrySource(Options.Create(new ClickHouseOptions { ConnectionString = LocalStack.ClickHouseReader })),
                 scopes: new ServiceCollection().AddDbContext<PlatformDbContext>(o => PlatformDbContext.Configure(o, database.ConnectionString)).BuildServiceProvider()
-                    .GetRequiredService<IServiceScopeFactory>());
+                    .GetRequiredService<IServiceScopeFactory>()) { Started = At - TimeSpan.FromHours(1) };
             var window = new TelemetryWindow(LocalStack.TenantKey, At - TimeSpan.FromMinutes(5), At, 1000);
 
             Assert.Equal(8, Assert.Single(await templates.ObserveHealthStalledAsync(window, Ct)).Value);
+            Assert.Null(Assert.Single(await new RuleTemplates(new ClickHouseTelemetrySource(Options.Create(new ClickHouseOptions { ConnectionString = LocalStack.ClickHouseReader })),
+                scopes: new ServiceCollection().AddDbContext<PlatformDbContext>(o => PlatformDbContext.Configure(o, database.ConnectionString)).BuildServiceProvider()
+                    .GetRequiredService<IServiceScopeFactory>()) { Started = At - TimeSpan.FromSeconds(20) }.ObserveHealthStalledAsync(window, Ct)).Value);   // 20 s up: the first health pass may not have written
+            var preview = new List<RuleObservation>();
+            await RuleTemplates.AsPreviewAsync(async () => preview.AddRange(await templates.ObserveHealthStalledAsync(window, Ct)));
+            Assert.Empty(preview);   // a preview has no history of the health states to read
             await Assert.ThrowsAsync<InvalidOperationException>(() => templates.ObserveHealthStalledAsync(window with { TenantKey = "missing" }, Ct));
         }
 
