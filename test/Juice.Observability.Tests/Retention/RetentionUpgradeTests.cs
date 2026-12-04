@@ -14,17 +14,6 @@ namespace Juice.Observability.Tests.Retention
         private const string Before = "20261128013102_RemoveLegacyNotifications";
         private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-        /// <summary>An empty database, not migrated.</summary>
-        private static async Task<ScratchDatabase> BlankAsync()
-        {
-            var name = $"juice_obs_test_{Guid.NewGuid():N}";
-            await using var admin = new NpgsqlConnection(LocalStack.PostgresConnection("juice_observability"));
-            await admin.OpenAsync(Ct);
-            await using var create = new NpgsqlCommand($"CREATE DATABASE {name}", admin);
-            await create.ExecuteNonQueryAsync(Ct);
-            return new ScratchDatabase(name);
-        }
-
         private static async Task<long> ScalarAsync(ScratchDatabase database, string sql)
         {
             await using var connection = new NpgsqlConnection(database.ConnectionString);
@@ -45,7 +34,7 @@ namespace Juice.Observability.Tests.Retention
         public async Task Migration_on_existing_20_rows_backfills_noticed_at_and_keeps_data_Async()
         {
             LocalStack.RequireAvailable();
-            await using var database = await BlankAsync();
+            await using var database = await LocalStack.CreateEmptyDatabaseAsync();
             await using (var db = database.Context())
             {
                 await db.GetService<IMigrator>().MigrateAsync(Before, Ct);
