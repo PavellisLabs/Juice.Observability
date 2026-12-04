@@ -1,11 +1,99 @@
 # Juice Observability Platform
 
 Turns OpenTelemetry from any app into a resource model, health, rules, alerts and investigation workflows.
+**OpenTelemetry-native: full investigation with OpenTelemetry (zero-code for most stacks); bring your existing Prometheus metrics alongside.**
 Why this and when to pick another tool: [docs/why.md](docs/why.md).
 
 This repository is the **public core** (MIT) of Juice Observability 2.0: what one site needs to collect telemetry, see health, be alerted and stay
 secure, offline, plus the extension points that private modules plug into. See [what's in the public core](docs/public-core.md) and the
 [2.0 release notes](docs/release-notes-2.0.md). Releases up to the last 1.x stay MIT and include the features that 2.0 moved out.
+
+## Quickstart
+
+Needs Docker with Compose 2.24 or later. No other setup: no Keycloak, no certificates, no secrets.
+
+```bash
+git clone https://github.com/PavellisLabs/Juice.Observability && cd Juice.Observability/quickstart
+docker compose up
+```
+
+The first start builds the API image from source, which takes a few minutes. When the stack is healthy it prints
+
+```
+Console http://localhost:18180  login demo / demo  (DEMO ONLY)
+```
+
+Open it and sign in. The demo service `sample-orders` is listed in Services about two minutes after the start (discovery runs every 30 s with a 60 s lag).
+Stop with Ctrl+C, then `docker compose down -v`, which also removes all data.
+
+This stack is for trying the product only: its credentials are fixed and public, OTLP is plaintext and Keycloak runs in dev mode. Every port is bound to
+127.0.0.1. Never deploy it; for a real site see the [deployment guide](docs/deployment.md).
+
+## Send your own app's telemetry
+
+1. Start the quickstart as above.
+2. In the shell that starts your app, set (replace the two `<…>` values and `service.version`):
+
+   ```bash
+   export OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:18318
+   export OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
+   export OTEL_EXPORTER_OTLP_HEADERS="Authorization=Bearer%20demo-only-otlp-token"
+   export OTEL_SERVICE_NAME=<your-service>
+   export OTEL_RESOURCE_ATTRIBUTES=service.namespace=<your-app>,deployment.environment.name=local,service.version=1.0.0
+   ```
+
+   The protocol line is required: only the HTTP receiver (4318) is published, and the Python SDK defaults to `grpc`. Write `deployment.environment.name`
+   exactly so: the older `deployment.environment` is not read.
+3. Start your app with its agent. No code change. Your service is listed in Services about two minutes after its first data, under the environment `local`.
+
+   **.NET** (Linux and macOS; on Windows use the PowerShell module on the same page). Download `otel-dotnet-auto-install.sh` from the
+   [release](https://github.com/open-telemetry/opentelemetry-dotnet-instrumentation/releases) and follow the
+   [official instructions](https://opentelemetry.io/docs/zero-code/dotnet/), which verify the download with `gh`; the installer needs `curl` and `unzip`.
+
+   ```bash
+   VERSION=v1.20.0 sh ./otel-dotnet-auto-install.sh
+   . $HOME/.otel-dotnet-auto/instrument.sh
+   dotnet MyApp.dll
+   ```
+
+   **Java** (any Java 8+ application):
+
+   ```bash
+   curl -sSfLO https://github.com/open-telemetry/opentelemetry-java-instrumentation/releases/latest/download/opentelemetry-javaagent.jar
+   java -javaagent:opentelemetry-javaagent.jar -jar myapp.jar
+   ```
+
+   **Node**:
+
+   ```bash
+   npm i @opentelemetry/api @opentelemetry/auto-instrumentations-node
+   export NODE_OPTIONS="--require @opentelemetry/auto-instrumentations-node/register"
+   node app.js
+   ```
+
+   **Python**:
+
+   ```bash
+   pip install opentelemetry-distro opentelemetry-exporter-otlp && opentelemetry-bootstrap -a install
+   opentelemetry-instrument python app.py
+   ```
+
+   Versions these were run with (5 December 2026): .NET auto-instrumentation 1.20.0 (the exporter variables are stable, the profiler and `OTEL_DOTNET_AUTO_*`
+   variables experimental), Java agent 2.34.0, `@opentelemetry/auto-instrumentations-node` 0.84.1, `opentelemetry-distro` 0.67b0 (beta).
+   Inside a container, use `http://host.docker.internal:18318` as the endpoint.
+
+**Already using the .NET SDK or Juice?** Add `OpenTelemetry.Extensions.Hosting` with the OTLP exporter (the env block above configures it), and
+`Juice.OpenTelemetry`'s `AddJuiceInstrumentation()` and `AddJuiceOpenTelemetry()` for mediator and outbox spans and metrics. See Juice core's
+[`samples/Juice.Samples.Observability`](https://github.com/creatorflow-io/juice/tree/main/samples/Juice.Samples.Observability), which you run unchanged with the env block.
+It appears as `juice-observability-sample`, because its code sets the service name.
+
+What your telemetry needs ([the full list](docs/telemetry-requirements.md)):
+
+| Attribute | Level | Without it |
+|---|---|---|
+| `service.name` | required | the telemetry belongs to no service |
+| `deployment.environment.name` | recommended | the environment is `unspecified` |
+| `service.namespace` | recommended | the service is grouped in the application `default` |
 
 ## Features
 
