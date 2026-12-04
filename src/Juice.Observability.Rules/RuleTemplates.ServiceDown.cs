@@ -17,6 +17,8 @@ namespace Juice.Observability.Rules
         /// <summary>A service Offline for longer than this opens no new alert (a constant, not an option).</summary>
         internal static readonly TimeSpan StaleOffline = TimeSpan.FromDays(1);
 
+        private const string EnvironmentSubjectPrefix = "service:*@";
+
         internal sealed record ServiceHealth(string Namespace, string Name, string Environment, HealthState State, DateTimeOffset Since,
             DateTimeOffset? LastEvidenceAt, DateTimeOffset EvaluatedAt, string[] ReasonCodes);
 
@@ -44,8 +46,12 @@ namespace Juice.Observability.Rules
                                  where a.TenantId == tenantId && a.State != AlertState.Resolved && a.SubjectType == HealthSubject.Service && s.RetiredAt != null
                                  select new { s.Namespace, s.Name, Environment = e.Key }).Distinct().Take(window.Limit).ToListAsync(cancellationToken);
 
+            // The same for an environment's alert once no service of it has a state left (all retired).
+            var openEnvironments = await db.Alerts.AsNoTracking().Where(a => a.TenantId == tenantId && a.State != AlertState.Resolved && a.SubjectKey.StartsWith(EnvironmentSubjectPrefix))
+                .Select(a => a.SubjectKey.Substring(EnvironmentSubjectPrefix.Length)).Distinct().Take(window.Limit).ToListAsync(cancellationToken);
+
             return ServiceDown(window.To, window.To - window.From, (health?.Value ?? new HealthPolicy()).FreshnessGrace, states,
-                [.. retired.Select(r => (r.Namespace, r.Name, r.Environment))], svc, ns);
+                [.. retired.Select(r => (r.Namespace, r.Name, r.Environment))], svc, ns, openEnvironments);
         }
 
         /// <summary>
@@ -53,7 +59,8 @@ namespace Juice.Observability.Rules
         /// A rule scoped to a service reports that service only, even when its environment is silent; the environment's alert, and the hold it brings, are the unscoped rule's.
         /// </summary>
         internal static IReadOnlyList<RuleObservation> ServiceDown(DateTimeOffset at, TimeSpan window, TimeSpan grace, IReadOnlyList<ServiceHealth> states,
-            IReadOnlyList<(string Namespace, string Name, string Environment)> retired, string svc = "", string ns = "")
+            IReadOnlyList<(string Namespace, string Name, string Environment)> retired, string svc = "", string ns = "",
+            IReadOnlyCollection<string>? openEnvironments = null)
         {
             string Stamp(DateTimeOffset? t) => t?.ToString("O", CultureInfo.InvariantCulture) ?? "";
             RuleObservation Of(string ns, string name, string env, double? value, Dictionary<string, string> detail)
@@ -102,6 +109,13 @@ namespace Juice.Observability.Rules
                         ["lastEvidence"] = Stamp(recentlyOffline.Max(s => s.LastEvidenceAt)), ["grace"] = grace.ToString("c", CultureInfo.InvariantCulture) }
                     : new(Held(envHeld, environment.Key)) { ["scope"] = "environment" };
                 result.Add(Of("", "*", environment.Key, envHeld is null ? silent ? 1 : 0 : null, envDetail));
+            }
+            if (svc == "")
+            {
+                foreach (var gone in (openEnvironments ?? []).Except(states.Select(s => s.Environment)))
+                {
+                    result.Add(Of("", "*", gone, Value(0), held is null ? new() { ["scope"] = "environment", ["environment"] = gone } : Held(held, gone)));
+                }
             }
             return result;
         }

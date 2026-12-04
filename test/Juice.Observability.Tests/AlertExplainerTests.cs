@@ -185,7 +185,7 @@ namespace Juice.Observability.Tests
             Assert.Equal("Health was not evaluated in the last 10 min: the alert keeps its state.", Held("health_stale"));
             Assert.Equal("Every service in prod is silent: see the environment alert.", Held("environment_silent"));
             Assert.Equal("hd-contents-demo has been Offline for more than 1 d: no new alert opens for it, and an open one keeps its state.", Held("offline_over_1d"));
-            Assert.Equal("Every service in prod has been Offline for more than 1 d: no new environment alert opens, and an open one keeps its state.",
+            Assert.Equal("No service in prod has sent telemetry, and the Offline ones have been Offline for more than 1 d: no new environment alert opens, and an open one keeps its state.",
                 AlertExplainer.Explain(rule, EvidenceOf(rule, null, 1, Condition.NoData, new() { ["held"] = "offline_over_1d", ["environment"] = "prod", ["scope"] = "environment" }), AlertState.Firing, "service:*@prod").Why);
             Assert.Equal("No health state was found for hd-contents-demo: the alert keeps its state.", Explain(rule, EvidenceOf(rule, null, 1, Condition.NoData)).Why);
         }
