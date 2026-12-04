@@ -23,7 +23,7 @@ namespace Juice.Observability.Tests.Alerting
         private static RuleDefinition Stalled(Action<RuleDefinition>? configure = null)
         {
             var rule = new RuleDefinition { Key = "platform-health-stalled", Name = "Platform health stalled", Template = RuleTemplate.HealthStalled, Severity = AlertSeverity.Critical,
-                Threshold = 5, RecoveryThreshold = 1 };
+                Threshold = 5, RecoveryThreshold = 1, ForDuration = TimeSpan.Zero };   // as shipped
             configure?.Invoke(rule);
             return rule;
         }
