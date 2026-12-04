@@ -26,9 +26,10 @@ namespace Juice.Observability.Tests.Alerting
 
         private static readonly RuleTemplates Templates = new(new ClickHouseTelemetrySource(Options.Create(new ClickHouseOptions { ConnectionString = LocalStack.ClickHouseReader })));
 
-        private static RuleDefinition Definition() => new()
+        // Scoped to this test's own job, so other `up` data in the tenant and window (a stack's demo target, other tests) never reaches it.
+        private RuleDefinition Definition() => new()
         {
-            Key = "scrape-target-down", Name = "Scrape target down", Template = RuleTemplate.ScrapeTargetDown, Severity = AlertSeverity.Warning,
+            Key = "scrape-target-down", Name = "Scrape target down", Template = RuleTemplate.ScrapeTargetDown, Severity = AlertSeverity.Warning, Service = _job,
             Window = TimeSpan.FromMinutes(1), ForDuration = TimeSpan.FromMinutes(3), RecoveryDuration = TimeSpan.FromMinutes(1),
         };
 
@@ -54,7 +55,7 @@ namespace Juice.Observability.Tests.Alerting
             Assert.Fail($"{rows} points of {job ?? _job} did not reach otel_metrics_gauge");
         }
 
-        private static Task<IReadOnlyList<RuleObservation>> ObserveAsync(double fromMinute = 0, string tenant = LocalStack.TenantKey, int limit = 100)
+        private Task<IReadOnlyList<RuleObservation>> ObserveAsync(double fromMinute = 0, string tenant = LocalStack.TenantKey, int limit = 100)
             => Templates.ObserveAsync(Definition(), new TelemetryWindow(tenant, Start.AddMinutes(fromMinute), Start.AddMinutes(fromMinute + 1), limit), Ct);
 
         // ─── the rule, without the stack ───
