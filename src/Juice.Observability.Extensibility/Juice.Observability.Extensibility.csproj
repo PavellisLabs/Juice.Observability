@@ -26,6 +26,11 @@
     <None Include="msbuild\Juice.Observability.Extensibility.props" Pack="true" PackagePath="build" />
   </ItemGroup>
 
+  <!-- pack with NoBuild resolves the analyzer through ResolveProjectReferences, which would call its Build target (NETSDK1085): take its built output as is. -->
+  <PropertyGroup Condition="'$(NoBuild)' == 'true'">
+    <BuildProjectReferences>false</BuildProjectReferences>
+  </PropertyGroup>
+
   <Target Name="PackPluginAnalyzer" BeforeTargets="_GetPackageFiles" DependsOnTargets="ResolveProjectReferences">
     <ItemGroup>
       <None Include="@(PluginAnalyzer)" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
