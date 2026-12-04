@@ -49,20 +49,25 @@ namespace Juice.Observability.Rules
             var observed = await QueryBoundedAsync(RuleTemplate.ScrapeTargetDown, ScrapeTargetUp, window, r =>
                 ScrapeTarget(r.GetString(0), r.GetString(1), r.GetString(2), r.GetString(3), Convert.ToDouble(r.GetValue(4)), Convert.ToInt64(r.GetValue(5))),
                 cancellationToken, scope);
-            if (scopes is null) return observed;
+            // A preview reads historical points: today's open alerts don't belong in it.
+            if (scopes is null || Previewing.Value) return observed;
 
             await using var read = scopes.CreateAsyncScope();
             var db = read.ServiceProvider.GetRequiredService<PlatformDbContext>();
-            var tenantId = await db.Tenants.AsNoTracking().Where(t => t.Key == window.TenantKey).Select(t => t.Id).SingleAsync(cancellationToken);
             var retired = await (from a in db.Alerts.AsNoTracking()
+                                 join t in db.Tenants.AsNoTracking() on a.TenantId equals t.Id
                                  join s in db.Services.AsNoTracking() on a.SubjectId equals s.Id
                                  join e in db.Environments.AsNoTracking() on a.EnvironmentId equals e.Id
-                                 where a.TenantId == tenantId && a.State != AlertState.Resolved && a.SubjectType == HealthSubject.Service
+                                 where t.Key == window.TenantKey && a.State != AlertState.Resolved && a.SubjectType == HealthSubject.Service
                                      && a.DedupKey.StartsWith(ruleKey + "|") && s.RetiredAt != null
+                                 orderby a.SubjectKey
                                  select new { a.SubjectKey, s.Namespace, s.Name, Environment = e.Key }).Take(window.Limit).ToListAsync(cancellationToken);
             var seen = observed.Select(o => o.SubjectKey).ToHashSet();
-            return [.. observed, .. retired.Where(r => !seen.Contains(r.SubjectKey)).Select(r =>
-                new RuleObservation(r.SubjectKey, HealthSubject.Service, r.Namespace, r.Name, r.Environment, "", 0, 1) { Detail = new Dictionary<string, string> { ["state"] = "retired" } })];
+            return [.. observed, .. retired.Where(r => !seen.Contains(r.SubjectKey)).Select(r => Retired(r.SubjectKey, r.Namespace, r.Name, r.Environment))];
         }
+
+        // Value 1 is a working scrape: with this rule's thresholds (0 and 0, validated) it classifies as Recovered, so the alert resolves after RecoveryDuration.
+        internal static RuleObservation Retired(string subjectKey, string ns, string name, string environment)
+            => new(subjectKey, HealthSubject.Service, ns, name, environment, "", 1, 1) { Detail = new Dictionary<string, string> { ["state"] = "retired" } };
     }
 }

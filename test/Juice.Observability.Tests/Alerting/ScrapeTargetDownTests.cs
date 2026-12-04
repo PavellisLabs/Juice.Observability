@@ -110,35 +110,52 @@ namespace Juice.Observability.Tests.Alerting
         // ─── what a target reads ───
 
         [Fact]
-        public async Task An_open_alert_of_a_retired_job_reads_0_so_it_closes_Async()
+        public void A_working_scrape_is_a_recovery_and_a_failed_one_a_breach_with_the_shipped_thresholds()
+        {
+            var rule = Definition();   // Threshold 0, Recovery 0, as shipped
+
+            Assert.Equal(Condition.Breach, AlertLifecycle.Classify(rule, 0, 4));
+            Assert.Equal(Condition.Recovered, AlertLifecycle.Classify(rule, 1, 4));
+            var retired = RuleTemplates.Retired("service:gone@prod#h:1", "", "gone", "prod");   // what a retired job's open alert reads
+            Assert.Equal((Condition.Recovered, "retired"), (AlertLifecycle.Classify(rule, retired.Value, retired.Samples), retired.Detail!["state"]));
+        }
+
+        [Fact]
+        public async Task An_open_alert_of_a_retired_job_resolves_after_RecoveryDuration_Async()
         {
             LocalStack.RequireAvailable();
             await using var database = await LocalStack.CreateDatabaseAsync();
             var now = DateTimeOffset.UtcNow;
+            var definition = Definition();
+            Rule rule;
             await using (var db = database.Context())
             {
                 var tenant = await db.Tenants.SingleAsync(Ct);
-                var service = db.Services.Add(new Service { TenantId = tenant.Id, Namespace = "", Name = "gone", FirstSeen = now, LastSeen = now, RetiredAt = now }).Entity;
+                var gone = db.Services.Add(new Service { TenantId = tenant.Id, Namespace = "", Name = "gone", FirstSeen = now, LastSeen = now, RetiredAt = now }).Entity;
                 var live = db.Services.Add(new Service { TenantId = tenant.Id, Namespace = "", Name = "live", FirstSeen = now, LastSeen = now }).Entity;
                 var env = db.Environments.Add(new DeploymentEnvironment { TenantId = tenant.Id, Key = "unspecified", Type = EnvironmentType.Other, FirstSeen = now, LastSeen = now }).Entity;
-                var definition = Definition();
-                var rule = db.Rules.Add(new Rule { TenantId = tenant.Id, Key = definition.Key, Name = definition.Name, Template = definition.Template, Severity = definition.Severity,
+                rule = db.Rules.Add(new Rule { TenantId = tenant.Id, Key = definition.Key, Name = definition.Name, Template = definition.Template, Severity = definition.Severity,
                     Definition = definition.ToJson(), DefinitionHash = definition.Hash(), LoadedAt = now }).Entity;
-                foreach (var s in new[] { service, live })
+                foreach (var s in new[] { gone, live })
                 {
                     db.Alerts.Add(new Alert { TenantId = tenant.Id, RuleId = rule.Id, DedupKey = $"{definition.Key}|service:{s.Name}@unspecified#h:1", SubjectKey = $"service:{s.Name}@unspecified#h:1",
-                        SubjectType = HealthSubject.Service, SubjectId = s.Id, EnvironmentId = env.Id, Severity = AlertSeverity.Warning, State = AlertState.Firing, BreachStartedAt = now });
+                        SubjectType = HealthSubject.Service, SubjectId = s.Id, EnvironmentId = env.Id, Severity = AlertSeverity.Warning, State = AlertState.Firing, BreachStartedAt = now - TimeSpan.FromHours(1), FiredAt = now - TimeSpan.FromHours(1) });
                 }
                 await db.SaveChangesAsync(Ct);
             }
-            var templates = new RuleTemplates(new ClickHouseTelemetrySource(Options.Create(new ClickHouseOptions { ConnectionString = LocalStack.ClickHouseReader })),
-                scopes: new ServiceCollection().AddDbContext<PlatformDbContext>(o => PlatformDbContext.Configure(o, database.ConnectionString))
-                    .BuildServiceProvider().GetRequiredService<IServiceScopeFactory>());
+            var evaluator = PlatformServices.Evaluator(database, rules: new RulesOptions { Lag = TimeSpan.Zero });
+            var at = now - TimeSpan.FromMinutes(10);
 
-            var observed = await templates.ObserveScrapeTargetDownAsync("scrape-target-down", new TelemetryWindow(LocalStack.TenantKey, Start, Start.AddMinutes(1), 100), RuleTemplates.Scope(Definition()), Ct);
+            async Task<Dictionary<string, AlertState>> StepAsync(int minute)
+            {
+                await evaluator.EvaluateAsync(rule, at.AddMinutes(minute), Ct);
+                await using var db = database.Context();
+                return await db.Alerts.ToDictionaryAsync(a => a.SubjectKey, a => a.State, Ct);
+            }
 
-            var gone = Assert.Single(observed);   // the live job's target with no points stays held (no observation)
-            Assert.Equal(("service:gone@unspecified#h:1", 0d, "retired"), (gone.SubjectKey, gone.Value, gone.Detail!["state"]));
+            Assert.Equal(AlertState.Firing, (await StepAsync(0))["service:gone@unspecified#h:1"]);   // recovery starts
+            var states = await StepAsync(1);                                                       // RecoveryDuration 1 min
+            Assert.Equal((AlertState.Resolved, AlertState.Firing), (states["service:gone@unspecified#h:1"], states["service:live@unspecified#h:1"]));   // the live job's target has no points: held
         }
 
         [Fact]
