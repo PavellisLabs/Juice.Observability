@@ -13,11 +13,11 @@ secure, offline, plus the extension points that private modules plug into. See [
 Needs Docker with Compose 2.24 or later. No other setup: no Keycloak, no certificates, no secrets.
 
 ```bash
-git clone https://github.com/PavellisLabs/Juice.Observability && cd Juice.Observability/quickstart
+git clone -b release/2.0 https://github.com/PavellisLabs/Juice.Observability && cd Juice.Observability/quickstart
 docker compose up
 ```
 
-The first start builds the API image from source, which takes a few minutes. When the stack is healthy it prints
+The first start pulls about 5 GB and builds the API image from source: 10-20 minutes depending on bandwidth, about 4 when the images are cached. When the stack is healthy it prints
 
 ```
 Console http://localhost:18180  login demo / demo  (DEMO ONLY)
@@ -44,11 +44,11 @@ This stack is for trying the product only: its credentials are fixed and public,
 
    The protocol line is required: only the HTTP receiver (4318) is published, and the Python SDK defaults to `grpc`. Write `deployment.environment.name`
    exactly so: the older `deployment.environment` is not read.
-3. Start your app with its agent. No code change. Your service is listed in Services about two minutes after its first data, under the environment `local`.
+3. Start your app with its agent. No code change. Send it one request: your service is listed in Services about two minutes after its first span, under the environment `local`. (A service that sends only metrics is found on the slower metric discovery cycle, 5 minutes by default.)
 
-   **.NET** (Linux and macOS; on Windows use the PowerShell module on the same page). Download `otel-dotnet-auto-install.sh` from the
+   **.NET** (Linux and macOS; the PowerShell module on the same page for Windows is not tested here). Download `otel-dotnet-auto-install.sh` from the
    [release](https://github.com/open-telemetry/opentelemetry-dotnet-instrumentation/releases) and follow the
-   [official instructions](https://opentelemetry.io/docs/zero-code/dotnet/), which verify the download with `gh`; the installer needs `curl` and `unzip`.
+   [official instructions](https://opentelemetry.io/docs/zero-code/dotnet/), which verify the download with `gh` (signed in: `gh auth login`); the installer needs `curl` and `unzip`, and macOS also `coreutils`. Keep the verification on.
 
    ```bash
    VERSION=v1.20.0 sh ./otel-dotnet-auto-install.sh
@@ -59,7 +59,7 @@ This stack is for trying the product only: its credentials are fixed and public,
    **Java** (any Java 8+ application):
 
    ```bash
-   curl -sSfLO https://github.com/open-telemetry/opentelemetry-java-instrumentation/releases/latest/download/opentelemetry-javaagent.jar
+   curl -sSfLO https://github.com/open-telemetry/opentelemetry-java-instrumentation/releases/download/v2.34.0/opentelemetry-javaagent.jar
    java -javaagent:opentelemetry-javaagent.jar -jar myapp.jar
    ```
 
@@ -80,7 +80,7 @@ This stack is for trying the product only: its credentials are fixed and public,
 
    Versions these were run with (5 December 2026): .NET auto-instrumentation 1.20.0 (the exporter variables are stable, the profiler and `OTEL_DOTNET_AUTO_*`
    variables experimental), Java agent 2.34.0, `@opentelemetry/auto-instrumentations-node` 0.84.1, `opentelemetry-distro` 0.67b0 (beta).
-   Inside a container, use `http://host.docker.internal:18318` as the endpoint.
+   Inside a container on Docker Desktop, use `http://host.docker.internal:18318` as the endpoint; on Linux run the container with `--network host` and keep `http://localhost:18318` (the port is published on 127.0.0.1 only).
 
 **Already using the .NET SDK or Juice?** Add `OpenTelemetry.Extensions.Hosting` with the OTLP exporter (the env block above configures it), and
 `Juice.OpenTelemetry`'s `AddJuiceInstrumentation()` and `AddJuiceOpenTelemetry()` for mediator and outbox spans and metrics. See Juice core's
