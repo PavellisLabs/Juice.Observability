@@ -232,7 +232,7 @@ export const shell = {
   /** The page's loading bar(s): the library's `jc-loading-bar`s are progress bars. */
   loadingBar: page => page.getByRole('progressbar'),
   /** The header bell's button. */
-  bell: page => page.locator('juice-notification-bell').getByRole('button'),
+  bell: page => page.locator('[data-testid="notification-bell"]'),
   /** The unread count from the bell's name ("Notifications N unread", "99+" capped, no number at 0): the same on layout 2.5 and 3. */
   bellCount: async page => {
     const label = await shell.bell(page).getAttribute('aria-label').catch(() => '');
