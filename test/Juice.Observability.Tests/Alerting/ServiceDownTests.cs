@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Juice.MediatR;
 using Juice.Observability.Data;
 using Juice.Observability.Discovery;
@@ -34,10 +35,27 @@ namespace Juice.Observability.Tests.Alerting
         {
             var down = Of(Observe(Service("web", "prod", HealthState.Offline), Service("api", "prod", HealthState.Healthy)), "service:web@prod");
 
-            var since = (At - Grace - TimeSpan.FromMinutes(1)).ToString("O");
+            var since = (At - Grace - TimeSpan.FromMinutes(1)).ToString("yyyy-MM-dd'T'HH:mm:ss'Z'");
             Assert.Equal(1, down.Value);
             Assert.Equal(new[] { "Offline", since, since, "00:05:00", "no_telemetry" },
                 new[] { "state", "offlineSince", "lastEvidence", "grace", "reasons" }.Select(k => down.Detail![k]));
+        }
+
+        // The Console shows evidence keys other than from and to as written (ux2-alerts rejects a number with a long fraction): times are whole seconds.
+        [Fact]
+        public void Evidence_times_are_whole_seconds_and_nothing_reads_as_an_unformatted_number()
+        {
+            var fraction = new Regex(@"d.d{4,}");
+            var at = At.AddTicks(1234567);
+            var down = Of(RuleTemplates.ServiceDown(at, Window, Grace, [new("", "web", "prod", HealthState.Offline, at - Grace, at - Grace, at, ["no_telemetry"]),
+                Service("api", "prod", HealthState.Healthy)], []), "service:web@prod");
+            var rule = new RuleDefinition { Key = "service-down", Name = "n", Template = RuleTemplate.ServiceDown };
+
+            var evidence = EvaluateRuleHandler.Evidence(rule, at - Window, at, down, Condition.Breach, RuleThresholds.Fixed(rule));
+
+            Assert.Equal("2026-12-04T09:55:00Z", evidence["offlineSince"]);
+            Assert.Equal("2026-12-04T09:55:00Z", evidence["lastEvidence"]);
+            Assert.DoesNotContain(evidence, e => e.Key is not ("from" or "to") && fraction.IsMatch(e.Value));   // from and to are formatted by the Console
         }
 
         public static IEnumerable<object[]> NotOffline => Enum.GetValues<HealthState>().Where(s => s != HealthState.Offline).Select(s => new object[] { s });
@@ -77,7 +95,7 @@ namespace Juice.Observability.Tests.Alerting
             Assert.Equal(30, observations.Count(o => o.Detail!.TryGetValue("held", out var h) && h == "environment_silent" && o.Value is null));
             var environment = Of(observations, "service:*@a");
             Assert.Equal(1, environment.Value);
-            Assert.Equal(("environment", "30", (At - TimeSpan.FromMinutes(6)).ToString("O")), (environment.Detail!["scope"], environment.Detail["services"], environment.Detail["lastEvidence"]));
+            Assert.Equal(("environment", "30", (At - TimeSpan.FromMinutes(6)).ToString("yyyy-MM-dd'T'HH:mm:ss'Z'")), (environment.Detail!["scope"], environment.Detail["services"], environment.Detail["lastEvidence"]));
             Assert.Equal(1, Of(observations, "service:web@b").Value);   // environment b is unaffected
             Assert.Equal(0, Of(observations, "service:*@b").Value);
 

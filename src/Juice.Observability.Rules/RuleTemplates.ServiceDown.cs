@@ -62,7 +62,8 @@ namespace Juice.Observability.Rules
             IReadOnlyList<(string Namespace, string Name, string Environment)> retired, string svc = "", string ns = "",
             IReadOnlyCollection<string>? openEnvironments = null)
         {
-            string Stamp(DateTimeOffset? t) => t?.ToString("O", CultureInfo.InvariantCulture) ?? "";
+            // Whole seconds: the Console formats from and to, not other keys, and a raw ".0000000" fraction reads as an unformatted number.
+            string Stamp(DateTimeOffset? t) => t?.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture) ?? "";
             RuleObservation Of(string ns, string name, string env, double? value, Dictionary<string, string> detail)
                 => new(ServiceSubjectKey(ns, name, env), HealthSubject.Service, ns, name, env, "", value, 1) { Detail = detail };
 
