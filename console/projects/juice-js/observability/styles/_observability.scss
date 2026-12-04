@@ -342,7 +342,6 @@ $_fg-lift: 90%;
   .jc-wf-name { display: flex; align-items: center; gap: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .jc-wf-row.jc-wf-path { box-shadow: inset 2px 0 0 var(--jc-bad); }
   .jc-wf-target { overflow: hidden; text-overflow: ellipsis; }
-  .jc-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   button.jc-badge { border: 0; font: inherit; font-size: var(--jc-font-sm); cursor: pointer; }
   .jc-wf-service { color: var(--jc-muted); }
   .jc-wf-toggle { width: 16px; border: 0; background: transparent; color: inherit; cursor: pointer; padding: 0; font-size: var(--jc-font-xs); }

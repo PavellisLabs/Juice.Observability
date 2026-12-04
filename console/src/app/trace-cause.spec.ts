@@ -41,6 +41,10 @@ describe('spanTarget', () => {
     expect(spanTarget(client({ 'url.full': 'not a url', 'server.address': 'payments' }))).toBe('payments');
     expect(spanTarget(client({}))).toBeNull();
   });
+  it('shows only http and https urls', () => {
+    expect(spanTarget(client({ 'url.full': 'javascript:alert(1)' }))).toBeNull();
+    expect(spanTarget(client({ 'url.full': 'data:text/html,x', 'server.address': 'a' }))).toBe('a');
+  });
   it('names only a client or producer span called by a bare http method', () => {
     expect(spanTarget(client({ 'server.address': 'a' }, { name: 'GET /orders' }))).toBeNull();
     expect(spanTarget(client({ 'server.address': 'a' }, { kind: 'Server' }))).toBeNull();
@@ -118,6 +122,18 @@ describe('the trace page points at the cause', () => {
     f.componentRef.setInput('traceId', 'bb'.repeat(16));
     await flush(f);
     expect(selected(navigate)).toEqual(['f1', null, 'f1']);
+  });
+
+  it('ignores spans whose parents loop: a real failure is selected, and the badge does not hang', async () => {
+    spans.push(bad('self', 'self', 0), bad('x', 'y', 0), bad('y', 'x', 0));
+    try {
+      const { f, navigate, el } = open();
+      await flush(f);
+      expect(selected(navigate)).toEqual(['f1']);
+      el.querySelector<HTMLButtonElement>('[data-testid="trace-failed"]')!.click();
+      await flush(f);
+      expect(selected(navigate)).toEqual(['f1', 'f1']);
+    } finally { spans.length -= 3; }
   });
 
   it('keeps a span chosen by the link', async () => {
