@@ -3,8 +3,9 @@
 //   2. alice (admin) makes a rule scoped to it (ServiceDown, ForDuration 0); it fires, and the alert page's "why" says the service is Offline.
 //   node e2e/service-down.mjs                 (BASE=http://localhost:5180 by default)
 // Leaves an Offline service behind (it stays Offline, and unretired, for the stack's life), so it runs only against a stack of its own: set JUICE_STACK_DEPLOY
-// (deploy/local/e2e/run-all.sh does). The rule is disabled at the end (there is no rule DELETE API). It needs another service sending in the same
-// environment (the demo traffic's): a service alone in its environment is held as a silent environment, by design. Exits 0 with "skipped" otherwise.
+// (deploy/local/e2e/run-all.sh does). The rule is disabled at the end (there is no rule DELETE API). The
+// rule names the service, so it alerts even when the service is alone in its environment (the unscoped rule would raise the environment's alert instead:
+// unit-tested). The service is in `production`, the environment of the demo traffic.
 import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { request } from 'node:https';
@@ -44,7 +45,7 @@ const sendSpan = () => new Promise((resolve, reject) => {
   const ca = readFileSync(`${localDir}secrets/tls/ca.crt`);
   const token = readFileSync(`${localDir}secrets/otlp-tokens`, 'utf8').split(/\s/)[0];
   const end = BigInt(Date.now()) * 1000000n;
-  const body = JSON.stringify({ resourceSpans: [{ resource: { attributes: [{ key: 'service.name', value: { stringValue: SERVICE } }] },
+  const body = JSON.stringify({ resourceSpans: [{ resource: { attributes: [{ key: 'service.name', value: { stringValue: SERVICE } }, { key: 'deployment.environment.name', value: { stringValue: 'production' } }] },
     scopeSpans: [{ spans: [{ traceId: randomBytes(16).toString('hex'), spanId: randomBytes(8).toString('hex'), name: 'GET /', kind: 2,
       startTimeUnixNano: `${end - 5000000n}`, endTimeUnixNano: `${end}`, status: { code: 1 } }] }] }] });
   const req = request(`https://localhost:${collectorPort}/v1/traces`, { method: 'POST', ca, headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' } },
@@ -56,7 +57,6 @@ const sendSpan = () => new Promise((resolve, reject) => {
 const tenant = (await api('GET', '/tenants')).body.items[0].id;
 const root = `/tenants/${tenant}`;
 const health = async () => ((await api('GET', `${root}/health?subjectType=service&limit=200`)).body?.items ?? []);
-if (!(await health()).some(h => h.state === 'Healthy')) skip('no Healthy service on this stack: run the demo traffic first, a service alone in its environment is held as silent');
 
 const browser = await launch();
 try {
