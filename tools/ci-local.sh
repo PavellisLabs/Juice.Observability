@@ -8,8 +8,7 @@
 #
 # Why a clone: the stack tests call LocalStack.RequireAvailable() and run when they find the shared stack, which is what a working tree (and a git
 # worktree, through the main checkout's .env) has and the CI runner has not. A clone has none, so the tests skip exactly as on CI.
-# Needs: bash, git, dotnet 10, node 24, npm and docker (running). Credentials: the dotnet restore reads the Juice.Notifications alphas from GitHub
-# Packages until Gate 1 is ready, so set GITHUB_PACKAGE_USERNAME and GITHUB_PACKAGE_TOKEN (read:packages) as the build already asks. Nothing is pushed or published.
+# Needs: bash, git, dotnet 10, node 24, npm and docker (running). No credentials: the restore reads nuget.org only. Nothing is pushed or published.
 set -uo pipefail
 
 only=""; clone=false

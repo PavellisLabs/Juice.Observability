@@ -77,7 +77,7 @@ bash tools/ci-local.sh --clone
 It clones the repository at `HEAD` (no `deploy/local/.env`, so the stack tests skip as on the CI runner), runs every job of
 `.github/workflows/build.yml` that publishes nothing (private-name check, workflow lint, the no-secret public build, the gate tools,
 the docs links, build and test, the Console) and must end with `All PASS`. `--only <job>` runs one job. It needs docker running, and
-`GITHUB_PACKAGE_USERNAME`/`GITHUB_PACKAGE_TOKEN` while the core still restores Notifications alphas from GitHub Packages. Commit first: the clone
+no token (the core restores from nuget.org only). Commit first: the clone
 holds commits only. Keep `tools/ci-local.sh` in step with the workflow.
 
 ## Packages and CI

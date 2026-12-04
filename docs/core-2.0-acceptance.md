@@ -31,7 +31,7 @@ recorded against the 17 November 2026 row of [scale tests](scale-tests.md), whic
 
 | # | Condition | Done |
 |---|---|---|
-| 1 | Juice.Notifications is stable on nuget.org and npm and pinned in the core, with no prerelease pin left | |
+| 1 | Juice.Notifications is stable on nuget.org and npm and pinned in the core, with no prerelease pin left (0.2.1 on both; `gate1-state.sh` prints `ready`) | Yes |
 | 2 | The integration track is closed for 2.0 (owner) | |
 | 3 | Gates 1 to 5 passed on the release candidate's commit, and this page is filled in | |
 | 4 | The milestone review is clean | |

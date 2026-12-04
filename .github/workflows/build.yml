@@ -92,8 +92,8 @@ jobs:
 
   # Gate 1 (W-34): the core builds with no secret at all. No `secrets` context, no `inherit`, a read-only token, nuget.org as the only source: restore,
   # build, test, pack, the Console library and app, and the image (docker build with no --secret). The first step says plainly why it can't pass while
-  # the core pins Juice.Notifications alphas that only GitHub Packages serves: until Notifications 0.2.0 is stable and pinned (owner action O1) the job
-  # passes with a warning and builds nothing; from the pin PR on it is the real build and fails on any error. Pushes nothing; the image is pushed only
+  # the core pins a prerelease: the job then passes with a warning and builds nothing; with every pin stable (the case since Notifications 0.2.1)
+  # it is the real build and fails on any error. Pushes nothing; the image is pushed only
   # by release.yml, which refuses a stable api tag while Gate 1 is pending.
   public-build:
     runs-on: ubuntu-latest
@@ -111,7 +111,7 @@ jobs:
           state="$(bash tools/gate/gate1-state.sh .)"
           echo "state=$state" >> "$GITHUB_OUTPUT"
           if [[ "$state" == pending ]]; then
-            msg="Gate 1 pending: Juice.Notifications stable not yet pinned (owner item O1); the no-secret build is not run until every pin is stable"
+            msg="Gate 1 pending: a prerelease is still pinned; the no-secret build is not run until every pin is stable"
             echo "::warning::$msg"
             echo "$msg" >> "$GITHUB_STEP_SUMMARY"
           else
