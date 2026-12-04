@@ -479,6 +479,8 @@ The service registers `AddOtlpExporter()` on tracing, metrics and logging. On lo
 comes first. `deploy/local/scripts/run-sample.sh` shows a complete host. Services, instances, hosts and dependencies
 appear without registration within about a minute.
 
+The Console shows log, span and span-event attributes and exception stack traces to the tenant's readers. Values are not scrubbed: the Collector redacts by attribute key only (whitebook W-49, accepted; value-pattern redaction is a follow-up).
+
 ## Watching other hosts, and a service that isn't .NET
 
 **The host Collector.** The HostMemory, HostCpu and HostDisk rules read what a Collector's `hostmetrics` receiver sends. The platform's own
