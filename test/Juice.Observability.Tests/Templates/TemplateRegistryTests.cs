@@ -46,12 +46,12 @@ namespace Juice.Observability.Tests.Templates
         }
 
         [Fact]
-        public void Registry_lists_eleven_builtins_with_enum_names()
+        public void Registry_lists_twelve_builtins_with_enum_names()
         {
             var registry = new RuleTemplates(ClickHouse()).Registry;
 
             var expected = Enum.GetValues<RuleTemplate>().Where(t => t is not (RuleTemplate.SloBurn or RuleTemplate.IntegrationHealth)).Select(t => t.ToString()).ToList();
-            Assert.Equal(11, expected.Count);
+            Assert.Equal(12, expected.Count);
             Assert.Equal(expected.Order(StringComparer.Ordinal), registry.All.Select(i => i.Key).Order(StringComparer.Ordinal));
             Assert.False(registry.TryGet("SloBurn", out _));
             Assert.All(expected, key => Assert.True(registry.TryGet(key, out var template) && template.Info.Key == key));
@@ -63,13 +63,15 @@ namespace Juice.Observability.Tests.Templates
             var all = new RuleTemplates(ClickHouse()).Registry.All.ToDictionary(i => i.Key);
 
             Assert.False(all["ThroughputAbsent"].FiresAbove);
-            Assert.All(all.Values.Where(i => i.Key != "ThroughputAbsent"), i => Assert.True(i.FiresAbove));
+            Assert.False(all["ScrapeTargetDown"].FiresAbove);
+            Assert.All(all.Values.Where(i => i.Key is not ("ThroughputAbsent" or "ScrapeTargetDown")), i => Assert.True(i.FiresAbove));
             Assert.Equal(TemplateSubjectKind.Host, all["HostMemory"].Subject);
             Assert.Equal(TemplateSubjectKind.Host, all["HostCpu"].Subject);
             Assert.Equal(TemplateSubjectKind.Host, all["HostDisk"].Subject);
             Assert.Equal(TemplateSubjectKind.Either, all["MetricThreshold"].Subject);
             Assert.Equal(TemplateSubjectKind.Service, all["ErrorRate"].Subject);
             Assert.Equal(("Service down", TemplateSubjectKind.Service, false, "offline"), (all["ServiceDown"].DisplayName, all["ServiceDown"].Subject, all["ServiceDown"].UsesSamples, all["ServiceDown"].ThresholdUnit));
+            Assert.Equal(("Scrape target down", TemplateSubjectKind.Service, false, "up"), (all["ScrapeTargetDown"].DisplayName, all["ScrapeTargetDown"].Subject, all["ScrapeTargetDown"].UsesSamples, all["ScrapeTargetDown"].ThresholdUnit));
             Assert.True(all["ErrorRate"].UsesSamples);
             Assert.False(all["MediatorErrors"].UsesSamples);
         }
@@ -99,7 +101,7 @@ namespace Juice.Observability.Tests.Templates
                 [new DemoProvider()], [new ModuleRuleContribution("demo", typeof(DemoTemplate)), new ModuleRuleContribution("demo", typeof(DemoProvider))]);
 
             Assert.Equal("demo.split", registry.All[^1].Key);
-            Assert.Equal(12, registry.All.Count);
+            Assert.Equal(13, registry.All.Count);
             Assert.True(registry.TryGet("demo.split", out var template));
             Assert.IsType<DemoTemplate>(template);
             Assert.True(registry.TryGetProvider("demo.p95", out _));
@@ -150,7 +152,7 @@ namespace Juice.Observability.Tests.Templates
             var registry = app.Services.GetRequiredService<IRuleTemplateRegistry>();
 
             Assert.True(registry.TryGet("demo.split", out _));
-            Assert.Equal(12, registry.All.Count);
+            Assert.Equal(13, registry.All.Count);
             Assert.Same(registry, app.Services.GetRequiredService<RuleTemplates>().Registry);
 
             Assert.Contains("more than once", Assert.Throws<ModuleCompositionException>(() => CoreBuilder().AddObservabilityModule<TwiceModule>()).Message);

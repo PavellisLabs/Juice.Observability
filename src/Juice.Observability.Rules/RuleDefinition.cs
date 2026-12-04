@@ -62,9 +62,10 @@ namespace Juice.Observability.Rules
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public RuleThresholdSource? ThresholdSource { get; set; }
 
-        /// <summary>True when a higher value is worse (every template but ThroughputAbsent).</summary>
+        /// <summary>True when a higher value is worse (every template but ThroughputAbsent and ScrapeTargetDown).</summary>
         [JsonIgnore]
-        public bool FiresAbove => Template == RuleTemplate.MetricThreshold ? Metric?.Comparison != Comparison.Below : Template != RuleTemplate.ThroughputAbsent;
+        public bool FiresAbove => Template == RuleTemplate.MetricThreshold ? Metric?.Comparison != Comparison.Below
+            : Template is not (RuleTemplate.ThroughputAbsent or RuleTemplate.ScrapeTargetDown);
 
         /// <summary>HostMemory, HostCpu, HostDisk, or a MetricThreshold over hosts: scoped by <see cref="Host"/>, not Service or Environment.</summary>
         [JsonIgnore]

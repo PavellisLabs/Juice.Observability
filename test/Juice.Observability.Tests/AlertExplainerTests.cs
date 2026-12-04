@@ -63,8 +63,8 @@ namespace Juice.Observability.Tests
         [Fact]
         public void Sentence_side_matches_Classify()
         {
-            // IntegrationHealth has no threshold and ServiceDown's are 0 and 0 (a value of 1 or 0): neither says "above" or "at or below".
-            foreach (var (rule, name) in Templates.Where(t => t is not (RuleTemplate.IntegrationHealth or RuleTemplate.ServiceDown)).Select(t => (RuleOf(t), t.ToString()))
+            // IntegrationHealth has no threshold, and ServiceDown's and ScrapeTargetDown's are 0 and 0 (a value of 1 or 0): none says "above" or "at or below".
+            foreach (var (rule, name) in Templates.Where(t => t is not (RuleTemplate.IntegrationHealth or RuleTemplate.ServiceDown or RuleTemplate.ScrapeTargetDown)).Select(t => (RuleOf(t), t.ToString()))
                 .Append((RuleOf(RuleTemplate.MetricThreshold, below: true), "MetricThreshold below")))
             {
                 var fixedThreshold = RuleThresholds.Fixed(rule);
@@ -198,6 +198,42 @@ namespace Juice.Observability.Tests
             var why = AlertExplainer.Explain(rule, EvidenceOf(rule, 1, 1, detail: detail), AlertState.Firing, "a<b>\u0007\r\nx").Why;
 
             Assert.StartsWith("a<b>   x is Offline: no telemetry since", why);
+            Assert.DoesNotContain(why, char.IsControl);
+        }
+
+        // What ScrapeTargetDown can produce: a breach (every scrape of the window failed), a recovery, no data (the target has no points). Never the band.
+        private static (RuleDefinition Rule, Dictionary<string, string> Evidence) Scrape(double? value, Condition condition, string instance = "prom-demo:9100")
+        {
+            var rule = RuleOf(RuleTemplate.ScrapeTargetDown);
+            (rule.Threshold, rule.RecoveryThreshold, rule.Window, rule.ForDuration, rule.RecoveryDuration) = (0, 0, TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(3), TimeSpan.FromMinutes(1));
+            return (rule, EvidenceOf(rule, value, 4, condition, new() { ["job"] = "shop", ["instance"] = instance }));
+        }
+
+        [Fact]
+        public void ScrapeTargetDown_names_the_job_and_target_and_says_when_it_resolves()
+        {
+            var (rule, down) = Scrape(0, Condition.Breach);
+
+            var firing = AlertExplainer.Explain(rule, down, AlertState.Firing, "service:shop@unspecified#prom-demo:9100");
+
+            Assert.Equal("prom-demo:9100 (job shop) could not be scraped (up = 0) in the last 1 min, for 3 min.", firing.Why);
+            Assert.Equal("It resolves when a scrape succeeds and keeps succeeding for 1 min.", firing.Resolves);
+            Assert.EndsWith("It fires if this lasts 3 min.", AlertExplainer.Explain(rule, down, AlertState.Pending, Subject).Why);
+
+            var (_, up) = Scrape(1, Condition.Recovered);
+            Assert.Equal("prom-demo:9100 (job shop) was scraped successfully in the last 1 min.", AlertExplainer.Explain(rule, up, AlertState.Firing, Subject).Why);
+        }
+
+        [Fact]
+        public void ScrapeTargetDown_no_data_says_the_target_is_not_scraped_and_names_are_one_line_text()
+        {
+            var (rule, none) = Scrape(null, Condition.NoData);
+            Assert.Equal("hd-contents-demo had no scrape result in the last 1 min: it is no longer scraped, or the Collector is down. The alert keeps its state.",
+                AlertExplainer.Explain(rule, none, AlertState.Firing, Subject).Why);
+
+            var (_, odd) = Scrape(0, Condition.Breach, "a<b>\u0007\r\nx:1");
+            var why = AlertExplainer.Explain(rule, odd, AlertState.Firing, Subject).Why;
+            Assert.StartsWith("a<b>   x:1 (job shop) could not be scraped", why);
             Assert.DoesNotContain(why, char.IsControl);
         }
 

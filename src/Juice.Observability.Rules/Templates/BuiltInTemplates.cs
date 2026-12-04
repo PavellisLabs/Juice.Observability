@@ -49,6 +49,9 @@ namespace Juice.Observability.Rules
             new Adapter(queries, new(nameof(RuleTemplate.ServiceDown), "Service down", TemplateSubjectKind.Service, ThresholdUnit: "offline"),
                 (q, r, w, s, ct) => q.ObserveServiceDownAsync(w, s, ct),
                 r => r.Threshold != 0 || r.Recovery != 0 ? ["service down thresholds are 0; set ForDuration"] : []),
+            new Adapter(queries, new(nameof(RuleTemplate.ScrapeTargetDown), "Scrape target down", TemplateSubjectKind.Service, FiresAbove: false, ThresholdUnit: "up"),
+                (q, r, w, s, ct) => q.ObserveScrapeTargetDownAsync(w, s, ct),
+                r => r.Threshold != 0 || r.Recovery != 0 ? ["scrape target down thresholds are 0; set ForDuration"] : []),
         ];
 
         private static IEnumerable<string> Ratio(RuleDefinition r)
