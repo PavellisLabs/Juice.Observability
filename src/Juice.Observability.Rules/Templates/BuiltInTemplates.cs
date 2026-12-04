@@ -52,10 +52,18 @@ namespace Juice.Observability.Rules
             new Adapter(queries, new(nameof(RuleTemplate.ScrapeTargetDown), "Scrape target down", TemplateSubjectKind.Service, FiresAbove: false, ThresholdUnit: "up"),
                 (q, r, w, s, ct) => q.ObserveScrapeTargetDownAsync(r.Key, w, s, ct),
                 r => r.Threshold != 0 || r.Recovery != 0 ? ["scrape target down thresholds are 0; set ForDuration"] : []),
+            new Adapter(queries, new(nameof(RuleTemplate.HealthStalled), "Platform health stalled", TemplateSubjectKind.Service, ThresholdUnit: "min"),
+                (q, r, w, s, ct) => q.ObserveHealthStalledAsync(w, ct), HealthStalled),
         ];
 
         private static IEnumerable<string> Ratio(RuleDefinition r)
             => r.Threshold is < 0 or > 1 || r.Recovery is < 0 or > 1 ? ["Threshold and RecoveryThreshold are ratios from 0 to 1"] : [];
+
+        private static IEnumerable<string> HealthStalled(RuleDefinition r)
+        {
+            if (r.Threshold < 1 || r.Recovery < 0 || r.Recovery >= r.Threshold) yield return "health stalled thresholds are minutes: Threshold at least 1, RecoveryThreshold from 0 to below it";
+            if (r.Service.Length > 0 || r.Environment.Length > 0) yield return "health stalled is per deployment: it takes no Service or Environment";
+        }
 
         private static IEnumerable<string> Count(RuleDefinition r)
             => r.Threshold < 0 || r.Recovery < 0 ? ["error thresholds are counts, not negative"] : [];

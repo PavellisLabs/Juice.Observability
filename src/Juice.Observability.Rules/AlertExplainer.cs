@@ -91,6 +91,10 @@ namespace Juice.Observability.Rules
             [RuleTemplate.ScrapeTargetDown] = new(Count, "scrape", ScrapeTargetClause,
                 f => "It resolves when a scrape succeeds" + (f.Rule.RecoveryDuration > TimeSpan.Zero ? $" and keeps succeeding for {Span(f.Rule.RecoveryDuration)}" : ""),
                 f => $"{f.Subject} had no scrape result in the last {f.Window}: it is no longer scraped, or the Collector is down. The alert keeps its state."),
+            // The value is the age in minutes of the last successful health pass, so it is a breach, the band or a recovery; no data is no state yet or health switched off.
+            [RuleTemplate.HealthStalled] = new(Minutes, "age of the last evaluation", HealthStalledClause, null,
+                f => f.Detail("held") == "health_disabled" ? "The health worker is switched off (Health:Enabled): nothing to judge. Disable this rule too."
+                    : "No health state yet: nothing to judge."),
             [RuleTemplate.IntegrationHealth] = new(Count, "", f => $"{f.Detail("instance", "An integration instance")} ({f.Detail("plugin", "plugin")}) failed "
                 + $"{f.Detail("consecutiveFailures", "N")} checks in a row: {Cut(f.Detail("failure", "the failure"), 200)}", _ => "It resolves at its next successful check"),
         };
@@ -106,8 +110,8 @@ namespace Juice.Observability.Rules
                     "It resolves when its source reports recovery.");
             }
             f.Format = row.Format;
-            // "For 5 min" is only true of a breach, and an integration alert has no duration.
-            var timed = f.Phase == Condition.Breach && rule.Template != RuleTemplate.IntegrationHealth;
+            // "For 5 min" is only true of a breach with a ForDuration, and an integration alert has no duration.
+            var timed = f.Phase == Condition.Breach && rule.Template != RuleTemplate.IntegrationHealth && rule.ForDuration > TimeSpan.Zero;
             var source = f.Detail("thresholdSource") is { Length: > 0 } s ? $" (threshold from {s})" : "";
             var why = f.Phase == Condition.NoData
                 ? row.Held?.Invoke(f) ?? $"The last evaluation had no usable data (no value or threshold{(rule.UsesSamples ? $", or fewer than {rule.MinimumSamples} samples" : "")}): the alert keeps its state. No data is never read as zero."
@@ -129,6 +133,17 @@ namespace Juice.Observability.Rules
             var target = $"{f.Detail("instance", f.Subject)} (job {f.Detail("job", "?")})";
             return f.Phase == Condition.Breach ? $"{target} could not be scraped (up = 0) in the last {f.Window}" : $"{target} was scraped successfully in the last {f.Window}";
         }
+
+        private static string HealthStalledClause(Facts f)
+        {
+            var since = DateTimeOffset.TryParse(f.Detail("lastSuccess"), Invariant, DateTimeStyles.None, out var at) ? $" since {at.UtcDateTime.ToString("yyyy-MM-dd HH:mm", Invariant)} UTC" : "";
+            return f.Phase == Condition.Breach
+                ? $"Health has not completed an evaluation{since} (last successful evaluation {f.Value} ago, {f.Side}): ClickHouse is unreadable or the health worker is stopped. "
+                    + "Service down alerts are held until it completes"
+                : $"Health completed an evaluation {f.Value} ago ({f.Side})";
+        }
+
+        private static string Minutes(double v) => $"{Count(v)} min";
 
         private static string ServiceDownClause(Facts f)
         {

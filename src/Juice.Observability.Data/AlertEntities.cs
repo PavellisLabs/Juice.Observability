@@ -10,7 +10,7 @@ namespace Juice.Observability.Data
     /// rates, not from a scheduled query, and neither the rules file nor the API can create or change them.
     /// </summary>
     public enum RuleTemplate { ErrorRate, LatencyP95, ThroughputAbsent, DeliveryFailureRate, HostMemory, MediatorErrors, ConsumerFailures, SloBurn,
-                           MetricThreshold, HostCpu, HostDisk, IntegrationHealth, ServiceDown, ScrapeTargetDown }
+                           MetricThreshold, HostCpu, HostDisk, IntegrationHealth, ServiceDown, ScrapeTargetDown, HealthStalled }
 
     /// <summary>
     /// The platform's integration alert (E10): one rule, <see cref="Key"/>, <see cref="ManagedBy.Platform"/>, raised through the <c>IntegrationHealth</c> alert source

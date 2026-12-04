@@ -286,6 +286,29 @@ namespace Juice.Observability.Tests
             Assert.Contains(expected, Explain(rule, EvidenceOf(rule, 1234, detail: new() { ["unit"] = unit })).Why);
         }
 
+        // What HealthStalled can produce: the age is a breach, the band or a recovery; no data when there is no state (or the worker is off).
+        private static (RuleDefinition Rule, Dictionary<string, string> Evidence) Stalled(double? value, Condition condition, Dictionary<string, string>? detail = null)
+        {
+            var rule = RuleOf(RuleTemplate.HealthStalled);
+            (rule.Threshold, rule.RecoveryThreshold, rule.ForDuration) = (5, 1, TimeSpan.Zero);
+            return (rule, EvidenceOf(rule, value, 1, condition, detail ?? new() { ["lastSuccess"] = new DateTimeOffset(2026, 12, 4, 10, 10, 0, TimeSpan.Zero).ToString("O") }));
+        }
+
+        [Fact]
+        public void HealthStalled_says_when_health_last_completed_and_what_is_held()
+        {
+            var (rule, stalled) = Stalled(6, Condition.Breach);
+
+            var firing = AlertExplainer.Explain(rule, stalled, AlertState.Firing, "platform:health");
+
+            Assert.Equal("Health has not completed an evaluation since 2026-12-04 10:10 UTC (last successful evaluation 6 min ago, above 5 min): ClickHouse is unreadable "
+                + "or the health worker is stopped. Service down alerts are held until it completes.", firing.Why);
+            Assert.Equal("It resolves when the age of the last evaluation stays at or below 1 min for 2 min.", firing.Resolves);
+            Assert.Equal("Health completed an evaluation 0.5 min ago (back to at or below 1 min).", AlertExplainer.Explain(rule, Stalled(0.5, Condition.Recovered).Evidence, AlertState.Firing, "platform:health").Why);
+            Assert.Equal("No health state yet: nothing to judge.", AlertExplainer.Explain(rule, Stalled(null, Condition.NoData, new() { ["held"] = "no_health_state" }).Evidence, AlertState.Firing, "platform:health").Why);
+            Assert.Contains("Health:Enabled", AlertExplainer.Explain(rule, Stalled(null, Condition.NoData, new() { ["held"] = "health_disabled" }).Evidence, AlertState.Firing, "platform:health").Why);
+        }
+
         [Fact]
         public void A_one_day_window_reads_as_a_day()
         {
