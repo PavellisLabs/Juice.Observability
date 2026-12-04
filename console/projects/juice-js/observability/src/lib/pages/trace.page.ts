@@ -43,7 +43,7 @@ export function spanTarget(span: Span): string | null {
   let target = [a['rpc.service'], a['rpc.method']].filter(Boolean).join('/');
   const url = a['url.full'] ?? a['http.url'];
   if (!target && url) {
-    try { const u = new URL(url); target = u.host + u.pathname; } catch { /* not a URL: the address below */ }
+    try { const u = new URL(url); if (/^https?:$/.test(u.protocol)) target = u.host + u.pathname; } catch { /* not a URL: the address below */ }
   }
   target ||= a['server.address'] ?? '';
   return target ? (target.length > TargetMax ? target.slice(0, TargetMax) + '…' : target) : null;
@@ -61,6 +61,8 @@ export function deepestFailed(spans: Span[]): Span | null {
   }
   return best;
 }
+
+/** A stable colour per service, from a small palette that reads in both themes. */
 
 /**
  * A trace as a waterfall (Console requirements §6): the span hierarchy with timing relative to the trace start, so
@@ -171,7 +173,7 @@ export function deepestFailed(spans: Span[]): Span | null {
                 <i class="jc-dot" [style.background]="color(r.span.service)"></i>
                 <span class="jc-wf-service">{{ r.span.service }}</span>&nbsp;<span>{{ r.span.name }}</span>
                 @if (target(r.span); as t) { <span class="jc-muted jc-wf-target" [title]="t">{{ t }}</span> }
-                @if (failure().path.has(r.span.spanId)) { <span class="jc-sr">(leads to a failure)</span> }
+                @if (failure().path.has(r.span.spanId)) { <span class="jc-sr-only">(leads to a failure)</span> }
                 @if (r.selfError) { <mat-icon class="jc-wf-icon jc-bad" title="Failed">error</mat-icon> }
                 @if (r.slowest) { <mat-icon class="jc-wf-icon" title="Among the slowest spans">schedule</mat-icon> }
                 @if (collapsed().has(r.span.spanId)) { <span class="jc-muted jc-small">+{{ r.children }}</span> }
@@ -252,7 +254,7 @@ export class TracePage {
       const t = this.trace.value();
       if (!t || t.traceId === this.autoSelected) return;
       this.autoSelected = t.traceId;
-      const failed = this.span() ? null : deepestFailed(t.spans);
+      const failed = this.span() ? null : this.deepestRendered();
       if (failed) { this.select(failed.spanId); this.reveal(failed.spanId, false); }
     });
   }
@@ -415,14 +417,15 @@ export class TracePage {
     void this.router.navigate([], { queryParams: { span: spanId }, queryParamsHandling: 'merge', replaceUrl: true });
   }
 
+  /** Only spans with a row: one whose parents loop back on it is never drawn, so it can't be the one to select. */
+  private deepestRendered() { return deepestFailed(this.rows().map(r => r.span)); }
+
   /** Selects the deepest failed span, opens the branches above it and focuses its row. */
   protected jumpToFailure() {
-    const failed = deepestFailed(this.spans());
+    const failed = this.deepestRendered();
     if (!failed) return;
-    const parentOf = new Map(this.spans().map(s => [s.spanId, s.parentSpanId]));
-    const collapsed = new Set(this.collapsed());
-    for (let p = parentOf.get(failed.spanId); p; p = parentOf.get(p)) collapsed.delete(p);
-    this.collapsed.set(collapsed);
+    const { path } = this.failure();
+    this.collapsed.set(new Set([...this.collapsed()].filter(id => !path.has(id))));
     this.select(failed.spanId);
     this.reveal(failed.spanId, true);
   }
