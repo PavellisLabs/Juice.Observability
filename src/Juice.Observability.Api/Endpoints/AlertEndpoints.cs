@@ -18,7 +18,7 @@ namespace Juice.Observability.Api.Endpoints
     /// open alerts are held as they are.
     /// </summary>
     public sealed record RuleDto(string Key, string Name, string Template, string Severity, bool Enabled, RuleDefinition Definition, DateTimeOffset LoadedAt, string ManagedBy, string Etag,
-        string? Quiet = null, bool TemplateInstalled = true);
+        string? Quiet = null, bool TemplateInstalled = true, AlertExplanation? Condition = null);
 
     public sealed record AlertDto(Guid Id, string Rule, string SubjectKey, string SubjectType, Guid? SubjectId, string? Environment,
         string Severity, string State, DateTimeOffset BreachStartedAt, DateTimeOffset? FiredAt, DateTimeOffset? ResolvedAt,
@@ -27,7 +27,8 @@ namespace Juice.Observability.Api.Endpoints
     public sealed record AlertTransitionDto(string? From, string To, DateTimeOffset At, double? Value, string Reason);
 
     public sealed record AlertDetailDto(AlertDto Alert, IReadOnlyDictionary<string, string> Evidence, string? AcknowledgeComment,
-        IReadOnlyList<AlertTransitionDto> History, IReadOnlyList<HealthDto> SubjectHealth, IReadOnlyList<IntegrationLinkDto> Links);
+        IReadOnlyList<AlertTransitionDto> History, IReadOnlyList<HealthDto> SubjectHealth, IReadOnlyList<IntegrationLinkDto> Links,
+        AlertExplanation? Explanation = null);
 
     public sealed record AcknowledgeRequest(string? Comment);
 
@@ -172,7 +173,9 @@ namespace Juice.Observability.Api.Endpoints
                 links = IntegrationLinks.ForService(integrations.Value, service.Name, alert.ResolvedAt ?? clock.GetUtcNow());
             }
             var dto = (await ToDtosAsync(db, tenantId, [alert], ct))[0];
-            return Results.Ok(new AlertDetailDto(dto, alert.Evidence, alert.AcknowledgeComment, history, health, links));
+            var definition = await db.Rules.AsNoTracking().Where(r => r.Id == alert.RuleId).Select(r => r.Definition).SingleOrDefaultAsync(ct);
+            var explanation = definition is null ? null : AlertExplainer.Explain(RuleDefinition.FromJson(definition), alert.Evidence, alert.State, alert.SubjectKey);
+            return Results.Ok(new AlertDetailDto(dto, alert.Evidence, alert.AcknowledgeComment, history, health, links, explanation));
         }
 
         /// <summary>

@@ -48,6 +48,7 @@ namespace Juice.Observability.Tests
                 var rules = await JsonAsync(await Get(client, $"/api/v1/tenants/{tenant}/rules", token));
                 Assert.Equal(2, rules.GetProperty("items").GetArrayLength());
                 Assert.Equal(0.05, rules.GetProperty("items")[0].GetProperty("definition").GetProperty("threshold").GetDouble());
+                Assert.Contains("above 5 %", rules.GetProperty("items")[0].GetProperty("condition").GetProperty("why").GetString());
             }
             Assert.Equal([("rule.create", "orders-errors"), ("rule.create", "billing-errors")], await AuditAsync());
 
@@ -92,6 +93,8 @@ namespace Juice.Observability.Tests
             Assert.Equal(["Pending", "Firing"], detail.GetProperty("history").EnumerateArray().Select(h => h.GetProperty("to").GetString()));
             Assert.Equal("0.25", detail.GetProperty("evidence").GetProperty("value").GetString());
             Assert.Equal("Unhealthy", detail.GetProperty("subjectHealth")[0].GetProperty("state").GetString());
+            Assert.Contains("requests", detail.GetProperty("explanation").GetProperty("why").GetString());
+            Assert.False(list.GetProperty("items")[0].TryGetProperty("explanation", out _));
             var links = detail.GetProperty("links");
             Assert.Equal("grafana", links[0].GetProperty("integration").GetString());
             Assert.StartsWith("http://grafana.example:3000/d/juice-overview?var-service=orders&", links[0].GetProperty("url").GetString());

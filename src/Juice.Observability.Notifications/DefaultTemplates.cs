@@ -72,7 +72,8 @@ namespace Juice.Observability.Notifications
             {{ plain(data.alert.severity) }} {{ plain(data.alert.subject) }}: {{ value() }}
               Rule: {{ plain(data.alert.ruleName) }} ({{ plain(data.alert.rule) }}){{ if data.alert.slo }}
               SLO: {{ plain(data.alert.slo.key) }}{{ end }}{{ if plain(data.alert.reason) != "" }}
-              Reason: {{ plain(data.alert.reason) }}{{ end }}{{ if links.self }}
+              Reason: {{ plain(data.alert.reason) }}{{ end }}{{ if plain(data.alert.explanation) != "" }}
+              Why: {{ plain(data.alert.explanation) }}{{ end }}{{ if links.self }}
               {{ links.self }}{{ end }}
             """;
 
@@ -84,6 +85,7 @@ namespace Juice.Observability.Notifications
         public static readonly string Inbox = Functions + """
             Title: {{ inbox_title() }}
             {{ if plain(data.alert.reason) != "" }}Reason: {{ plain(data.alert.reason) }}
+            {{ end }}{{ if plain(data.alert.explanation) != "" }}Why: {{ plain(data.alert.explanation) }}
             {{ end }}Value: {{ value() }}
             """;
 

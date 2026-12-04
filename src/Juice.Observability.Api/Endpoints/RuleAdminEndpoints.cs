@@ -35,7 +35,12 @@ namespace Juice.Observability.Api.Endpoints
                 extensions: new Dictionary<string, object?> { ["errors"] = list });
         }
 
-        internal static RuleDto ToDto(Rule r) => new(r.Key, r.Name, r.Template.ToString(), r.Severity.ToString(), r.Enabled, RuleDefinition.FromJson(r.Definition), r.LoadedAt, r.ManagedBy, r.DefinitionHash);
+        internal static RuleDto ToDto(Rule r)
+        {
+            var definition = RuleDefinition.FromJson(r.Definition);
+            return new(r.Key, r.Name, r.Template.ToString(), r.Severity.ToString(), r.Enabled, definition, r.LoadedAt, r.ManagedBy, r.DefinitionHash,
+                Condition: AlertExplainer.Explain(definition, null, null, definition.IsHostRule ? "a host" : "a service"));
+        }
 
         /// <summary>The definition from the body; a missing template or threshold is an error, since their defaults would fire on everything.</summary>
         /// <summary>
