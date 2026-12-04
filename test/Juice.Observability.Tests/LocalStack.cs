@@ -288,7 +288,9 @@ namespace Juice.Observability.Tests
             {
                 foreach (var name in Scratch.Keys)
                 {
-                    new ScratchDatabase(name).DisposeAsync().AsTask().GetAwaiter().GetResult();
+                    // One failed drop must not skip the others or crash the exit.
+                    try { new ScratchDatabase(name).DisposeAsync().AsTask().GetAwaiter().GetResult(); }
+                    catch (Exception) { }
                 }
             };
         }
