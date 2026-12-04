@@ -12,12 +12,17 @@ namespace Juice.Observability.Tests
         /// <summary>A gauge with one point per (time, value).</summary>
         public static JsonObject Gauge((string Key, string Value)[] resource, string name, (string Key, string Value)[] attributes,
             params (DateTimeOffset At, double Value)[] points)
+            => Gauge(resource, name, attributes, DefaultScope, points);
+
+        /// <summary>A gauge under the instrumentation scope <paramref name="scope"/> (the Prometheus receiver's, for a scraped <c>up</c>).</summary>
+        public static JsonObject Gauge((string Key, string Value)[] resource, string name, (string Key, string Value)[] attributes, string scope,
+            params (DateTimeOffset At, double Value)[] points)
             => Wrap(resource, name, "gauge", new JsonObject { ["dataPoints"] = new JsonArray(points.Select(p => (JsonNode)new JsonObject
             {
                 ["asDouble"] = p.Value,
                 ["timeUnixNano"] = Nanos(p.At),
                 ["attributes"] = Attributes(attributes),
-            }).ToArray()) });
+            }).ToArray()) }, scope);
 
         /// <summary>A sum with one point per (time, value), all sharing <paramref name="start"/> (a new start is a restart).</summary>
         public static JsonObject Sum((string Key, string Value)[] resource, string name, int temporality, bool monotonic, DateTimeOffset start,
@@ -60,14 +65,16 @@ namespace Juice.Observability.Tests
             return payload;
         }
 
-        private static JsonObject Wrap((string Key, string Value)[] resource, string name, string kind, JsonObject body) => new()
+        private const string DefaultScope = "Juice.Observability.Tests";
+
+        private static JsonObject Wrap((string Key, string Value)[] resource, string name, string kind, JsonObject body, string scope = DefaultScope) => new()
         {
             ["resourceMetrics"] = new JsonArray(new JsonObject
             {
                 ["resource"] = new JsonObject { ["attributes"] = Attributes(resource) },
                 ["scopeMetrics"] = new JsonArray(new JsonObject
                 {
-                    ["scope"] = new JsonObject { ["name"] = "Juice.Observability.Tests" },
+                    ["scope"] = new JsonObject { ["name"] = scope },
                     ["metrics"] = new JsonArray(new JsonObject { ["name"] = name, ["unit"] = "", [kind] = body }),
                 }),
             }),

@@ -65,6 +65,16 @@
         "ForDuration": "00:05:00"
       },
       {
+        "Key": "scrape-target-down",
+        "Name": "Scrape target down",
+        "Template": "ScrapeTargetDown",
+        "Severity": "Warning",
+        "Window": "00:01:00",
+        "Threshold": 0,
+        "ForDuration": "00:03:00",
+        "RecoveryDuration": "00:01:00"
+      },
+      {
         "Key": "host-memory",
         "Name": "Host memory above 95 %",
         "Template": "HostMemory",

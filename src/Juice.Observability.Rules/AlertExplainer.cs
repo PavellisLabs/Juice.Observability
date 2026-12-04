@@ -87,6 +87,10 @@ namespace Juice.Observability.Rules
                     "offline_over_1d" => $"{f.Subject} has been Offline for more than {Span(RuleTemplates.StaleOffline)}: no new alert opens for it, and an open one keeps its state.",
                     _ => $"No health state was found for {f.Subject}: the alert keeps its state.",
                 }),
+            // The value is 1 (a scrape worked in the window) or 0 (none did). No data is a target with no points at all: no longer scraped, or the Collector is down.
+            [RuleTemplate.ScrapeTargetDown] = new(Count, "scrape", ScrapeTargetClause,
+                f => "It resolves when a scrape succeeds" + (f.Rule.RecoveryDuration > TimeSpan.Zero ? $" and keeps succeeding for {Span(f.Rule.RecoveryDuration)}" : ""),
+                f => $"{f.Subject} had no scrape result in the last {f.Window}: it is no longer scraped, or the Collector is down. The alert keeps its state."),
             [RuleTemplate.IntegrationHealth] = new(Count, "", f => $"{f.Detail("instance", "An integration instance")} ({f.Detail("plugin", "plugin")}) failed "
                 + $"{f.Detail("consecutiveFailures", "N")} checks in a row: {Cut(f.Detail("failure", "the failure"), 200)}", _ => "It resolves at its next successful check"),
         };
@@ -117,6 +121,12 @@ namespace Juice.Observability.Rules
                 resolves = fired && rule.Cooldown > TimeSpan.Zero ? $"A new alert can't fire until {Span(rule.Cooldown)} after it resolved." : "It has resolved.";
             }
             return new(why, resolves);
+        }
+
+        private static string ScrapeTargetClause(Facts f)
+        {
+            var target = $"{f.Detail("instance", f.Subject)} (job {f.Detail("job", "?")})";
+            return f.Phase == Condition.Breach ? $"{target} could not be scraped (up = 0) in the last {f.Window}" : $"{target} was scraped successfully in the last {f.Window}";
         }
 
         private static string ServiceDownClause(Facts f)
