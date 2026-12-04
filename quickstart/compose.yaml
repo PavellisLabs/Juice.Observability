@@ -1,5 +1,6 @@
 # DEMO ONLY quickstart: the whole product on one machine with `docker compose up`, no setup (README, Quickstart). Fixed public demo
-# credentials (.env), plaintext OTLP, Keycloak in dev mode: never a deployment template. Every published port binds to 127.0.0.1.
+# credentials (.env), plaintext OTLP, Keycloak in dev mode: never a deployment template. Every published port binds to 127.0.0.1:
+# never change the bind address, or the demo token and the demo/demo admin become reachable from the network.
 # It reuses the services of deploy/local/docker-compose.yml (paths in those services resolve there) and replaces only what needs setup.
 # Compose 2.24+ (!override, !reset).
 name: juice-quickstart
@@ -8,6 +9,12 @@ services:
   clickhouse:
     extends: { file: ../deploy/local/docker-compose.yml, service: clickhouse }
     ports: !reset []
+    # Without the backups mount (a folder inside deploy/local, owned by root on Linux, shared with the other stack): backup is not part of the demo.
+    volumes: !override
+      - clickhouse-data:/var/lib/clickhouse
+      - ../deploy/local/clickhouse/init-users.sh:/docker-entrypoint-initdb.d/init-users.sh:ro
+      - ../deploy/local/clickhouse/backups.xml:/etc/clickhouse-server/config.d/backups.xml:ro
+      - ../deploy/local/clickhouse/access.xml:/etc/clickhouse-server/config.d/access.xml:ro
 
   clickhouse-access:
     extends: { file: ../deploy/local/docker-compose.yml, service: clickhouse-access }
@@ -19,6 +26,7 @@ services:
     extends: { file: ../deploy/local/docker-compose.yml, service: otel-collector }
     # The second file turns the receivers' TLS off (collector.yaml).
     command: !override ["--config=/etc/otelcol-contrib/config.yaml", "--config=/etc/otelcol-contrib/quickstart.yaml"]
+    # One demo token for the three token files: 4319 is not published, and a bare token has no jit_ shape, so the integration pipeline drops it.
     volumes: !override
       - ../deploy/local/collector/config.yaml:/etc/otelcol-contrib/config.yaml:ro
       - ./collector.yaml:/etc/otelcol-contrib/quickstart.yaml:ro
@@ -47,6 +55,7 @@ services:
       Telemetry__Otlp__Endpoint: http://otel-collector:4319
       Telemetry__Otlp__CaFile: ""
       Notifications__ConsoleUrl: http://localhost:${QS_CONSOLE_PORT}
+      Integrations__Grafana__BaseUrl: ""   # no Grafana here: empty means no Grafana links
     ports: !override
       - "127.0.0.1:${QS_CONSOLE_PORT}:8080"
     networks: !override [default]
@@ -92,7 +101,9 @@ services:
   hello:
     image: postgres:17.10-alpine
     restart: "no"
-    command: ["echo", "Console http://localhost:${QS_CONSOLE_PORT}  login demo / demo  (DEMO ONLY)"]
+    # Stays up after the banner, so `up --wait` succeeds.
+    init: true
+    command: ["sh", "-c", "echo \"Console http://localhost:${QS_CONSOLE_PORT}  login demo / demo  (DEMO ONLY)\"; exec sleep infinity"]
     depends_on:
       platform-api:
         condition: service_healthy
