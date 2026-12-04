@@ -2,8 +2,8 @@ import { LinkPipe, ObservabilityLinks } from '../core/options';
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { apiResource } from '../shared/resource';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
-import { MatTabsModule } from '@angular/material/tabs';
 import { MatButtonModule } from '@angular/material/button';
+import { JuiceTab, JuiceTabs } from '@juice-js/ui';
 import { Router, RouterLink } from '@angular/router';
 import { ApiService } from '../core/api.service';
 import { ContextService } from '../core/context.service';
@@ -27,7 +27,7 @@ const TABS = ['overview', 'operations', 'dependencies', 'traces', 'logs', 'metri
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [LinkPipe, RouterLink, MatTabsModule, MatProgressBarModule, MatButtonModule, ContextBar, HealthBadge, ConfidenceBadge,
+  imports: [LinkPipe, RouterLink, JuiceTabs, JuiceTab, MatProgressBarModule, MatButtonModule, ContextBar, HealthBadge, ConfidenceBadge,
     TraceTable, LogTable, MetricExplorer, ServiceStatsCharts, TimeText, DurationPipe, PercentPipe, ReasonPipe, ModuleSlots, EvidenceSections, LoadError, SeverityBadge],
   template: `
     <jc-context-bar>
@@ -95,9 +95,9 @@ const TABS = ['overview', 'operations', 'dependencies', 'traces', 'logs', 'metri
       </section>
 
       <p class="jc-actions-row"><a mat-stroked-button [routerLink]="['timeline'] | jcLink" [queryParams]="ctx.keep({ service: id() })" data-testid="service-timeline">Timeline</a></p>
-      <mat-tab-group [selectedIndex]="tabIndex()" (selectedIndexChange)="openTab($event)" animationDuration="0ms" mat-stretch-tabs="false">
-        <mat-tab label="Overview">
-          @if (tabIndex() === 0) {
+      <juice-tabs label="Service" [selected]="current()" (selectedChange)="openTab($event)">
+        <juice-tab value="overview" label="Overview">
+          @if (current() === 'overview') {
             <jc-service-stats [query]="{ serviceId: id() }" />
             <h3>Instances</h3>
             <table class="jc-table">
@@ -121,10 +121,10 @@ const TABS = ['overview', 'operations', 'dependencies', 'traces', 'logs', 'metri
               </tbody>
             </table>
           }
-        </mat-tab>
+        </juice-tab>
 
-        <mat-tab label="Operations">
-          @if (tabIndex() === 1) {
+        <juice-tab value="operations" label="Operations">
+          @if (current() === 'operations') {
             @if (operations.isLoading()) { <mat-progress-bar class="jc-loading-bar" mode="indeterminate" /> }
             <table class="jc-table">
               <thead><tr><th>Operation</th><th>Kind</th><th>Requests</th><th title="Average over the selected time range. The chart shows each moment, so a burst reads higher there.">Avg/s</th><th>Errors</th><th>p50</th><th>p95</th><th>p99</th><th>Last seen</th><th><span class="jc-sr-only">Links</span></th></tr></thead>
@@ -151,10 +151,10 @@ const TABS = ['overview', 'operations', 'dependencies', 'traces', 'logs', 'metri
               <jc-service-stats [query]="{ serviceId: id(), operation: op }" />
             }
           }
-        </mat-tab>
+        </juice-tab>
 
-        <mat-tab label="Dependencies">
-          @if (tabIndex() === 2) {
+        <juice-tab value="dependencies" label="Dependencies">
+          @if (current() === 'dependencies') {
             <h3>Calls and uses</h3>
             <table class="jc-table">
               <thead><tr><th>Target</th><th>Relation</th><th>Evidence</th><th>Spans seen</th><th>Last seen</th><th><span class="jc-sr-only">Links</span></th></tr></thead>
@@ -183,25 +183,25 @@ const TABS = ['overview', 'operations', 'dependencies', 'traces', 'logs', 'metri
               </tbody>
             </table>
           }
-        </mat-tab>
+        </juice-tab>
 
-        <mat-tab label="Traces">
-          @if (tabIndex() === 3) {
+        <juice-tab value="traces" label="Traces">
+          @if (current() === 'traces') {
             <div class="jc-filters">
               @for (f of traceFilters(); track f.label) { <span class="jc-chip">{{ f.label }} <a [routerLink]="[]" [queryParams]="f.clear" queryParamsHandling="merge" [attr.aria-label]="'Remove ' + f.label">×</a></span> }
             </div>
             <jc-trace-table [query]="traceQuery()" />
           }
-        </mat-tab>
+        </juice-tab>
 
-        <mat-tab label="Logs">
-          @if (tabIndex() === 4) { <jc-log-table [query]="{ serviceId: id(), instanceId: instanceFilter() }" /> }
-        </mat-tab>
+        <juice-tab value="logs" label="Logs">
+          @if (current() === 'logs') { <jc-log-table [query]="{ serviceId: id(), instanceId: instanceFilter() }" /> }
+        </juice-tab>
 
-        <mat-tab label="Metrics">
-          @if (tabIndex() === 5) { <jc-metric-explorer [scope]="{ serviceId: id(), instanceId: instanceFilter() }" /> }
-        </mat-tab>
-      </mat-tab-group>
+        <juice-tab value="metrics" label="Metrics">
+          @if (current() === 'metrics') { <jc-metric-explorer [scope]="{ serviceId: id(), instanceId: instanceFilter() }" /> }
+        </juice-tab>
+      </juice-tabs>
     }
     <jc-module-slots kind="service" [subjectId]="id()" />
     <jc-evidence-sections target="service" [subjectId]="id()" />`,
@@ -221,14 +221,15 @@ export class ServicePage {
   readonly instance = input<string>();
   readonly dependency = input<string>();
 
-  protected readonly tabIndex = computed(() => Math.max(0, TABS.indexOf((this.tab() ?? 'overview') as typeof TABS[number])));
+  /** The tab on display: the URL's, or the first. */
+  protected readonly current = computed(() => (TABS as readonly string[]).includes(this.tab() ?? '') ? this.tab()! : TABS[0]);
   protected readonly operation = computed(() => this.op() ?? null);
   protected readonly instanceFilter = computed(() => this.instance() ?? null);
 
   protected readonly service = apiResource({ params: () => this.id(), stream: ({ params }) => this.api.resource(params) });
   protected readonly topology = apiResource({ params: () => this.ctx.environment(), stream: ({ params }) => this.api.topology(params || null) });
   protected readonly operations = apiResource({
-    params: () => ({ id: this.id(), env: this.ctx.environment(), range: this.ctx.range(), abs: this.ctx.absolute(), on: this.tabIndex() === 1 }),
+    params: () => ({ id: this.id(), env: this.ctx.environment(), range: this.ctx.range(), abs: this.ctx.absolute(), on: this.current() === 'operations' }),
     stream: ({ params }) => this.api.operations({ serviceId: params.id, environment: params.env, ...this.ctx.window(), limit: 200 }),
   });
 
@@ -294,8 +295,8 @@ export class ServicePage {
     return filters;
   });
 
-  openTab(index: number) {
-    void this.router.navigate([], { queryParams: { tab: TABS[index] }, queryParamsHandling: 'merge' });
+  openTab(tab: string | null) {
+    void this.router.navigate([], { queryParams: { tab }, queryParamsHandling: 'merge' });
   }
 
   /** Forgets a retired service (admin), after a second click to confirm, then back to the list. */
