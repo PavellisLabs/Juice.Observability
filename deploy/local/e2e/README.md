@@ -50,7 +50,7 @@ then the .NET tests. `E2E_STRICT=1` (the default) makes a skip a failure:
 
 - a journey that prints `skipped: ...`, and a `verify.sh` that skips its Grafana checks (`checks skipped`), fail;
 - a .NET test that skips fails unless it is listed in `expected-skips.txt` (`kind | Namespace.Class.Method | reason`, checked by
-  `check-skips.sh`; the summary names each expected skip with its reason). Today there is none.
+  `check-skips.sh`; the summary names each expected skip with its reason). Today the list has no skips, only the explicit entry below.
 - "Not Run" in the test summary counts `[Fact(Explicit = true)]` tests: `DeadManDrill` (a 2-minute drill, run on demand), listed as `explicit`.
   More "Not Run" tests than the list's explicit entries fail.
 

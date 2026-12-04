@@ -46,7 +46,7 @@ if [[ -e deploy/local/.env || -e deploy/local/secrets ]]; then
 fi
 
 export MSBUILDDISABLENODEREUSE=1 DOTNET_NOLOGO=true DOTNET_CLI_TELEMETRY_OPTOUT=true
-# The runner has no stack settings; a stray JUICE_* setting (JUICE_LOCAL_DEPLOY, JUICE_STACK_*) in this shell would point the tests at the shared stack.
+# The runner has no stack settings; a stray JUICE_* setting (JUICE_LOCAL_DEPLOY, JUICE_STACK_*) in this shell would point the tests at that stack (or, with JUICE_STACK_ALLOW_SHARED, the shared one).
 for v in $(compgen -e | grep -E '^JUICE_'); do unset "$v"; done
 
 # ---- jobs (each mirrors the job of the same name in build.yml) ----
