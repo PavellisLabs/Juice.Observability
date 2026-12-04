@@ -122,7 +122,7 @@ namespace Juice.Observability.Tests
         public async Task A_fresh_database_gets_both_schemas_with_the_pipelines_tables_in_notifications_Async()
         {
             LocalStack.RequireAvailable();
-            await using var database = await EmptyDatabaseAsync();
+            await using var database = await LocalStack.CreateEmptyDatabaseAsync();
             await using var factory = new ApiTests.ApiFactory(database);
             _ = factory.Server;
             await AssertBothSchemasAsync(database);
@@ -132,7 +132,7 @@ namespace Juice.Observability.Tests
         public async Task A_release_1_0_database_with_rows_upgrades_to_both_schemas_Async()
         {
             LocalStack.RequireAvailable();
-            await using var database = await EmptyDatabaseAsync();
+            await using var database = await LocalStack.CreateEmptyDatabaseAsync();
             Guid audit;
             await using (var db = database.Context())
             {
@@ -204,18 +204,6 @@ namespace Juice.Observability.Tests
             Assert.Equal(1, await CountAsync(database, "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'outbox_events'"));
             Assert.Equal(1, await CountAsync(database, "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public' AND table_name = '__EFMigrationsHistory'")
                 + await CountAsync(database, "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public' AND table_name = '__ef_migrations_history'"));
-        }
-
-        private static async Task<ScratchDatabase> EmptyDatabaseAsync()
-        {
-            var name = $"juice_obs_test_{Guid.NewGuid():N}";
-            await using (var admin = new NpgsqlConnection(LocalStack.PostgresConnection("juice_observability")))
-            {
-                await admin.OpenAsync(Ct);
-                await using var create = new NpgsqlCommand($"CREATE DATABASE {name}", admin);
-                await create.ExecuteNonQueryAsync(Ct);
-            }
-            return new ScratchDatabase(name);
         }
 
         // ─── The host, with a platform command that fires a real alert ────────

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Net.Security;
@@ -267,14 +268,7 @@ namespace Juice.Observability.Tests
         /// <summary>A new, migrated database with the local tenant provisioned; dropped on dispose.</summary>
         public static async Task<ScratchDatabase> CreateDatabaseAsync(bool provisionTenant = true)
         {
-            var name = $"juice_obs_test_{Guid.NewGuid():N}";
-            await using (var admin = new NpgsqlConnection(PostgresConnection("juice_observability")))
-            {
-                await admin.OpenAsync();
-                await using var create = new NpgsqlCommand($"CREATE DATABASE {name}", admin);
-                await create.ExecuteNonQueryAsync();
-            }
-            var database = new ScratchDatabase(name);
+            var database = await CreateEmptyDatabaseAsync();
             await using var db = database.Context();
             await db.Database.MigrateAsync();
             if (provisionTenant)
@@ -283,6 +277,32 @@ namespace Juice.Observability.Tests
                 await db.SaveChangesAsync();
             }
             return database;
+        }
+
+        internal static readonly ConcurrentDictionary<string, byte> Scratch = new();
+
+        static LocalStack()
+        {
+            // A test that fails between create and dispose (or never disposes) must not leave its database behind.
+            AppDomain.CurrentDomain.ProcessExit += (_, _) =>
+            {
+                foreach (var name in Scratch.Keys)
+                {
+                    new ScratchDatabase(name).DisposeAsync().AsTask().GetAwaiter().GetResult();
+                }
+            };
+        }
+
+        /// <summary>A new, empty (not migrated) database; dropped on dispose, or when the test process exits.</summary>
+        public static async Task<ScratchDatabase> CreateEmptyDatabaseAsync()
+        {
+            var name = $"juice_obs_test_{Guid.NewGuid():N}";
+            Scratch[name] = 0;
+            await using var admin = new NpgsqlConnection(PostgresConnection("juice_observability"));
+            await admin.OpenAsync();
+            await using var create = new NpgsqlCommand($"CREATE DATABASE {name}", admin);
+            await create.ExecuteNonQueryAsync();
+            return new ScratchDatabase(name);
         }
 
         // ─── Keycloak tokens ──────────────────────────────────────────────────
@@ -342,6 +362,7 @@ namespace Juice.Observability.Tests
             await admin.OpenAsync();
             await using var drop = new NpgsqlCommand($"DROP DATABASE IF EXISTS {Name} WITH (FORCE)", admin);
             await drop.ExecuteNonQueryAsync();
+            LocalStack.Scratch.TryRemove(Name, out _);
         }
     }
 }

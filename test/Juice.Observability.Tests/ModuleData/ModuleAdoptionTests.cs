@@ -55,13 +55,7 @@ namespace Juice.Observability.Tests.ModuleData
         /// </summary>
         private static async Task<ScratchDatabase> Copy14Async()
         {
-            var database = new ScratchDatabase($"juice_obs_test_{Guid.NewGuid():N}");
-            await using (var admin = new NpgsqlConnection(LocalStack.PostgresConnection("juice_observability")))
-            {
-                await admin.OpenAsync(Ct);
-                await using var create = new NpgsqlCommand($"CREATE DATABASE {database.Name}", admin);
-                await create.ExecuteNonQueryAsync(Ct);
-            }
+            var database = await LocalStack.CreateEmptyDatabaseAsync();
             await using var db = database.Context();
             await db.GetService<IMigrator>().MigrateAsync(Release14, Ct);
             var (tenant, slo) = (Guid.CreateVersion7(), Guid.CreateVersion7());
