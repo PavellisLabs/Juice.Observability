@@ -116,13 +116,22 @@ namespace Juice.Observability.Tests
             var (rule, alert, transition) = Alert(value: 0.2);
             rule.Definition = new Rules.RuleDefinition { Template = RuleTemplate.ErrorRate, Threshold = 0.1 }.ToJson();
             // The alert as the planner loads it: a later evaluation found no data.
-            alert.Evidence = new() { ["condition"] = "NoData", ["samples"] = "412", ["threshold"] = "0.1", ["recoveryThreshold"] = "0.1" };
+            alert.Evidence = new() { ["condition"] = "NoData", ["samples"] = "0", ["threshold"] = "0.1", ["recoveryThreshold"] = "0.1" };
             var payload = NotificationPlan.Payload(Guid.Empty, NotificationPlan.Firing, "t", rule, alert, transition, null);
+            static string Why(string payload, Rule rule, Alert alert, AlertTransition transition)
+                => ProducerAdapter.Data(payload, rule, alert, transition).GetProperty("alert").GetProperty("explanation").GetString()!;
 
-            var explanation = ProducerAdapter.Data(payload, rule, alert, transition).GetProperty("alert").GetProperty("explanation").GetString()!;
+            var explanation = Why(payload, rule, alert, transition);
 
-            Assert.StartsWith("service:shop/orders@production failed 20 % of 412 requests", explanation);
+            // The no-data evaluation's 0 samples are not the firing's: the count is left unknown, not said as 0.
+            Assert.StartsWith("service:shop/orders@production failed 20 % of ? requests", explanation);
             Assert.DoesNotContain("no usable data", explanation);
+
+            // A resolution that is not a measured recovery (a disabled rule) claims no recovery; a measured one does.
+            var (_, resolved, closed) = Alert(AlertState.Resolved, value: 0.2, reason: "rule_disabled");
+            Assert.StartsWith("It was closed without a measured recovery: rule_disabled. It has resolved.", Why(payload, rule, resolved, closed));
+            var (_, _, recovered) = Alert(AlertState.Resolved, value: 0.01, reason: "recovered");
+            Assert.Contains("failed 1 % of ? requests in the last 5 min, back to at or below 10 %", Why(payload, rule, resolved, recovered));
             // A long sentence is kept whole up to 600 characters, past the 300 plain() allows.
             var node = JsonNode.Parse(payload)!;
             node["alert"]!["explanation"] = new string('x', 500);

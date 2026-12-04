@@ -133,7 +133,7 @@ namespace Juice.Observability.Tests
             Assert.Equal("A new alert can't fire until 10 min after it resolved.", Explain(rule, state: AlertState.Resolved).Resolves);
 
             var noData = Explain(rule, EvidenceOf(rule, value: null, samples: 3, Condition.NoData));
-            Assert.Equal("The last evaluation had no usable data (no value, or fewer than 10 samples): the alert keeps its state. No data is never read as zero.", noData.Why);
+            Assert.Equal("The last evaluation had no usable data (no value or threshold, or fewer than 10 samples): the alert keeps its state. No data is never read as zero.", noData.Why);
 
             // An alert that cleared while pending never fired: no cooldown follows it.
             Assert.Equal("It has resolved.", AlertExplainer.Explain(rule, EvidenceOf(rule), AlertState.Resolved, Subject, fired: false).Resolves);

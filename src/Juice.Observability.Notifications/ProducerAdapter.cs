@@ -387,16 +387,21 @@ namespace Juice.Observability.Notifications
         /// Today's payload, less its id (the pipeline gives each delivery its own), plus <c>alert.explanation</c> for the templates that read it (email,
         /// inbox); the webhook template names its fields one by one, so its body is unchanged. A transition is planned later, from the alert as it is then,
         /// whose evidence may be a later evaluation's: the transition's own value and outcome replace the evidence's, so the sentence agrees with the
-        /// notification's value. Its thresholds, window and sample count are the latest evaluation's.
+        /// notification's value. Its thresholds and window are the latest evaluation's; so is its sample count, unless that evaluation found no data
+        /// (its count is 0, not the transition's). A resolution that wasn't a measured recovery (a rule disabled or changed) says so instead.
         /// </summary>
         internal static JsonElement Data(string payload, Rule rule, Alert alert, AlertTransition transition)
         {
             var json = JsonNode.Parse(payload)!.AsObject();
             json.Remove("id");
-            var evidence = new Dictionary<string, string>(alert.Evidence) { ["condition"] = (transition.ToState == AlertState.Firing ? Condition.Breach : Condition.Recovered).ToString() };
+            var evidence = new Dictionary<string, string>(alert.Evidence);
+            if (evidence.GetValueOrDefault("condition") == nameof(Condition.NoData)) evidence.Remove("samples");
+            evidence["condition"] = (transition.ToState == AlertState.Firing ? Condition.Breach : Condition.Recovered).ToString();
             if (transition.Value is { } value) evidence["value"] = value.ToString("G6", System.Globalization.CultureInfo.InvariantCulture);
             else evidence.Remove("value");
-            var explanation = AlertExplainer.Explain(RuleDefinition.FromJson(rule.Definition), evidence, transition.ToState, alert.SubjectKey, alert.FiredAt is not null);
+            var explanation = transition.ToState == AlertState.Resolved && transition.Reason != "recovered"
+                ? new AlertExplanation($"It was closed without a measured recovery: {transition.Reason}.", "It has resolved.")
+                : AlertExplainer.Explain(RuleDefinition.FromJson(rule.Definition), evidence, transition.ToState, alert.SubjectKey, alert.FiredAt is not null);
             json["alert"]!["explanation"] = $"{explanation.Why} {explanation.Resolves}";
             return JsonSerializer.SerializeToElement(json);
         }

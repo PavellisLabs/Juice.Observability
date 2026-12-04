@@ -92,7 +92,7 @@ namespace Juice.Observability.Rules
             var timed = f.Phase == Condition.Breach && rule.Template != RuleTemplate.IntegrationHealth;
             var source = f.Detail("thresholdSource") is { Length: > 0 } s ? $" (threshold from {s})" : "";
             var why = f.Phase == Condition.NoData
-                ? $"The last evaluation had no usable data (no value{(rule.UsesSamples ? $", or fewer than {rule.MinimumSamples} samples" : "")}): the alert keeps its state. No data is never read as zero."
+                ? $"The last evaluation had no usable data (no value or threshold{(rule.UsesSamples ? $", or fewer than {rule.MinimumSamples} samples" : "")}): the alert keeps its state. No data is never read as zero."
                 : state == AlertState.Pending && timed ? $"{row.Clause(f)}{source}. It fires if this lasts {Span(rule.ForDuration)}."
                 : $"{row.Clause(f)}{source}{(timed ? $", for {Span(rule.ForDuration)}" : "")}.";
             var resolves = row.Resolves is { } own ? own(f) + "."
