@@ -42,6 +42,8 @@ namespace Juice.Observability.Tests
                 (at, 17, "card declined by issuer", trace, charge), (at, 9, "charge started", null, null)));
             await LocalStack.SendAsync("metrics", Otlp.Sum(payResource, $"tel_{_run}_charges", at.AddMinutes(-1), [],
                 (at.AddSeconds(-60), 10), (at.AddSeconds(-30), 40), (at, 70)));
+            await LocalStack.SendAsync("metrics", Otlp.Histogram(payResource, $"tel_{_run}_latency", at.AddMinutes(-1),
+                (at.AddSeconds(-60), 10, 100), (at.AddSeconds(-30), 40, 400), (at, 70, 700)));
             await LocalStack.WaitForSpansAsync(payments, 7);
             await LocalStack.WaitForSpansAsync(shop, 2);
             for (var i = 0; i < 50 && int.Parse(await LocalStack.ClickHouseAsync($"SELECT count() FROM otel.otel_logs WHERE ServiceName = '{payments}'")) < 2; i++)
@@ -146,6 +148,10 @@ namespace Juice.Observability.Tests
             // The first bucket has nothing to compare with: no data, never a rate of zero.
             Assert.Equal(JsonValueKind.Null, points[0].ValueKind);
             Assert.DoesNotContain(points, v => v.ValueKind == JsonValueKind.Number && v.GetDouble() == 0);
+            // A histogram is the average observed value; its UInt64 counts must not reach sum() as a Variant (ClickHouse code 43).
+            var latency = await Api($"/telemetry/metrics/series?name=tel_{_run}_latency&serviceId={paymentsId}&stepSeconds=30&{window}");
+            Assert.Contains(latency.GetProperty("points").EnumerateArray().Select(p => p.GetProperty("value")),
+                v => v.ValueKind == JsonValueKind.Number && Math.Abs(v.GetDouble() - 10.0) < 1e-9);
             Assert.NotEmpty((await Api($"/telemetry/service-stats?serviceId={paymentsId}&{window}")).GetProperty("points").EnumerateArray());
 
             // 10. Back to the trace directly: global search by trace id, span id and service name.
