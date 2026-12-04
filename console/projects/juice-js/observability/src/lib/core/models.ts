@@ -58,7 +58,10 @@ export interface AlertTransition { from: string | null; to: string; at: string; 
 export interface AlertDetail {
   alert: Alert; evidence: Record<string, string>; acknowledgeComment: string | null; history: AlertTransition[];
   subjectHealth: Health[]; links: IntegrationLink[];
+  /** Why it fired and when it resolves, from the API. Absent from an older API. */
+  explanation?: Explanation | null;
 }
+export interface Explanation { why: string; resolves: string; }
 /** A signal pack the deployment reads (`GET /api/v1/signal-packs`): telemetry only services built on one framework send. */
 export interface SignalPack {
   name: string; version: number; enabled: boolean; ruleTemplates: string[]; features: string[]; metrics: string[]; attributes: string[]; scopes: string[];
@@ -70,6 +73,8 @@ export interface Rule {
   quiet?: string | null;
   /** False when nothing on this site runs the rule's template (no registry entry, no module's alert source): never evaluated, open alerts held. Absent from an older API. */
   templateInstalled?: boolean;
+  /** When the rule fires and resolves, in a sentence. Absent from an older API. */
+  condition?: Explanation | null;
 }
 
 export interface Silence {

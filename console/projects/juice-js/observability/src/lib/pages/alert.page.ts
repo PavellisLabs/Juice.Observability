@@ -39,7 +39,10 @@ import { EvidenceSections } from '../shared/evidence-sections';
         <jc-severity [severity]="d.alert.severity" />
         <strong>{{ d.alert.state }}</strong>
         <span [attr.title]="d.alert.subjectKey">{{ d.alert.subjectKey | jcSubject }}</span>
-        @if (d.alert.noData) { <span class="jc-muted">no data at the last evaluation: state kept</span> }
+        @if (d.explanation; as e) {
+          <p data-testid="alert-why">{{ e.why }}</p>
+          <p class="jc-muted" data-testid="alert-resolves">{{ e.resolves }}</p>
+        } @else if (d.alert.noData) { <span class="jc-muted">no data at the last evaluation: state kept</span> }
         <div class="jc-summary-actions" data-testid="alert-actions">
         @if (d.alert.subjectType === 'service' && d.alert.subjectId) {
           <a mat-flat-button [routerLink]="['services', d.alert.subjectId] | jcLink" [queryParams]="investigate(d.alert.environment)">Investigate</a>

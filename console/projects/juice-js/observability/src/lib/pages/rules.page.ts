@@ -47,6 +47,7 @@ import { RuleEditor, TEMPLATES } from './rule-editor';
         @for (r of rows(); track r.key) {
           <tr [class.jc-muted]="!r.enabled">
             <td><strong>{{ r.name }}</strong><div class="jc-muted jc-small">{{ r.key }}@if (!r.enabled) { · disabled }@if (r.managedBy === 'config') { · from the rules file }@if (r.managedBy === 'platform') { · the platform's, for SLOs }</div>
+              @if (r.condition) { <div class="jc-muted jc-small" [attr.data-testid]="'rule-condition-' + r.key">{{ r.condition.why }}</div> }
               @if (r.quiet) { <div class="jc-error jc-small" [attr.data-testid]="'rule-quiet-' + r.key">Never observes: {{ r.quiet }}.</div> }</td>
             <td [attr.title]="r.template">{{ label(r.template) }}</td>
             <td><jc-severity [severity]="r.severity" /></td>
