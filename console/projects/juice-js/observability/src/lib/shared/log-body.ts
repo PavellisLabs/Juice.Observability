@@ -4,6 +4,8 @@ import { KeyValueTable } from './ui';
 /** A body past this many lines, or this many characters, is shown clamped with a Show more button. */
 export const LOG_BODY_LINES = 3;
 export const LOG_BODY_CHARS = 240;
+/** A filled body is cut at this many characters: the values come from telemetry, and many placeholders must not multiply them. */
+export const LOG_FILL_MAX = 4096;
 
 /** Whether a message body is long enough to be clamped (more than {@link LOG_BODY_LINES} lines, or {@link LOG_BODY_CHARS} characters). */
 export function isLongBody(body: string | null | undefined): boolean {
@@ -13,10 +15,12 @@ export function isLongBody(body: string | null | undefined): boolean {
 
 /**
  * Fills the `{Name}`, `{Name:format}` and `{Name,align}` placeholders of a message template from the log's attributes, in one pass (a value is never
- * scanned again). `{{` is a literal brace, and `}}` after one (so a JSON body ending in `}}` is untouched). An unknown key (exact, case-sensitive) or an unclosed token stays as written. The format is ignored.
+ * scanned again). An unknown key (exact, case-sensitive) or an unclosed token stays as written, and a body with nothing to fill is returned unchanged
+ * (a JSON body is not a template). Once something is filled, `{{` is a literal brace, and so is `}}` after one. The result is cut at {@link LOG_FILL_MAX}.
  */
 export function fillTemplate(body: string, attributes: Record<string, string>): string {
   let out = '';
+  let filled = false;
   let escaped = false;
   for (let i = 0; i < body.length; i++) {
     const c = body[i];
@@ -24,11 +28,15 @@ export function fillTemplate(body: string, attributes: Record<string, string>): 
     const end = c === '{' ? body.indexOf('}', i) : -1;
     if (end > 0) {
       const key = body.slice(i + 1, end).split(/[:,]/, 1)[0];
-      if (Object.hasOwn(attributes, key)) { out += attributes[key]; i = end; continue; }
+      if (Object.hasOwn(attributes, key)) {
+        out += attributes[key]; filled = true; i = end;
+        if (out.length > LOG_FILL_MAX) return `${out.slice(0, LOG_FILL_MAX)}… (truncated)`;
+        continue;
+      }
     }
     out += c;
   }
-  return out;
+  return filled ? out : body;
 }
 
 let nextId = 0;
@@ -49,7 +57,7 @@ let nextId = 0;
     }
     @if (count() > 0) {
       <button type="button" class="jc-link-button" data-testid="log-attrs-toggle" [attr.aria-expanded]="attrsOpen()" [attr.aria-controls]="attrsId"
-        (click)="toggleAttrs($event)">Attributes ({{ count() }})</button>
+        [attr.aria-label]="'Attributes (' + count() + ') of this log message'" (click)="toggleAttrs($event)">Attributes ({{ count() }})</button>
       @if (attrsOpen()) { <div [id]="attrsId" data-testid="log-attrs"><jc-kv [values]="attributes()" /></div> }
     }`,
 })
@@ -64,7 +72,7 @@ export class LogBody {
   protected readonly open = signal(false);
   protected readonly attrsOpen = signal(false);
   protected readonly text = computed(() => fillTemplate(this.body(), this.attributes()));
-  protected readonly count = computed(() => Object.keys(this.attributes()).length);
+  protected readonly count = computed(() => Object.values(this.attributes()).filter(v => v).length);
   protected readonly long = computed(() => isLongBody(this.text()));
   /** Opens or closes the body; the click stops here, so a row that selects on click (the trace's logs) does not select for it. */
   protected toggle(event: Event) { event.stopPropagation(); this.open.update(o => !o); }
