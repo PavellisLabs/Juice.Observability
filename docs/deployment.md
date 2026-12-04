@@ -260,7 +260,7 @@ disables this rule, or it pages once on the old states. The age is measured from
 passes over 5 minutes long fire it every time.
 
 It does not see the rules worker itself dying: nothing evaluates it then. Watch `juice.observability.worker.since_last_pass{worker="rules"}` from your own monitor. A dead-man cause for the rules worker is a follow-up.
-Opt out by setting `"Enabled": false` on `platform-health-stalled` in your copy of `rules.json`. For the first minute and a half after a host starts it holds, so a restart after a long outage doesn't page before the first health pass has written. Rolling back to a build before this one: delete the rule and its alerts first, as described under **Service down** (disabling it is not enough).
+Opt out by setting `"Enabled": false` on `platform-health-stalled` in your copy of `rules.json`. For the health interval plus one minute (90 seconds by default) after a host starts, on that host's own clock, it holds, so a restart after a long outage doesn't page before the first health pass has written. Rolling back to a build before this one: delete the rule and its alerts first, as described under **Service down** (disabling it is not enough).
 
 ### Retention of finished rows
 

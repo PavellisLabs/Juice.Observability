@@ -33,7 +33,7 @@ namespace Juice.Observability.Tests
             services.AddSingleton(Options.Create(new PlatformOptions { TenantKey = LocalStack.TenantKey }));
             services.AddSingleton(Options.Create(rules ?? new RulesOptions()));
             services.AddSingleton(sp => new RuleTemplates(new ClickHouseTelemetrySource(Options.Create(new ClickHouseOptions { ConnectionString = LocalStack.ClickHouseReader })),
-                scopes: sp.GetRequiredService<IServiceScopeFactory>()));
+                scopes: sp.GetRequiredService<IServiceScopeFactory>()) { Started = DateTimeOffset.MinValue });   // a host that has long been up: no startup hold
             services.AddSingleton<RuleEvaluator>();
             services.AddPlatformMessaging();
             services.AddMessaging().AddLocalConsumer(consumer => consumer.Subscribe<AlertTransitionedIntegrationEvent, AlertTransitionedConsumer>());

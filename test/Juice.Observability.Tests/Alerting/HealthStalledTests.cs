@@ -84,6 +84,27 @@ namespace Juice.Observability.Tests.Alerting
             Assert.Equal(Condition.NoData, AlertLifecycle.Classify(Stalled(), starting.Value, starting.Samples));
         }
 
+        // The hold runs on the host's own clock now, not on the evaluation's time (which a rule that catches up, or a test, puts in the past).
+        [Fact]
+        public void The_startup_hold_ends_a_health_interval_and_a_minute_after_the_host_clock_started()
+        {
+            var clock = new Clock(DateTimeOffset.Parse("2026-12-05T10:00:00Z"));
+            var templates = new RuleTemplates(new ClickHouseTelemetrySource(Options.Create(new ClickHouseOptions { ConnectionString = "Host=none" })), clock: clock);
+
+            Assert.True(templates.Starting);
+            clock.Now += TimeSpan.FromSeconds(89);
+            Assert.True(templates.Starting);
+            clock.Now += TimeSpan.FromSeconds(2);
+            Assert.False(templates.Starting);   // 30 s interval + 1 min = 90 s
+        }
+
+        private sealed class Clock(DateTimeOffset now) : TimeProvider
+        {
+            public DateTimeOffset Now { get; set; } = now;
+
+            public override DateTimeOffset GetUtcNow() => Now;
+        }
+
         [Fact]
         public void A_state_stamped_ahead_of_the_clock_reads_0_and_the_subject_is_the_deployment()
         {
@@ -211,13 +232,10 @@ namespace Juice.Observability.Tests.Alerting
             await SetAsync(database, "theirs", At - TimeSpan.FromSeconds(10), tenant: "other");
             var templates = new RuleTemplates(new ClickHouseTelemetrySource(Options.Create(new ClickHouseOptions { ConnectionString = LocalStack.ClickHouseReader })),
                 scopes: new ServiceCollection().AddDbContext<PlatformDbContext>(o => PlatformDbContext.Configure(o, database.ConnectionString)).BuildServiceProvider()
-                    .GetRequiredService<IServiceScopeFactory>()) { Started = At - TimeSpan.FromHours(1) };
+                    .GetRequiredService<IServiceScopeFactory>()) { Started = DateTimeOffset.MinValue };
             var window = new TelemetryWindow(LocalStack.TenantKey, At - TimeSpan.FromMinutes(5), At, 1000);
 
             Assert.Equal(8, Assert.Single(await templates.ObserveHealthStalledAsync(window, Ct)).Value);
-            Assert.Null(Assert.Single(await new RuleTemplates(new ClickHouseTelemetrySource(Options.Create(new ClickHouseOptions { ConnectionString = LocalStack.ClickHouseReader })),
-                scopes: new ServiceCollection().AddDbContext<PlatformDbContext>(o => PlatformDbContext.Configure(o, database.ConnectionString)).BuildServiceProvider()
-                    .GetRequiredService<IServiceScopeFactory>()) { Started = At - TimeSpan.FromSeconds(20) }.ObserveHealthStalledAsync(window, Ct)).Value);   // 20 s up: the first health pass may not have written
             var preview = new List<RuleObservation>();
             await RuleTemplates.AsPreviewAsync(async () => preview.AddRange(await templates.ObserveHealthStalledAsync(window, Ct)));
             Assert.Empty(preview);   // a preview has no history of the health states to read

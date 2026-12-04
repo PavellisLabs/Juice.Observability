@@ -26,7 +26,7 @@ namespace Juice.Observability.Rules
     /// </summary>
     public sealed partial class RuleTemplates(ClickHouseTelemetrySource clickHouse, SignalPacks? packs = null, IEnumerable<IRuleTemplate>? moduleTemplates = null,
         IEnumerable<IRuleThresholdProvider>? thresholdProviders = null, IEnumerable<ModuleRuleContribution>? contributions = null,
-        IEnumerable<ModuleAlertSourceDeclaration>? alertSources = null, IServiceScopeFactory? scopes = null, IOptions<HealthPolicy>? health = null)
+        IEnumerable<ModuleAlertSourceDeclaration>? alertSources = null, IServiceScopeFactory? scopes = null, IOptions<HealthPolicy>? health = null, TimeProvider? clock = null)
     {
         private RuleTemplateRegistry? _registry;
 
