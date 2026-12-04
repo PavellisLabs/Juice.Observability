@@ -25,12 +25,17 @@ namespace Juice.Observability.Rules
             var tenantId = await db.Tenants.AsNoTracking().Where(t => t.Key == window.TenantKey).Select(t => t.Id).SingleAsync(cancellationToken);
             var last = await db.HealthSnapshots.AsNoTracking().Where(h => h.TenantId == tenantId).MaxAsync(h => (DateTimeOffset?)h.EvaluatedAt, cancellationToken);
             // Both workers run a pass the moment the host starts, and the rules may read first: after an outage the old states would page before the first pass commits.
-            var starting = window.To - Started < (health?.Value.Interval ?? new HealthPolicy().Interval) + TimeSpan.FromMinutes(1);
-            return [HealthStalled(window.To, last, starting)];
+            return [HealthStalled(window.To, last, Starting)];
         }
 
-        /// <summary>When this host started (a test sets it): the health states are not judged during the first pass's time.</summary>
-        internal DateTimeOffset Started { get; init; } = DateTimeOffset.UtcNow;
+        /// <summary>When this host started, on the host's clock (a test sets it).</summary>
+        internal DateTimeOffset Started { get; init; } = (clock ?? TimeProvider.System).GetUtcNow();
+
+        /// <summary>
+        /// The first health pass may not have written yet: the health interval and a minute after the start, measured from the host's own clock now
+        /// (not the evaluation's time, which lags it by <see cref="RulesOptions.Lag"/> and is in the past when a rule catches up).
+        /// </summary>
+        internal bool Starting => (clock ?? TimeProvider.System).GetUtcNow() - Started < (health?.Value.Interval ?? new HealthPolicy().Interval) + TimeSpan.FromMinutes(1);
 
         // Host kind with no host: a Service observation would make the evaluator create an "unspecified" environment.
         internal static RuleObservation HealthStalled(DateTimeOffset at, DateTimeOffset? last, bool starting = false)

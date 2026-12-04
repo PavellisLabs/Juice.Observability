@@ -7,10 +7,11 @@ namespace Juice.Observability.Rules.Notifications
     {
         private const string ServicePrefix = "service:";
         private const string HostPrefix = "host:";
+        private const string EnvironmentPrefix = "environment:";
 
-        /// <summary>The environment of <c>service:shop/orders@production</c>; null for a host.</summary>
-        public string? Environment => SubjectKey.StartsWith(ServicePrefix, StringComparison.Ordinal) && SubjectKey.LastIndexOf('@') is >= 0 and var at
-            ? SubjectKey[(at + 1)..] : null;
+        /// <summary>The environment of <c>service:shop/orders@production</c> or <c>environment:production</c> (ServiceDown's alert for the whole environment); null for a host.</summary>
+        public string? Environment => SubjectKey.StartsWith(EnvironmentPrefix, StringComparison.Ordinal) ? SubjectKey[EnvironmentPrefix.Length..]
+            : SubjectKey.StartsWith(ServicePrefix, StringComparison.Ordinal) && SubjectKey.LastIndexOf('@') is >= 0 and var at ? SubjectKey[(at + 1)..] : null;
 
         /// <summary><c>shop/orders</c>; null for a host.</summary>
         public string? Service => !SubjectKey.StartsWith(ServicePrefix, StringComparison.Ordinal) ? null

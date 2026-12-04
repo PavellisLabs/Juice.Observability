@@ -191,6 +191,8 @@ describe('silence scope (UX1 B)', () => {
     const page = (await openAlert('operator')).fixture.componentInstance as unknown as { silenceLink(s: string, e: string | null, t: string, r?: string | null): Record<string, unknown> };
     expect(page.silenceLink('service:shop@prod', 'prod', 'service', 'error-rate')).toEqual({ service: 'shop', environment: 'prod', host: null, rule: 'error-rate' });
     expect(page.silenceLink('host:db-1', null, 'host', 'host-cpu')).toEqual({ service: null, environment: null, host: 'db-1', rule: 'host-cpu' });
+    // An environment's alert (ServiceDown) is scoped to the environment, with no service.
+    expect(page.silenceLink('environment:prod', 'prod', 'service', 'service-down')).toEqual({ service: null, environment: 'prod', host: null, rule: 'service-down' });
     // A deleted rule is '': service scope only.
     expect(page.silenceLink('service:shop@prod', 'prod', 'service', '')['rule']).toBeNull();
   });

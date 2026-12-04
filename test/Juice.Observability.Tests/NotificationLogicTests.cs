@@ -25,6 +25,7 @@ namespace Juice.Observability.Tests
         [InlineData("service:orders@staging", "orders", "staging", null)]
         [InlineData("service:a@b@production", "a@b", "production", null)]
         [InlineData("host:db-1", null, null, "db-1")]
+        [InlineData("environment:production", null, "production", null)]   // ServiceDown's alert for a whole environment: the route's and the silence's environment is read from it
         public void A_subject_is_read_from_its_key(string key, string? service, string? environment, string? host)
         {
             var context = new AlertContext("r", key, AlertSeverity.Info);
@@ -82,6 +83,18 @@ namespace Juice.Observability.Tests
                 _ => Silence(service: "shop/orders", environment: "staging"),
             };
             Assert.Equal(expected, SilenceMatcher.Matches(silence, Orders));
+        }
+
+        [Fact]
+        public void A_silence_of_an_environment_covers_its_environment_alert_and_the_label_a_route_matches_is_set()
+        {
+            var down = new AlertContext("service-down", "environment:production", AlertSeverity.Critical);
+
+            Assert.True(SilenceMatcher.Matches(Silence(environment: "production"), down));
+            Assert.False(SilenceMatcher.Matches(Silence(environment: "staging"), down));
+            Assert.False(SilenceMatcher.Matches(Silence(service: "orders"), down));   // no service is named
+            // ProducerAdapter's "environment" label and AlertEscalationContext's environment both read this property.
+            Assert.Equal("production", down.Environment);
         }
 
         [Fact]

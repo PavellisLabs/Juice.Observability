@@ -105,7 +105,7 @@ namespace Juice.Observability.Api.Endpoints
             if ((request.SubjectKeys?.Count ?? 0) > MaxSubjectKeys) errors.Add($"At most {MaxSubjectKeys} subject keys.");
             else if (request.SubjectKeys is { } keys && keys.FindIndex(k => !ValidSubjectKey(k)) is >= 0 and var bad)
             {
-                errors.Add($"subjectKeys: '{Printable(keys[bad])}' isn't service:<name>, host:<name> or integration:<32 hex digits> (at most {MaxSubjectKeyLength} characters).");
+                errors.Add($"subjectKeys: '{Printable(keys[bad])}' isn't service:<name>, host:<name>, environment:<name> or integration:<32 hex digits> (at most {MaxSubjectKeyLength} characters).");
             }
             if (errors.Count > 0) return Mutation.Invalid(errors);
             if (await db.Silences.CountAsync(s => s.TenantId == tenantId && s.CancelledAt == null && (s.RepeatWeekly || s.EndsAt > now), ct) >= MaxActive)
@@ -144,7 +144,7 @@ namespace Juice.Observability.Api.Endpoints
         public const int MaxSubjectKeys = 20;
         public const int MaxSubjectKeyLength = 300;
 
-        /// <summary>Format only (the key may name nothing yet): <c>service:…</c>, <c>host:…</c> or <c>integration:</c> and 32 lowercase hex digits; no control characters or edge whitespace.</summary>
+        /// <summary>Format only (the key may name nothing yet): <c>service:…</c>, <c>host:…</c>, <c>environment:…</c> or <c>integration:</c> and 32 lowercase hex digits; no control characters or edge whitespace.</summary>
         internal static bool ValidSubjectKey(string? key)
             => key is { Length: > 0 and <= MaxSubjectKeyLength } && key == key.Trim() && !key.Any(char.IsControl) && SubjectKeyFormat().IsMatch(key);
 
@@ -194,7 +194,7 @@ namespace Juice.Observability.Api.Endpoints
             return Results.Ok(new AlertNotificationsDto(ProducerAdapter.AlertCorrelation(alertId), silences, incidents.Select(IncidentEndpoints.ToSummary).ToList()));
         }
 
-        [GeneratedRegex("^(?:(?:service|host):.+|integration:[0-9a-f]{32})$", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 200)]
+        [GeneratedRegex("^(?:(?:service|host|environment):.+|integration:[0-9a-f]{32})$", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 200)]
         private static partial Regex SubjectKeyFormat();
     }
 }

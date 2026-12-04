@@ -185,7 +185,8 @@ export class AlertPage {
 
   /** The new-silence form, filled in for this alert's subject and rule. A deleted rule (`''`) leaves `rule` out: the service scope only. */
   silenceLink(subject: string, environment: string | null, type: string, rule: string | null = null) {
-    const name = type === 'service' ? subject.replace(/^service:/, '').replace(/@[^@]*$/, '') : null;
+    // An environment's alert (`environment:<env>`) has the service subject type but no service: the form is scoped to the environment.
+    const name = type === 'service' && subject.startsWith('service:') ? subject.replace(/^service:/, '').replace(/@[^@]*$/, '') : null;
     const host = type === 'host' ? subject.replace(/^host:/, '') : null;
     return this.ctx.keep({ service: name, environment, host, rule: rule?.trim() ? rule : null });
   }
