@@ -253,7 +253,9 @@ end yet (an open gap): disable `scrape-target-down` to close its alerts (that cl
 `rules.json` ships `platform-health-stalled`, enabled: one Critical alert for the deployment when no health pass has completed for 5 minutes (it resolves after 2 minutes of passes less than 1 minute old). A
 successful pass stamps every health state in one transaction and a failed one writes nothing, so the age of the newest state in PostgreSQL is the time since the last success: an unreadable ClickHouse or a stopped
 health worker raises it, and it holds **Service down** meanwhile. It reads PostgreSQL only, so it works when ClickHouse is the problem. A dead Collector with ClickHouse up is not this alert: passes continue and
-**Service down** raises the environment alert. No health states yet (a fresh install), or `Health:Enabled=false`, is no data: it never fires and an open alert keeps its state.
+**Service down** raises the environment alert. No health states yet (a fresh install) is no data: it never fires and an open alert keeps its state. A site that runs no health pass anywhere (`Health:Enabled=false` on every replica)
+disables this rule, or it pages once on the old states. The age is measured from the start of a pass, so passes that always take over 1 minute keep the age in the 1 to 5 minute band (a fired alert never resolves) and
+passes over 5 minutes long fire it every time.
 
 It does not see the rules worker itself dying: nothing evaluates it then. Watch `juice.observability.worker.since_last_pass{worker="rules"}` from your own monitor. A dead-man cause for the rules worker is a follow-up.
 Opt out by setting `"Enabled": false` on `platform-health-stalled` in your copy of `rules.json`.

@@ -42,28 +42,26 @@ namespace Juice.Observability.Tests.Alerting
             var rule = Assert.Single(ShippedRules(), r => r.Key == "platform-health-stalled");
             Condition Read(RuleObservation o) => AlertLifecycle.Classify(rule, o.Value, o.Samples);
 
-            Assert.Equal(Condition.Breach, Read(RuleTemplates.HealthStalled(At, At - TimeSpan.FromMinutes(6), true)));
-            Assert.Equal(Condition.Breach, Read(RuleTemplates.HealthStalled(At, At - TimeSpan.FromMinutes(5.1), true)));
-            Assert.Equal(Condition.Band, Read(RuleTemplates.HealthStalled(At, At - TimeSpan.FromMinutes(3), true)));
-            Assert.Equal(Condition.Recovered, Read(RuleTemplates.HealthStalled(At, At - TimeSpan.FromSeconds(30), true)));
+            Assert.Equal(Condition.Breach, Read(RuleTemplates.HealthStalled(At, At - TimeSpan.FromMinutes(6))));
+            Assert.Equal(Condition.Breach, Read(RuleTemplates.HealthStalled(At, At - TimeSpan.FromMinutes(5.1))));
+            Assert.Equal(Condition.Band, Read(RuleTemplates.HealthStalled(At, At - TimeSpan.FromMinutes(3))));
+            Assert.Equal(Condition.Recovered, Read(RuleTemplates.HealthStalled(At, At - TimeSpan.FromSeconds(30))));
         }
 
         [Fact]
-        public void No_state_or_a_disabled_worker_is_no_data_never_an_age()
+        public void No_state_is_no_data_never_an_age()
         {
-            var rule = Stalled();
-            foreach (var (observation, held) in new[] { (RuleTemplates.HealthStalled(At, null, true), "no_health_state"), (RuleTemplates.HealthStalled(At, At - TimeSpan.FromDays(3), false), "health_disabled") })
-            {
-                Assert.Null(observation.Value);
-                Assert.Equal(held, observation.Detail!["held"]);
-                Assert.Equal(Condition.NoData, AlertLifecycle.Classify(rule, observation.Value, observation.Samples));
-            }
+            var observation = RuleTemplates.HealthStalled(At, null);
+
+            Assert.Null(observation.Value);
+            Assert.Equal("no_health_state", observation.Detail!["held"]);
+            Assert.Equal(Condition.NoData, AlertLifecycle.Classify(Stalled(), observation.Value, observation.Samples));
         }
 
         [Fact]
         public void A_state_stamped_ahead_of_the_clock_reads_0_and_the_subject_is_the_deployment()
         {
-            var ahead = RuleTemplates.HealthStalled(At, At + TimeSpan.FromMinutes(2), true);
+            var ahead = RuleTemplates.HealthStalled(At, At + TimeSpan.FromMinutes(2));
 
             Assert.Equal(0, ahead.Value);
             Assert.Equal(Condition.Recovered, AlertLifecycle.Classify(Stalled(), ahead.Value, ahead.Samples));

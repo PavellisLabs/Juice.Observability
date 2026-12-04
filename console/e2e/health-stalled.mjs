@@ -50,6 +50,7 @@ const alertsOf = async state => ((await api('GET', `${root}/alerts?state=${state
 
 const browser = await launch();
 try {
+  // With ClickHouse stopped, every /api/ call of this page path must still answer: the shell reads /tenants and the alert page /alerts/{id}, /related and /notifications, all PostgreSQL.
   const alice = await signIn(browser, 'alice', problems);
   const s = step(alice);
   await s('stalled-health-fires-and-names-the-last-success', async () => {

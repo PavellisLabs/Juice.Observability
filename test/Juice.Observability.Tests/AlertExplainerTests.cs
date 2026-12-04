@@ -306,7 +306,6 @@ namespace Juice.Observability.Tests
             Assert.Equal("It resolves when the age of the last evaluation stays at or below 1 min for 2 min.", firing.Resolves);
             Assert.Equal("Health completed an evaluation 0.5 min ago (back to at or below 1 min).", AlertExplainer.Explain(rule, Stalled(0.5, Condition.Recovered).Evidence, AlertState.Firing, "platform:health").Why);
             Assert.Equal("No health state yet: nothing to judge.", AlertExplainer.Explain(rule, Stalled(null, Condition.NoData, new() { ["held"] = "no_health_state" }).Evidence, AlertState.Firing, "platform:health").Why);
-            Assert.Contains("Health:Enabled", AlertExplainer.Explain(rule, Stalled(null, Condition.NoData, new() { ["held"] = "health_disabled" }).Evidence, AlertState.Firing, "platform:health").Why);
         }
 
         [Fact]
