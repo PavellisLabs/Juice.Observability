@@ -79,7 +79,7 @@ namespace Juice.Observability.Tests
 
 
         [Fact]
-        public void Ports_default_to_the_shared_stacks_only_when_opted_in()
+        public void Ports_default_to_the_shared_stacks()
         {
             Assert.Equal("8123", LocalStack.Resolve("JUICE_STACK_CLICKHOUSE_PORT", "8123", k => k == "JUICE_STACK_ALLOW_SHARED" ? "1" : null));
             Assert.Equal("127.0.0.1", LocalStack.Resolve("JUICE_STACK_HOST", "127.0.0.1", _ => null));
