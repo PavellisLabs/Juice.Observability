@@ -115,6 +115,34 @@ namespace Juice.Observability.Tests.Alerting
         }
 
         [Fact]
+        public void An_open_environment_alert_whose_services_are_all_retired_reads_0()
+        {
+            var gone = RuleTemplates.ServiceDown(At, Window, Grace, [Service("api", "other", HealthState.Healthy)], [], openEnvironments: ["prod", "other"]);
+
+            var prod = Of(gone, "service:*@prod");
+            Assert.Equal(0, prod.Value);   // no state of prod is left: the alert closes
+            Assert.Equal("environment", prod.Detail!["scope"]);
+            Assert.Single(gone, o => o.SubjectKey == "service:*@other");   // an environment with states is observed once
+            Assert.Null(Of(RuleTemplates.ServiceDown(At, Window, Grace, [Service("api", "other", HealthState.Offline, evaluatedAt: At - Window - TimeSpan.FromSeconds(1))], [], openEnvironments: ["prod"]), "service:*@prod").Value);   // stale health still holds
+        }
+
+        [Fact]
+        public void A_service_past_the_day_beside_one_inside_it_is_held_while_the_other_reads()
+        {
+            var mixed = new[] { Service("old", "prod", HealthState.Offline, TimeSpan.FromHours(25)), Service("new", "prod", HealthState.Offline, TimeSpan.FromHours(2)) };
+
+            var silent = Observe(mixed);
+            Assert.Equal(1, Of(silent, "service:*@prod").Value);   // nothing fresh, one Offline within the day
+            Assert.Equal("offline_over_1d", Of(silent, "service:old@prod").Detail!["held"]);
+            Assert.Equal("environment_silent", Of(silent, "service:new@prod").Detail!["held"]);
+
+            var fresh = Observe([.. mixed, Service("ok", "prod", HealthState.Healthy)]);
+            Assert.Equal(1, Of(fresh, "service:new@prod").Value);
+            Assert.Equal("offline_over_1d", Of(fresh, "service:old@prod").Detail!["held"]);
+            Assert.Equal(0, Of(fresh, "service:*@prod").Value);
+        }
+
+        [Fact]
         public void An_environment_with_nothing_Offline_is_not_silent()
         {
             Assert.Equal(0, Of(Observe(Service("web", "prod", HealthState.Unknown), Service("api", "prod", HealthState.Unknown)), "service:*@prod").Value);
@@ -344,6 +372,36 @@ namespace Juice.Observability.Tests.Alerting
             await using var after = database.Context();
             var held = await after.Alerts.SingleAsync(a => a.DedupKey == "service-down|service:*@prod", Ct);
             Assert.Equal((AlertState.Firing, true), (held.State, held.NoData));
+        }
+
+        [Fact]
+        public async Task A_held_environment_alert_closes_when_its_services_are_retired_Async()
+        {
+            LocalStack.RequireAvailable();
+            await using var database = await LocalStack.CreateDatabaseAsync();
+            var clock = new FixedClock(DateTimeOffset.UtcNow);
+            var rule = await AddRuleAsync(database, Down());
+            var evaluator = PlatformServices.Evaluator(database, clock);
+            var since = clock.Now - TimeSpan.FromMinutes(6);
+            await SetAsync(database, clock.Now, "lone", "prod", HealthState.Offline, since);
+            await evaluator.EvaluateAsync(rule, Ct);
+            clock.Now += TimeSpan.FromMinutes(5);
+            await SetAsync(database, clock.Now, "lone", "prod", HealthState.Offline, since);
+            await evaluator.EvaluateAsync(rule, Ct);
+            clock.Now += TimeSpan.FromDays(15);   // past the day, then retired: discovery retires it and the health pass deletes its states
+            await SetAsync(database, clock.Now, "lone", "prod", HealthState.Offline, since);
+            await evaluator.EvaluateAsync(rule, Ct);
+            await using (var db = database.Context())
+            {
+                Assert.True((await db.Alerts.SingleAsync(Ct)).NoData);   // held while the state exists
+                await db.Services.Where(s => s.Name == "lone").ExecuteUpdateAsync(s => s.SetProperty(x => x.RetiredAt, clock.Now), Ct);
+                await db.HealthSnapshots.ExecuteDeleteAsync(Ct);
+            }
+            await evaluator.EvaluateAsync(rule, Ct);
+            clock.Now += TimeSpan.FromMinutes(2);
+            await evaluator.EvaluateAsync(rule, Ct);
+            await using var after = database.Context();
+            Assert.Equal(AlertState.Resolved, (await after.Alerts.SingleAsync(Ct)).State);
         }
 
         [Fact]

@@ -230,7 +230,7 @@ Safety rules hold the alert rather than fire or resolve it (whitebook W-51):
   therefore raises one alert per environment, not a Critical per service. This can hide one service's outage while its whole environment is silent: the environment alert is the signal then.
   A rule that names a service (`"Service": "<name>"`) does not apply this hold: it alerts for that service when it is Offline, even alone in its environment.
 - A service that has been Offline for more than 1 day opens no new alert, and an environment whose Offline services are all past that day opens none either. An open alert, a service's or the environment's, is held
-  (neither fires nor resolves) until telemetry returns or the service is retired, which closes it. An upgrade with long-dead services stays quiet.
+  (neither fires nor resolves) until telemetry returns or the services are retired (after `Discovery:ServiceRetireAfter`, 14 days by default), which closes it. An upgrade with long-dead services stays quiet.
 
 A service that is meant to stop (an on-demand site, an IIS application pool's idle timeout) shows as Offline too, and alerts. A rule's scope is one service and/or one environment, so to leave such services out
 set `"Enabled": false` on `service-down` in your copy of `rules.json` and add one rule per service you do want watched (`"Service": "<name>"`), or one per environment (`"Environment": "production"`).

@@ -82,7 +82,7 @@ namespace Juice.Observability.Rules
                 {
                     "health_stale" => $"Health was not evaluated in the last {f.Window}: the alert keeps its state.",
                     "environment_silent" => $"Every service in {f.Detail("environment")} is silent: see the environment alert.",
-                    "offline_over_1d" when f.Detail("scope") == "environment" => $"Every service in {f.Detail("environment")} has been Offline for more than {Span(RuleTemplates.StaleOffline)}: "
+                    "offline_over_1d" when f.Detail("scope") == "environment" => $"No service in {f.Detail("environment")} has sent telemetry, and the Offline ones have been Offline for more than {Span(RuleTemplates.StaleOffline)}: "
                         + "no new environment alert opens, and an open one keeps its state.",
                     "offline_over_1d" => $"{f.Subject} has been Offline for more than {Span(RuleTemplates.StaleOffline)}: no new alert opens for it, and an open one keeps its state.",
                     _ => $"No health state was found for {f.Subject}: the alert keeps its state.",
