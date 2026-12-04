@@ -1,19 +1,23 @@
 @use '@angular/material' as mat;
-@use '@juice-js/layout' as layout;
+// Layout 3: the design tokens and the shell's global styles, and the fonts they name (self-hosted).
+@use '@juice-js/layout';
+@use '@fontsource-variable/inter';
+@use '@fontsource-variable/jetbrains-mono';
+@use '@juice-js/design-tokens' as tokens;
 // The Juice Observability pages (a host app uses '@juice-js/observability'): their layout; their colours follow the layout's palette.
 @use '../projects/juice-js/observability/styles/observability';
 // The notification pages (@juice-js/notifications-admin, Alerts › Notifications): their layout; their colours follow the layout's palette too.
 @use '@juice-js/notifications-admin';
 
-// Material 3 through juice-layout: Material, the layout, the palettes the viewer switches between (the palette button beside the dark mode
-// switch, which sets body.dark), and the --juice-* tokens the pages read, so the Juice Consoles look alike.
-@include layout.theme((density: -2));
+// The pages still on Material (core's until they move, notifications-admin's until its 0.3) follow the tokens through the bridge,
+// at the density layout 2's theme((density: -2)) gave them.
+@include tokens.material-bridge($density: -2);
 // Below -1, Material hides the label of fill form fields, and the filters have no placeholder to fall back on.
 html { @include mat.form-field-density(-1); }
 
 html, body { height: 100%; }
 body { margin: 0; font-family: Roboto, 'Helvetica Neue', sans-serif; background: var(--jc-bg); color: var(--jc-text); }
-mat-sidenav-content > *:not(router-outlet) { display: block; padding: 12px 20px 40px; }
+.juice-shell__content > *:not(router-outlet) { display: block; padding: 12px 20px 40px; }
 a { color: var(--jc-accent); text-decoration: none; }
 a:hover { text-decoration: underline; }
 h1 { font-size: 20px; margin: 0; font-weight: 500; }

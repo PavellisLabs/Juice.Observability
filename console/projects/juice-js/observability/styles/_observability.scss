@@ -355,7 +355,7 @@ $_fg-lift: 90%;
   .jc-wf-time { position: absolute; top: 2px; font-size: var(--jc-font-xs); color: var(--jc-muted); transform: translateY(12px); }
   .jc-span-detail { position: sticky; top: 8px; max-height: calc(100vh - 140px); overflow: auto; }
   // The trace page fills the window and scrolls inside its panes (waterfall, span), never the whole page as well.
-  mat-sidenav-content > .jc-fill-page { box-sizing: border-box; height: 100%; display: flex; flex-direction: column; overflow: hidden; }
+  :is(mat-sidenav-content, .juice-shell__content) > .jc-fill-page { box-sizing: border-box; height: 100%; display: flex; flex-direction: column; overflow: hidden; }
   .jc-fill-page > .jc-trace { flex: 1; min-height: 0; grid-template-rows: minmax(0, 1fr); }
   .jc-fill-page > .jc-trace-usage { flex: none; max-height: 40%; overflow: auto; margin-bottom: 12px; }
   .jc-usage-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
@@ -387,7 +387,7 @@ $_fg-lift: 90%;
   @media (max-width: 900px) {
     .jc-trace.jc-with-detail, .jc-topology { grid-template-columns: minmax(0, 1fr); }
     // Stacked panes: the page scrolls as a whole again.
-    mat-sidenav-content > .jc-fill-page { height: auto; display: block; overflow: visible; }
+    :is(mat-sidenav-content, .juice-shell__content) > .jc-fill-page { height: auto; display: block; overflow: visible; }
     .jc-fill-page > .jc-trace > .jc-waterfall, .jc-fill-page > .jc-trace > .jc-span-detail { overflow: visible; }
     .jc-field-wide, mat-form-field.jc-field-wide { min-width: 0; }
     // In a form a wide field still wraps to a row of its own before it gets narrower than a label can be read.
