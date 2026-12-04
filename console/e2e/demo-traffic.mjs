@@ -64,8 +64,9 @@ async function batch() {
       span(trace, hex(8), charge, 'INSERT charges', 3, true, at + 10, 8, { 'db.system.name': 'postgresql', 'db.namespace': 'payments', 'server.address': 'payments-db' }));
     charges[instance]++;
     if (!ok) {
-      logs['payments-2'].push(log(trace, charge, at + 30, 'Error', 17, 'Charge failed: card processor connection refused (pool exhausted)',
-        { 'exception.type': 'System.Net.Sockets.SocketException' }));
+      logs['payments-2'].push(log(trace, charge, at + 30, 'Error', 17, 'Charge failed: card processor connection refused ({Reason})',
+        { 'exception.type': 'System.Net.Sockets.SocketException', Reason: 'pool exhausted', 'exception.message': 'Connection refused',
+          'exception.stacktrace': 'System.Net.Sockets.SocketException: Connection refused\n   at Shop.Payments.Charge()\n   at Shop.Payments.Endpoint()' }));
       logs.checkout.push(log(trace, root, at + 35, 'Warning', 13, 'Payment failed for order; returning 502', {}));
     }
   }

@@ -249,7 +249,7 @@ $_fg-lift: 90%;
   .jc-body + .jc-link-button { font-size: var(--jc-font-sm); margin-top: 2px; }
   .jc-kv { width: 100%; border-collapse: collapse; font-size: var(--jc-font-sm);
     th { text-align: left; color: var(--jc-muted); font-weight: 400; padding: 3px 8px 3px 0; vertical-align: top; width: 38%; word-break: break-all; }
-    td { padding: 3px 0; word-break: break-word; font-family: 'JetBrains Mono', Consolas, monospace; } }
+    td { padding: 3px 0; word-break: break-word; white-space: pre-wrap; font-family: 'JetBrains Mono', Consolas, monospace; } }
   .jc-facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 8px 0; dt { color: var(--jc-muted); } dd { margin: 0; } }
   .jc-reasons { margin: 6px 0; padding-left: 18px; font-size: var(--jc-font-md); }
 
