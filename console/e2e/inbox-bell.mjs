@@ -12,7 +12,7 @@ import { fireAlert, must, platformPath, until } from './notifications-admin/lib.
 const run = Date.now().toString(36);
 const problems = [];
 const browser = await launch();
-const bell = page => page.locator('juice-notification-bell button');
+const bell = page => page.locator('[data-testid="notification-bell"]');
 const itemOf = (page, text) => page.locator('.inbox-item', { hasText: text });
 const openBell = async page => {
   if (!await page.locator('.inbox').isVisible().catch(() => false)) await bell(page).click();
