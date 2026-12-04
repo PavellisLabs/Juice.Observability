@@ -19,10 +19,18 @@ describe('fillTemplate', () => {
   it('leaves unknown, case-mismatched, unclosed and non-template tokens as written; {{ and }} are braces', () => {
     const a = { StatusCode: '500' };
     expect(fillTemplate('{Missing} {statuscode}', a)).toBe('{Missing} {statuscode}');
-    expect(fillTemplate('{{x}} {{StatusCode}}', a)).toBe('{x} {StatusCode}');
+    expect(fillTemplate('{{x}} {StatusCode}', a)).toBe('{x} 500');
     expect(fillTemplate('failed {Stat', a)).toBe('failed {Stat');
     for (const same of ['{}', '{ }', '{"a":1,"b":{"c":2}}', 'plain']) expect(fillTemplate(same, a)).toBe(same);
     expect(fillTemplate('{{{StatusCode}}}', a)).toBe('{500}');
+  });
+
+  it('returns a body with nothing to fill unchanged, and caps a filled one', () => {
+    const json = '{"x":"{{h}}"} then {"a":{"b":1}}';
+    expect(fillTemplate(json, {})).toBe(json);
+    const filled = fillTemplate('{A}'.repeat(1365), { A: 'a'.repeat(1024) });
+    expect(filled.length).toBeLessThan(4200);
+    expect(filled.endsWith('(truncated)')).toBe(true);
   });
 
   it('is one pass, and a hostile body or value is inert text', () => {
@@ -62,10 +70,11 @@ describe('jc-log-body attributes', () => {
 
   it('the Attributes button is a real button that opens a panel with every attribute, stack trace line breaks included', async () => {
     const stack = 'at A()\n   at B()';
-    const f = await open('x', { 'exception.message': 'boom', 'exception.stacktrace': stack, Reason: 'r' });
+    const f = await open('x', { 'exception.message': 'boom', 'exception.stacktrace': stack, Reason: 'r', empty: '' });
     const button = el(f, 'log-attrs-toggle')!;
     expect(button.tagName).toBe('BUTTON');
     expect(button.textContent!.trim()).toBe('Attributes (3)');
+    expect(button.getAttribute('aria-label')).toBe('Attributes (3) of this log message');
     expect(button.getAttribute('aria-expanded')).toBe('false');
     expect(el(f, 'log-attrs')).toBeNull();
     button.focus();
