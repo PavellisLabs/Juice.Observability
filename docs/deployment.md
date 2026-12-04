@@ -225,7 +225,7 @@ counts: every other state, `Unknown` included, reads as up. The alert page says 
 Safety rules hold the alert rather than fire or resolve it (whitebook W-51):
 
 - Health that was not evaluated within the rule's window (5 minutes) is no data: nothing fires or resolves, and the alert shows `held`. This is also what a stopped health runner or an unreadable
-  ClickHouse looks like (the health pass fails before it writes, so every state goes stale): **nothing alerts then.** Watch `juice.observability.health.evaluations` with `outcome=failure`, and the Console's stale flag on health.
+  ClickHouse looks like (the health pass fails before it writes, so every state goes stale): the Critical rule `platform-health-stalled` fires instead, 5 minutes after the last successful pass (see below).
 - When no service in an environment has fresh telemetry, the unscoped rule raises one alert for the environment (`service:*@<environment>`) and holds that environment's per-service alerts. A dead Collector
   therefore raises one alert per environment, not a Critical per service. This can hide one service's outage while its whole environment is silent: the environment alert is the signal then.
   A rule that names a service (`"Service": "<name>"`) does not apply this hold: it alerts for that service when it is Offline, even alone in its environment.
@@ -247,6 +247,16 @@ is what the environment alert of **Service down** is for. Nothing alerts when no
 **Ending an alert for a target you stopped scraping for good:** an alert that is open when the target goes away stays open (held) and no alert resolves by itself while the job still has other targets. It closes
 when the job has sent nothing for `Discovery:ServiceRetireAfter` (14 days by default), which retires its service: that is the case of a job's only target. A target removed from a job that keeps reporting has no such
 end yet (an open gap): disable `scrape-target-down` to close its alerts (that closes every target's, so add a rule scoped to the job, `"Service": "<job>"`, for the targets you still want watched). Rolling back to a build before this one: disable `scrape-target-down` first, as that build can't read the `ScrapeTargetDown` template.
+
+### Platform health stalled
+
+`rules.json` ships `platform-health-stalled`, enabled: one Critical alert for the deployment when no health pass has completed for 5 minutes (it resolves after 2 minutes of passes less than 1 minute old). A
+successful pass stamps every health state in one transaction and a failed one writes nothing, so the age of the newest state in PostgreSQL is the time since the last success: an unreadable ClickHouse or a stopped
+health worker raises it, and it holds **Service down** meanwhile. It reads PostgreSQL only, so it works when ClickHouse is the problem. A dead Collector with ClickHouse up is not this alert: passes continue and
+**Service down** raises the environment alert. No health states yet (a fresh install), or `Health:Enabled=false`, is no data: it never fires and an open alert keeps its state.
+
+It does not see the rules worker itself dying: nothing evaluates it then. Watch `juice.observability.worker.since_last_pass{worker="rules"}` from your own monitor. A dead-man cause for the rules worker is a follow-up.
+Opt out by setting `"Enabled": false` on `platform-health-stalled` in your copy of `rules.json`.
 
 ### Retention of finished rows
 
