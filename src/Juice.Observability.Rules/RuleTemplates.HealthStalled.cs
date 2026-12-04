@@ -30,8 +30,9 @@ namespace Juice.Observability.Rules
         {
             RuleObservation Of(double? value, Dictionary<string, string> detail) => new(HealthStalledKey, HealthSubject.Host, "", "", "", "", value, 1) { Detail = detail };
             if (last is not { } success) return Of(null, new() { ["held"] = "no_health_state" });
+            // The age is rounded to 0.01 min: the Console shows evidence as written, and a long fraction fails ux2-alerts.
             // A state stamped ahead of this clock is a pass that just ran: age 0.
-            return Of(Math.Max(0, (at - success).TotalMinutes), new() { ["lastSuccess"] = success.ToString("O", CultureInfo.InvariantCulture) });
+            return Of(Math.Max(0, Math.Round((at - success).TotalMinutes, 2)), new() { ["lastSuccess"] = success.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture) });
         }
     }
 }

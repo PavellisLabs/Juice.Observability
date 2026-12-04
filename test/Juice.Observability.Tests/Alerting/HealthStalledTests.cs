@@ -48,6 +48,21 @@ namespace Juice.Observability.Tests.Alerting
             Assert.Equal(Condition.Recovered, Read(RuleTemplates.HealthStalled(At, At - TimeSpan.FromSeconds(30))));
         }
 
+        // The Console shows evidence keys other than from and to as written (ux2-alerts rejects a number with a long fraction): times are whole seconds.
+        [Fact]
+        public void Evidence_times_are_whole_seconds_and_nothing_reads_as_an_unformatted_number()
+        {
+            var at = At.AddTicks(1234567);
+            var observation = RuleTemplates.HealthStalled(at, at - TimeSpan.FromMinutes(6) - TimeSpan.FromTicks(7654321));
+            var rule = Stalled();
+
+            var evidence = EvaluateRuleHandler.Evidence(rule, at - rule.Window, at, observation, Condition.Breach, RuleThresholds.Fixed(rule));
+
+            Assert.Equal("2026-12-05T09:53:59Z", evidence["lastSuccess"]);
+            Assert.DoesNotContain(evidence, e => e.Key is not ("from" or "to") && System.Text.RegularExpressions.Regex.IsMatch(e.Value, @"\d\.\d{4,}"));   // from and to are formatted by the Console
+            Assert.Contains("since 2026-12-05 09:53 UTC", AlertExplainer.Explain(rule, evidence, AlertState.Firing, "platform:health").Why);
+        }
+
         [Fact]
         public void No_state_is_no_data_never_an_age()
         {
