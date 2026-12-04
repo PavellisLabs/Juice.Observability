@@ -46,7 +46,8 @@ site runs.
 
 ## Build and test
 
-Needs the .NET 10 SDK. Integration tests need the local stack running with `--profile test` and are skipped otherwise.
+Needs the .NET 10 SDK. Integration tests need the local stack running with `--profile test` and are skipped otherwise, and skipped too unless the run names its stack:
+`JUICE_STACK_*` (an isolated stack, `deploy/local/e2e/run-all.sh`) or `JUICE_STACK_ALLOW_SHARED=1` (the shared demo stack: they write synthetic data to it).
 They read `.env` and `secrets/` from the checkout's own `deploy/local`, else from the folder in `JUICE_LOCAL_DEPLOY`, else
 from the main worktree's `deploy/local`, so a new git worktree needs no copies.
 
