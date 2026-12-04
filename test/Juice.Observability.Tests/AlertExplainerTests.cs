@@ -231,6 +231,9 @@ namespace Juice.Observability.Tests
             Assert.Equal("hd-contents-demo had no scrape result in the last 1 min: it is no longer scraped, or the Collector is down. The alert keeps its state.",
                 AlertExplainer.Explain(rule, none, AlertState.Firing, Subject).Why);
 
+            var retired = EvidenceOf(rule, 0, 1, Condition.Recovered, new() { ["state"] = "retired" });
+            Assert.Equal("hd-contents-demo is retired: its job has sent nothing for long enough that discovery retired it.", AlertExplainer.Explain(rule, retired, AlertState.Firing, Subject).Why);
+
             var (_, odd) = Scrape(0, Condition.Breach, "a<b>\u0007\r\nx:1");
             var why = AlertExplainer.Explain(rule, odd, AlertState.Firing, Subject).Why;
             Assert.StartsWith("a<b>   x:1 (job shop) could not be scraped", why);
