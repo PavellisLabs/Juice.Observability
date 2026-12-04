@@ -22,18 +22,24 @@
     "@angular/material": "22.2.5",
     "@angular/platform-browser": "^22.0.0",
     "@angular/router": "^22.0.0",
-    "@juice-js/auth": "2.5.0",
-    "@juice-js/core": "2.5.0",
-    "@juice-js/layout": "2.5.0",
-    "@juice-js/localize": "2.5.0",
-    "@juice-js/notifications": "2.5.0",
+    "@fontsource-variable/inter": "5.3.0",
+    "@fontsource-variable/jetbrains-mono": "5.3.0",
+    "@juice-js/auth": "3.0.0-alpha.29",
+    "@juice-js/core": "3.0.0-alpha.29",
+    "@juice-js/design-tokens": "3.0.0-alpha.29",
+    "@juice-js/icons": "3.0.0-alpha.29",
+    "@juice-js/layout": "3.0.0-alpha.29",
+    "@juice-js/localize": "3.0.0-alpha.29",
+    "@juice-js/notifications": "3.0.0-alpha.29",
     "@juice-js/notifications-admin": "0.2.2",
-    "@juice-js/tenant": "2.5.0",
+    "@juice-js/tenant": "3.0.0-alpha.29",
+    "@juice-js/ui": "3.0.0-alpha.29",
     "@microsoft/signalr": "^10.0.11",
     "@ngx-translate/core": "18.0.0",
     "angular-oauth2-oidc": "22.0.2",
     "cytoscape": "3.34.4",
     "echarts": "6.1.0",
+    "lucide": "^1.0.0",
     "rxjs": "~7.8.0",
     "tslib": "^2.3.0"
   },
@@ -47,5 +53,11 @@
     "prettier": "^3.8.1",
     "typescript": "~6.0.2",
     "vitest": "^4.0.8"
+  },
+  "overrides": {
+    "@juice-js/notifications-admin": {
+      "@juice-js/layout": "$@juice-js/layout",
+      "@juice-js/core": "$@juice-js/core"
+    }
   }
 }
