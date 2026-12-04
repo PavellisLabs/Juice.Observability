@@ -73,10 +73,18 @@ namespace Juice.Observability.Tests.Gate
         public void The_real_tree_is_refused_as_a_stable_tag_exactly_while_a_prerelease_is_pinned()
         {
             RequireTools("node");
-            var prerelease = Pins().Any(v => v.Contains('-')) || File.ReadAllText(Path.Combine(Repo(), "console", "package.json")).Contains("-alpha");
+            // The same files the script reads: every package.json under console/ (not the generated folders), any @juice-js/* range with a label.
+            var skip = new[] { "node_modules", "dist", ".angular", "bin", "obj" };
+            var npmPrerelease = Directory.EnumerateFiles(Path.Combine(Repo(), "console"), "package.json", SearchOption.AllDirectories)
+                .Where(f => !f.Substring(Repo().Length).Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar).Any(skip.Contains))
+                .Any(f => JsonDocument.Parse(File.ReadAllText(f)).RootElement.EnumerateObject()
+                    .Where(s => s.Name is "dependencies" or "peerDependencies" or "devDependencies" && s.Value.ValueKind == JsonValueKind.Object)
+                    .SelectMany(s => s.Value.EnumerateObject())
+                    .Any(d => d.Name.StartsWith("@juice-js/") && (d.Value.GetString() ?? "").Contains('-')));
+            var prerelease = Pins().Any(v => v.Contains('-')) || npmPrerelease;
             var stable = Run(Bash, [Script("check-stable-pins.sh"), "api-2.0.0", Repo()]);
             Assert.Equal(prerelease ? 1 : 0, stable.Code);
-            if (prerelease) Assert.Contains("Notifications", stable.Err);
+            if (prerelease) Assert.Contains("@juice-js/", stable.Err);
             Assert.Equal(0, Run(Bash, [Script("check-stable-pins.sh"), "api-2.0.0-rc.1", Repo()]).Code);
         }
 
