@@ -276,7 +276,7 @@ namespace Juice.Observability.Notifications
                 // When it fired: the escalation's first step is timed from it, so a firing sent late (held under a silence) still gets it on time.
                 OccurredAt = transition.At,
                 Labels = labels,
-                Data = Explained(WithoutId(NotificationPlan.Payload(Guid.Empty, NotificationPlan.Firing, platform.Value.TenantKey, rule, alert, transition, null)), rule, alert, transition),
+                Data = Data(NotificationPlan.Payload(Guid.Empty, NotificationPlan.Firing, platform.Value.TenantKey, rule, alert, transition, null), rule, alert, transition),
                 Links = Link($"alerts/{alert.Id}"),
             };
         }
@@ -288,7 +288,7 @@ namespace Juice.Observability.Notifications
             return new NotificationToSend(ObservabilityTypes.AlertResolved, TransitionKey(transition.Id))
             {
                 Labels = labels,
-                Data = Explained(WithoutId(NotificationPlan.Payload(Guid.Empty, NotificationPlan.Resolved, platform.Value.TenantKey, rule, alert, transition, null)), rule, alert, transition),
+                Data = Data(NotificationPlan.Payload(Guid.Empty, NotificationPlan.Resolved, platform.Value.TenantKey, rule, alert, transition, null), rule, alert, transition),
                 Links = Link($"alerts/{alert.Id}"),
             };
         }
@@ -383,24 +383,22 @@ namespace Juice.Observability.Notifications
         private Dictionary<string, string>? Link(string page)
             => console.Value.Link(page) is { } link ? new() { ["self"] = link } : null;
 
-        /// <summary>Today's payload, less its id (the pipeline gives each delivery its own).</summary>
-        internal static JsonElement WithoutId(string payload)
+        /// <summary>
+        /// Today's payload, less its id (the pipeline gives each delivery its own), plus <c>alert.explanation</c> for the templates that read it (email,
+        /// inbox); the webhook template names its fields one by one, so its body is unchanged. A transition is planned later, from the alert as it is then,
+        /// whose evidence may be a later evaluation's: the transition's own value and outcome replace the evidence's, so the sentence agrees with the
+        /// notification's value. Its thresholds, window and sample count are the latest evaluation's.
+        /// </summary>
+        internal static JsonElement Data(string payload, Rule rule, Alert alert, AlertTransition transition)
         {
             var json = JsonNode.Parse(payload)!.AsObject();
             json.Remove("id");
+            var evidence = new Dictionary<string, string>(alert.Evidence) { ["condition"] = (transition.ToState == AlertState.Firing ? Condition.Breach : Condition.Recovered).ToString() };
+            if (transition.Value is { } value) evidence["value"] = value.ToString("G6", System.Globalization.CultureInfo.InvariantCulture);
+            else evidence.Remove("value");
+            var explanation = AlertExplainer.Explain(RuleDefinition.FromJson(rule.Definition), evidence, transition.ToState, alert.SubjectKey, alert.FiredAt is not null);
+            json["alert"]!["explanation"] = $"{explanation.Why} {explanation.Resolves}";
             return JsonSerializer.SerializeToElement(json);
-        }
-
-        /// <summary>
-        /// Adds <c>alert.explanation</c> for the templates that read it (email, inbox). The webhook template names its fields one by one, so its body is
-        /// unchanged. Read here, at dispatch, so <c>alert.Evidence</c> is the evaluation that raised the transition.
-        /// </summary>
-        private static JsonElement Explained(JsonElement data, Rule rule, Alert alert, AlertTransition transition)
-        {
-            var node = JsonNode.Parse(data.GetRawText())!.AsObject();
-            var explanation = AlertExplainer.Explain(RuleDefinition.FromJson(rule.Definition), alert.Evidence, transition.ToState, alert.SubjectKey);
-            node["alert"]!["explanation"] = $"{explanation.Why} {explanation.Resolves}";
-            return JsonSerializer.SerializeToElement(node);
         }
 
         private static string? Bounded(string? value, int max) => value is { Length: > 0 } ? value.Length > max ? value[..max] : value : null;

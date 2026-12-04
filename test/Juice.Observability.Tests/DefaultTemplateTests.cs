@@ -111,6 +111,25 @@ namespace Juice.Observability.Tests
         }
 
         [Fact]
+        public async Task The_explanation_is_the_transitions_own_not_a_later_evaluations()
+        {
+            var (rule, alert, transition) = Alert(value: 0.2);
+            rule.Definition = new Rules.RuleDefinition { Template = RuleTemplate.ErrorRate, Threshold = 0.1 }.ToJson();
+            // The alert as the planner loads it: a later evaluation found no data.
+            alert.Evidence = new() { ["condition"] = "NoData", ["samples"] = "412", ["threshold"] = "0.1", ["recoveryThreshold"] = "0.1" };
+            var payload = NotificationPlan.Payload(Guid.Empty, NotificationPlan.Firing, "t", rule, alert, transition, null);
+
+            var explanation = ProducerAdapter.Data(payload, rule, alert, transition).GetProperty("alert").GetProperty("explanation").GetString()!;
+
+            Assert.StartsWith("service:shop/orders@production failed 20 % of 412 requests", explanation);
+            Assert.DoesNotContain("no usable data", explanation);
+            // A long sentence is kept whole up to 600 characters, past the 300 plain() allows.
+            var node = JsonNode.Parse(payload)!;
+            node["alert"]!["explanation"] = new string('x', 500);
+            Assert.Contains(new string('x', 500), await RenderAsync(DefaultTemplates.Inbox, node.ToJsonString()));
+        }
+
+        [Fact]
         public void Every_template_passes_the_sandbox_check()
         {
             foreach (var (channel, body) in DefaultTemplates.ByChannel)

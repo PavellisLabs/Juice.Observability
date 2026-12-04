@@ -15,12 +15,11 @@ namespace Juice.Observability.Rules
     {
         private static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
 
-        private sealed class Facts(RuleDefinition rule, IReadOnlyDictionary<string, string>? evidence, AlertState? state, string subject)
+        private sealed class Facts(RuleDefinition rule, IReadOnlyDictionary<string, string>? evidence, string subject)
         {
             public RuleDefinition Rule { get; } = rule;
-            public AlertState? State { get; } = state;
             // Evidence null: the rule's own condition, with N and M standing for what an evaluation would find.
-            public bool Condition { get; } = evidence is null;
+            public bool Preview { get; } = evidence is null;
             public Func<double, string> Format { get; set; } = Count;
             public string Subject { get; } = Clean(subject);
 
@@ -31,8 +30,11 @@ namespace Juice.Observability.Rules
 
             public double T => Num("threshold") ?? Rule.Threshold;
             public double R => Num("recoveryThreshold") ?? Rule.Recovery;
-            public string Value => Num("value") is { } v ? Show(v) : Condition ? "N" : "no value";
-            public string Samples => Condition ? "M" : Detail("samples", "?");
+            public string Value => Num("value") is { } v ? Show(v) : Preview ? "N" : "no value";
+            public string Samples => Preview ? "M" : Detail("samples", "?");
+
+            /// <summary>What the evaluation found: the evidence's <c>condition</c>, a breach when it has none (the rule page, a module's alert).</summary>
+            public Condition Phase => Enum.TryParse<Condition>(Detail("condition"), out var phase) ? phase : Condition.Breach;
 
             public string Window => Span(DateTimeOffset.TryParse(Detail("from"), Invariant, DateTimeStyles.None, out var from)
                 && DateTimeOffset.TryParse(Detail("to"), Invariant, DateTimeStyles.None, out var to) ? to - from : Rule.Window);
@@ -40,36 +42,45 @@ namespace Juice.Observability.Rules
             // A metric's unit is its own, from the evidence; every other template's is its row's.
             public string Show(double v) => Rule.Template == RuleTemplate.MetricThreshold ? Unit(v, Detail("unit")) : Format(v);
 
-            public string Breach => $"{(Rule.FiresAbove ? "above" : "at most")} {Show(T)}"
-                + (Detail("thresholdSource") is { Length: > 0 } source ? $" (threshold from {source})" : "");
+            private string Beyond => $"{(Rule.FiresAbove ? "above" : "at most")} {Show(T)}";
+            private string Safe => $"{(Rule.FiresAbove ? "at or below" : "more than")} {Show(R)}";
+
+            /// <summary>Where the value was, said as the evaluation found it: only a breach is "above" the threshold.</summary>
+            public string Side => Phase switch
+            {
+                Condition.Band => $"not {Beyond}, but not yet {Safe}",
+                Condition.Recovered => $"back to {Safe}",
+                _ => Beyond,
+            };
         }
 
         private sealed record Row(Func<double, string> Format, string Noun, Func<Facts, string> Clause, Func<Facts, string>? Resolves = null);
 
-        // One row per template. The clause says what the evaluator measured and ends with f.Breach; Noun is what recovery waits on.
+        // One row per template. The clause says what the evaluator measured and ends with f.Side; Noun is what recovery waits on.
         private static readonly Dictionary<RuleTemplate, Row> Rows = new()
         {
-            [RuleTemplate.ErrorRate] = new(Ratio, "rate", f => $"{f.Subject} failed {f.Value} of {f.Samples} requests in the last {f.Window}, {f.Breach}"),
-            [RuleTemplate.DeliveryFailureRate] = new(Ratio, "rate", f => $"{f.Subject} failed {f.Value} of {f.Samples} deliveries in the last {f.Window}, {f.Breach}"),
-            [RuleTemplate.LatencyP95] = new(Millis, "latency", f => $"{f.Subject}'s p95 latency was {f.Value} over {f.Samples} requests in the last {f.Window}, {f.Breach}"),
-            [RuleTemplate.MediatorErrors] = new(Count, "count", f => $"{f.Value} of {f.Samples} mediator requests failed in the last {f.Window}, {f.Breach}"),
-            [RuleTemplate.ConsumerFailures] = new(Count, "count", f => $"{f.Value} of {f.Samples} consumed messages failed in the last {f.Window}, {f.Breach}"),
-            [RuleTemplate.HostMemory] = new(Ratio, "usage", f => $"{f.Subject} used {f.Value} of its memory, {f.Breach}"),
-            [RuleTemplate.HostCpu] = new(Ratio, "usage", f => $"{f.Subject} used {f.Value} of its CPU, {f.Breach}"),
-            [RuleTemplate.HostDisk] = new(Ratio, "usage", f => $"{f.Subject} used {f.Value} of its disk{(f.Detail("mount") is { Length: > 0 } mount ? " " + mount : "")}, {f.Breach}"),
+            [RuleTemplate.ErrorRate] = new(Ratio, "rate", f => $"{f.Subject} failed {f.Value} of {f.Samples} requests in the last {f.Window}, {f.Side}"),
+            [RuleTemplate.DeliveryFailureRate] = new(Ratio, "rate", f => $"{f.Subject} failed {f.Value} of {f.Samples} deliveries in the last {f.Window}, {f.Side}"),
+            [RuleTemplate.LatencyP95] = new(Millis, "latency", f => $"{f.Subject}'s p95 latency was {f.Value} over {f.Samples} requests in the last {f.Window}, {f.Side}"),
+            [RuleTemplate.MediatorErrors] = new(Count, "count", f => $"{f.Value} of {f.Samples} mediator requests failed in the last {f.Window}, {f.Side}"),
+            [RuleTemplate.ConsumerFailures] = new(Count, "count", f => $"{f.Value} of {f.Samples} consumed messages failed in the last {f.Window}, {f.Side}"),
+            [RuleTemplate.HostMemory] = new(Ratio, "usage", f => $"{f.Subject} used {f.Value} of its memory, {f.Side}"),
+            [RuleTemplate.HostCpu] = new(Ratio, "usage", f => $"{f.Subject} used {f.Value} of its CPU, {f.Side}"),
+            [RuleTemplate.HostDisk] = new(Ratio, "usage", f => $"{f.Subject} used {f.Value} of its disk{(f.Detail("mount") is { Length: > 0 } mount ? " " + mount : "")}, {f.Side}"),
             [RuleTemplate.MetricThreshold] = new(Count, "value", MetricClause),
             [RuleTemplate.ThroughputAbsent] = new(Count, "count",
-                f => $"{f.Subject} received {f.Value} requests in the last {f.Window} (at most {f.Show(f.T)}) after {f.Samples} in the hour before",
+                f => $"{f.Subject} received {f.Value} requests in the last {f.Window} ({f.Side}) after {f.Samples} in the hour before",
                 f => (f.R == 0 ? "It resolves when a request arrives" : $"It resolves when more than {f.Show(f.R)} arrive in a window")
                     + (f.Rule.RecoveryDuration > TimeSpan.Zero ? $" and it stays so for {Span(f.Rule.RecoveryDuration)}" : "")
-                    + ". Services with no traffic in the hour before aren't checked; past that, it is no data and the alert stays as it is."),
+                    + ". Services with no traffic in the hour before aren't checked; past that, it is no data and the alert stays as it is"),
             [RuleTemplate.IntegrationHealth] = new(Count, "", f => $"{f.Detail("instance", "An integration instance")} ({f.Detail("plugin", "plugin")}) failed "
                 + $"{f.Detail("consecutiveFailures", "N")} checks in a row: {Cut(f.Detail("failure", "the failure"), 200)}", _ => "It resolves at its next successful check"),
         };
 
-        public static AlertExplanation Explain(RuleDefinition rule, IReadOnlyDictionary<string, string>? evidence, AlertState? state, string subject)
+        // fired is false for an alert that cleared while pending: no cooldown follows it.
+        public static AlertExplanation Explain(RuleDefinition rule, IReadOnlyDictionary<string, string>? evidence, AlertState? state, string subject, bool fired = true)
         {
-            var f = new Facts(rule, evidence, state, subject);
+            var f = new Facts(rule, evidence, subject);
             if (!Rows.TryGetValue(rule.Template, out var row))
             {
                 var at = f.Detail("value") is { Length: > 0 } ? $" at {f.Detail("value")}" : "";
@@ -77,16 +88,19 @@ namespace Juice.Observability.Rules
                     "It resolves when its source reports recovery.");
             }
             f.Format = row.Format;
-            var recovery = rule.Template == RuleTemplate.IntegrationHealth ? "" : $", for {Span(rule.ForDuration)}";
-            var why = f.Detail("condition") == nameof(Condition.NoData)
-                ? $"The last evaluation had no data{(rule.UsesSamples ? $" (fewer than {rule.MinimumSamples} samples)" : "")}: the alert keeps its state. No data is never read as zero."
-                : state == AlertState.Pending && recovery.Length > 0 ? $"{row.Clause(f)}. It fires if this lasts {Span(rule.ForDuration)}." : $"{row.Clause(f)}{recovery}.";
+            // "For 5 min" is only true of a breach, and an integration alert has no duration.
+            var timed = f.Phase == Condition.Breach && rule.Template != RuleTemplate.IntegrationHealth;
+            var source = f.Detail("thresholdSource") is { Length: > 0 } s ? $" (threshold from {s})" : "";
+            var why = f.Phase == Condition.NoData
+                ? $"The last evaluation had no usable data (no value{(rule.UsesSamples ? $", or fewer than {rule.MinimumSamples} samples" : "")}): the alert keeps its state. No data is never read as zero."
+                : state == AlertState.Pending && timed ? $"{row.Clause(f)}{source}. It fires if this lasts {Span(rule.ForDuration)}."
+                : $"{row.Clause(f)}{source}{(timed ? $", for {Span(rule.ForDuration)}" : "")}.";
             var resolves = row.Resolves is { } own ? own(f) + "."
                 : $"It resolves when the {row.Noun} {(rule.RecoveryDuration > TimeSpan.Zero ? "stays " : "is ")}{(rule.FiresAbove ? "at or below" : "more than")} {f.Show(f.R)}"
                     + (rule.RecoveryDuration > TimeSpan.Zero ? $" for {Span(rule.RecoveryDuration)}" : "") + ".";
             if (state == AlertState.Resolved)
             {
-                resolves = rule.Cooldown > TimeSpan.Zero ? $"A new alert can't fire until {Span(rule.Cooldown)} after it resolved." : "It has resolved.";
+                resolves = fired && rule.Cooldown > TimeSpan.Zero ? $"A new alert can't fire until {Span(rule.Cooldown)} after it resolved." : "It has resolved.";
             }
             return new(why, resolves);
         }
@@ -97,7 +111,7 @@ namespace Juice.Observability.Rules
             var name = f.Detail("metric", f.Rule.Metric?.Name ?? "The metric");
             var aggregation = f.Detail("aggregation", f.Rule.Metric?.Aggregation.ToString() ?? "");
             var bucket = f.Detail("bucketLower") is { Length: > 0 } lower ? $" (estimated within {lower}–{f.Detail("bucketUpper")})" : "";
-            return $"{name} ({aggregation}{(filters.Length > 0 ? "; " + filters : "")}) was {f.Value}{bucket} in the last {f.Window}, {f.Breach}";
+            return $"{name} ({aggregation}{(filters.Length > 0 ? "; " + filters : "")}) was {f.Value}{bucket} in the last {f.Window}, {f.Side}";
         }
 
         // 3 significant digits, like the Console's formatValue; the two can round differently at the edge.
