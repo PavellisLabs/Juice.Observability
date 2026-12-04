@@ -130,6 +130,7 @@
   },
   "users": [
     {
+      "id": "5f1c2a10-0000-4000-8000-0000000000d0",
       "username": "demo",
       "enabled": true,
       "emailVerified": true,
