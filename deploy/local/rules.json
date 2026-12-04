@@ -75,6 +75,15 @@
         "RecoveryDuration": "00:01:00"
       },
       {
+        "Key": "platform-health-stalled",
+        "Name": "Platform health stalled",
+        "Template": "HealthStalled",
+        "Severity": "Critical",
+        "Threshold": 5,
+        "RecoveryThreshold": 1,
+        "ForDuration": "00:00:00"
+      },
+      {
         "Key": "host-memory",
         "Name": "Host memory above 95 %",
         "Template": "HostMemory",
