@@ -17,7 +17,8 @@ namespace Juice.Observability.Tests.Alerting
     {
         private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-        private static readonly DateTimeOffset At = new(2026, 12, 5, 10, 0, 0, TimeSpan.Zero);
+        // An hour back, on the minute: the evaluator never reads a time ahead of its clock (EvaluateRule.AsOf is clamped to now), so a future At would put every state ahead of it.
+        private static readonly DateTimeOffset At = new DateTimeOffset(DateTimeOffset.UtcNow.UtcDateTime.AddHours(-1).Ticks / TimeSpan.TicksPerMinute * TimeSpan.TicksPerMinute, TimeSpan.Zero);
 
         private static RuleDefinition Stalled(Action<RuleDefinition>? configure = null)
         {
@@ -58,9 +59,10 @@ namespace Juice.Observability.Tests.Alerting
 
             var evidence = EvaluateRuleHandler.Evidence(rule, at - rule.Window, at, observation, Condition.Breach, RuleThresholds.Fixed(rule));
 
-            Assert.Equal("2026-12-05T09:53:59Z", evidence["lastSuccess"]);
+            var last = At - TimeSpan.FromMinutes(6) - TimeSpan.FromSeconds(1);   // the state's 0.64 s fraction is cut
+            Assert.Equal(last.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'"), evidence["lastSuccess"]);
             Assert.DoesNotContain(evidence, e => e.Key is not ("from" or "to") && System.Text.RegularExpressions.Regex.IsMatch(e.Value, @"\d\.\d{4,}"));   // from and to are formatted by the Console
-            Assert.Contains("since 2026-12-05 09:53 UTC", AlertExplainer.Explain(rule, evidence, AlertState.Firing, "platform:health").Why);
+            Assert.Contains($"since {last:yyyy-MM-dd HH:mm} UTC", AlertExplainer.Explain(rule, evidence, AlertState.Firing, "platform:health").Why);
         }
 
         [Fact]
@@ -225,7 +227,8 @@ namespace Juice.Observability.Tests.Alerting
             Assert.Equal(definitions.Count, await ProvisionAsync());
             Assert.Equal(0, await ProvisionAsync());
             await using var db = database.Context();
-            Assert.Equal((RuleTemplate.HealthStalled, AlertSeverity.Critical, true), await db.Rules.Where(r => r.Key == "platform-health-stalled").Select(r => ValueTuple.Create(r.Template, r.Severity, r.Enabled)).SingleAsync(Ct));
+            var rule = await db.Rules.SingleAsync(r => r.Key == "platform-health-stalled", Ct);
+            Assert.Equal((RuleTemplate.HealthStalled, AlertSeverity.Critical, true), (rule.Template, rule.Severity, rule.Enabled));
         }
 
         // ─── helpers ───
