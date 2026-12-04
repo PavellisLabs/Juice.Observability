@@ -94,9 +94,24 @@ namespace Juice.Observability.Tests.Alerting
             Assert.Equal(["service:web@prod"], fresh.Select(o => o.SubjectKey));
             Assert.Equal(1, fresh[0].Value);
 
-            // Nothing in the environment has telemetry: the scoped rule holds its service and leaves the environment's alert to the unscoped rule.
-            var silent = RuleTemplates.ServiceDown(At, Window, Grace, [Service("web", "prod", HealthState.Offline), Service("api", "prod", HealthState.Offline)], [], "web", "");
-            Assert.Equal("environment_silent", Assert.Single(silent).Detail!["held"]);
+            // Nothing in the environment has telemetry: a rule that names the service still reads it (one alert per rule, no storm), and raises no environment alert.
+            var lone = RuleTemplates.ServiceDown(At, Window, Grace, [Service("web", "prod", HealthState.Offline), Service("api", "prod", HealthState.Offline)], [], "web", "");
+            Assert.Equal(1, Assert.Single(lone).Value);
+            Assert.Equal(1, Assert.Single(RuleTemplates.ServiceDown(At, Window, Grace, [Service("web", "prod", HealthState.Offline)], [], "web", "")).Value);
+        }
+
+        [Fact]
+        public void An_environment_whose_Offline_services_are_all_past_the_day_is_held_not_resolved()
+        {
+            var dead = new[] { Service("a", "prod", HealthState.Offline, TimeSpan.FromDays(2)), Service("b", "prod", HealthState.Offline, TimeSpan.FromDays(13)) };
+
+            var observations = Observe(dead);
+
+            var environment = Of(observations, "service:*@prod");
+            Assert.Null(environment.Value);   // an open environment alert keeps its state, and none opens
+            Assert.Equal(("offline_over_1d", "environment"), (environment.Detail!["held"], environment.Detail["scope"]));
+            Assert.All(observations, o => Assert.Null(o.Value));
+            Assert.Equal(0, Of(Observe([.. dead, Service("ok", "prod", HealthState.Healthy)]), "service:*@prod").Value);   // a fresh service is a real recovery
         }
 
         [Fact]
@@ -293,6 +308,42 @@ namespace Juice.Observability.Tests.Alerting
             await evaluator.EvaluateAsync(rule, Ct);
             await using var after = database.Context();
             Assert.Equal(AlertState.Resolved, (await after.Alerts.SingleAsync(a => a.SubjectKey == "service:*@a", Ct)).State);
+        }
+
+        [Fact]
+        public async Task The_environment_alert_stays_open_past_a_day_and_a_scoped_rule_fires_for_a_lone_service_Async()
+        {
+            LocalStack.RequireAvailable();
+            await using var database = await LocalStack.CreateDatabaseAsync();
+            var clock = new FixedClock(DateTimeOffset.UtcNow);
+            var all = await AddRuleAsync(database, Down());
+            var scoped = await AddRuleAsync(database, Down(r => (r.Key, r.Service) = ("down-lone", "lone")));
+            var evaluator = PlatformServices.Evaluator(database, clock);
+            var since = clock.Now - TimeSpan.FromMinutes(6);
+
+            await SetAsync(database, clock.Now, "lone", "prod", HealthState.Offline, since);   // alone, so its environment is silent
+            await evaluator.EvaluateAsync(all, Ct);
+            await evaluator.EvaluateAsync(scoped, Ct);
+            clock.Now += TimeSpan.FromMinutes(5);
+            await SetAsync(database, clock.Now, "lone", "prod", HealthState.Offline, since);
+            await evaluator.EvaluateAsync(all, Ct);
+            await evaluator.EvaluateAsync(scoped, Ct);
+            await using (var db = database.Context())
+            {
+                var firing = await db.Alerts.Where(a => a.State == AlertState.Firing).Select(a => a.DedupKey).OrderBy(k => k).ToListAsync(Ct);
+                Assert.Equal(new[] { "down-lone|service:lone@prod", "service-down|service:*@prod" }, firing);   // the scoped rule alerts for the service itself
+            }
+
+            // The outage goes past a day: the environment's alert is held, not resolved.
+            clock.Now += TimeSpan.FromDays(1);
+            await SetAsync(database, clock.Now, "lone", "prod", HealthState.Offline, since);
+            await evaluator.EvaluateAsync(all, Ct);
+            clock.Now += TimeSpan.FromMinutes(3);
+            await SetAsync(database, clock.Now, "lone", "prod", HealthState.Offline, since);
+            await evaluator.EvaluateAsync(all, Ct);
+            await using var after = database.Context();
+            var held = await after.Alerts.SingleAsync(a => a.DedupKey == "service-down|service:*@prod", Ct);
+            Assert.Equal((AlertState.Firing, true), (held.State, held.NoData));
         }
 
         [Fact]

@@ -222,12 +222,15 @@ an audit record for each. What the API creates lives in the platform database in
 freshness grace, then `ForDuration` 5 minutes), resolved after 2 minutes of telemetry. It reads the health states in the platform database and runs no ClickHouse query. Only `Offline`
 counts: every other state, `Unknown` included, reads as up. The alert page says why, with the time of the last telemetry. An outage also raises **Service traffic stopped**; that is expected while the service is down.
 
-Three safety rules hold the alert rather than fire or resolve it (whitebook W-51):
+Safety rules hold the alert rather than fire or resolve it (whitebook W-51):
 
-- Health that was not evaluated within the rule's window (5 minutes) is no data: nothing fires or resolves, and the alert shows `held`.
-- When no service in an environment has fresh telemetry, one alert for the environment (`service:*@<environment>`) says so, and that environment's per-service alerts are held. A dead
-  Collector or ClickHouse therefore raises one alert per environment, not a Critical per service. This can hide one service's outage while its whole environment is silent: the environment alert is the signal then.
-- A service that has been Offline for more than 1 day opens no new alert (an open one is held until the service is retired, then closes). An upgrade with long-dead services stays quiet.
+- Health that was not evaluated within the rule's window (5 minutes) is no data: nothing fires or resolves, and the alert shows `held`. This is also what a stopped health runner or an unreadable
+  ClickHouse looks like (the health pass fails before it writes, so every state goes stale): **nothing alerts then.** Watch `juice.observability.health.evaluations` with `outcome=failure`, and the Console's stale flag on health.
+- When no service in an environment has fresh telemetry, the unscoped rule raises one alert for the environment (`service:*@<environment>`) and holds that environment's per-service alerts. A dead Collector
+  therefore raises one alert per environment, not a Critical per service. This can hide one service's outage while its whole environment is silent: the environment alert is the signal then.
+  A rule that names a service (`"Service": "<name>"`) does not apply this hold: it alerts for that service when it is Offline, even alone in its environment.
+- A service that has been Offline for more than 1 day opens no new alert, and an environment whose Offline services are all past that day opens none either. An open alert, a service's or the environment's, is held
+  (neither fires nor resolves) until telemetry returns or the service is retired, which closes it. An upgrade with long-dead services stays quiet.
 
 A service that is meant to stop (an on-demand site, an IIS application pool's idle timeout) shows as Offline too, and alerts. A rule's scope is one service and/or one environment, so to leave such services out
 set `"Enabled": false` on `service-down` in your copy of `rules.json` and add one rule per service you do want watched (`"Service": "<name>"`), or one per environment (`"Environment": "production"`).

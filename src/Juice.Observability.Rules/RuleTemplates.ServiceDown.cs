@@ -50,7 +50,7 @@ namespace Juice.Observability.Rules
 
         /// <summary>
         /// The environment's states are all read whatever the rule's service: whether it is silent doesn't depend on which service the rule watches.
-        /// A rule scoped to a service reports that service only, and the environment's own alert is the unscoped rule's.
+        /// A rule scoped to a service reports that service only, even when its environment is silent; the environment's alert, and the hold it brings, are the unscoped rule's.
         /// </summary>
         internal static IReadOnlyList<RuleObservation> ServiceDown(DateTimeOffset at, TimeSpan window, TimeSpan grace, IReadOnlyList<ServiceHealth> states,
             IReadOnlyList<(string Namespace, string Name, string Environment)> retired, string svc = "", string ns = "")
@@ -73,13 +73,18 @@ namespace Juice.Observability.Rules
             {
                 var recentlyOffline = environment.Where(s => s.State == HealthState.Offline && s.Since >= at - StaleOffline).ToList();
                 // No service of the environment has telemetry: the services or our pipeline are down, which these alerts can't tell apart.
-                var silent = recentlyOffline.Count > 0 && !environment.Any(s => s.State is HealthState.Healthy or HealthState.Degraded or HealthState.Unhealthy or HealthState.Critical);
+                var noTelemetry = !environment.Any(s => s.State is HealthState.Healthy or HealthState.Degraded or HealthState.Unhealthy or HealthState.Critical);
+                var silent = noTelemetry && recentlyOffline.Count > 0;
+                // Every Offline service is past the day: the environment's alert is held like theirs (an open one stays open, none opens).
+                var longDead = noTelemetry && !silent && environment.Any(s => s.State == HealthState.Offline);
+                // A rule that names a service raises one alert for it whatever the environment: there is no storm to avoid.
+                var holdsSilent = silent && svc == "";
                 foreach (var s in environment.Where(s => svc == "" || (s.Name == svc && s.Namespace == ns)))
                 {
                     var detail = new Dictionary<string, string> { ["state"] = s.State.ToString() };
                     if (s.State != HealthState.Offline) result.Add(Of(s.Namespace, s.Name, s.Environment, Value(0), held is null ? detail : Held(held, s.Environment)));
                     else if (s.Since < at - StaleOffline) result.Add(Of(s.Namespace, s.Name, s.Environment, null, Held("offline_over_1d", s.Environment)));
-                    else if (silent || held is not null) result.Add(Of(s.Namespace, s.Name, s.Environment, null, Held(held ?? "environment_silent", s.Environment)));
+                    else if (holdsSilent || held is not null) result.Add(Of(s.Namespace, s.Name, s.Environment, null, Held(held ?? "environment_silent", s.Environment)));
                     else
                     {
                         detail["offlineSince"] = Stamp(s.Since);
@@ -91,11 +96,12 @@ namespace Juice.Observability.Rules
                 }
                 if (svc != "") continue;
                 // Always observed, so the environment's alert resolves when a service has telemetry again.
-                var envDetail = held is null
+                var envHeld = held ?? (longDead ? "offline_over_1d" : null);
+                var envDetail = envHeld is null
                     ? new Dictionary<string, string> { ["scope"] = "environment", ["environment"] = environment.Key, ["services"] = recentlyOffline.Count.ToString(CultureInfo.InvariantCulture),
                         ["lastEvidence"] = Stamp(recentlyOffline.Max(s => s.LastEvidenceAt)), ["grace"] = grace.ToString("c", CultureInfo.InvariantCulture) }
-                    : Held(held, environment.Key);
-                result.Add(Of("", "*", environment.Key, Value(silent ? 1 : 0), envDetail));
+                    : new(Held(envHeld, environment.Key)) { ["scope"] = "environment" };
+                result.Add(Of("", "*", environment.Key, envHeld is null ? silent ? 1 : 0 : null, envDetail));
             }
             return result;
         }
