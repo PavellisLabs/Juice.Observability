@@ -1,0 +1,504 @@
+using Juice.MediatR;
+using Juice.Observability.Data;
+using Juice.Observability.Discovery;
+using Juice.Observability.Rules;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+
+namespace Juice.Observability.Tests.Alerting
+{
+    /// <summary>
+    /// ServiceDown reads the health states in PostgreSQL. The decisions (what is held, what reads 0 or 1) are a pure function and run without the stack;
+    /// the lifecycle, tenancy, concurrency and seeding run against a scratch database through <c>EvaluateRuleHandler</c> (ClickHouse is unused).
+    /// </summary>
+    public class ServiceDownTests
+    {
+        private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+        private static readonly DateTimeOffset At = new(2026, 12, 4, 10, 0, 0, TimeSpan.Zero);
+        private static readonly TimeSpan Window = TimeSpan.FromMinutes(5), Grace = TimeSpan.FromMinutes(5);
+
+        private static RuleTemplates.ServiceHealth Service(string name, string env, HealthState state, TimeSpan? offlineFor = null, DateTimeOffset? evaluatedAt = null)
+            => new("", name, env, state, At - (offlineFor ?? TimeSpan.FromMinutes(6)), At - (offlineFor ?? TimeSpan.FromMinutes(6)), evaluatedAt ?? At, ["no_telemetry"]);
+
+        private static IReadOnlyList<RuleObservation> Observe(params RuleTemplates.ServiceHealth[] states) => RuleTemplates.ServiceDown(At, Window, Grace, states, []);
+
+        private static RuleObservation Of(IReadOnlyList<RuleObservation> observations, string subject) => Assert.Single(observations, o => o.SubjectKey == subject);
+
+        // ─── what a service reads, without a database ───
+
+        [Fact]
+        public void An_Offline_service_reads_1_and_says_why()
+        {
+            var down = Of(Observe(Service("web", "prod", HealthState.Offline), Service("api", "prod", HealthState.Healthy)), "service:web@prod");
+
+            var since = (At - Grace - TimeSpan.FromMinutes(1)).ToString("O");
+            Assert.Equal(1, down.Value);
+            Assert.Equal(new[] { "Offline", since, since, "00:05:00", "no_telemetry" },
+                new[] { "state", "offlineSince", "lastEvidence", "grace", "reasons" }.Select(k => down.Detail![k]));
+        }
+
+        public static IEnumerable<object[]> NotOffline => Enum.GetValues<HealthState>().Where(s => s != HealthState.Offline).Select(s => new object[] { s });
+
+        // Only the literal Offline breaches: a state added later (Idle, Terminated) reads 0 until someone decides otherwise.
+        [Theory]
+        [MemberData(nameof(NotOffline))]
+        public void Every_other_state_reads_0(HealthState state)
+        {
+            var observations = Observe(Service("web", "prod", state, TimeSpan.Zero), Service("api", "prod", HealthState.Healthy));
+
+            Assert.Equal(0, Of(observations, "service:web@prod").Value);
+            Assert.Equal(0, Of(observations, "service:*@prod").Value);
+        }
+
+        [Fact]
+        public void Stale_health_holds_everything()
+        {
+            var stale = At - Window - TimeSpan.FromSeconds(1);
+
+            var observations = Observe(Service("web", "prod", HealthState.Offline, evaluatedAt: stale), Service("api", "prod", HealthState.Healthy, evaluatedAt: At));
+
+            Assert.All(observations, o => Assert.Null(o.Value));
+            Assert.All(observations, o => Assert.Equal("health_stale", o.Detail!["held"]));
+            Assert.Equal(3, observations.Count);   // both services and the environment
+            Assert.Null(Of(RuleTemplates.ServiceDown(At, Window, Grace, [Service("web", "prod", HealthState.Offline, evaluatedAt: stale)], [("", "gone", "prod")]), "service:gone@prod").Value);
+        }
+
+        [Fact]
+        public void A_silent_environment_is_one_observation_and_holds_its_services()
+        {
+            var silent = Enumerable.Range(0, 30).Select(i => Service($"svc{i}", "a", HealthState.Offline)).ToArray();
+            var other = new[] { Service("web", "b", HealthState.Offline), Service("api", "b", HealthState.Healthy) };
+
+            var observations = Observe([.. silent, .. other]);
+
+            Assert.Equal(30, observations.Count(o => o.Detail!.TryGetValue("held", out var h) && h == "environment_silent" && o.Value is null));
+            var environment = Of(observations, "service:*@a");
+            Assert.Equal(1, environment.Value);
+            Assert.Equal(("environment", "30", (At - TimeSpan.FromMinutes(6)).ToString("O")), (environment.Detail!["scope"], environment.Detail["services"], environment.Detail["lastEvidence"]));
+            Assert.Equal(1, Of(observations, "service:web@b").Value);   // environment b is unaffected
+            Assert.Equal(0, Of(observations, "service:*@b").Value);
+
+            // A fresh service in a: the environment alert reads 0 and the services are read again.
+            var recovered = Observe([.. silent, Service("fresh", "a", HealthState.Healthy), .. other]);
+            Assert.Equal(0, Of(recovered, "service:*@a").Value);
+            Assert.Equal(30, recovered.Count(o => o.Value == 1 && o.SubjectKey.StartsWith("service:svc", StringComparison.Ordinal)));
+        }
+
+        [Fact]
+        public void A_service_scope_reports_that_service_only_and_silence_is_the_environments()
+        {
+            var fresh = RuleTemplates.ServiceDown(At, Window, Grace, [Service("web", "prod", HealthState.Offline), Service("api", "prod", HealthState.Healthy)], [], "web", "");
+            Assert.Equal(["service:web@prod"], fresh.Select(o => o.SubjectKey));
+            Assert.Equal(1, fresh[0].Value);
+
+            // Nothing in the environment has telemetry: the scoped rule holds its service and leaves the environment's alert to the unscoped rule.
+            var silent = RuleTemplates.ServiceDown(At, Window, Grace, [Service("web", "prod", HealthState.Offline), Service("api", "prod", HealthState.Offline)], [], "web", "");
+            Assert.Equal("environment_silent", Assert.Single(silent).Detail!["held"]);
+        }
+
+        [Fact]
+        public void An_environment_with_nothing_Offline_is_not_silent()
+        {
+            Assert.Equal(0, Of(Observe(Service("web", "prod", HealthState.Unknown), Service("api", "prod", HealthState.Unknown)), "service:*@prod").Value);
+        }
+
+        [Theory]
+        [InlineData(3)]
+        [InlineData(13)]
+        public void A_service_Offline_for_more_than_a_day_is_held_and_opens_nothing(int days)
+        {
+            var observations = Observe(Service("old", "prod", HealthState.Offline, TimeSpan.FromDays(days)), Service("api", "prod", HealthState.Healthy));
+
+            var old = Of(observations, "service:old@prod");
+            Assert.Null(old.Value);
+            Assert.Equal("offline_over_1d", old.Detail!["held"]);
+            Assert.Equal(0, Of(observations, "service:*@prod").Value);
+        }
+
+        [Fact]
+        public void The_day_is_inclusive_and_a_service_that_crosses_it_is_held()
+        {
+            var edge = Observe(Service("web", "prod", HealthState.Offline, TimeSpan.FromDays(1)), Service("api", "prod", HealthState.Healthy));
+            var past = Observe(Service("web", "prod", HealthState.Offline, TimeSpan.FromDays(1) + TimeSpan.FromSeconds(1)), Service("api", "prod", HealthState.Healthy));
+
+            Assert.Equal(1, Of(edge, "service:web@prod").Value);
+            Assert.Null(Of(past, "service:web@prod").Value);
+        }
+
+        [Fact]
+        public void The_namespace_is_kept_and_missing_evidence_reads_empty()
+        {
+            var observation = Of(RuleTemplates.ServiceDown(At, Window, Grace,
+                [new("shop", "orders", "prod", HealthState.Offline, At - Grace, null, At, []), Service("api", "prod", HealthState.Healthy)], []), "service:shop/orders@prod");
+
+            Assert.Equal(("shop", "orders"), (observation.ServiceNamespace, observation.ServiceName));
+            Assert.Equal(1, observation.Value);
+            Assert.Equal("", observation.Detail!["lastEvidence"]);
+        }
+
+        [Fact]
+        public void A_retired_service_reads_0_so_its_alert_closes()
+        {
+            var observations = RuleTemplates.ServiceDown(At, Window, Grace, [Service("api", "prod", HealthState.Healthy)], [("", "gone", "prod")]);
+
+            var gone = Of(observations, "service:gone@prod");
+            Assert.Equal(0, gone.Value);
+            Assert.Equal("retired", gone.Detail!["state"]);
+        }
+
+        // ─── validation and the shipped rule ───
+
+        [Fact]
+        public void Validation_refuses_thresholds_and_a_host()
+        {
+            string Errors(Action<RuleDefinition> configure)
+            {
+                var rule = new RuleDefinition { Key = "service-down", Name = "n", Template = RuleTemplate.ServiceDown };
+                configure(rule);
+                return string.Join("\n", rule.Validate());
+            }
+
+            Assert.Equal("", Errors(_ => { }));
+            Assert.Contains("service down thresholds are 0; set ForDuration", Errors(r => r.Threshold = 1));
+            Assert.Contains("service down thresholds are 0; set ForDuration", Errors(r => r.RecoveryThreshold = 0.5));
+            Assert.Contains("only host rules take Host", Errors(r => r.Host = "h"));
+        }
+
+        [Fact]
+        public void The_shipped_rules_json_has_service_down_enabled_and_Critical()
+        {
+            var rule = Assert.Single(ShippedRules(), r => r.Key == "service-down");
+
+            Assert.Empty(rule.Validate());
+            Assert.Equal((RuleTemplate.ServiceDown, AlertSeverity.Critical, true, TimeSpan.FromMinutes(5), 0d), (rule.Template, rule.Severity, rule.Enabled, rule.ForDuration, rule.Threshold));
+            Assert.Equal((0d, "00:05:00"), (rule.Recovery, rule.ForDuration.ToString("c")));
+            Assert.Equal((TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(2), TimeSpan.FromMinutes(10)), (rule.Window, rule.RecoveryDuration, rule.Cooldown));   // the defaults
+        }
+
+        private static IReadOnlyList<RuleDefinition> ShippedRules()
+        {
+            var dir = new DirectoryInfo(AppContext.BaseDirectory);
+            while (!File.Exists(Path.Combine(dir.FullName, "Juice.Observability.slnx"))) dir = dir.Parent!;
+            return new ConfigurationBuilder().AddJsonFile(Path.Combine(dir.FullName, "deploy", "local", "rules.json")).Build().GetSection("Rules").Get<RulesOptions>()!.Definitions;
+        }
+
+        // ─── against the scratch database ───
+
+        [Fact]
+        public async Task Offline_service_fires_after_ForDuration_Critical_one_alert_per_service_and_environment_Async()
+        {
+            LocalStack.RequireAvailable();
+            await using var database = await LocalStack.CreateDatabaseAsync();
+            var clock = new FixedClock(DateTimeOffset.UtcNow);
+            var all = await AddRuleAsync(database, Down());
+            var scoped = await AddRuleAsync(database, Down(r => (r.Key, r.Service, r.Environment) = ("down-web-prod", "web", "prod")));
+            var evaluator = PlatformServices.Evaluator(database, clock);
+
+            async Task SeedAsync(HealthState web)
+            {
+                foreach (var env in new[] { "prod", "staging" })
+                {
+                    await SetAsync(database, clock.Now, "web", env, web, clock.Now - TimeSpan.FromMinutes(6));
+                    await SetAsync(database, clock.Now, "ok", env, HealthState.Healthy, clock.Now);
+                }
+            }
+
+            await SeedAsync(HealthState.Offline);
+            Assert.Equal(2, (await evaluator.EvaluateAsync(all, Ct)).Opened);
+            Assert.Equal(1, (await evaluator.EvaluateAsync(scoped, Ct)).Opened);   // the rule's service and environment scope
+            await using (var db = database.Context())
+            {
+                Assert.All(await db.Alerts.ToListAsync(Ct), a => Assert.Equal((AlertState.Pending, AlertSeverity.Critical), (a.State, a.Severity)));
+            }
+
+            clock.Now += TimeSpan.FromMinutes(5);
+            await SeedAsync(HealthState.Offline);
+            Assert.Equal(2, (await evaluator.EvaluateAsync(all, Ct)).Fired);
+            await using (var db = database.Context())
+            {
+                Assert.Equal(new[] { "service:web@prod", "service:web@staging" }, await db.Alerts.Where(a => a.DedupKey.StartsWith("service-down|")).Select(a => a.SubjectKey).OrderBy(k => k).ToListAsync(Ct));
+                Assert.Equal(["service:web@prod"], await db.Alerts.Where(a => a.DedupKey.StartsWith("down-web-prod|")).Select(a => a.SubjectKey).ToListAsync(Ct));
+                Assert.Contains("grace", (await db.Alerts.FirstAsync(a => a.State == AlertState.Firing, Ct)).Evidence.Keys);
+            }
+        }
+
+        [Fact]
+        public async Task A_flap_is_damped_and_the_cooldown_holds_a_new_alert_Async()
+        {
+            LocalStack.RequireAvailable();
+            await using var database = await LocalStack.CreateDatabaseAsync();
+            var clock = new FixedClock(DateTimeOffset.UtcNow);
+            var rule = await AddRuleAsync(database, Down());
+            var evaluator = PlatformServices.Evaluator(database, clock);
+            var start = clock.Now;
+
+            async Task<Alert> StepAsync(int minute, HealthState web)
+            {
+                clock.Now = start + TimeSpan.FromMinutes(minute);
+                await SetAsync(database, clock.Now, "web", "prod", web, clock.Now - TimeSpan.FromMinutes(6));
+                await SetAsync(database, clock.Now, "ok", "prod", HealthState.Healthy, clock.Now);
+                await evaluator.EvaluateAsync(rule, Ct);
+                await using var db = database.Context();
+                return await db.Alerts.OrderByDescending(a => a.BreachStartedAt).FirstAsync(Ct);
+            }
+
+            await StepAsync(0, HealthState.Offline);
+            Assert.Equal(AlertState.Firing, (await StepAsync(5, HealthState.Offline)).State);
+            Assert.Equal(AlertState.Firing, (await StepAsync(6, HealthState.Healthy)).State);       // recovering, not resolved
+            Assert.Null((await StepAsync(7, HealthState.Offline)).RecoveringSince);                 // the flap restarts recovery
+            await StepAsync(8, HealthState.Healthy);
+            Assert.Equal(AlertState.Resolved, (await StepAsync(10, HealthState.Healthy)).State);    // 2 min of recovery
+            Assert.Equal(AlertState.Pending, (await StepAsync(11, HealthState.Offline)).State);
+            Assert.Equal(AlertState.Pending, (await StepAsync(17, HealthState.Offline)).State);     // ForDuration met, cooldown (10 min after the resolve) not over
+            Assert.Equal(AlertState.Firing, (await StepAsync(20, HealthState.Offline)).State);
+        }
+
+        [Fact]
+        public async Task Silent_environment_raises_one_alert_and_a_fresh_service_resolves_it_Async()
+        {
+            LocalStack.RequireAvailable();
+            await using var database = await LocalStack.CreateDatabaseAsync();
+            var clock = new FixedClock(DateTimeOffset.UtcNow);
+            var rule = await AddRuleAsync(database, Down());
+            var evaluator = PlatformServices.Evaluator(database, clock);
+
+            async Task SeedAsync(bool fresh)
+            {
+                for (var i = 0; i < 30; i++) await SetAsync(database, clock.Now, $"svc{i}", "a", HealthState.Offline, clock.Now - TimeSpan.FromMinutes(6));
+                await SetAsync(database, clock.Now, "web", "b", HealthState.Offline, clock.Now - TimeSpan.FromMinutes(6));
+                await SetAsync(database, clock.Now, "ok", "b", HealthState.Healthy, clock.Now);
+                if (fresh) await SetAsync(database, clock.Now, "fresh", "a", HealthState.Healthy, clock.Now);
+            }
+
+            await SeedAsync(fresh: false);
+            await evaluator.EvaluateAsync(rule, Ct);
+            clock.Now += TimeSpan.FromMinutes(5);
+            await SeedAsync(fresh: false);
+            await evaluator.EvaluateAsync(rule, Ct);
+            await using (var db = database.Context())
+            {
+                var open = await db.Alerts.Where(a => a.State == AlertState.Firing).Select(a => a.SubjectKey).OrderBy(k => k).ToListAsync(Ct);
+                Assert.Equal(new[] { "service:*@a", "service:web@b" }, open);   // 30 services in a: one alert; b is unaffected
+                Assert.Equal(2, await db.Alerts.CountAsync(Ct));
+            }
+
+            clock.Now += TimeSpan.FromMinutes(1);
+            await SeedAsync(fresh: true);
+            await evaluator.EvaluateAsync(rule, Ct);
+            clock.Now += TimeSpan.FromMinutes(2);
+            await SeedAsync(fresh: true);
+            await evaluator.EvaluateAsync(rule, Ct);
+            await using var after = database.Context();
+            Assert.Equal(AlertState.Resolved, (await after.Alerts.SingleAsync(a => a.SubjectKey == "service:*@a", Ct)).State);
+        }
+
+        [Fact]
+        public async Task Upgrade_with_long_dead_services_is_quiet_and_a_retired_service_closes_its_alert_Async()
+        {
+            LocalStack.RequireAvailable();
+            await using var database = await LocalStack.CreateDatabaseAsync();
+            var clock = new FixedClock(DateTimeOffset.UtcNow);
+            var rule = await AddRuleAsync(database, Down());
+            var evaluator = PlatformServices.Evaluator(database, clock);
+            var web = clock.Now - TimeSpan.FromMinutes(6);
+
+            async Task SeedAsync()
+            {
+                await SetAsync(database, clock.Now, "ok", "prod", HealthState.Healthy, clock.Now);
+                await SetAsync(database, clock.Now, "dead3", "prod", HealthState.Offline, clock.Now - TimeSpan.FromDays(3));
+                await SetAsync(database, clock.Now, "dead13", "prod", HealthState.Offline, clock.Now - TimeSpan.FromDays(13));
+                await SetAsync(database, clock.Now, "web", "prod", HealthState.Offline, web);
+            }
+
+            await SeedAsync();
+            Assert.Equal(1, (await evaluator.EvaluateAsync(rule, Ct)).Opened);   // web only
+            clock.Now += TimeSpan.FromMinutes(5);
+            await SeedAsync();
+            await evaluator.EvaluateAsync(rule, Ct);
+
+            // The service passes a day Offline: the alert holds.
+            clock.Now += TimeSpan.FromDays(1);
+            await SeedAsync();
+            await evaluator.EvaluateAsync(rule, Ct);
+            await using (var db = database.Context())
+            {
+                var held = await db.Alerts.SingleAsync(Ct);
+                Assert.Equal((AlertState.Firing, true, "offline_over_1d"), (held.State, held.NoData, held.Evidence["held"]));
+            }
+
+            // Retired: its states are deleted, the alert reads 0 and closes after RecoveryDuration.
+            await using (var db = database.Context())
+            {
+                await db.Services.Where(s => s.Name == "web").ExecuteUpdateAsync(s => s.SetProperty(x => x.RetiredAt, clock.Now), Ct);
+                await db.HealthSnapshots.Where(h => db.Services.Any(s => s.Id == h.SubjectId && s.Name == "web")).ExecuteDeleteAsync(Ct);
+            }
+            await SetAsync(database, clock.Now, "ok", "prod", HealthState.Healthy, clock.Now);
+            await evaluator.EvaluateAsync(rule, Ct);
+            clock.Now += TimeSpan.FromMinutes(2);
+            await SetAsync(database, clock.Now, "ok", "prod", HealthState.Healthy, clock.Now);
+            await evaluator.EvaluateAsync(rule, Ct);
+            await using var after = database.Context();
+            Assert.Equal(AlertState.Resolved, (await after.Alerts.SingleAsync(Ct)).State);
+        }
+
+        [Fact]
+        public async Task Stale_health_holds_an_open_alert_Async()
+        {
+            LocalStack.RequireAvailable();
+            await using var database = await LocalStack.CreateDatabaseAsync();
+            var clock = new FixedClock(DateTimeOffset.UtcNow);
+            var rule = await AddRuleAsync(database, Down());
+            var evaluator = PlatformServices.Evaluator(database, clock);
+            var seededAt = clock.Now;
+            await SetAsync(database, seededAt, "web", "prod", HealthState.Offline, seededAt - TimeSpan.FromMinutes(6));
+            await SetAsync(database, seededAt, "ok", "prod", HealthState.Healthy, seededAt);
+            await evaluator.EvaluateAsync(rule, Ct);
+            clock.Now += TimeSpan.FromMinutes(5);
+            await SetAsync(database, clock.Now, "web", "prod", HealthState.Offline, seededAt - TimeSpan.FromMinutes(6));
+            await SetAsync(database, clock.Now, "ok", "prod", HealthState.Healthy, clock.Now);
+            await evaluator.EvaluateAsync(rule, Ct);
+
+            clock.Now += TimeSpan.FromMinutes(30);   // the health pass has not run since: nothing fires or resolves
+            await evaluator.EvaluateAsync(rule, Ct);
+
+            await using var db = database.Context();
+            var alert = await db.Alerts.SingleAsync(Ct);
+            Assert.Equal((AlertState.Firing, true, "health_stale"), (alert.State, alert.NoData, alert.Evidence["held"]));
+        }
+
+        [Fact]
+        public async Task Other_tenant_invisible_and_an_unknown_tenant_fails_Async()
+        {
+            LocalStack.RequireAvailable();
+            await using var database = await LocalStack.CreateDatabaseAsync();
+            var now = DateTimeOffset.UtcNow;
+            await using (var db = database.Context())
+            {
+                db.Tenants.Add(new PlatformTenant { Key = "other", DisplayName = "other" });
+                await db.SaveChangesAsync(Ct);
+            }
+            await SetAsync(database, now, "web", "prod", HealthState.Offline, now - TimeSpan.FromMinutes(6), tenant: "other");
+            await SetAsync(database, now, "mine", "prod", HealthState.Healthy, now);
+            var templates = Templates(database);
+            var window = new TelemetryWindow(LocalStack.TenantKey, now - Window, now, 1000);
+            var scope = RuleTemplates.Scope(Down());
+
+            Assert.Equal(new[] { "service:*@prod", "service:mine@prod" }, (await templates.ObserveServiceDownAsync(window, scope, Ct)).Select(o => o.SubjectKey).Order());
+            await Assert.ThrowsAsync<InvalidOperationException>(() => templates.ObserveServiceDownAsync(window with { TenantKey = "missing" }, scope, Ct));
+        }
+
+        [Fact]
+        public async Task A_health_pass_committing_during_reads_is_seen_whole_Async()
+        {
+            LocalStack.RequireAvailable();
+            await using var database = await LocalStack.CreateDatabaseAsync();
+            var now = DateTimeOffset.UtcNow;
+            for (var i = 0; i < 10; i++) await SetAsync(database, now, $"svc{i}", "prod", HealthState.Healthy, now);
+            var templates = Templates(database);
+            var scope = RuleTemplates.Scope(Down());
+            using var stop = new CancellationTokenSource();
+            var writer = Task.Run(async () =>
+            {
+                for (var state = HealthState.Offline; !stop.IsCancellationRequested; state = state == HealthState.Offline ? HealthState.Healthy : HealthState.Offline)
+                {
+                    await using var db = database.Context();
+                    await db.HealthSnapshots.ExecuteUpdateAsync(s => s.SetProperty(x => x.State, state).SetProperty(x => x.Since, now - TimeSpan.FromMinutes(6)), Ct);
+                }
+            }, Ct);
+
+            for (var i = 0; i < 40; i++)
+            {
+                var read = (await templates.ObserveServiceDownAsync(new TelemetryWindow(LocalStack.TenantKey, now - Window, now, 1000), scope, Ct))
+                    .Where(o => o.SubjectKey.StartsWith("service:svc", StringComparison.Ordinal)).Select(o => o.Detail!.TryGetValue("held", out var held) ? held : $"{o.Value}").Distinct().ToList();
+                Assert.True(read.Count == 1, $"a mix of states in one environment: {string.Join(",", read)}");   // never half of a pass
+            }
+            await stop.CancelAsync();
+            await writer;
+        }
+
+        [Fact]
+        public async Task Seeding_creates_the_rule_once_and_leaves_an_edited_or_disabled_one_Async()
+        {
+            LocalStack.RequireAvailable();
+            await using var database = await LocalStack.CreateDatabaseAsync();
+            var definitions = ShippedRules();
+            await using var services = PlatformServices.Build(database);
+
+            async Task<int> ProvisionAsync(IReadOnlyList<RuleDefinition> rules)
+            {
+                using var context = PlatformMessageContext.Begin("rules");
+                await using var scope = services.CreateAsyncScope();
+                return await scope.ServiceProvider.GetRequiredService<IMediator>().Send(new ProvisionRules(rules), Ct);
+            }
+
+            Assert.Equal(definitions.Count, await ProvisionAsync(definitions));
+            await using (var db = database.Context())
+            {
+                var rule = await db.Rules.SingleAsync(r => r.Key == "service-down", Ct);
+                Assert.Equal((RuleTemplate.ServiceDown, AlertSeverity.Critical, true, ManagedBy.Configuration), (rule.Template, rule.Severity, rule.Enabled, rule.ManagedBy));
+                rule.Enabled = false;   // an operator's disable, kept: the file's hash has not changed
+                await db.SaveChangesAsync(Ct);
+            }
+
+            Assert.Equal(0, await ProvisionAsync(definitions));   // a rerun is a no-op
+            await using var after = database.Context();
+            Assert.False((await after.Rules.SingleAsync(r => r.Key == "service-down", Ct)).Enabled);
+        }
+
+        // ─── helpers ───
+
+        private static RuleTemplates Templates(ScratchDatabase database)
+            => new(new ClickHouseTelemetrySource(Options.Create(new ClickHouseOptions { ConnectionString = LocalStack.ClickHouseReader })),
+                scopes: new ServiceCollection().AddDbContext<PlatformDbContext>(o => PlatformDbContext.Configure(o, database.ConnectionString)).BuildServiceProvider()
+                    .GetRequiredService<IServiceScopeFactory>());
+
+        /// <summary>The shipped rule's definition, with the file's own key.</summary>
+        private static RuleDefinition Down(Action<RuleDefinition>? configure = null)
+        {
+            var rule = new RuleDefinition { Key = "service-down", Name = "Service down", Template = RuleTemplate.ServiceDown, Severity = AlertSeverity.Critical, ForDuration = TimeSpan.FromMinutes(5) };
+            configure?.Invoke(rule);
+            Assert.Empty(rule.Validate());
+            return rule;
+        }
+
+        private static async Task<Rule> AddRuleAsync(ScratchDatabase database, RuleDefinition definition)
+        {
+            await using var db = database.Context();
+            var rule = new Rule
+            {
+                TenantId = (await db.Tenants.SingleAsync(Ct)).Id, Key = definition.Key, Name = definition.Name, Template = definition.Template,
+                Severity = definition.Severity, Definition = definition.ToJson(), DefinitionHash = definition.Hash(), LoadedAt = DateTimeOffset.UtcNow,
+            };
+            db.Rules.Add(rule);
+            await db.SaveChangesAsync(Ct);
+            return rule;
+        }
+
+        /// <summary>What a health pass leaves for one service in one environment: evaluated at <paramref name="evaluatedAt"/>, in <paramref name="state"/> since <paramref name="since"/>.</summary>
+        private static async Task SetAsync(ScratchDatabase database, DateTimeOffset evaluatedAt, string name, string environment, HealthState state, DateTimeOffset since,
+            string tenant = LocalStack.TenantKey)
+        {
+            await using var db = database.Context();
+            var tenantId = (await db.Tenants.SingleAsync(t => t.Key == tenant, Ct)).Id;
+            var service = await db.Services.SingleOrDefaultAsync(s => s.TenantId == tenantId && s.Name == name && s.Namespace == "", Ct)
+                ?? db.Services.Add(new Service { TenantId = tenantId, Namespace = "", Name = name, FirstSeen = evaluatedAt, LastSeen = evaluatedAt }).Entity;
+            var env = await db.Environments.SingleOrDefaultAsync(e => e.TenantId == tenantId && e.Key == environment, Ct)
+                ?? db.Environments.Add(new DeploymentEnvironment { TenantId = tenantId, Key = environment, Type = EnvironmentType.Other, FirstSeen = evaluatedAt, LastSeen = evaluatedAt }).Entity;
+            var snapshot = await db.HealthSnapshots.SingleOrDefaultAsync(h => h.SubjectId == service.Id && h.EnvironmentId == env.Id, Ct)
+                ?? db.HealthSnapshots.Add(new HealthSnapshot { TenantId = tenantId, SubjectType = HealthSubject.Service, SubjectId = service.Id, EnvironmentId = env.Id, PolicyVersion = "test" }).Entity;
+            (snapshot.State, snapshot.Since, snapshot.EvaluatedAt, snapshot.LastEvidenceAt) = (state, since, evaluatedAt, state == HealthState.Offline ? since : evaluatedAt);
+            (snapshot.EvidenceFrom, snapshot.EvidenceTo, snapshot.ReasonCodes) = (evaluatedAt - Window, evaluatedAt, state == HealthState.Offline ? ["no_telemetry"] : []);
+            await db.SaveChangesAsync(Ct);
+        }
+
+        private sealed class FixedClock(DateTimeOffset now) : TimeProvider
+        {
+            public DateTimeOffset Now { get; set; } = now;
+
+            public override DateTimeOffset GetUtcNow() => Now;
+        }
+    }
+}

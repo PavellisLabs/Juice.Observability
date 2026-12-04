@@ -1,7 +1,10 @@
 using Juice.Observability.Data;
 using Juice.Observability.Discovery;
 using Juice.Observability.Extensibility;
+using Juice.Observability.Health;
 using Juice.Observability.Signals;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using static Juice.Observability.Discovery.ClickHouseTelemetrySource;
 
 namespace Juice.Observability.Rules
@@ -23,7 +26,7 @@ namespace Juice.Observability.Rules
     /// </summary>
     public sealed partial class RuleTemplates(ClickHouseTelemetrySource clickHouse, SignalPacks? packs = null, IEnumerable<IRuleTemplate>? moduleTemplates = null,
         IEnumerable<IRuleThresholdProvider>? thresholdProviders = null, IEnumerable<ModuleRuleContribution>? contributions = null,
-        IEnumerable<ModuleAlertSourceDeclaration>? alertSources = null)
+        IEnumerable<ModuleAlertSourceDeclaration>? alertSources = null, IServiceScopeFactory? scopes = null, IOptions<HealthPolicy>? health = null)
     {
         private RuleTemplateRegistry? _registry;
 

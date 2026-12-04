@@ -54,7 +54,7 @@ namespace Juice.Observability.Rules
             };
         }
 
-        private sealed record Row(Func<double, string> Format, string Noun, Func<Facts, string> Clause, Func<Facts, string>? Resolves = null);
+        private sealed record Row(Func<double, string> Format, string Noun, Func<Facts, string> Clause, Func<Facts, string>? Resolves = null, Func<Facts, string>? Held = null);
 
         // One row per template. The clause says what the evaluator measured and ends with f.Side; Noun is what recovery waits on.
         private static readonly Dictionary<RuleTemplate, Row> Rows = new()
@@ -73,6 +73,16 @@ namespace Juice.Observability.Rules
                 f => (f.R == 0 ? "It resolves when a request arrives" : $"It resolves when more than {f.Show(f.R)} arrive in a window")
                     + (f.Rule.RecoveryDuration > TimeSpan.Zero ? $" and it stays so for {Span(f.Rule.RecoveryDuration)}" : "")
                     + ". Services with no traffic in the hour before aren't checked; past that, it is no data and the alert stays as it is"),
+            // The value is 1 (Offline) or 0, so the evaluation is a breach or a recovery, never the band; it is no data when health is held (ServiceDown in RuleTemplates).
+            [RuleTemplate.ServiceDown] = new(Count, "state", ServiceDownClause,
+                f => "It resolves when telemetry returns" + (f.Rule.RecoveryDuration > TimeSpan.Zero ? $" and stays for {Span(f.Rule.RecoveryDuration)}" : ""),
+                f => f.Detail("held") switch
+                {
+                    "health_stale" => $"Health was not evaluated in the last {f.Window}: the alert keeps its state.",
+                    "environment_silent" => $"Every service in {f.Detail("environment")} is silent: see the environment alert.",
+                    "offline_over_1d" => $"{f.Subject} has been Offline for more than {Span(RuleTemplates.StaleOffline)}: no new alert opens for it, and an open one keeps its state.",
+                    _ => $"No health state was found for {f.Subject}: the alert keeps its state.",
+                }),
             [RuleTemplate.IntegrationHealth] = new(Count, "", f => $"{f.Detail("instance", "An integration instance")} ({f.Detail("plugin", "plugin")}) failed "
                 + $"{f.Detail("consecutiveFailures", "N")} checks in a row: {Cut(f.Detail("failure", "the failure"), 200)}", _ => "It resolves at its next successful check"),
         };
@@ -92,7 +102,7 @@ namespace Juice.Observability.Rules
             var timed = f.Phase == Condition.Breach && rule.Template != RuleTemplate.IntegrationHealth;
             var source = f.Detail("thresholdSource") is { Length: > 0 } s ? $" (threshold from {s})" : "";
             var why = f.Phase == Condition.NoData
-                ? $"The last evaluation had no usable data (no value or threshold{(rule.UsesSamples ? $", or fewer than {rule.MinimumSamples} samples" : "")}): the alert keeps its state. No data is never read as zero."
+                ? row.Held?.Invoke(f) ?? $"The last evaluation had no usable data (no value or threshold{(rule.UsesSamples ? $", or fewer than {rule.MinimumSamples} samples" : "")}): the alert keeps its state. No data is never read as zero."
                 : state == AlertState.Pending && timed ? $"{row.Clause(f)}{source}. It fires if this lasts {Span(rule.ForDuration)}."
                 : $"{row.Clause(f)}{source}{(timed ? $", for {Span(rule.ForDuration)}" : "")}.";
             var resolves = row.Resolves is { } own ? own(f) + "."
@@ -103,6 +113,21 @@ namespace Juice.Observability.Rules
                 resolves = fired && rule.Cooldown > TimeSpan.Zero ? $"A new alert can't fire until {Span(rule.Cooldown)} after it resolved." : "It has resolved.";
             }
             return new(why, resolves);
+        }
+
+        private static string ServiceDownClause(Facts f)
+        {
+            var environment = f.Detail("environment", "its environment");
+            var last = DateTimeOffset.TryParse(f.Detail("lastEvidence"), Invariant, DateTimeStyles.None, out var at) ? $" since {at.UtcDateTime.ToString("yyyy-MM-dd HH:mm", Invariant)} UTC" : "";
+            if (f.Detail("scope") == "environment")
+            {
+                return f.Phase == Condition.Breach
+                    ? $"No service in {environment} has sent telemetry{last} ({f.Detail("services", "N")} Offline; the services or the telemetry pipeline (Collector, ClickHouse) are down, "
+                        + "and alerts for single services there are held)"
+                    : $"A service in {environment} has sent telemetry";
+            }
+            var grace = TimeSpan.TryParse(f.Detail("grace"), Invariant, out var span) ? $" (grace {Span(span)})" : "";
+            return f.Phase == Condition.Breach ? $"{f.Subject} is Offline: no telemetry{last}{grace}" : $"{f.Subject} is {f.Detail("state", "not Offline")}";
         }
 
         private static string MetricClause(Facts f)
