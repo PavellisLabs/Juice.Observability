@@ -84,7 +84,7 @@ This stack is for trying the product only: its credentials are fixed and public,
 
 **Already using the .NET SDK or Juice?** Add `OpenTelemetry.Extensions.Hosting` with the OTLP exporter (the env block above configures it), and
 `Juice.OpenTelemetry`'s `AddJuiceInstrumentation()` and `AddJuiceOpenTelemetry()` for mediator and outbox spans and metrics. See Juice core's
-[`samples/Juice.Samples.Observability`](https://github.com/creatorflow-io/juice/tree/main/samples/Juice.Samples.Observability), which you run unchanged with the env block.
+[`samples/Juice.Samples.Observability`](https://github.com/PavellisLabs/Juice/tree/master/samples/Juice.Samples.Observability), which you run unchanged with the env block.
 It appears as `juice-observability-sample`, because its code sets the service name.
 
 What your telemetry needs ([the full list](docs/telemetry-requirements.md)):
