@@ -96,6 +96,21 @@ namespace Juice.Observability.Tests
         }
 
         [Fact]
+        public async Task An_explanation_adds_one_Why_line_to_email_and_inbox_and_leaves_the_webhook_body_unchanged()
+        {
+            var (rule, alert, transition) = Alert();
+            var id = Guid.CreateVersion7();
+            var legacy = NotificationPlan.Payload(id, NotificationPlan.Firing, "t", rule, alert, transition, null);
+            var node = JsonNode.Parse(legacy)!;
+            node["alert"]!["explanation"] = "It failed <b>5 %</b>.\u0007\r\nBcc: x";
+            var explained = node.ToJsonString();
+
+            Assert.Equal(WithoutId(legacy, id), await RenderAsync(DefaultTemplates.Webhook, explained));
+            Assert.Contains("\n  Reason: error rate 25% over 5%\n  Why: It failed <b>5 %</b>.   Bcc: x",(await RenderAsync(DefaultTemplates.Email, explained)).ReplaceLineEndings("\n"));
+            Assert.Contains("Reason: error rate 25% over 5%\nWhy: It failed <b>5 %</b>.   Bcc: x\nValue: 0.25", (await RenderAsync(DefaultTemplates.Inbox, explained)).ReplaceLineEndings("\n"));
+        }
+
+        [Fact]
         public void Every_template_passes_the_sandbox_check()
         {
             foreach (var (channel, body) in DefaultTemplates.ByChannel)

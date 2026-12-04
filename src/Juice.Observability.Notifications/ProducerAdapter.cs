@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Juice.Notifications;
 using Juice.Observability.Data;
+using Juice.Observability.Rules;
 using Juice.Observability.Rules.Notifications;
 using Juice.Observability.Discovery;
 using Juice.Observability.Extensibility;
@@ -275,7 +276,7 @@ namespace Juice.Observability.Notifications
                 // When it fired: the escalation's first step is timed from it, so a firing sent late (held under a silence) still gets it on time.
                 OccurredAt = transition.At,
                 Labels = labels,
-                Data = WithoutId(NotificationPlan.Payload(Guid.Empty, NotificationPlan.Firing, platform.Value.TenantKey, rule, alert, transition, null)),
+                Data = Explained(WithoutId(NotificationPlan.Payload(Guid.Empty, NotificationPlan.Firing, platform.Value.TenantKey, rule, alert, transition, null)), rule, alert, transition),
                 Links = Link($"alerts/{alert.Id}"),
             };
         }
@@ -287,7 +288,7 @@ namespace Juice.Observability.Notifications
             return new NotificationToSend(ObservabilityTypes.AlertResolved, TransitionKey(transition.Id))
             {
                 Labels = labels,
-                Data = WithoutId(NotificationPlan.Payload(Guid.Empty, NotificationPlan.Resolved, platform.Value.TenantKey, rule, alert, transition, null)),
+                Data = Explained(WithoutId(NotificationPlan.Payload(Guid.Empty, NotificationPlan.Resolved, platform.Value.TenantKey, rule, alert, transition, null)), rule, alert, transition),
                 Links = Link($"alerts/{alert.Id}"),
             };
         }
@@ -388,6 +389,18 @@ namespace Juice.Observability.Notifications
             var json = JsonNode.Parse(payload)!.AsObject();
             json.Remove("id");
             return JsonSerializer.SerializeToElement(json);
+        }
+
+        /// <summary>
+        /// Adds <c>alert.explanation</c> for the templates that read it (email, inbox). The webhook template names its fields one by one, so its body is
+        /// unchanged. Read here, at dispatch, so <c>alert.Evidence</c> is the evaluation that raised the transition.
+        /// </summary>
+        private static JsonElement Explained(JsonElement data, Rule rule, Alert alert, AlertTransition transition)
+        {
+            var node = JsonNode.Parse(data.GetRawText())!.AsObject();
+            var explanation = AlertExplainer.Explain(RuleDefinition.FromJson(rule.Definition), alert.Evidence, transition.ToState, alert.SubjectKey);
+            node["alert"]!["explanation"] = $"{explanation.Why} {explanation.Resolves}";
+            return JsonSerializer.SerializeToElement(node);
         }
 
         private static string? Bounded(string? value, int max) => value is { Length: > 0 } ? value.Length > max ? value[..max] : value : null;

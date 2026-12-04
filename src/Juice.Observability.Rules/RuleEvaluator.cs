@@ -206,7 +206,7 @@ namespace Juice.Observability.Rules
         }
 
         /// <summary>The evidence reference (requirements §8): enough to repeat the query and see the same numbers.</summary>
-        private static Dictionary<string, string> Evidence(RuleDefinition rule, DateTimeOffset from, DateTimeOffset to,
+        internal static Dictionary<string, string> Evidence(RuleDefinition rule, DateTimeOffset from, DateTimeOffset to,
             RuleObservation? observation, Condition condition, RuleThreshold? threshold)
         {
             var evidence = new Dictionary<string, string>
