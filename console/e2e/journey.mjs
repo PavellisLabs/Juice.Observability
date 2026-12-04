@@ -140,6 +140,16 @@ await step('alert-related', async () => {
   await page.click('[data-testid=alert-related] >> text=Open the timeline');
   await page.waitForSelector(`[data-testid=timeline] >> text=${summary}`, { timeout: 20000 });
 });
+await step('alert-why', async () => {
+  // The alert says why it fired and when it resolves; the Rules page says the same rule's condition.
+  await page.goto(`${base}/alerts?env=production`);
+  await page.click('text=service-error-rate >> nth=0');
+  await page.waitForURL(/\/alerts\/[0-9a-f-]{36}/);
+  await page.getByTestId('alert-why').filter({ hasText: 'requests' }).waitFor({ timeout: 20000 });
+  await page.getByTestId('alert-resolves').filter({ hasText: 'resolves' }).waitFor();
+  await page.goto(`${base}/rules`);
+  await page.getByTestId('rule-condition-service-error-rate').waitFor({ timeout: 20000 });
+});
 
 console.log('\nPROBLEMS:\n' + (problems.length ? [...new Set(problems)].join('\n') : 'none'));
 await browser.close();
