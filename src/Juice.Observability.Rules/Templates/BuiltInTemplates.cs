@@ -46,6 +46,9 @@ namespace Juice.Observability.Rules
                 (q, r, w, s, ct) => q.ObserveCpuAsync(w, s, ct), Ratio),
             new Adapter(queries, new(nameof(RuleTemplate.HostDisk), "Host disk", TemplateSubjectKind.Host, ThresholdUnit: "ratio"),
                 (q, r, w, s, ct) => q.ObserveDiskAsync(w, s, ct), Ratio),
+            new Adapter(queries, new(nameof(RuleTemplate.ServiceDown), "Service down", TemplateSubjectKind.Service, ThresholdUnit: "offline"),
+                (q, r, w, s, ct) => q.ObserveServiceDownAsync(w, s, ct),
+                r => r.Threshold != 0 || r.Recovery != 0 ? ["service down thresholds are 0; set ForDuration"] : []),
         ];
 
         private static IEnumerable<string> Ratio(RuleDefinition r)

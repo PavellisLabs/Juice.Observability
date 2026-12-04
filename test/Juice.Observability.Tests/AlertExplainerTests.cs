@@ -63,7 +63,8 @@ namespace Juice.Observability.Tests
         [Fact]
         public void Sentence_side_matches_Classify()
         {
-            foreach (var (rule, name) in Templates.Where(t => t is not RuleTemplate.IntegrationHealth).Select(t => (RuleOf(t), t.ToString()))
+            // IntegrationHealth has no threshold and ServiceDown's are 0 and 0 (a value of 1 or 0): neither says "above" or "at or below".
+            foreach (var (rule, name) in Templates.Where(t => t is not (RuleTemplate.IntegrationHealth or RuleTemplate.ServiceDown)).Select(t => (RuleOf(t), t.ToString()))
                 .Append((RuleOf(RuleTemplate.MetricThreshold, below: true), "MetricThreshold below")))
             {
                 var fixedThreshold = RuleThresholds.Fixed(rule);
@@ -139,6 +140,61 @@ namespace Juice.Observability.Tests
             Assert.Equal("It has resolved.", AlertExplainer.Explain(rule, EvidenceOf(rule), AlertState.Resolved, Subject, fired: false).Resolves);
             var host = RuleOf(RuleTemplate.HostCpu);
             Assert.DoesNotContain("samples", Explain(host, EvidenceOf(host, null, 0, Condition.NoData)).Why);
+        }
+
+        // What ServiceDown can produce: a breach (Offline, or the environment's), a recovery (any other state, retired), no data when health is held. Never the band.
+        private static readonly DateTimeOffset DownAt = new(2026, 12, 4, 10, 20, 0, TimeSpan.Zero);
+
+        private static (RuleDefinition Rule, Dictionary<string, string> Detail) Down(string subject, string env, HealthState state, params HealthState[] others)
+        {
+            var rule = RuleOf(RuleTemplate.ServiceDown);
+            (rule.Threshold, rule.RecoveryThreshold) = (0, 0);
+            var last = new DateTimeOffset(2026, 12, 4, 10, 10, 0, TimeSpan.Zero);
+            var states = new[] { new RuleTemplates.ServiceHealth("", subject, env, state, last + TimeSpan.FromMinutes(5), state == HealthState.Offline ? last : DownAt, DownAt, []) }
+                .Concat(others.Select((o, i) => new RuleTemplates.ServiceHealth("", $"other{i}", env, o, DownAt, DownAt, DownAt, []))).ToArray();
+            var observed = RuleTemplates.ServiceDown(DownAt, TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(5), states, []);
+            return (rule, observed.Single(o => o.ServiceName == subject).Detail!.ToDictionary(d => d.Key, d => d.Value));
+        }
+
+        [Fact]
+        public void ServiceDown_owner_example_and_its_environment_variant()
+        {
+            var (rule, detail) = Down(Subject, "prod", HealthState.Offline, HealthState.Healthy);
+
+            var offline = AlertExplainer.Explain(rule, EvidenceOf(rule, 1, 1, detail: detail), AlertState.Firing, Subject);
+
+            Assert.Equal("hd-contents-demo is Offline: no telemetry since 2026-12-04 10:10 UTC (grace 5 min), for 5 min.", offline.Why);
+            Assert.Equal("It resolves when telemetry returns and stays for 2 min.", offline.Resolves);
+            Assert.EndsWith("It fires if this lasts 5 min.", AlertExplainer.Explain(rule, EvidenceOf(rule, 1, 1, detail: detail), AlertState.Pending, Subject).Why);
+
+            var environment = RuleTemplates.ServiceDown(DownAt, TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(5),
+                [new("", Subject, "prod", HealthState.Offline, DownAt, DownAt - TimeSpan.FromMinutes(10), DownAt, [])], []).Single(o => o.ServiceName == "*").Detail!;
+            Assert.Equal("No service in prod has sent telemetry since 2026-12-04 10:10 UTC (1 Offline; the services or the telemetry pipeline (Collector, ClickHouse) are down, "
+                + "and alerts for single services there are held), for 5 min.", AlertExplainer.Explain(rule, EvidenceOf(rule, 1, 1, detail: environment.ToDictionary(d => d.Key, d => d.Value)), AlertState.Firing, "service:*@prod").Why);
+        }
+
+        [Fact]
+        public void ServiceDown_recovery_and_held_variants_say_what_happened()
+        {
+            var (rule, healthy) = Down(Subject, "prod", HealthState.Healthy);
+            Assert.Equal("hd-contents-demo is Healthy.", AlertExplainer.Explain(rule, EvidenceOf(rule, 0, 1, Condition.Recovered, healthy), AlertState.Firing, Subject).Why);
+
+            string Held(string reason) => AlertExplainer.Explain(rule, EvidenceOf(rule, null, 1, Condition.NoData, new() { ["held"] = reason, ["environment"] = "prod" }), AlertState.Firing, Subject).Why;
+            Assert.Equal("Health was not evaluated in the last 10 min: the alert keeps its state.", Held("health_stale"));
+            Assert.Equal("Every service in prod is silent: see the environment alert.", Held("environment_silent"));
+            Assert.Equal("hd-contents-demo has been Offline for more than 1 d: no new alert opens for it, and an open one keeps its state.", Held("offline_over_1d"));
+            Assert.Equal("No health state was found for hd-contents-demo: the alert keeps its state.", Explain(rule, EvidenceOf(rule, null, 1, Condition.NoData)).Why);
+        }
+
+        [Fact]
+        public void ServiceDown_names_are_one_line_text()
+        {
+            var (rule, detail) = Down(Subject, "prod", HealthState.Offline, HealthState.Healthy);
+
+            var why = AlertExplainer.Explain(rule, EvidenceOf(rule, 1, 1, detail: detail), AlertState.Firing, "a<b>\u0007\r\nx").Why;
+
+            Assert.StartsWith("a<b>   x is Offline: no telemetry since", why);
+            Assert.DoesNotContain(why, char.IsControl);
         }
 
         [Fact]

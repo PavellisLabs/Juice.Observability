@@ -57,6 +57,14 @@
         "ForDuration": "00:05:00"
       },
       {
+        "Key": "service-down",
+        "Name": "Service down",
+        "Template": "ServiceDown",
+        "Severity": "Critical",
+        "Threshold": 0,
+        "ForDuration": "00:05:00"
+      },
+      {
         "Key": "host-memory",
         "Name": "Host memory above 95 %",
         "Template": "HostMemory",

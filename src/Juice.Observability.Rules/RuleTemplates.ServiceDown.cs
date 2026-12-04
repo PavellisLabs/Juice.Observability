@@ -1,0 +1,103 @@
+using System.Globalization;
+using Juice.Observability.Data;
+using Juice.Observability.Discovery;
+using Juice.Observability.Health;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Juice.Observability.Rules
+{
+    /// <summary>
+    /// ServiceDown: one observation per service and environment, read from the health states in PostgreSQL (no ClickHouse query). Value 1 is a service
+    /// that is Offline; a state that is not current, a whole environment that is silent, or a service Offline for more than <see cref="StaleOffline"/>
+    /// is no data, so a pipeline outage raises one alert per environment, not a Critical per service, and an old Offline service opens nothing.
+    /// </summary>
+    public sealed partial class RuleTemplates
+    {
+        /// <summary>A service Offline for longer than this opens no new alert (a constant, not an option).</summary>
+        internal static readonly TimeSpan StaleOffline = TimeSpan.FromDays(1);
+
+        internal sealed record ServiceHealth(string Namespace, string Name, string Environment, HealthState State, DateTimeOffset Since,
+            DateTimeOffset? LastEvidenceAt, DateTimeOffset EvaluatedAt, string[] ReasonCodes);
+
+        internal async Task<IReadOnlyList<RuleObservation>> ObserveServiceDownAsync(TelemetryWindow window, Dictionary<string, object> scope, CancellationToken cancellationToken)
+        {
+            if (scopes is null) throw new InvalidOperationException("ServiceDown reads the platform database; this RuleTemplates has no scope factory");
+            var (svc, ns, env) = ((string)scope["svc"], (string)scope["ns"], (string)scope["env"]);
+            await using var read = scopes.CreateAsyncScope();
+            var db = read.ServiceProvider.GetRequiredService<PlatformDbContext>();
+            var tenantId = await db.Tenants.AsNoTracking().Where(t => t.Key == window.TenantKey).Select(t => t.Id).SingleAsync(cancellationToken);
+
+            // One statement, so a health pass committing meanwhile is seen whole or not at all. A retired service's states are deleted by the pass.
+            var states = await (from h in db.HealthSnapshots.AsNoTracking()
+                                join s in db.Services.AsNoTracking() on h.SubjectId equals s.Id
+                                join e in db.Environments.AsNoTracking() on h.EnvironmentId equals e.Id
+                                where h.TenantId == tenantId && s.TenantId == tenantId && e.TenantId == tenantId && h.SubjectType == HealthSubject.Service
+                                    && s.RetiredAt == null && (env == "" || e.Key == env)
+                                orderby s.Namespace, s.Name, e.Key
+                                select new ServiceHealth(s.Namespace, s.Name, e.Key, h.State, h.Since, h.LastEvidenceAt, h.EvaluatedAt, h.ReasonCodes))
+                .Take(window.Limit).ToListAsync(cancellationToken);
+            // A service retired while its alert is open has no state left to read: it reads 0 so the alert closes.
+            var retired = await (from a in db.Alerts.AsNoTracking()
+                                 join s in db.Services.AsNoTracking() on a.SubjectId equals s.Id
+                                 join e in db.Environments.AsNoTracking() on a.EnvironmentId equals e.Id
+                                 where a.TenantId == tenantId && a.State != AlertState.Resolved && a.SubjectType == HealthSubject.Service && s.RetiredAt != null
+                                 select new { s.Namespace, s.Name, Environment = e.Key }).Distinct().Take(window.Limit).ToListAsync(cancellationToken);
+
+            return ServiceDown(window.To, window.To - window.From, (health?.Value ?? new HealthPolicy()).FreshnessGrace, states,
+                [.. retired.Select(r => (r.Namespace, r.Name, r.Environment))], svc, ns);
+        }
+
+        /// <summary>
+        /// The environment's states are all read whatever the rule's service: whether it is silent doesn't depend on which service the rule watches.
+        /// A rule scoped to a service reports that service only, and the environment's own alert is the unscoped rule's.
+        /// </summary>
+        internal static IReadOnlyList<RuleObservation> ServiceDown(DateTimeOffset at, TimeSpan window, TimeSpan grace, IReadOnlyList<ServiceHealth> states,
+            IReadOnlyList<(string Namespace, string Name, string Environment)> retired, string svc = "", string ns = "")
+        {
+            string Stamp(DateTimeOffset? t) => t?.ToString("O", CultureInfo.InvariantCulture) ?? "";
+            RuleObservation Of(string ns, string name, string env, double? value, Dictionary<string, string> detail)
+                => new(ServiceSubjectKey(ns, name, env), HealthSubject.Service, ns, name, env, "", value, 1) { Detail = detail };
+
+            // Health that wasn't evaluated in the window says nothing: everything is held.
+            var held = states.Any(s => s.EvaluatedAt < at - window) ? "health_stale" : null;
+            Dictionary<string, string> Held(string reason, string env) => new() { ["held"] = reason, ["environment"] = env };
+            double? Value(double v) => held is null ? v : null;
+
+            var result = new List<RuleObservation>();
+            foreach (var (gone, name, env) in retired)
+            {
+                result.Add(Of(gone, name, env, Value(0), held is null ? new() { ["state"] = "retired" } : Held(held, env)));
+            }
+            foreach (var environment in states.GroupBy(s => s.Environment))
+            {
+                var recentlyOffline = environment.Where(s => s.State == HealthState.Offline && s.Since >= at - StaleOffline).ToList();
+                // No service of the environment has telemetry: the services or our pipeline are down, which these alerts can't tell apart.
+                var silent = recentlyOffline.Count > 0 && !environment.Any(s => s.State is HealthState.Healthy or HealthState.Degraded or HealthState.Unhealthy or HealthState.Critical);
+                foreach (var s in environment.Where(s => svc == "" || (s.Name == svc && s.Namespace == ns)))
+                {
+                    var detail = new Dictionary<string, string> { ["state"] = s.State.ToString() };
+                    if (s.State != HealthState.Offline) result.Add(Of(s.Namespace, s.Name, s.Environment, Value(0), held is null ? detail : Held(held, s.Environment)));
+                    else if (s.Since < at - StaleOffline) result.Add(Of(s.Namespace, s.Name, s.Environment, null, Held("offline_over_1d", s.Environment)));
+                    else if (silent || held is not null) result.Add(Of(s.Namespace, s.Name, s.Environment, null, Held(held ?? "environment_silent", s.Environment)));
+                    else
+                    {
+                        detail["offlineSince"] = Stamp(s.Since);
+                        detail["lastEvidence"] = Stamp(s.LastEvidenceAt);
+                        detail["grace"] = grace.ToString("c", CultureInfo.InvariantCulture);
+                        detail["reasons"] = string.Join(", ", s.ReasonCodes);
+                        result.Add(Of(s.Namespace, s.Name, s.Environment, 1, detail));
+                    }
+                }
+                if (svc != "") continue;
+                // Always observed, so the environment's alert resolves when a service has telemetry again.
+                var envDetail = held is null
+                    ? new Dictionary<string, string> { ["scope"] = "environment", ["environment"] = environment.Key, ["services"] = recentlyOffline.Count.ToString(CultureInfo.InvariantCulture),
+                        ["lastEvidence"] = Stamp(recentlyOffline.Max(s => s.LastEvidenceAt)), ["grace"] = grace.ToString("c", CultureInfo.InvariantCulture) }
+                    : Held(held, environment.Key);
+                result.Add(Of("", "*", environment.Key, Value(silent ? 1 : 0), envDetail));
+            }
+            return result;
+        }
+    }
+}

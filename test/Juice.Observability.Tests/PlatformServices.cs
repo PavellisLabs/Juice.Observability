@@ -32,7 +32,8 @@ namespace Juice.Observability.Tests
             services.AddSingleton(clock ?? TimeProvider.System);
             services.AddSingleton(Options.Create(new PlatformOptions { TenantKey = LocalStack.TenantKey }));
             services.AddSingleton(Options.Create(rules ?? new RulesOptions()));
-            services.AddSingleton(new RuleTemplates(new ClickHouseTelemetrySource(Options.Create(new ClickHouseOptions { ConnectionString = LocalStack.ClickHouseReader }))));
+            services.AddSingleton(sp => new RuleTemplates(new ClickHouseTelemetrySource(Options.Create(new ClickHouseOptions { ConnectionString = LocalStack.ClickHouseReader })),
+                scopes: sp.GetRequiredService<IServiceScopeFactory>()));
             services.AddSingleton<RuleEvaluator>();
             services.AddPlatformMessaging();
             services.AddMessaging().AddLocalConsumer(consumer => consumer.Subscribe<AlertTransitionedIntegrationEvent, AlertTransitionedConsumer>());
