@@ -1,0 +1,158 @@
+import { TestBed } from '@angular/core/testing';
+import { Router, provideRouter } from '@angular/router';
+import { provideNoopAnimations } from '@angular/platform-browser/animations';
+import { EMPTY, of } from 'rxjs';
+import { describe, expect, it, vi } from 'vitest';
+import { ApiService, OBSERVABILITY_OPTIONS } from '@juice-js/observability';
+import { Span } from '../../projects/juice-js/observability/src/lib/core/models';
+import { TracePage, deepestFailed, spanTarget } from '../../projects/juice-js/observability/src/lib/pages/trace.page';
+
+const span = (spanId: string, parentSpanId: string | null, over: Partial<Span> = {}): Span => ({
+  spanId, parentSpanId, serviceId: null, service: 'shop', environment: null, instance: null, host: null, name: spanId, kind: 'Server', startedAt: '2026-11-30T10:00:00.000Z',
+  durationMs: 5, status: 'Ok', statusMessage: null, scope: null, scopeVersion: null, attributes: {}, events: [], links: [], target: null, instanceId: null, ...over,
+});
+const at = (ms: number) => new Date(Date.parse('2026-11-30T10:00:00.000Z') + ms).toISOString();
+const bad = (id: string, parent: string | null, ms = 0) => span(id, parent, { status: 'Error', startedAt: at(ms) });
+const client = (attributes: Record<string, string>, over: Partial<Span> = {}) => span('c', 'r', { kind: 'Client', name: 'POST', attributes, ...over });
+
+describe('deepestFailed', () => {
+  it('takes the deepest failed span of a chain, not the first or the last', () => {
+    expect(deepestFailed([bad('r', null), bad('a', 'r'), bad('b', 'a'), span('ok', 'b', { startedAt: at(9) })])!.spanId).toBe('b');
+  });
+  it('breaks a tie by the earliest start', () => {
+    expect(deepestFailed([span('r', null), bad('late', 'r', 20), bad('early', 'r', 10)])!.spanId).toBe('early');
+  });
+  it('treats a span whose parent is missing as a root', () => {
+    expect(deepestFailed([bad('r', null), bad('x', 'gone'), bad('y', 'r')])!.spanId).toBe('y');
+  });
+  it('is null when nothing failed', () => { expect(deepestFailed([span('r', null), span('a', 'r')])).toBeNull(); });
+});
+
+describe('spanTarget', () => {
+  it('names the rpc service and method', () => {
+    expect(spanTarget(client({ 'rpc.service': 'grpc.Instances', 'rpc.method': 'FindInstance' }))).toBe('grpc.Instances/FindInstance');
+  });
+  it('shows the host and path of the url, lowercased and without the default port, query or user info', () => {
+    expect(spanTarget(client({ 'url.full': 'HTTPS://Grpc-Api.Example:443/api.Instances/FindInstance?token=abc' }))).toBe('grpc-api.example/api.Instances/FindInstance');
+    expect(spanTarget(client({ 'url.full': 'https://u:p@h:8443/x/#frag' }))).toBe('h:8443/x/');
+    expect(spanTarget(client({ 'http.url': 'http://old.example/legacy' }))).toBe('old.example/legacy');
+  });
+  it('falls back to server.address when the url does not parse, and is null with nothing to show', () => {
+    expect(spanTarget(client({ 'url.full': 'not a url', 'server.address': 'payments' }))).toBe('payments');
+    expect(spanTarget(client({}))).toBeNull();
+  });
+  it('names only a client or producer span called by a bare http method', () => {
+    expect(spanTarget(client({ 'server.address': 'a' }, { name: 'GET /orders' }))).toBeNull();
+    expect(spanTarget(client({ 'server.address': 'a' }, { kind: 'Server' }))).toBeNull();
+    expect(spanTarget(client({ 'server.address': 'a' }, { kind: 'Producer' }))).toBe('a');
+  });
+  it('cuts a long path and leaves markup as text', () => {
+    const t = spanTarget(client({ 'url.full': 'https://h/' + 'p'.repeat(300) }))!;
+    expect(t.length).toBe(201);
+    expect(t.endsWith('…')).toBe(true);
+    expect(spanTarget(client({ 'rpc.service': '<script>x</script>' }))).toBe('<script>x</script>');
+  });
+});
+
+describe('the trace page points at the cause', () => {
+  // r (error) > a (ok) > f1 (error, deepest); r > b (error, shallow); r > p > q (ok): no failure below it.
+  const spans = [
+    span('r', null, { status: 'Error' }), span('a', 'r', { startedAt: at(1) }), bad('f1', 'a', 2), bad('b', 'r', 3),
+    span('p', 'r', { startedAt: at(4) }), span('q', 'p', { startedAt: at(5) }),
+    client({ 'url.full': 'https://card.demo:8443/svc/Do?token=secret' }, { parentSpanId: 'q', startedAt: at(6) }),
+  ];
+
+  function open(opts: { span?: string; traceId?: string } = {}) {
+    const fake = new Proxy({ tenant$: EMPTY, tenantKnown: () => false } as Record<string, unknown>, {
+      get: (t, name: string) => name in t ? t[name] : name === 'trace' ? (id: string) => of({ traceId: id, truncated: false, spans }) : () => EMPTY,
+    });
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [provideRouter([{ path: '**', children: [] }]), provideNoopAnimations(), { provide: ApiService, useValue: fake },
+      { provide: OBSERVABILITY_OPTIONS, useValue: { apiBase: '', basePath: '/', notificationsLink: null } }] });
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const f = TestBed.createComponent(TracePage);
+    f.componentRef.setInput('traceId', opts.traceId ?? 'aa'.repeat(16));
+    if (opts.span) f.componentRef.setInput('span', opts.span);
+    return { f, navigate, el: f.nativeElement as HTMLElement };
+  }
+  const flush = async (f: { detectChanges(): void; whenStable(): Promise<unknown> }) => { for (let i = 0; i < 3; i++) { f.detectChanges(); await f.whenStable(); } };
+  const row = (el: HTMLElement, id: string) => el.querySelector<HTMLElement>(`.jc-wf-row[data-span-id="${id}"]`)!;
+  const selected = (navigate: ReturnType<typeof open>['navigate']) => navigate.mock.calls.map(c => (c[1] as { queryParams: { span: string | null } }).queryParams.span);
+
+  it('marks the ancestors of every failed span, and "error paths only" keeps exactly that set', async () => {
+    const { f, el } = open();
+    await flush(f);
+    const marked = (e: HTMLElement) => Array.from(e.querySelectorAll('.jc-wf-path')).map(r => (r as HTMLElement).dataset['spanId']);
+    expect(marked(el).sort()).toEqual(['a', 'r']);
+    expect(row(el, 'a').textContent).toContain('(leads to a failure)');
+    expect(row(el, 'q').textContent).not.toContain('leads to a failure');
+    Array.from(el.querySelectorAll('button')).find(b => b.textContent!.includes('Error paths only'))!.click();
+    await flush(f);
+    expect(Array.from(el.querySelectorAll<HTMLElement>('.jc-wf-row')).map(r => r.dataset['spanId']).sort()).toEqual(['a', 'b', 'f1', 'r']);
+  });
+
+  it('gives the rows their tree attributes', async () => {
+    const { f, el } = open({ span: 'p' });
+    await flush(f);
+    expect(row(el, 'r').getAttribute('aria-level')).toBe('1');
+    expect(row(el, 'f1').getAttribute('aria-level')).toBe('3');
+    expect(row(el, 'r').getAttribute('aria-expanded')).toBe('true');
+    expect(row(el, 'f1').hasAttribute('aria-expanded')).toBe(false);
+    expect(row(el, 'p').getAttribute('aria-selected')).toBe('true');
+    expect(row(el, 'q').getAttribute('aria-selected')).toBe('false');
+    row(el, 'r').querySelector<HTMLButtonElement>('.jc-wf-toggle')!.click();
+    await flush(f);
+    expect(row(el, 'r').getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('opens on the deepest failed span once: Close keeps it closed, a new trace selects again', async () => {
+    const { f, navigate } = open();
+    await flush(f);
+    expect(selected(navigate)).toEqual(['f1']);
+    f.componentRef.setInput('span', 'f1');
+    await flush(f);
+    (f.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('button[aria-label="Close"]')!.click();
+    f.componentRef.setInput('span', undefined);
+    await flush(f);
+    expect(selected(navigate)).toEqual(['f1', null]);
+    f.componentRef.setInput('traceId', 'bb'.repeat(16));
+    await flush(f);
+    expect(selected(navigate)).toEqual(['f1', null, 'f1']);
+  });
+
+  it('keeps a span chosen by the link', async () => {
+    const { f, navigate } = open({ span: 'q' });
+    await flush(f);
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('the failed badge is a button that selects the deepest failure and focuses its row, opening collapsed branches', async () => {
+    const { f, navigate, el } = open({ span: 'q' });
+    await flush(f);
+    row(el, 'r').querySelector<HTMLButtonElement>('.jc-wf-toggle')!.click();
+    await flush(f);
+    expect(row(el, 'f1')).toBeNull();
+    const badge = el.querySelector<HTMLButtonElement>('[data-testid="trace-failed"]')!;
+    expect(badge.tagName).toBe('BUTTON');
+    expect(badge.textContent!.trim()).toBe('3 failed');
+    badge.click();
+    await flush(f);
+    expect(selected(navigate)).toEqual(['f1']);
+    expect(document.activeElement).toBe(row(el, 'f1'));
+  });
+
+  it('Close hands the focus back to the row, and the target shows as text without the query or user info', async () => {
+    const { f, el } = open({ span: 'q' });
+    await flush(f);
+    expect(row(el, 'r').getAttribute('aria-selected')).toBe('false');
+    const target = el.querySelector<HTMLElement>('.jc-wf-target')!;
+    expect(target.textContent).toBe('card.demo:8443/svc/Do');
+    expect(target.title).toBe('card.demo:8443/svc/Do');
+    expect(el.textContent).not.toContain('secret');
+    f.componentRef.setInput('span', 'f1');
+    await flush(f);
+    el.querySelector<HTMLButtonElement>('button[aria-label="Close"]')!.click();
+    await flush(f);
+    expect(document.activeElement).toBe(row(el, 'f1'));
+  });
+});
