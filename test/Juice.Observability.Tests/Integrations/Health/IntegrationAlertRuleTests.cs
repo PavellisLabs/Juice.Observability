@@ -38,7 +38,7 @@ namespace Juice.Observability.Tests.Integrations.Health
         public void Template_value_is_appended_and_keys_are_stable()
         {
             var id = Guid.Parse("01234567-89ab-cdef-0123-456789abcdef");
-            Assert.Equal("IntegrationHealth", Enum.GetNames<RuleTemplate>()[^1]);
+            Assert.Equal(11, (int)RuleTemplate.IntegrationHealth);   // later templates are appended after it
             Assert.Equal("Integration", Enum.GetNames<HealthSubject>()[^1]);
             Assert.Equal("integration:0123456789abcdef0123456789abcdef", IntegrationHealthRule.SubjectKey(id));
             Assert.Equal("integration-health|integration:0123456789abcdef0123456789abcdef", IntegrationHealthRule.DedupKey(id));
