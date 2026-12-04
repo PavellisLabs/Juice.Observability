@@ -242,8 +242,11 @@ Rolling back to a build before this one: disable `service-down` first, as that b
 `rules.json` ships `scrape-target-down`, enabled: a Warning alert for each Prometheus target ([prometheus.md](prometheus.md)) whose scrapes all failed (`up` 0) in a 1-minute window, for 3 minutes. It names the job
 and the target (`instance`), one alert each, and resolves 1 minute after a scrape succeeds again. It reads one ClickHouse query a minute on the receiver's `up` points, and it fires only for a target that is still being
 scraped: a target that is removed from the scrape configuration, or a stopped Collector, leaves no points, which is no data, so an open alert stays as it is until the target is scraped again. A stopped Collector
-is what the environment alert of **Service down** is for. Nothing alerts when no site scrape is configured. To drop a target you no longer want watched, remove it from the scrape configuration; a rule scoped to one job
-takes `"Service": "<job>"`. Rolling back to a build before this one: disable `scrape-target-down` first, as that build can't read the `ScrapeTargetDown` template.
+is what the environment alert of **Service down** is for. Nothing alerts when no site scrape is configured.
+
+**Ending an alert for a target you stopped scraping for good:** an alert that is open when the target goes away stays open (held) and no alert resolves by itself while the job still has other targets. It closes
+when the job has sent nothing for `Discovery:ServiceRetireAfter` (14 days by default), which retires its service: that is the case of a job's only target. A target removed from a job that keeps reporting has no such
+end yet (an open gap): disable `scrape-target-down` to close its alerts (that closes every target's, so add a rule scoped to the job, `"Service": "<job>"`, for the targets you still want watched). Rolling back to a build before this one: disable `scrape-target-down` first, as that build can't read the `ScrapeTargetDown` template.
 
 ### Retention of finished rows
 

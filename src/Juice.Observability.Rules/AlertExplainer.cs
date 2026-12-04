@@ -125,6 +125,7 @@ namespace Juice.Observability.Rules
 
         private static string ScrapeTargetClause(Facts f)
         {
+            if (f.Detail("state") == "retired") return $"{f.Subject} is retired: its job has sent nothing for long enough that discovery retired it";
             var target = $"{f.Detail("instance", f.Subject)} (job {f.Detail("job", "?")})";
             return f.Phase == Condition.Breach ? $"{target} could not be scraped (up = 0) in the last {f.Window}" : $"{target} was scraped successfully in the last {f.Window}";
         }

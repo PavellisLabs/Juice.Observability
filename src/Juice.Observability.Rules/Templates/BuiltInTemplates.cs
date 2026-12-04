@@ -50,7 +50,7 @@ namespace Juice.Observability.Rules
                 (q, r, w, s, ct) => q.ObserveServiceDownAsync(w, s, ct),
                 r => r.Threshold != 0 || r.Recovery != 0 ? ["service down thresholds are 0; set ForDuration"] : []),
             new Adapter(queries, new(nameof(RuleTemplate.ScrapeTargetDown), "Scrape target down", TemplateSubjectKind.Service, FiresAbove: false, ThresholdUnit: "up"),
-                (q, r, w, s, ct) => q.ObserveScrapeTargetDownAsync(w, s, ct),
+                (q, r, w, s, ct) => q.ObserveScrapeTargetDownAsync(r.Key, w, s, ct),
                 r => r.Threshold != 0 || r.Recovery != 0 ? ["scrape target down thresholds are 0; set ForDuration"] : []),
         ];
 

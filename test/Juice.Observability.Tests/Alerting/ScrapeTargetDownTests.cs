@@ -3,6 +3,7 @@ using Juice.Observability.Discovery;
 using Juice.Observability.Rules;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
 namespace Juice.Observability.Tests.Alerting
@@ -88,7 +89,71 @@ namespace Juice.Observability.Tests.Alerting
             Assert.Equal((TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(3), TimeSpan.FromMinutes(1)), (rule.Window, rule.ForDuration, rule.RecoveryDuration));
         }
 
+        [Fact]
+        public void The_query_is_tenant_scoped_receiver_only_and_ignores_staleness_markers()
+        {
+            Assert.Contains("JuiceTenant = {tenant:String}", RuleTemplates.ScrapeTargetUp);
+            Assert.Contains("endsWith(ScopeName, 'prometheusreceiver')", RuleTemplates.ScrapeTargetUp);
+            Assert.Contains("bitAnd(Flags, 1) = 0", RuleTemplates.ScrapeTargetUp);   // a NoRecordedValue point has value 0 but is not a failed scrape
+        }
+
+        [Fact]
+        public void The_subject_key_is_cut_as_a_whole_and_names_the_job_and_instance()
+        {
+            var cut = RuleTemplates.ScrapeTarget(new string('n', 200), new string('s', 200), "prod", new string('i', 256), 0, 4);
+            var plain = RuleTemplates.ScrapeTarget("team", "api", "prod", "host:9100", 1, 4);
+
+            Assert.Equal(512, cut.SubjectKey.Length);
+            Assert.Equal(("service:team/api@prod#host:9100", "team/api", "host:9100"), (plain.SubjectKey, plain.Detail!["job"], plain.Detail["instance"]));
+        }
+
         // ─── what a target reads ───
+
+        [Fact]
+        public async Task An_open_alert_of_a_retired_job_reads_0_so_it_closes_Async()
+        {
+            LocalStack.RequireAvailable();
+            await using var database = await LocalStack.CreateDatabaseAsync();
+            var now = DateTimeOffset.UtcNow;
+            await using (var db = database.Context())
+            {
+                var tenant = await db.Tenants.SingleAsync(Ct);
+                var service = db.Services.Add(new Service { TenantId = tenant.Id, Namespace = "", Name = "gone", FirstSeen = now, LastSeen = now, RetiredAt = now }).Entity;
+                var live = db.Services.Add(new Service { TenantId = tenant.Id, Namespace = "", Name = "live", FirstSeen = now, LastSeen = now }).Entity;
+                var env = db.Environments.Add(new DeploymentEnvironment { TenantId = tenant.Id, Key = "unspecified", Type = EnvironmentType.Other, FirstSeen = now, LastSeen = now }).Entity;
+                var definition = Definition();
+                var rule = db.Rules.Add(new Rule { TenantId = tenant.Id, Key = definition.Key, Name = definition.Name, Template = definition.Template, Severity = definition.Severity,
+                    Definition = definition.ToJson(), DefinitionHash = definition.Hash(), LoadedAt = now }).Entity;
+                foreach (var s in new[] { service, live })
+                {
+                    db.Alerts.Add(new Alert { TenantId = tenant.Id, RuleId = rule.Id, DedupKey = $"{definition.Key}|service:{s.Name}@unspecified#h:1", SubjectKey = $"service:{s.Name}@unspecified#h:1",
+                        SubjectType = HealthSubject.Service, SubjectId = s.Id, EnvironmentId = env.Id, Severity = AlertSeverity.Warning, State = AlertState.Firing, BreachStartedAt = now });
+                }
+                await db.SaveChangesAsync(Ct);
+            }
+            var templates = new RuleTemplates(new ClickHouseTelemetrySource(Options.Create(new ClickHouseOptions { ConnectionString = LocalStack.ClickHouseReader })),
+                scopes: new ServiceCollection().AddDbContext<PlatformDbContext>(o => PlatformDbContext.Configure(o, database.ConnectionString))
+                    .BuildServiceProvider().GetRequiredService<IServiceScopeFactory>());
+
+            var observed = await templates.ObserveScrapeTargetDownAsync("scrape-target-down", new TelemetryWindow(LocalStack.TenantKey, Start, Start.AddMinutes(1), 100), RuleTemplates.Scope(Definition()), Ct);
+
+            var gone = Assert.Single(observed);   // the live job's target with no points stays held (no observation)
+            Assert.Equal(("service:gone@unspecified#h:1", 0d, "retired"), (gone.SubjectKey, gone.Value, gone.Detail!["state"]));
+        }
+
+        [Fact]
+        public async Task A_flagged_staleness_marker_is_not_a_failed_scrape_Async()
+        {
+            LocalStack.RequireAvailable();
+            var marker = OtlpMetrics.Gauge([("service.name", _job), ("service.instance.id", "host-a:9100")], "up", [], ReceiverScope, (Start.AddSeconds(50), 0));
+            marker["resourceMetrics"]![0]!["scopeMetrics"]![0]!["metrics"]![0]!["gauge"]!["dataPoints"]![0]!["flags"] = 1;   // NoRecordedValue: a removed healthy target
+            await LocalStack.SendAsync("metrics", marker);
+            await WaitAsync(1);
+
+            Assert.Empty(await ObserveAsync());
+        }
+
+        // ─── what a target reads (cont.) ───
 
         [Fact]
         public async Task A_down_target_reads_0_beside_its_working_siblings_Async()
@@ -171,7 +236,8 @@ namespace Juice.Observability.Tests.Alerting
             await SendAsync("a:9100", [.. Scrapes(1, 0, 3), .. Scrapes(0, 3, 8), .. Scrapes(1, 8, 12)]);
             await SendAsync("b:9100", [.. Scrapes(1, 0, 4), (Start.AddMinutes(4), 0), .. Scrapes(1, 5, 12)]);
             await SendAsync("c:9100", Scrapes(1, 0, 12));
-            await WaitAsync(48 + 45 + 48);
+            await SendAsync("d:9100", Scrapes(0, 4, 12));   // a new series that is down from its first scrape: it needs ForDuration too
+            await WaitAsync(48 + 45 + 48 + 32);
             var definition = Definition();
             Rule rule;
             await using (var db = database.Context())
@@ -196,12 +262,15 @@ namespace Juice.Observability.Tests.Alerting
             Assert.Empty(await StepAsync(3));
             Assert.Equal(AlertState.Pending, (await StepAsync(4))[Key("a:9100")]);      // the window of minute 3 is all failures
             Assert.Equal(AlertState.Pending, (await StepAsync(5))[Key("a:9100")]);
-            Assert.Equal(AlertState.Pending, (await StepAsync(6))[Key("a:9100")]);
+            var pending = await StepAsync(6);
+            Assert.Equal((AlertState.Pending, AlertState.Pending), (pending[Key("a:9100")], pending[Key("d:9100")]));
             var fired = await StepAsync(7);                                              // 3 min of failed windows
+            Assert.Equal(AlertState.Pending, fired[Key("d:9100")]);                      // its breach began a minute later
             Assert.Equal(AlertState.Firing, fired[Key("a:9100")]);
             Assert.Equal(AlertState.Resolved, fired[Key("b:9100")]);                     // the single failed scrape cleared at the next good window
             Assert.DoesNotContain(Key("c:9100"), fired.Keys);
-            Assert.Equal(AlertState.Firing, (await StepAsync(8))[Key("a:9100")]);
+            var later = await StepAsync(8);
+            Assert.Equal((AlertState.Firing, AlertState.Firing), (later[Key("a:9100")], later[Key("d:9100")]));
             Assert.Equal(AlertState.Firing, (await StepAsync(9))[Key("a:9100")]);       // the first good window starts the recovery
             Assert.Equal(AlertState.Resolved, (await StepAsync(10))[Key("a:9100")]);
         }

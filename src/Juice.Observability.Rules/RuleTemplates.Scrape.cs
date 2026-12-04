@@ -1,5 +1,7 @@
 using Juice.Observability.Data;
 using Juice.Observability.Discovery;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using static Juice.Observability.Discovery.ClickHouseTelemetrySource;
 
 namespace Juice.Observability.Rules
@@ -10,26 +12,57 @@ namespace Juice.Observability.Rules
         /// ScrapeTargetDown: one observation per scraped target (job and instance), the highest <c>up</c> in the window. The Prometheus receiver stores
         /// <c>up</c> as a gauge under the job's service (service.name) and the target (service.instance.id), 1 for a scrape that worked and 0 for one that
         /// failed, so the value is 0 only when every scrape in the window failed. A target that is no longer scraped has no points, so it is no data
-        /// (not 0), and so is a stopped Collector. The scope filter keeps an application's own gauge named <c>up</c> out
+        /// (not 0), and so is a stopped Collector. A staleness marker (the receiver's end of a series: flag NoRecordedValue, value 0) is not a failed scrape.
+        /// The scope filter keeps an application's own gauge named <c>up</c> out
         /// (the receiver's scope name has ended in <c>prometheusreceiver</c> in every Collector version). The instance is a label of the target, so it is cut to 256 and otherwise kept verbatim.
         /// </summary>
-        private static readonly string ScrapeTargetUp = $"""
+        internal static readonly string ScrapeTargetUp = $"""
             SELECT {ServiceKeys}, substringUTF8(JuiceServiceInstance, 1, 256) AS inst, max(Value) AS up, count() AS n
             FROM otel.otel_metrics_gauge
             WHERE {Tenant} AND TimeUnix >= {From} AND TimeUnix < {To} AND MetricName = 'up' AND endsWith(ScopeName, 'prometheusreceiver')
-              AND JuiceServiceInstance != '' AND {ServiceScope}
+              AND bitAnd(Flags, 1) = 0 AND JuiceServiceInstance != '' AND {ServiceScope}
             GROUP BY ns, svc, env, inst
             ORDER BY ns, svc, env, inst
             LIMIT {Limit}
             """;
 
-        internal Task<IReadOnlyList<RuleObservation>> ObserveScrapeTargetDownAsync(TelemetryWindow window, Dictionary<string, object> scope, CancellationToken cancellationToken)
-            => QueryBoundedAsync(RuleTemplate.ScrapeTargetDown, ScrapeTargetUp, window, r =>
+        /// <summary>The longest subject key an alert stores.</summary>
+        private const int SubjectKeyMax = 512;
+
+        internal static RuleObservation ScrapeTarget(string ns, string svc, string env, string instance, double up, long samples)
+        {
+            var key = $"{ServiceSubjectKey(ns, svc, env)}#{instance}";
+            return Service(ns, svc, env, up, samples) with
             {
-                var (ns, svc, env, instance) = (r.GetString(0), r.GetString(1), r.GetString(2), r.GetString(3));
-                return Service(ns, svc, env, Convert.ToDouble(r.GetValue(4)), Convert.ToInt64(r.GetValue(5)))
-                    with { SubjectKey = $"{ServiceSubjectKey(ns, svc, env)}#{instance}",
-                           Detail = new Dictionary<string, string> { ["job"] = ns.Length == 0 ? svc : $"{ns}/{svc}", ["instance"] = instance } };
-            }, cancellationToken, scope);
+                SubjectKey = key.Length > SubjectKeyMax ? key[..SubjectKeyMax] : key,
+                Detail = new Dictionary<string, string> { ["job"] = ns.Length == 0 ? svc : $"{ns}/{svc}", ["instance"] = instance },
+            };
+        }
+
+        /// <summary>
+        /// Without points a target is no data and its open alert is held. When the job's service is retired (no telemetry for <c>Discovery:ServiceRetireAfter</c>)
+        /// that alert reads 0 and closes. A target removed from a job that still reports has no such end: its alert stays held.
+        /// </summary>
+        internal async Task<IReadOnlyList<RuleObservation>> ObserveScrapeTargetDownAsync(string ruleKey, TelemetryWindow window, Dictionary<string, object> scope,
+            CancellationToken cancellationToken)
+        {
+            var observed = await QueryBoundedAsync(RuleTemplate.ScrapeTargetDown, ScrapeTargetUp, window, r =>
+                ScrapeTarget(r.GetString(0), r.GetString(1), r.GetString(2), r.GetString(3), Convert.ToDouble(r.GetValue(4)), Convert.ToInt64(r.GetValue(5))),
+                cancellationToken, scope);
+            if (scopes is null) return observed;
+
+            await using var read = scopes.CreateAsyncScope();
+            var db = read.ServiceProvider.GetRequiredService<PlatformDbContext>();
+            var tenantId = await db.Tenants.AsNoTracking().Where(t => t.Key == window.TenantKey).Select(t => t.Id).SingleAsync(cancellationToken);
+            var retired = await (from a in db.Alerts.AsNoTracking()
+                                 join s in db.Services.AsNoTracking() on a.SubjectId equals s.Id
+                                 join e in db.Environments.AsNoTracking() on a.EnvironmentId equals e.Id
+                                 where a.TenantId == tenantId && a.State != AlertState.Resolved && a.SubjectType == HealthSubject.Service
+                                     && a.DedupKey.StartsWith(ruleKey + "|") && s.RetiredAt != null
+                                 select new { a.SubjectKey, s.Namespace, s.Name, Environment = e.Key }).Take(window.Limit).ToListAsync(cancellationToken);
+            var seen = observed.Select(o => o.SubjectKey).ToHashSet();
+            return [.. observed, .. retired.Where(r => !seen.Contains(r.SubjectKey)).Select(r =>
+                new RuleObservation(r.SubjectKey, HealthSubject.Service, r.Namespace, r.Name, r.Environment, "", 0, 1) { Detail = new Dictionary<string, string> { ["state"] = "retired" } })];
+        }
     }
 }
