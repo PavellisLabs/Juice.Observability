@@ -1,6 +1,6 @@
 # Why this, and when to choose something else
 
-*Draft for owner review. Describes the 2.0 public core (MIT); 2.0 is still in alpha. Competitor facts were read from their own pages on 4 December 2026 (sources below); prices and tier limits change, so none are quoted.*
+*Describes the 2.0 public core (MIT); 2.0 is still in alpha. Competitor facts were read from their own pages on 4 December 2026 (sources below); prices and tier limits change, so none are quoted.*
 
 Juice Observability turns the OpenTelemetry your services already send into something to operate from: a service inventory, health with reasons, an alert lifecycle and incidents. It does not need Juice services ([what a service must send](telemetry-requirements.md)).
 
