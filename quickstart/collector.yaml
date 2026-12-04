@@ -1,0 +1,13 @@
+# DEMO ONLY: the quickstart's plaintext OTLP, merged over deploy/local/collector/config.yaml (null drops the TLS block; the bearer token stays).
+# Only the HTTP receiver is published, on 127.0.0.1.
+receivers:
+  otlp:
+    protocols:
+      grpc: { tls: null }
+      http: { tls: null }
+  otlp/platform:
+    protocols:
+      http: { tls: null }
+  otlp/integrations:
+    protocols:
+      http: { tls: null }

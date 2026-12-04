@@ -252,7 +252,7 @@ journeys=(forms-layout inventory modules paging-check
 for f in e2e/*.mjs; do
   n="$(basename "$f" .mjs)"
   # oidc-portability needs the API on the second identity provider: it runs in its own phase below, not here.
-  case "$n" in lib|stack|demo-traffic|oidc-portability) continue ;; esac
+  case "$n" in lib|stack|demo-traffic|oidc-portability|quickstart) continue ;; esac
   [[ " ${journeys[*]} " == *" $n "* ]] || journeys+=("$n")
 done
 # The notification pages embedded in the Console (console/e2e/notifications-admin/): named notifications-admin/<journey>.

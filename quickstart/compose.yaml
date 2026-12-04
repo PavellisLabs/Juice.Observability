@@ -1,0 +1,108 @@
+# DEMO ONLY quickstart: the whole product on one machine with `docker compose up`, no setup (README, Quickstart). Fixed public demo
+# credentials (.env), plaintext OTLP, Keycloak in dev mode: never a deployment template. Every published port binds to 127.0.0.1.
+# It reuses the services of deploy/local/docker-compose.yml (paths in those services resolve there) and replaces only what needs setup.
+# Compose 2.24+ (!override, !reset).
+name: juice-quickstart
+
+services:
+  clickhouse:
+    extends: { file: ../deploy/local/docker-compose.yml, service: clickhouse }
+    ports: !reset []
+
+  clickhouse-access:
+    extends: { file: ../deploy/local/docker-compose.yml, service: clickhouse-access }
+
+  clickhouse-columns:
+    extends: { file: ../deploy/local/docker-compose.yml, service: clickhouse-columns }
+
+  otel-collector:
+    extends: { file: ../deploy/local/docker-compose.yml, service: otel-collector }
+    # The second file turns the receivers' TLS off (collector.yaml).
+    command: !override ["--config=/etc/otelcol-contrib/config.yaml", "--config=/etc/otelcol-contrib/quickstart.yaml"]
+    volumes: !override
+      - ../deploy/local/collector/config.yaml:/etc/otelcol-contrib/config.yaml:ro
+      - ./collector.yaml:/etc/otelcol-contrib/quickstart.yaml:ro
+      - ./demo-otlp-token:/etc/otelcol/secrets/otlp-tokens:ro
+      - ./demo-otlp-token:/etc/otelcol/secrets/platform-otlp-token:ro
+      - ./demo-otlp-token:/etc/otelcol/secrets/integration-otlp-tokens:ro
+      - /:/hostfs:ro
+    ports: !override
+      - "127.0.0.1:${QS_OTLP_PORT}:4318"
+
+  postgres:
+    extends: { file: ../deploy/local/docker-compose.yml, service: postgres }
+    ports: !reset []
+
+  platform-api:
+    extends: { file: ../deploy/local/docker-compose.yml, service: platform-api }
+    profiles: !reset []
+    build: !override
+      context: ..
+    volumes: !override
+      - ../deploy/local/rules.json:/config/rules.json:ro
+      - ../deploy/local/notifications-provisioning.json:/config/notifications-provisioning.json:ro
+      - ./demo-otlp-token:/secrets/platform-otlp-token:ro
+    environment:
+      Auth__Authority: http://keycloak:8080/realms/juice
+      Telemetry__Otlp__Endpoint: http://otel-collector:4319
+      Telemetry__Otlp__CaFile: ""
+      Notifications__ConsoleUrl: http://localhost:${QS_CONSOLE_PORT}
+    ports: !override
+      - "127.0.0.1:${QS_CONSOLE_PORT}:8080"
+    networks: !override [default]
+    depends_on:
+      keycloak:
+        condition: service_healthy
+
+  # The demo app: Python with the stock OpenTelemetry SDK, sending traces and four metrics as service sample-orders.
+  sample-service:
+    extends: { file: ../deploy/local/docker-compose.yml, service: sample-service }
+    profiles: !reset []
+    environment:
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
+      OTEL_EXPORTER_OTLP_INSECURE: "true"
+      OTEL_EXPORTER_OTLP_CERTIFICATE: !reset null
+    volumes: !override
+      - ./demo-otlp-token:/run/otlp-token:ro
+
+  # No bootstrap admin: nobody signs in to Keycloak's own console. The realm is imported from realm.json (${...} are filled from this environment).
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.7.5
+    command: ["start-dev", "--import-realm"]
+    environment:
+      # Tokens are issued for http://localhost:<port>/realms/juice; the API reaches Keycloak as http://keycloak:8080 (back channel, dynamic).
+      KC_HOSTNAME: http://localhost:${QS_KEYCLOAK_PORT}
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      KC_HEALTH_ENABLED: "true"
+      QS_CONSOLE_PORT: ${QS_CONSOLE_PORT}
+      JUICE_PLATFORM_TENANT_ID: ${JUICE_PLATFORM_TENANT_ID}
+      KEYCLOAK_DEMO_PASSWORD: ${KEYCLOAK_DEMO_PASSWORD}
+    volumes:
+      - ./realm.json:/opt/keycloak/data/import/realm.json:ro
+    ports:
+      - "127.0.0.1:${QS_KEYCLOAK_PORT}:8080"
+    healthcheck:
+      # The image has no curl or wget; ask the management port for readiness over bash's /dev/tcp.
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3 && grep -q UP <&3"]
+      interval: 5s
+      timeout: 3s
+      retries: 60
+
+  # Prints the login once the API is healthy, which waits for Keycloak.
+  hello:
+    image: postgres:17.10-alpine
+    restart: "no"
+    command: ["echo", "Console http://localhost:${QS_CONSOLE_PORT}  login demo / demo  (DEMO ONLY)"]
+    depends_on:
+      platform-api:
+        condition: service_healthy
+
+# Console sign-in (replaces the image's wwwroot/config.json): the issuer is Keycloak's public address.
+configs:
+  console-config:
+    content: |
+      {"apiBase": "", "inbox": true, "auth": {"issuer": "http://localhost:${QS_KEYCLOAK_PORT}/realms/juice", "clientId": "juice-console", "scope": "openid profile email", "requireHttps": false}}
+
+volumes:
+  clickhouse-data:
+  postgres-data:

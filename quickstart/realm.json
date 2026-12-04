@@ -1,0 +1,153 @@
+{
+  "realm": "juice",
+  "displayName": "Juice Observability QUICKSTART - DEMO ONLY",
+  "enabled": true,
+  "sslRequired": "external",
+  "registrationAllowed": false,
+  "resetPasswordAllowed": false,
+  "bruteForceProtected": true,
+  "accessTokenLifespan": 600,
+  "roles": {
+    "client": {
+      "juice-platform": [
+        {
+          "name": "admin",
+          "description": "Platform administrator"
+        },
+        {
+          "name": "operator",
+          "description": "Acknowledges alerts"
+        },
+        {
+          "name": "viewer",
+          "description": "Reads inventory, health and alerts"
+        }
+      ]
+    }
+  },
+  "clients": [
+    {
+      "clientId": "juice-platform",
+      "name": "Juice Observability Platform API",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "bearerOnly": true
+    },
+    {
+      "clientId": "juice-console",
+      "name": "Juice Console",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "rootUrl": "http://localhost:${QS_CONSOLE_PORT}",
+      "baseUrl": "/",
+      "redirectUris": [
+        "http://localhost:${QS_CONSOLE_PORT}/*"
+      ],
+      "webOrigins": [
+        "http://localhost:${QS_CONSOLE_PORT}"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:${QS_CONSOLE_PORT}/*"
+      },
+      "defaultClientScopes": [
+        "profile",
+        "email",
+        "basic"
+      ],
+      "protocolMappers": [
+        {
+          "name": "platform audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.client.audience": "juice-platform",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        },
+        {
+          "name": "platform roles",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-client-role-mapper",
+          "config": {
+            "usermodel.clientRoleMapping.clientId": "juice-platform",
+            "claim.name": "roles",
+            "jsonType.label": "String",
+            "multivalued": "true",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "false"
+          }
+        },
+        {
+          "name": "platform tenant",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-hardcoded-claim-mapper",
+          "config": {
+            "claim.name": "platform_tenant",
+            "claim.value": "${JUICE_PLATFORM_TENANT_ID}",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "false"
+          }
+        },
+        {
+          "name": "console roles",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-client-role-mapper",
+          "config": {
+            "usermodel.clientRoleMapping.clientId": "juice-platform",
+            "claim.name": "role",
+            "jsonType.label": "String",
+            "multivalued": "true",
+            "access.token.claim": "false",
+            "id.token.claim": "true",
+            "userinfo.token.claim": "false"
+          }
+        }
+      ],
+      "fullScopeAllowed": false
+    }
+  ],
+  "clientScopeMappings": {
+    "juice-platform": [
+      {
+        "client": "juice-console",
+        "roles": [
+          "admin",
+          "operator",
+          "viewer"
+        ]
+      }
+    ]
+  },
+  "users": [
+    {
+      "username": "demo",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "demo@demo-only.invalid",
+      "firstName": "Demo",
+      "lastName": "User",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${KEYCLOAK_DEMO_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "clientRoles": {
+        "juice-platform": [
+          "admin"
+        ]
+      }
+    }
+  ]
+}
