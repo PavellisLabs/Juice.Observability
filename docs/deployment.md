@@ -216,6 +216,24 @@ What the platform would have sent is kept and sent once a restart brings the pip
 Every one of these files lives in version control (requirements §6.1). Changes take effect on the next API start, with
 an audit record for each. What the API creates lives in the platform database instead, also audited: the [runbook](runbook.md#change-rules-endpoints-or-the-allowlist) says which side owns what.
 
+### Service down
+
+`rules.json` ships `service-down`, enabled: a Critical alert for each service and environment whose health is Offline, about 10 minutes after its last telemetry (the 5-minute
+freshness grace, then `ForDuration` 5 minutes), resolved after 2 minutes of telemetry. It reads the health states in the platform database and runs no ClickHouse query. Only `Offline`
+counts: every other state, `Unknown` included, reads as up. The alert page says why, with the time of the last telemetry. An outage also raises **Service traffic stopped**; that is expected while the service is down.
+
+Three safety rules hold the alert rather than fire or resolve it (whitebook W-51):
+
+- Health that was not evaluated within the rule's window (5 minutes) is no data: nothing fires or resolves, and the alert shows `held`.
+- When no service in an environment has fresh telemetry, one alert for the environment (`service:*@<environment>`) says so, and that environment's per-service alerts are held. A dead
+  Collector or ClickHouse therefore raises one alert per environment, not a Critical per service. This can hide one service's outage while its whole environment is silent: the environment alert is the signal then.
+- A service that has been Offline for more than 1 day opens no new alert (an open one is held until the service is retired, then closes). An upgrade with long-dead services stays quiet.
+
+A service that is meant to stop (an on-demand site, an IIS application pool's idle timeout) shows as Offline too, and alerts. A rule's scope is one service and/or one environment, so to leave such services out
+set `"Enabled": false` on `service-down` in your copy of `rules.json` and add one rule per service you do want watched (`"Service": "<name>"`), or one per environment (`"Environment": "production"`).
+A site that keeps its own copy of `rules.json` adds the entry by hand. A Critical alert reaches people through a route that matches `severity: critical` (the provisioning file above); there is no default route.
+Rolling back to a build before this one: disable `service-down` first, as that build can't read the `ServiceDown` template.
+
 ### Retention of finished rows
 
 Silences, incidents and the core's notification rows (`notification_holds`, `notification_parked_calls`) otherwise grow for ever. A leased
