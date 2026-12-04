@@ -44,13 +44,17 @@ namespace Juice.Observability.Tests
             foreach (var template in Templates)
             {
                 var rule = RuleOf(template);
-                var evidence = template == RuleTemplate.IntegrationHealth
-                    ? new Dictionary<string, string> { ["plugin"] = "grafana", ["instance"] = "main", ["failure"] = "refused", ["consecutiveFailures"] = "3" } : EvidenceOf(rule);
-                var explanation = Explain(rule, evidence);
+                foreach (var condition in new[] { Condition.Breach, Condition.Band, Condition.Recovered, Condition.NoData })
+                {
+                    var evidence = template == RuleTemplate.IntegrationHealth
+                        ? new Dictionary<string, string> { ["plugin"] = "grafana", ["instance"] = "main", ["failure"] = "refused", ["consecutiveFailures"] = "3" }
+                        : EvidenceOf(rule, condition: condition);
+                    var explanation = Explain(rule, evidence);
 
-                // The generic sentence names the rule; a template's own does not.
-                Assert.DoesNotContain("Sentinel", explanation.Why);
-                Assert.NotEqual("It resolves when its source reports recovery.", explanation.Resolves);
+                    // The generic sentence names the rule; a template's own does not.
+                    Assert.DoesNotContain("Sentinel", explanation.Why);
+                    Assert.NotEqual("It resolves when its source reports recovery.", explanation.Resolves);
+                }
                 // The rule page's condition (no evidence) has one too.
                 Assert.DoesNotContain("Sentinel", AlertExplainer.Explain(rule, null, null, "a service").Why);
             }
@@ -82,10 +86,28 @@ namespace Juice.Observability.Tests
             var zero = Explain(rule, EvidenceOf(rule, 0, 412));
 
             Assert.Equal("hd-contents-demo received 0 requests in the last 10 min (at most 0) after 412 in the hour before, for 5 min.", zero.Why);
-            Assert.StartsWith("It resolves when a request arrives. Services with no traffic in the hour before aren't checked;", zero.Resolves);
+            Assert.Equal("It resolves when a request arrives. Services with no traffic in the hour before aren't checked; past that, it is no data and the alert stays as it is.", zero.Resolves);
 
             (rule.Threshold, rule.RecoveryThreshold, rule.RecoveryDuration) = (0, 5, TimeSpan.FromMinutes(2));
             Assert.StartsWith("It resolves when more than 5 arrive in a window and it stays so for 2 min.", Explain(rule, EvidenceOf(rule, 0, 412)).Resolves);
+        }
+
+        // The evaluation found a breach, the hysteresis band or a recovery: only a breach is "above" the threshold, and only a breach lasts "for" a duration.
+        [Theory]
+        [InlineData(RuleTemplate.ErrorRate, false, 0.07, Condition.Band, "failed 7 % of 412 requests in the last 10 min, not above 10 %, but not yet at or below 5 %.")]
+        [InlineData(RuleTemplate.ErrorRate, false, 0.01, Condition.Recovered, "failed 1 % of 412 requests in the last 10 min, back to at or below 5 %.")]
+        [InlineData(RuleTemplate.ThroughputAbsent, false, 4, Condition.Band, "received 4 requests in the last 10 min (not at most 2, but not yet more than 5) after 412 in the hour before.")]
+        [InlineData(RuleTemplate.ThroughputAbsent, false, 8, Condition.Recovered, "received 8 requests in the last 10 min (back to more than 5) after 412 in the hour before.")]
+        [InlineData(RuleTemplate.MetricThreshold, true, 3, Condition.Band, "was 3 in the last 10 min, not at most 2, but not yet more than 5.")]
+        [InlineData(RuleTemplate.MetricThreshold, true, 9, Condition.Recovered, "was 9 in the last 10 min, back to more than 5.")]
+        public void A_non_breach_evaluation_is_not_described_as_a_breach(RuleTemplate template, bool below, double value, Condition condition, string expected)
+        {
+            var rule = RuleOf(template, below);
+
+            var why = Explain(rule, EvidenceOf(rule, value, condition: condition)).Why;
+
+            Assert.EndsWith(expected, why);
+            Assert.DoesNotContain(" for 5 min", why);
         }
 
         [Fact]
@@ -111,7 +133,10 @@ namespace Juice.Observability.Tests
             Assert.Equal("A new alert can't fire until 10 min after it resolved.", Explain(rule, state: AlertState.Resolved).Resolves);
 
             var noData = Explain(rule, EvidenceOf(rule, value: null, samples: 3, Condition.NoData));
-            Assert.Equal("The last evaluation had no data (fewer than 10 samples): the alert keeps its state. No data is never read as zero.", noData.Why);
+            Assert.Equal("The last evaluation had no usable data (no value, or fewer than 10 samples): the alert keeps its state. No data is never read as zero.", noData.Why);
+
+            // An alert that cleared while pending never fired: no cooldown follows it.
+            Assert.Equal("It has resolved.", AlertExplainer.Explain(rule, EvidenceOf(rule), AlertState.Resolved, Subject, fired: false).Resolves);
             var host = RuleOf(RuleTemplate.HostCpu);
             Assert.DoesNotContain("samples", Explain(host, EvidenceOf(host, null, 0, Condition.NoData)).Why);
         }

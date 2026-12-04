@@ -174,7 +174,7 @@ namespace Juice.Observability.Api.Endpoints
             }
             var dto = (await ToDtosAsync(db, tenantId, [alert], ct))[0];
             var definition = await db.Rules.AsNoTracking().Where(r => r.Id == alert.RuleId).Select(r => r.Definition).SingleOrDefaultAsync(ct);
-            var explanation = definition is null ? null : AlertExplainer.Explain(RuleDefinition.FromJson(definition), alert.Evidence, alert.State, alert.SubjectKey);
+            var explanation = definition is null ? null : AlertExplainer.Explain(RuleDefinition.FromJson(definition), alert.Evidence, alert.State, alert.SubjectKey, alert.FiredAt is not null);
             return Results.Ok(new AlertDetailDto(dto, alert.Evidence, alert.AcknowledgeComment, history, health, links, explanation));
         }
 
