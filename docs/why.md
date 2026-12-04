@@ -4,6 +4,14 @@
 
 Juice Observability turns the OpenTelemetry your services already send into something to operate from: a service inventory, health with reasons, an alert lifecycle and incidents. It does not need Juice services ([what a service must send](telemetry-requirements.md)).
 
+**OpenTelemetry-native: full investigation with OpenTelemetry (zero-code for most stacks); bring your existing Prometheus metrics alongside.**
+
+## Prometheus metrics alone
+
+A Prometheus target the Collector scrapes ([prometheus.md](prometheus.md#what-reaches-juice)) works without any OpenTelemetry. Its `job` becomes the `service.name` (`team/api` gives namespace `team`) and its `instance` one instance per target; the environment is `unspecified`. The service is listed in Services and its metrics in the Metrics catalog, its health is Healthy while its points are fresh, and a MetricThreshold rule can alert on them, for example `up` below 1. A dead target still writes `up`=0, so its health does not change; the shipped *Scrape target down* rule warns for it ([deployment.md](deployment.md#scrape-target-down)). A `job` named like an OpenTelemetry `service.name` merges into that service; any other name is a separate service. Scraping is for a single-tenant deployment only ([prometheus.md](prometheus.md#one-tenant)).
+
+Traces add the rest: topology and dependencies, trace search and trace-linked logs, and the ErrorRate, LatencyP95 and ThroughputAbsent rules, which read Server and Consumer spans ([telemetry-requirements.md](telemetry-requirements.md#3-spans)). Not yet: a metrics-only health label, job-to-service mapping and Jaeger or Zipkin receivers.
+
 ## What you get out of the box
 
 - **A resource model from telemetry alone**: applications, services, instances, environments, hosts, containers, pods, messaging destinations and databases, found without configuration.
