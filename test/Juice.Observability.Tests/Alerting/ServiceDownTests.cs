@@ -68,7 +68,7 @@ namespace Juice.Observability.Tests.Alerting
             var observations = Observe(Service("web", "prod", state, TimeSpan.Zero), Service("api", "prod", HealthState.Healthy));
 
             Assert.Equal(0, Of(observations, "service:web@prod").Value);
-            Assert.Equal(0, Of(observations, "service:*@prod").Value);
+            Assert.Equal(0, Of(observations, "environment:prod").Value);
         }
 
         [Fact]
@@ -93,15 +93,15 @@ namespace Juice.Observability.Tests.Alerting
             var observations = Observe([.. silent, .. other]);
 
             Assert.Equal(30, observations.Count(o => o.Detail!.TryGetValue("held", out var h) && h == "environment_silent" && o.Value is null));
-            var environment = Of(observations, "service:*@a");
+            var environment = Of(observations, "environment:a");
             Assert.Equal(1, environment.Value);
             Assert.Equal(("environment", "30", (At - TimeSpan.FromMinutes(6)).ToString("yyyy-MM-dd'T'HH:mm:ss'Z'")), (environment.Detail!["scope"], environment.Detail["services"], environment.Detail["lastEvidence"]));
             Assert.Equal(1, Of(observations, "service:web@b").Value);   // environment b is unaffected
-            Assert.Equal(0, Of(observations, "service:*@b").Value);
+            Assert.Equal(0, Of(observations, "environment:b").Value);
 
             // A fresh service in a: the environment alert reads 0 and the services are read again.
             var recovered = Observe([.. silent, Service("fresh", "a", HealthState.Healthy), .. other]);
-            Assert.Equal(0, Of(recovered, "service:*@a").Value);
+            Assert.Equal(0, Of(recovered, "environment:a").Value);
             Assert.Equal(30, recovered.Count(o => o.Value == 1 && o.SubjectKey.StartsWith("service:svc", StringComparison.Ordinal)));
         }
 
@@ -125,11 +125,11 @@ namespace Juice.Observability.Tests.Alerting
 
             var observations = Observe(dead);
 
-            var environment = Of(observations, "service:*@prod");
+            var environment = Of(observations, "environment:prod");
             Assert.Null(environment.Value);   // an open environment alert keeps its state, and none opens
             Assert.Equal(("offline_over_1d", "environment"), (environment.Detail!["held"], environment.Detail["scope"]));
             Assert.All(observations, o => Assert.Null(o.Value));
-            Assert.Equal(0, Of(Observe([.. dead, Service("ok", "prod", HealthState.Healthy)]), "service:*@prod").Value);   // a fresh service is a real recovery
+            Assert.Equal(0, Of(Observe([.. dead, Service("ok", "prod", HealthState.Healthy)]), "environment:prod").Value);   // a fresh service is a real recovery
         }
 
         [Fact]
@@ -137,11 +137,11 @@ namespace Juice.Observability.Tests.Alerting
         {
             var gone = RuleTemplates.ServiceDown(At, Window, Grace, [Service("api", "other", HealthState.Healthy)], [], openEnvironments: ["prod", "other"]);
 
-            var prod = Of(gone, "service:*@prod");
+            var prod = Of(gone, "environment:prod");
             Assert.Equal(0, prod.Value);   // no state of prod is left: the alert closes
             Assert.Equal("environment", prod.Detail!["scope"]);
-            Assert.Single(gone, o => o.SubjectKey == "service:*@other");   // an environment with states is observed once
-            Assert.Null(Of(RuleTemplates.ServiceDown(At, Window, Grace, [Service("api", "other", HealthState.Offline, evaluatedAt: At - Window - TimeSpan.FromSeconds(1))], [], openEnvironments: ["prod"]), "service:*@prod").Value);   // stale health still holds
+            Assert.Single(gone, o => o.SubjectKey == "environment:other");   // an environment with states is observed once
+            Assert.Null(Of(RuleTemplates.ServiceDown(At, Window, Grace, [Service("api", "other", HealthState.Offline, evaluatedAt: At - Window - TimeSpan.FromSeconds(1))], [], openEnvironments: ["prod"]), "environment:prod").Value);   // stale health still holds
         }
 
         [Fact]
@@ -150,20 +150,20 @@ namespace Juice.Observability.Tests.Alerting
             var mixed = new[] { Service("old", "prod", HealthState.Offline, TimeSpan.FromHours(25)), Service("new", "prod", HealthState.Offline, TimeSpan.FromHours(2)) };
 
             var silent = Observe(mixed);
-            Assert.Equal(1, Of(silent, "service:*@prod").Value);   // nothing fresh, one Offline within the day
+            Assert.Equal(1, Of(silent, "environment:prod").Value);   // nothing fresh, one Offline within the day
             Assert.Equal("offline_over_1d", Of(silent, "service:old@prod").Detail!["held"]);
             Assert.Equal("environment_silent", Of(silent, "service:new@prod").Detail!["held"]);
 
             var fresh = Observe([.. mixed, Service("ok", "prod", HealthState.Healthy)]);
             Assert.Equal(1, Of(fresh, "service:new@prod").Value);
             Assert.Equal("offline_over_1d", Of(fresh, "service:old@prod").Detail!["held"]);
-            Assert.Equal(0, Of(fresh, "service:*@prod").Value);
+            Assert.Equal(0, Of(fresh, "environment:prod").Value);
         }
 
         [Fact]
         public void An_environment_with_nothing_Offline_is_not_silent()
         {
-            Assert.Equal(0, Of(Observe(Service("web", "prod", HealthState.Unknown), Service("api", "prod", HealthState.Unknown)), "service:*@prod").Value);
+            Assert.Equal(0, Of(Observe(Service("web", "prod", HealthState.Unknown), Service("api", "prod", HealthState.Unknown)), "environment:prod").Value);
         }
 
         [Theory]
@@ -176,7 +176,7 @@ namespace Juice.Observability.Tests.Alerting
             var old = Of(observations, "service:old@prod");
             Assert.Null(old.Value);
             Assert.Equal("offline_over_1d", old.Detail!["held"]);
-            Assert.Equal(0, Of(observations, "service:*@prod").Value);
+            Assert.Equal(0, Of(observations, "environment:prod").Value);
         }
 
         [Fact]
@@ -342,7 +342,7 @@ namespace Juice.Observability.Tests.Alerting
             await using (var db = database.Context())
             {
                 var open = await db.Alerts.Where(a => a.State == AlertState.Firing).Select(a => a.SubjectKey).OrderBy(k => k).ToListAsync(Ct);
-                Assert.Equal(new[] { "service:*@a", "service:web@b" }, open);   // 30 services in a: one alert; b is unaffected
+                Assert.Equal(new[] { "environment:a", "service:web@b" }, open);   // 30 services in a: one alert; b is unaffected
                 Assert.Equal(2, await db.Alerts.CountAsync(Ct));
             }
 
@@ -353,7 +353,7 @@ namespace Juice.Observability.Tests.Alerting
             await SeedAsync(fresh: true);
             await evaluator.EvaluateAsync(rule, Ct);
             await using var after = database.Context();
-            Assert.Equal(AlertState.Resolved, (await after.Alerts.SingleAsync(a => a.SubjectKey == "service:*@a", Ct)).State);
+            Assert.Equal(AlertState.Resolved, (await after.Alerts.SingleAsync(a => a.SubjectKey == "environment:a", Ct)).State);
         }
 
         [Fact]
@@ -377,7 +377,7 @@ namespace Juice.Observability.Tests.Alerting
             await using (var db = database.Context())
             {
                 var firing = await db.Alerts.Where(a => a.State == AlertState.Firing).Select(a => a.DedupKey).OrderBy(k => k).ToListAsync(Ct);
-                Assert.Equal(new[] { "down-lone|service:lone@prod", "service-down|service:*@prod" }, firing);   // the scoped rule alerts for the service itself
+                Assert.Equal(new[] { "down-lone|service:lone@prod", "service-down|environment:prod" }, firing);   // the scoped rule alerts for the service itself
             }
 
             // The outage goes past a day: the environment's alert is held, not resolved.
@@ -388,7 +388,7 @@ namespace Juice.Observability.Tests.Alerting
             await SetAsync(database, clock.Now, "lone", "prod", HealthState.Offline, since);
             await evaluator.EvaluateAsync(all, Ct);
             await using var after = database.Context();
-            var held = await after.Alerts.SingleAsync(a => a.DedupKey == "service-down|service:*@prod", Ct);
+            var held = await after.Alerts.SingleAsync(a => a.DedupKey == "service-down|environment:prod", Ct);
             Assert.Equal((AlertState.Firing, true), (held.State, held.NoData));
         }
 
@@ -497,6 +497,49 @@ namespace Juice.Observability.Tests.Alerting
         }
 
         [Fact]
+        public async Task A_cut_environment_is_left_out_whole_and_a_preview_reads_nothing_Async()
+        {
+            LocalStack.RequireAvailable();
+            await using var database = await LocalStack.CreateDatabaseAsync();
+            var now = DateTimeOffset.UtcNow;
+            await SetAsync(database, now, "a1", "a", HealthState.Healthy, now);
+            await SetAsync(database, now, "b1", "b", HealthState.Offline, now - TimeSpan.FromMinutes(6));
+            await SetAsync(database, now, "b2", "b", HealthState.Offline, now - TimeSpan.FromMinutes(6));
+            var templates = Templates(database);
+            var scope = RuleTemplates.Scope(Down());
+
+            // Limit 2: three rows read, b is cut midway (b1 alone would look silent), so b isn't observed at all.
+            var cut = (await templates.ObserveServiceDownAsync(new TelemetryWindow(LocalStack.TenantKey, now - Window, now, 2), scope, Ct)).Select(o => o.SubjectKey).Order();
+            Assert.Equal(new[] { "environment:a", "service:a1@a" }, cut);
+
+            var preview = new List<RuleObservation>();
+            await RuleTemplates.AsPreviewAsync(async () => preview.AddRange(await templates.ObserveServiceDownAsync(new TelemetryWindow(LocalStack.TenantKey, now - Window, now, 1000), scope, Ct)));
+            Assert.Empty(preview);
+        }
+
+        [Fact]
+        public void A_service_named_star_does_not_hide_its_silent_environment()
+        {
+            var observations = Observe(Service("*", "prod", HealthState.Offline));
+
+            Assert.Equal(1, Of(observations, "environment:prod").Value);   // the environment's key is its own: the service's observation can't shadow it
+            Assert.Null(Of(observations, "service:*@prod").Value);   // the service itself is held by the silent environment
+        }
+
+        [Fact]
+        public void An_alert_open_under_the_previous_environment_key_closes_and_a_held_one_stays_held()
+        {
+            var states = new[] { Service("web", "prod", HealthState.Offline) };
+
+            var closed = RuleTemplates.ServiceDown(At, Window, Grace, states, [], legacyEnvironments: ["prod"]);
+            Assert.Equal(0, Of(closed, "service:*@prod").Value);
+            Assert.Equal(1, Of(closed, "environment:prod").Value);   // the environment's alert opens under the new key
+
+            var held = RuleTemplates.ServiceDown(At, Window, Grace, [Service("web", "prod", HealthState.Offline, evaluatedAt: At - Window - TimeSpan.FromSeconds(1))], [], legacyEnvironments: ["prod"]);
+            Assert.Null(Of(held, "service:*@prod").Value);
+        }
+
+        [Fact]
         public async Task Other_tenant_invisible_and_an_unknown_tenant_fails_Async()
         {
             LocalStack.RequireAvailable();
@@ -513,7 +556,7 @@ namespace Juice.Observability.Tests.Alerting
             var window = new TelemetryWindow(LocalStack.TenantKey, now - Window, now, 1000);
             var scope = RuleTemplates.Scope(Down());
 
-            Assert.Equal(new[] { "service:*@prod", "service:mine@prod" }, (await templates.ObserveServiceDownAsync(window, scope, Ct)).Select(o => o.SubjectKey).Order());
+            Assert.Equal(new[] { "environment:prod", "service:mine@prod" }, (await templates.ObserveServiceDownAsync(window, scope, Ct)).Select(o => o.SubjectKey).Order());
             await Assert.ThrowsAsync<InvalidOperationException>(() => templates.ObserveServiceDownAsync(window with { TenantKey = "missing" }, scope, Ct));
         }
 

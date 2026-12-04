@@ -225,7 +225,7 @@ Safety rules hold the alert rather than fire or resolve it (whitebook W-51):
 
 - Health that was not evaluated within the rule's window (5 minutes) is no data: nothing fires or resolves, and the alert shows `held`. This is also what a stopped health runner or an unreadable
   ClickHouse looks like (the health pass fails before it writes, so every state goes stale): the Critical rule `platform-health-stalled` fires instead, 5 minutes after the last successful pass (see below).
-- When no service in an environment has fresh telemetry, the unscoped rule raises one alert for the environment (`service:*@<environment>`) and holds that environment's per-service alerts. A dead Collector
+- When no service in an environment has fresh telemetry, the unscoped rule raises one alert for the environment (`environment:<environment>`) and holds that environment's per-service alerts. A dead Collector
   therefore raises one alert per environment, not a Critical per service. This can hide one service's outage while its whole environment is silent: the environment alert is the signal then.
   A rule that names a service (`"Service": "<name>"`) does not apply this hold: it alerts for that service when it is Offline, even alone in its environment.
 - A service that has been Offline for more than 1 day opens no new alert, and an environment whose Offline services are all past that day opens none either. An open alert, a service's or the environment's, is held
@@ -234,7 +234,10 @@ Safety rules hold the alert rather than fire or resolve it (whitebook W-51):
 A service that is meant to stop (an on-demand site, an IIS application pool's idle timeout) shows as Offline too, and alerts. A rule's scope is one service and/or one environment, so to leave such services out
 set `"Enabled": false` on `service-down` in your copy of `rules.json` and add one rule per service you do want watched (`"Service": "<name>"`), or one per environment (`"Environment": "production"`).
 A site that keeps its own copy of `rules.json` adds the entry by hand. A Critical alert reaches people through a route that matches `severity: critical` (the provisioning file above); there is no default route.
-Rolling back to a build before this one: disable `service-down` first, as that build can't read the `ServiceDown` template.
+An environment's alert is keyed `environment:<environment>` (the previous build keyed it `service:*@<environment>`, which a service named `*` shares): on upgrade an alert still open under the old key is resolved at the next evaluation, and the environment's alert opens again under the new key if it is still silent.
+Rolling back to a build before the `ServiceDown`, `ScrapeTargetDown` or `HealthStalled` templates: disabling their rules is not enough, because the older build fails to read a rule row it doesn't know (even a disabled one) and does not start. First delete the three rules and their alerts (the alerts' transitions go with them; an incident that links one of those alerts has to be unlinked first), and remove the three entries (`service-down`, `scrape-target-down`, `platform-health-stalled`) from your `rules.json`, which the older build can't bind:
+`DELETE FROM alerts WHERE rule_id IN (SELECT id FROM rules WHERE key IN ('service-down', 'scrape-target-down', 'platform-health-stalled')); DELETE FROM rules WHERE key IN ('service-down', 'scrape-target-down', 'platform-health-stalled');`
+Upgrading again seeds them from `rules.json`.
 
 ### Scrape target down
 
@@ -245,7 +248,7 @@ is what the environment alert of **Service down** is for. Nothing alerts when no
 
 **Ending an alert for a target you stopped scraping for good:** an alert that is open when the target goes away stays open (held) and no alert resolves by itself while the job still has other targets. It closes
 when the job has sent nothing for `Discovery:ServiceRetireAfter` (14 days by default), which retires its service: that is the case of a job's only target. A target removed from a job that keeps reporting has no such
-end yet (an open gap): disable `scrape-target-down` to close its alerts (that closes every target's, so add a rule scoped to the job, `"Service": "<job>"`, for the targets you still want watched). Rolling back to a build before this one: disable `scrape-target-down` first, as that build can't read the `ScrapeTargetDown` template.
+end yet (an open gap): disable `scrape-target-down` to close its alerts (that closes every target's, so add a rule scoped to the job, `"Service": "<job>"`, for the targets you still want watched). Rolling back to a build before this one: delete the rule and its alerts first, as described under **Service down** (disabling it is not enough).
 
 ### Platform health stalled
 
@@ -257,7 +260,7 @@ disables this rule, or it pages once on the old states. The age is measured from
 passes over 5 minutes long fire it every time.
 
 It does not see the rules worker itself dying: nothing evaluates it then. Watch `juice.observability.worker.since_last_pass{worker="rules"}` from your own monitor. A dead-man cause for the rules worker is a follow-up.
-Opt out by setting `"Enabled": false` on `platform-health-stalled` in your copy of `rules.json`.
+Opt out by setting `"Enabled": false` on `platform-health-stalled` in your copy of `rules.json`. For the first minute and a half after a host starts it holds, so a restart after a long outage doesn't page before the first health pass has written. Rolling back to a build before this one: delete the rule and its alerts first, as described under **Service down** (disabling it is not enough).
 
 ### Retention of finished rows
 
