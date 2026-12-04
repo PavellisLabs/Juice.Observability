@@ -79,14 +79,19 @@ namespace Juice.Observability.Tests
 
 
         [Fact]
-        public void Ports_default_to_the_shared_stacks()
+        public void Ports_default_to_the_shared_stacks_only_when_opted_in()
         {
-            // Reads the process environment, which a run on an isolated stack sets on purpose: nothing to check there.
-            Assert.SkipUnless(Environment.GetEnvironmentVariables().Keys.Cast<string>().All(k => !k.StartsWith("JUICE_STACK_")),
-                "JUICE_STACK_* is set: this run is on another stack");
+            Assert.Equal("8123", LocalStack.Resolve("JUICE_STACK_CLICKHOUSE_PORT", "8123", k => k == "JUICE_STACK_ALLOW_SHARED" ? "1" : null));
+            Assert.Equal("127.0.0.1", LocalStack.Resolve("JUICE_STACK_HOST", "127.0.0.1", _ => null));
+            var e = Assert.Throws<InvalidOperationException>(() => LocalStack.Resolve("JUICE_STACK_CLICKHOUSE_PORT", "8123", _ => null));
+            Assert.Contains("JUICE_STACK_ALLOW_SHARED=1", e.Message);
+        }
 
-            Assert.Equal((5433, 8123, 14318, 4318, 5180, "127.0.0.1", "http://localhost:8080/realms/juice"),
-                (LocalStack.PostgresPort, LocalStack.ClickHousePort, LocalStack.TestCollectorPort, LocalStack.CollectorPort, LocalStack.ApiPort, LocalStack.StackHost, LocalStack.Authority));
+        [Fact]
+        public void Without_any_stack_variable_no_stack_is_chosen()
+        {
+            Assert.False(LocalStack.StackChosen(["PATH", "JUICE_LOCAL_DEPLOY"]));
+            Assert.True(LocalStack.StackChosen(["PATH", "JUICE_STACK_HOST"]));
         }
 
         [Fact]
@@ -97,8 +102,8 @@ namespace Juice.Observability.Tests
             Assert.Equal("127.0.0.1", LocalStack.Resolve("JUICE_STACK_HOST", "127.0.0.1", isolated));
             var e = Assert.Throws<InvalidOperationException>(() => LocalStack.Resolve("JUICE_STACK_CLICKHOUSE_PORT", "8123", isolated));
             Assert.Contains("JUICE_STACK_CLICKHOUSE_PORT", e.Message);
-            // Not isolated: today's defaults.
-            Assert.Equal("8123", LocalStack.Resolve("JUICE_STACK_CLICKHOUSE_PORT", "8123", _ => null));
+            // Only some JUICE_STACK_* set, no opt-in: still an error.
+            Assert.Throws<InvalidOperationException>(() => LocalStack.Resolve("JUICE_STACK_CLICKHOUSE_PORT", "8123", k => k == "JUICE_STACK_API_PORT" ? "5999" : null));
         }
 
         [Fact]

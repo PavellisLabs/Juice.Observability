@@ -50,8 +50,7 @@ then the .NET tests. `E2E_STRICT=1` (the default) makes a skip a failure:
 
 - a journey that prints `skipped: ...`, and a `verify.sh` that skips its Grafana checks (`checks skipped`), fail;
 - a .NET test that skips fails unless it is listed in `expected-skips.txt` (`kind | Namespace.Class.Method | reason`, checked by
-  `check-skips.sh`; the summary names each expected skip with its reason). Today: only
-  `LocalStackResolutionTests.Ports_default_to_the_shared_stacks` (it skips whenever `JUICE_STACK_*` is set, as here).
+  `check-skips.sh`; the summary names each expected skip with its reason). Today there is none.
 - "Not Run" in the test summary counts `[Fact(Explicit = true)]` tests: `DeadManDrill` (a 2-minute drill, run on demand), listed as `explicit`.
   More "Not Run" tests than the list's explicit entries fail.
 
@@ -71,7 +70,7 @@ them all, so the isolated run never touches the shared stack's ports.
 | API image | `Dockerfile` (release) | `e2e/Dockerfile.e2e`: the release host plus the test module `sample` (plugin `sample.jobs`) |
 | telemetry | the shared Collector | its own Collectors; demo traffic and seeds go to its Collector only |
 
-Journeys and tests find the stack through environment variables, whose defaults are the shared stack's values:
+Journeys and tests find the stack through environment variables, whose defaults are the shared stack's values (the .NET tests do not use them unless `JUICE_STACK_ALLOW_SHARED=1`: with no `JUICE_STACK_*` set they skip, and with some set but not all they fail, so a test never writes to the shared demo stack by accident):
 `JUICE_STACK_DEPLOY` (the folder with `.env` and `secrets/`), `KEYCLOAK`, `BASE`, `JUICE_STACK_API_PORT`, `JUICE_STACK_COLLECTOR_PORT`,
 `JUICE_STACK_TEST_COLLECTOR_PORT`, `JUICE_STACK_GRAFANA_PORT` (`console/e2e/stack.mjs`), and for the .NET tests `JUICE_STACK_HOST`,
 `JUICE_STACK_POSTGRES_PORT`, `JUICE_STACK_CLICKHOUSE_PORT`, `JUICE_STACK_TEST_COLLECTOR_PORT`, `JUICE_STACK_INTEGRATIONS_PORT`, `JUICE_STACK_TEST_INTEGRATIONS_PORT`, `JUICE_STACK_KEYCLOAK`, `JUICE_STACK_DEPLOY`

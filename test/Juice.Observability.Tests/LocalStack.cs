@@ -25,7 +25,7 @@ namespace Juice.Observability.Tests
         /// <summary>The integration tests' tenant Id, which the test Collector stamps (it was local-test before the tenant pattern).</summary>
         public const string TenantKey = "0193f0aa-0000-7000-8000-0000000000f1";
 
-        // ─── Where the stack is: today's values by default; JUICE_STACK_* point the tests at another stack (deploy/local/e2e/run-all.sh) ───
+        // ─── Where the stack is: JUICE_STACK_* (deploy/local/e2e/run-all.sh); the defaults below are the shared demo stack's, used only with JUICE_STACK_ALLOW_SHARED=1 ───
 
         /// <summary>The host the published ports are reached on (<c>JUICE_STACK_HOST</c>, default 127.0.0.1).</summary>
         public static string StackHost => Setting("JUICE_STACK_HOST", "127.0.0.1");
@@ -62,8 +62,8 @@ namespace Juice.Observability.Tests
         private static string Setting(string name, string fallback) => Resolve(name, fallback, Environment.GetEnvironmentVariable);
 
         /// <summary>
-        /// A setting from the environment, or its default. With <c>JUICE_STACK_DEPLOY</c> set (an isolated stack) a missing port or address is an error, never the
-        /// shared stack's default: that would mix the isolated stack's secrets with the shared stack's services. Only the host keeps its default.
+        /// A setting from the environment. Unset, it is an error unless <c>JUICE_STACK_ALLOW_SHARED=1</c>: a partly set stack must never fill its gaps with the
+        /// shared demo stack's ports (only the host keeps its default).
         /// </summary>
         public static string Resolve(string name, string fallback, Func<string, string?> environment)
         {
@@ -71,12 +71,15 @@ namespace Juice.Observability.Tests
             {
                 return value;
             }
-            if (name != "JUICE_STACK_HOST" && !string.IsNullOrWhiteSpace(environment("JUICE_STACK_DEPLOY")))
+            if (name != "JUICE_STACK_HOST" && environment("JUICE_STACK_ALLOW_SHARED") != "1")
             {
-                throw new InvalidOperationException($"JUICE_STACK_DEPLOY is set (an isolated stack) but {name} is not: set every JUICE_STACK_* port and JUICE_STACK_KEYCLOAK for it (deploy/local/e2e/run-all.sh does), or unset JUICE_STACK_DEPLOY.");
+                throw new InvalidOperationException($"{name} is not set: set every JUICE_STACK_* port and JUICE_STACK_KEYCLOAK for the stack (deploy/local/e2e/run-all.sh does), or JUICE_STACK_ALLOW_SHARED=1 to use the shared demo stack's ports.");
             }
             return fallback;
         }
+
+        /// <summary>True when the run named a stack: any <c>JUICE_STACK_*</c> variable (<c>JUICE_STACK_ALLOW_SHARED=1</c> opts in to the shared demo stack).</summary>
+        public static bool StackChosen(IEnumerable<string> variableNames) => variableNames.Any(n => n.StartsWith("JUICE_STACK_"));
 
         private static int Port(string name, int fallback) => int.Parse(Setting(name, fallback.ToString()));
 
@@ -156,11 +159,12 @@ namespace Juice.Observability.Tests
                 .Where(l => l.Contains('=') && !l.TrimStart().StartsWith('#'))
                 .Select(l => l.Split('=', 2)).ToDictionary(p => p[0].Trim(), p => p[1].Trim()));
 
-        private static readonly Lazy<bool> Up = new(() => Directory.Value is not null
+        private static readonly Lazy<bool> Up = new(() => StackChosen(Environment.GetEnvironmentVariables().Keys.Cast<string>())
+            && Directory.Value is not null
             && new[] { PostgresPort, ClickHousePort, TestCollectorPort, KeycloakPort }.All(Listening));
 
         public static void RequireAvailable()
-            => Assert.SkipUnless(Up.Value, "deploy/local stack is not running (scripts/init.sh; docker compose --profile test up -d --wait)");
+            => Assert.SkipUnless(Up.Value, "no test stack: set the JUICE_STACK_* variables of an isolated stack (deploy/local/e2e/run-all.sh), or JUICE_STACK_ALLOW_SHARED=1 to use the shared demo stack (which must be running)");
 
         public static string Secret(string key) => Env.Value[key];
 
