@@ -80,6 +80,21 @@ native() { cygpath -m "$1" 2>/dev/null || echo "$1"; }
 say() { echo "$@" | tee -a "$summary"; }
 stack() { (cd "$run" && docker compose -p "$project" "$@"); }
 
+# Recreates platform-api (compose profile args as $@) and waits up to 300 s for the NEW container to be healthy. Not `up --wait`: compose has been seen
+# reporting "unhealthy" 7 s after a recreate, before the new container's first probe, which then passed. Fails early only if the container stops running.
+up_api() {
+  stack "$@" up -d --no-deps platform-api || return 1
+  local id st t
+  id=$(stack "$@" ps -q platform-api)
+  for ((t = 0; t < 300; t += 2)); do
+    st=$(docker inspect -f '{{.State.Running}} {{.State.Health.Status}}' "$id") || return 1
+    [[ "$st" == "true healthy" ]] && return 0
+    [[ "$st" == false* ]] && { echo "platform-api stopped ($st)"; return 1; }
+    sleep 2
+  done
+  echo "platform-api not healthy after 300 s ($st)"; return 1
+}
+
 # Phase 2 (below) recreates platform-api on the second identity provider's settings. This puts it back on Keycloak's and stops the mock; it runs once
 # (oidc2_pending), at the end of the phase or, if the run is interrupted (INT, TERM) or fails inside it, from the EXIT trap, so a kept stack (KEEP_STACK=1)
 # is never left on the other settings.
@@ -88,7 +103,7 @@ oidc2_profiles=(--profile platform --profile host --profile sample --profile tes
 restore_oidc2() {
   [[ "$oidc2_pending" == 1 ]] || return 0
   oidc2_pending=0
-  if stack "${oidc2_profiles[@]}" up -d --no-deps --wait --wait-timeout 300 platform-api >"$logs/oidc2-restore.log" 2>&1; then
+  if up_api "${oidc2_profiles[@]}" >"$logs/oidc2-restore.log" 2>&1; then
     stack "${oidc2_profiles[@]}" rm -sf oidc2 >>"$logs/oidc2-restore.log" 2>&1
   else
     say "restoring platform-api FAILED (see $logs/oidc2-restore.log)"; fails=$((${fails:-0}+1))
@@ -276,7 +291,7 @@ for j in "${journeys[@]}"; do
   # Strict: a journey that "skipped" (exit 0, a line "skipped: ..." in its log) has checked nothing: under the harness that is a failure.
   if [[ $code -eq 0 && "${E2E_STRICT:-1}" == 1 ]] && grep -q "^skipped" "$log"; then code=skipped; fi
   say "$j exit=$code ($((SECONDS-started)) s)"
-  [[ $code -eq 0 ]] || fails=$((fails+1))
+  [[ $code == 0 ]] || fails=$((fails+1))
 done
 
 # Phase 2 (W-31): the platform against a second, non-Keycloak OIDC provider. Only platform-api is recreated, with the second provider's settings
@@ -295,7 +310,7 @@ if [[ "$run_oidc2" == 1 ]]; then
   trap 'exit 143' TERM
   if stack "${profiles[@]}" up -d oidc2 >"$logs/oidc2-up.log" 2>&1 \
     && E2E_API_AUTHORITY="$issuer" E2E_API_ROLE_CLAIM=groups E2E_API_NAME_CLAIM=email \
-       stack "${profiles[@]}" up -d --no-deps --wait --wait-timeout 300 platform-api >>"$logs/oidc2-up.log" 2>&1; then
+       up_api "${profiles[@]}" >>"$logs/oidc2-up.log" 2>&1; then
     OIDC2_ISSUER="$issuer" OIDC2_PORT="$E2E_OIDC2_PORT" timeout 900 node e2e/oidc-portability.mjs >"$logs/oidc-portability.log" 2>&1
     code=$?
     if [[ $code -eq 0 && "${E2E_STRICT:-1}" == 1 ]] && grep -q "^skipped" "$logs/oidc-portability.log"; then code=skipped; fi
@@ -303,7 +318,7 @@ if [[ "$run_oidc2" == 1 ]]; then
     tail -20 "$logs/oidc2-up.log"
   fi
   say "oidc-portability exit=$code ($((SECONDS-started)) s)"
-  [[ $code -eq 0 ]] || fails=$((fails+1))
+  [[ $code == 0 ]] || fails=$((fails+1))
   # Restore Keycloak's settings, and stop the second provider, whatever the journey said.
   restore_oidc2
   trap - INT TERM
@@ -322,7 +337,7 @@ if [[ "${SKIP_VERIFY:-}" != 1 && -z "${ONLY:-}" ]]; then
   if [[ $code -eq 0 && "${E2E_STRICT:-1}" == 1 ]] && grep -qi "checks skipped" "$logs/verify.log"; then
     say "verify.sh SKIPPED some checks under E2E_STRICT=1 (see $logs/verify.log)"; code=skipped
   fi
-  [[ $code -eq 0 ]] || fails=$((fails+1))
+  [[ $code == 0 ]] || fails=$((fails+1))
 fi
 
 if [[ "${SKIP_DOTNET:-}" != 1 ]]; then
@@ -342,7 +357,7 @@ if [[ "${SKIP_DOTNET:-}" != 1 ]]; then
     "$here/check-skips.sh" "$logs/dotnet-test.log" "$here/expected-skips.txt" | tee -a "$summary" \
       || { say "dotnet tests SKIPPED unexpected tests under E2E_STRICT=1 (see $logs/dotnet-test.log; allowlist: e2e/expected-skips.txt)"; code=skipped; }
   fi
-  [[ $code -eq 0 ]] || fails=$((fails+1))
+  [[ $code == 0 ]] || fails=$((fails+1))
 fi
 
 say ""
