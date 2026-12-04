@@ -15,7 +15,7 @@ E2E_DOTNET_FULL=1 deploy/local/e2e/run-all.sh        # the whole test project ag
 `run-all.sh` starts the two demo generators (`console/e2e/demo-traffic.mjs`, `deploy/local/e2e/demo-orders.mjs`) as its own background children, and its EXIT trap
 kills them, also with `KEEP_STACK=1`. After the run nothing sends telemetry to the kept stack, and the Console's ~15-minute windows run empty: journeys that read
 telemetry (`ux2-kit`'s Service page waits for `svg text`) then fail on a kept stack although they pass on a fresh one (seen 4 Dec 2026: 0 of 10 in a loop, 3 of 3 fresh).
-So **repeat telemetry journeys for longer than ~15 minutes on a fresh stack per loop**. Journeys that read none (`notifications-admin/*`) can repeat on a kept stack.
+So **repeat telemetry journeys for longer than ~15 minutes on a fresh stack per loop**. Journeys that read none (`notifications-admin/*`) can repeat on a kept stack. `inbox/bell` needs a fresh stack per run too: it expects exactly one new unread item, and a kept stack's "traffic stopped" alerts add more.
 
 ## The second identity provider (`oidc-portability`)
 
