@@ -334,9 +334,9 @@ namespace Juice.Observability.Api.Endpoints
             }
         }
 
-        private static Dictionary<string, string> Bounded(object value)
+        internal static Dictionary<string, string> Bounded(object value)
             => ((IDictionary<string, string>)value).OrderBy(kv => kv.Key, StringComparer.Ordinal).Take(MaxAttributes)
-                .ToDictionary(kv => kv.Key, kv => kv.Value.Length > 1024 ? kv.Value[..1024] : kv.Value);
+                .ToDictionary(kv => kv.Key, kv => kv.Value[..Math.Min(kv.Value.Length, kv.Key == "exception.stacktrace" ? MaxBody : 1024)]);
 
         private static string? NonEmpty(string value) => value.Length == 0 ? null : value;
 

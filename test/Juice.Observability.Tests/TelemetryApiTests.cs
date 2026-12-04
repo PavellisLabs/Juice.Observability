@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using Juice.Observability.Api.Endpoints;
 using Juice.Observability.Data;
 using Juice.Observability.Discovery;
 using Microsoft.EntityFrameworkCore;
@@ -383,6 +384,18 @@ namespace Juice.Observability.Tests
             Assert.Equal(["GET /orders", "nightly job"], operations);
             var points = (await JsonAsync(await Get(client, $"/api/v1/tenants/{tenant}/telemetry/service-stats?{query}&stepSeconds=60", token))).GetProperty("points").EnumerateArray();
             Assert.Equal(2d / 60, points.Sum(p => p.GetProperty("requestsPerSecond").GetDouble()), 6);
+        }
+
+        [Fact]
+        public void Attributes_keep_64_keys_and_cut_values_at_1024_but_the_stacktrace_at_MaxBody()
+        {
+            var attributes = Enumerable.Range(0, 70).ToDictionary(i => $"k{i:00}", _ => "v");
+            attributes["exception.stacktrace"] = new string('s', 5000);
+            attributes["k00"] = new string('x', 2000);
+            var bounded = TelemetryEndpoints.Bounded(attributes);
+            Assert.Equal(64, bounded.Count);
+            Assert.Equal(TelemetryEndpoints.MaxBody, bounded["exception.stacktrace"].Length);
+            Assert.Equal(1024, bounded["k00"].Length);
         }
 
         private static Task DiscoverAsync(ScratchDatabase database)
