@@ -40,6 +40,12 @@ await step('operations', async () => { await page.click('role=tab[name="Operatio
 await step('error-traces', async () => { await page.click('text=error traces >> nth=0'); await page.waitForSelector('text=Root operation'); });
 await step('trace-waterfall', async () => { await page.click('table.jc-table tbody tr td a >> nth=0'); await page.waitForSelector('.jc-waterfall .jc-wf-row'); });
 await step('span-selected', async () => { await page.click('.jc-wf-row.jc-wf-error >> text=POST /charge'); await page.waitForSelector('text=Logs of this span'); await page.waitForSelector('text=pool exhausted', { timeout: 15000 }); });
+await step('log-attributes', async () => {
+  // The log's template is filled from its attributes (no raw {Reason} left), and the Attributes button lists them, stack trace included.
+  if (await page.getByText('{Reason}').count()) throw new Error('an unfilled {Reason} is on the page');
+  await page.getByTestId('log-attrs-toggle').first().click();
+  await page.getByText('exception.stacktrace').first().waitFor({ timeout: 10000 });
+});
 await step('trace-logs', async () => {
   // The trace's own logs, inline: the demo traffic logs 'Payment failed for order' under the checkout's root span; a click on the row selects that span.
   await page.click('[data-testid="trace-logs-toggle"]');

@@ -120,7 +120,7 @@ export class TraceTable {
                 <td class="jc-nowrap"><jc-time [at]="l.timestamp" precision="millisecond" /></td>
                 <td><span class="jc-badge" [class]="severityClass(l.severityNumber)">{{ l.severity || l.severityNumber }}</span></td>
                 @if (!compact()) { <td class="jc-nowrap">{{ l.service }}@if (l.instance) {<div class="jc-muted jc-small">{{ l.instance }}</div>}</td> }
-                <td><jc-log-body [body]="l.body" [truncated]="l.bodyTruncated" /></td>
+                <td><jc-log-body [body]="l.body" [truncated]="l.bodyTruncated" [attributes]="l.attributes" /></td>
                 @if (!compact()) { <td class="jc-nowrap">
                   @if (l.traceId) {
                     <a [routerLink]="['traces', l.traceId] | jcLink" [queryParams]="ctx.keep(l.spanId ? { span: l.spanId } : {})">{{ l.spanId ? 'span' : 'trace' }} ↗</a>
