@@ -735,7 +735,8 @@ namespace Juice.Observability.Api.Endpoints
                     SELECT b, if(sum(dc) > 0, sum(ds) / sum(dc), NULL) FROM (
                         SELECT b, if(c >= pc, c - pc, c) AS dc, if(c >= pc, s - ps, s) AS ds FROM (
                             SELECT series, b, c, s, lagInFrame(c, 1, c) {Window} AS pc, lagInFrame(s, 1, s) {Window} AS ps FROM (
-                                SELECT {Series} AS series, {bucket} AS b, max(Count) AS c, max(Sum) AS s FROM otel.otel_metrics_histogram WHERE {where} GROUP BY series, b)))
+                                -- Count is UInt64 and c - pc is Int64: if() would make them a Variant, which sum() refuses.
+                                SELECT {Series} AS series, {bucket} AS b, toInt64(max(Count)) AS c, max(Sum) AS s FROM otel.otel_metrics_histogram WHERE {where} GROUP BY series, b)))
                     GROUP BY b ORDER BY b LIMIT {limitRows}
                     """),
             };
