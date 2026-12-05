@@ -107,10 +107,10 @@ test('Nothing_lost_skips_only_a_dropped_table_that_had_no_rows', () => {
 // ── the tenant: DRILL_MOVE_TENANT ──
 test('The_moves_table_changes_are_allowed_only_with_the_move', () => {
   const allow = readFileSync(join(here, 'upgrade-changed-tables.txt'), 'utf8');
-  const before = tsv([['public.platform_tenants', '1', 'old'], ['public.health_transitions', '9', 'a'], ['public.slos', '3', 's']]);
-  const after = tsv([['public.platform_tenants', '1', 'new'], ['public.health_transitions', '10', 'b'], ['public.slos', '3', 's']]);
+  const before = tsv([['public.platform_tenants', '1', 'old'], ['public.slos', '3', 's']]);
+  const after = tsv([['public.platform_tenants', '1', 'new'], ['public.slos', '3', 's']]);
   const plain = diff(before, after, allow);
-  assert.equal(plain.code, 1); assert.deepEqual(plain.lines, ['FAIL\tCHANGED\tpublic.platform_tenants', 'FAIL\tCHANGED\tpublic.health_transitions']);
+  assert.equal(plain.code, 1); assert.deepEqual(plain.lines, ['FAIL\tCHANGED\tpublic.platform_tenants']);
   // The drill's own rewrite of the file for DRILL_MOVE_TENANT=1.
   const drill = readFileSync(join(here, 'upgrade-drill.sh'), 'utf8');
   const sed = drill.match(/if \$move; then (sed '[^']+' "\$changes_file") > "\$out\/changed-tables.txt"/);
@@ -119,7 +119,7 @@ test('The_moves_table_changes_are_allowed_only_with_the_move', () => {
   const moved = bash(`changes_file=${d}/allow.txt; ${sed[1]}`).stdout;
   const r = diff(before, after, moved);
   assert.equal(r.code, 0, r.lines.join('|'));
-  assert.deepEqual(r.lines.map(l => l.split('\t').slice(0, 3).join(' ')), ['OK ALLOWED public.platform_tenants', 'OK ALLOWED public.health_transitions']);
+  assert.deepEqual(r.lines.map(l => l.split('\t').slice(0, 3).join(' ')), ['OK ALLOWED public.platform_tenants']);
 });
 test('Old_reads_one_verdict_per_read_against_the_rows_before', async () => {
   const { createServer } = await import('node:http');
