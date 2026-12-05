@@ -106,7 +106,8 @@ namespace Juice.Observability.Tests
 
             Assert.Equal(WithoutId(legacy, id), await RenderAsync(DefaultTemplates.Webhook, explained));
             Assert.Contains("\n  Reason: error rate 25% over 5%\n  Why: It failed <b>5 %</b>.   Bcc: x",(await RenderAsync(DefaultTemplates.Email, explained)).ReplaceLineEndings("\n"));
-            Assert.Contains("Reason: error rate 25% over 5%\nWhy: It failed <b>5 %</b>.   Bcc: x\nValue: 0.25", (await RenderAsync(DefaultTemplates.Inbox, explained)).ReplaceLineEndings("\n"));
+            // The inbox text is the explanation alone (it has the reason and the value in their units), the subject as a name.
+            Assert.EndsWith("\nIt failed <b>5 %</b>.   Bcc: x", (await RenderAsync(DefaultTemplates.Inbox, explained)).ReplaceLineEndings("\n"));
         }
 
         [Fact]

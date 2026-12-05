@@ -32,11 +32,10 @@ export function evidenceRows(evidence: Record<string, string> | null | undefined
       switch (key) {
         case 'template': value = templateLabel(raw); break;
         case 'threshold': case 'recoveryThreshold': case 'value': value = measured(raw, unit); break;
-        case 'window': value = formatSpan(raw) === '—' ? raw : formatSpan(raw); break;
-        case 'from': case 'to': value = isIsoTimestamp(raw) ? formatTime(raw, 'second') : raw; break;
+        case 'window': case 'grace': value = formatSpan(raw) === '—' ? raw : formatSpan(raw); break;
         case 'condition': case 'kind': value = humanise(raw); break;
         case 'samples': value = grouped(raw); break;
-        default: value = raw;
+        default: value = isIsoTimestamp(raw) ? formatTime(raw, 'second') : raw;   // from, to, lastEvidence, lastSuccess: the viewer's zone
       }
       return { key, label: humanise(key), value };
     });

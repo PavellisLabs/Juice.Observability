@@ -171,7 +171,7 @@ const TEMPLATE_UNITS: Record<string, ValueUnit> = {
   ErrorRate: 'ratio', DeliveryFailureRate: 'ratio', HostMemory: 'ratio', HostCpu: 'ratio', HostDisk: 'ratio',
   LatencyP95: 'ms',
   ThroughputAbsent: 'count', MediatorErrors: 'count', ConsumerFailures: 'count', IntegrationHealth: 'count',
-  SloBurn: 'burn',
+  SloBurn: 'burn', HealthStalled: 'min',
 };
 
 /** The unit a rule template's threshold and values are in; MetricThreshold's is the metric's own (null when the catalog has none). */
@@ -288,9 +288,14 @@ const REASON_CODES = new Set([
   'insufficient_coverage', 'insufficient_evidence', 'services_unhealthy', 'memory_high', 'no_data',
 ]);
 
-/** Server-written reason text: subject keys as {@link plainKeys}, and the known reason codes (`instance_quorum_unhealthy`) with spaces. Never for text a person typed. */
+/** The explainer's own times (`since 2026-12-04 22:44 UTC`, always that shape) in the viewer's zone, like every other time on the page. */
+function localTimes(text: string): string {
+  return text.replace(/\b(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}) UTC\b/g, (_, day: string, clock: string) => formatTime(`${day}T${clock}:00Z`, 'minute'));
+}
+
+/** Server-written reason text: subject keys as {@link plainKeys}, times in the viewer's zone, and the known reason codes (`instance_quorum_unhealthy`) with spaces. Never for text a person typed. */
 export function reasonText(text: string | null | undefined): string {
-  return plainKeys(text).replace(/\b[a-z]+(?:_[a-z]+)+\b/g, code => (REASON_CODES.has(code) ? code.replace(/_/g, ' ') : code));
+  return localTimes(plainKeys(text)).replace(/\b[a-z]+(?:_[a-z]+)+\b/g, code => (REASON_CODES.has(code) ? code.replace(/_/g, ' ') : code));
 }
 
 @Pipe({ name: 'jcSubject' })
