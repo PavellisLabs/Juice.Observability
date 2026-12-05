@@ -104,6 +104,7 @@ try {
         await setTheme(erin, dark);
         const ruleOfAlert = allRules.find(r => r.key === alert.rule);
         if (ruleOfAlert) {
+          await erin.getByTestId('alert-rule').waitFor({ timeout: 20000 });   // the rules list is its own request: the title is the key until it is in
           expect((await text(erin, '[data-testid=alert-title]')) === ruleOfAlert.name, 'the alert page is titled with the rule name');
           expect((await erin.getByTestId('alert-rule').getAttribute('href'))?.includes('rule=' + encodeURIComponent(ruleOfAlert.key)), 'the rule name links to the rule');
         }

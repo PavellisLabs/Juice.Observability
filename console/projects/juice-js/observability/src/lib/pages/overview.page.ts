@@ -77,7 +77,7 @@ const SHOWN = 10;
     @if (fresh()) {
     <section class="jc-card" data-testid="overview-first-run">
       <h2>Waiting for first telemetry (about 2 min)</h2>
-      <p class="jc-muted">No service has been seen yet. One appears here about 2 minutes after its first span.</p>
+      <p class="jc-muted">No health data yet. A service appears here about 2 minutes after its first span.</p>
     </section>
     } @else if (health.hasValue()) {
     <section class="jc-card">

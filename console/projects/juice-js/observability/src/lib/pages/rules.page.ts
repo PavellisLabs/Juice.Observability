@@ -20,7 +20,7 @@ import { RuleEditor, TEMPLATES } from './rule-editor';
 
 /** Templates no one makes in the editor: the rules file's, and the platform's own. */
 const NOT_MADE_HERE = ['SloBurn', 'IntegrationHealth', 'ServiceDown', 'ScrapeTargetDown', 'HealthStalled'];
-/** What the threshold and the recovery threshold of these templates mean (their numbers are always 0, so showing them says nothing). */
+/** What the threshold and the recovery threshold of these templates mean (their numbers are always 0, so showing them says nothing; a threshold other than the shipped one would not be reflected). */
 const CONDITION_WORDS: Record<string, { threshold: string; recoveryThreshold: string }> = {
   ServiceDown: { threshold: 'Offline', recoveryThreshold: 'Telemetry returns' },
   ScrapeTargetDown: { threshold: 'up = 0', recoveryThreshold: 'A scrape succeeds' },
