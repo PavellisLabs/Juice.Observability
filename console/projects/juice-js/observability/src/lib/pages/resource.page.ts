@@ -1,9 +1,8 @@
 import { LinkPipe } from '../core/options';
 import { JuiceGrid } from '@juice-js/layout';
-import { JuiceCard } from '@juice-js/ui';
+import { JuiceProgress, JuiceCard } from '@juice-js/ui';
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { apiResource } from '../shared/resource';
-import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { RouterLink } from '@angular/router';
 import { ApiService } from '../core/api.service';
 import { ContextService } from '../core/context.service';
@@ -19,8 +18,7 @@ import { LogTable, MetricExplorer, TraceTable, loadErrorText } from '../shared/t
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [JuiceGrid, JuiceCard, LinkPipe, RouterLink, MatProgressBarModule, ContextBar, HealthBadge, ConfidenceBadge, KeyValueTable, TraceTable, LogTable,
-    MetricExplorer, TimeText, EvidenceSections, LoadError],
+  imports: [JuiceGrid, JuiceCard, LinkPipe, RouterLink, JuiceProgress, ContextBar, HealthBadge, ConfidenceBadge, KeyValueTable, TraceTable, LogTable, MetricExplorer, TimeText, EvidenceSections, LoadError],
   template: `
     <jc-context-bar>
       <a [routerLink]="['resources'] | jcLink" [queryParams]="ctx.keep({ type: resource.value()?.type })" class="jc-crumb">Resources</a>
@@ -28,7 +26,7 @@ import { LogTable, MetricExplorer, TraceTable, loadErrorText } from '../shared/t
       <h1>{{ resource.value()?.displayName ?? '…' }}</h1>
       <span class="jc-muted">{{ resource.value()?.type }}</span>
     </jc-context-bar>
-    @if (resource.isLoading()) { <mat-progress-bar class="jc-loading-bar" mode="indeterminate" /> }
+    @if (resource.isLoading()) { <juice-progress class="jc-loading-bar" label="Loading" /> }
     @if (resource.error()) { <jc-load-error what="the resource" [detail]="error()" (retry)="resource.reload()" /> }
     @if (resource.value(); as r) {
       <juice-grid min="22.5rem">

@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
+import { JuiceButton } from '@juice-js/ui';
 import { apiResource } from '../shared/resource';
 import { FormsModule } from '@angular/forms';
-import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
@@ -15,7 +15,7 @@ import { LogTable } from '../shared/telemetry';
 /** Log search (Console requirements §7): by service, severity, text, trace or span; each record links to its trace. */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, MatButtonModule, MatFormFieldModule, MatInputModule, MatSelectModule, ContextBar, LogTable],
+  imports: [JuiceButton, FormsModule, MatFormFieldModule, MatInputModule, MatSelectModule, ContextBar, LogTable],
   template: `
     <jc-context-bar><h1>Logs</h1></jc-context-bar>
     <form class="jc-filter-form" (ngSubmit)="apply(f.value)" #f="ngForm">
@@ -36,8 +36,8 @@ import { LogTable } from '../shared/telemetry';
       <mat-form-field subscriptSizing="dynamic" class="jc-field-wide"><mat-label>Message contains</mat-label><input matInput name="q" [ngModel]="q() ?? ''"></mat-form-field>
       <mat-form-field subscriptSizing="dynamic"><mat-label>Trace ID</mat-label><input matInput name="trace" [ngModel]="trace() ?? ''"></mat-form-field>
       <mat-form-field subscriptSizing="dynamic"><mat-label>Span ID</mat-label><input matInput name="spanId" [ngModel]="spanId() ?? ''"></mat-form-field>
-      <button mat-flat-button type="submit">Search</button>
-      <button mat-button type="button" (click)="clear()">Clear</button>
+      <button juiceButton variant="primary" type="submit">Search</button>
+      <button juiceButton variant="ghost" type="button" (click)="clear()">Clear</button>
     </form>
     <jc-log-table [query]="query()" />`,
 })

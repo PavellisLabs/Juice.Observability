@@ -1,11 +1,11 @@
 import { ObservabilityLinks } from '../core/options';
+import { OBSERVABILITY_ICON_PROVIDERS } from './icons';
+import { JuiceIcon } from '@juice-js/icons';
 import {
   ChangeDetectionStrategy, Component, ElementRef, OnDestroy, afterNextRender, computed, effect, inject, input, signal, viewChild,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { MatButtonModule } from '@angular/material/button';
-import { MatIconModule } from '@angular/material/icon';
 import { MatSelectModule } from '@angular/material/select';
 import { Router } from '@angular/router';
 import { catchError, map, of, tap } from 'rxjs';
@@ -73,7 +73,8 @@ export class KeyValueTable {
 @Component({
   selector: 'jc-context-bar',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, MatSelectModule, MatIconModule, MatButtonModule],
+  providers: OBSERVABILITY_ICON_PROVIDERS,
+  imports: [JuiceIcon, FormsModule, MatSelectModule],
   template: `
     <div class="jc-context">
       <ng-content />
@@ -94,7 +95,7 @@ export class KeyValueTable {
         </mat-select>
       </mat-form-field>
       <form class="jc-lookup" (ngSubmit)="lookup()">
-        <mat-icon>search</mat-icon>
+        <juice-icon name="search" />
         <input name="q" [(ngModel)]="query" placeholder="Trace ID, span ID or service" aria-label="Go to trace, span or service">
       </form>
     </div>

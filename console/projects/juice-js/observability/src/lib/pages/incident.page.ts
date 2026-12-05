@@ -1,11 +1,9 @@
 import { LinkPipe } from '../core/options';
-import { JuiceTable, JuiceCard } from '@juice-js/ui';
+import { JuiceButton, JuiceProgress, JuiceTable, JuiceCard } from '@juice-js/ui';
 import { ChangeDetectionStrategy, Component, Injector, computed, inject, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
-import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSelectModule } from '@angular/material/select';
 import { RouterLink } from '@angular/router';
 import { Observable } from 'rxjs';
@@ -36,14 +34,13 @@ const MOVES: Record<string, string[]> = {
 /** One incident: its state and the moves from it, its alerts, and who did what. Resolving it changes no alert, and says so if some are still open. */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [JuiceTable, JuiceCard, LinkPipe, RouterLink, TimePipe, SubjectPipe, PlainTextPipe, FormsModule, MatButtonModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, MatSelectModule, ContextBar, ModuleSlots,
-    LoadError, InlineConfirm, NeedsRole, SeverityBadge],
+  imports: [JuiceButton, JuiceTable, JuiceCard, LinkPipe, RouterLink, TimePipe, SubjectPipe, PlainTextPipe, FormsModule, MatFormFieldModule, MatInputModule, JuiceProgress, MatSelectModule, ContextBar, ModuleSlots, LoadError, InlineConfirm, NeedsRole, SeverityBadge],
   template: `
     <jc-context-bar>
       <a [routerLink]="['incidents'] | jcLink" [queryParams]="ctx.keep()" class="jc-crumb">Incidents</a><span class="jc-crumb-sep">›</span>
       <h1 [attr.title]="detail.value()?.incident?.title ?? null">{{ (detail.value()?.incident?.title | jcPlain) || '…' }}</h1>
     </jc-context-bar>
-    @if (detail.isLoading()) { <mat-progress-bar class="jc-loading-bar" mode="indeterminate" /> }
+    @if (detail.isLoading()) { <juice-progress class="jc-loading-bar" label="Loading" /> }
     @if (detail.error()) { <jc-load-error what="the incident" [detail]="error()" (retry)="detail.reload()" /> }
     @if (detail.value(); as d) {
       <div class="jc-summary">
@@ -65,8 +62,8 @@ const MOVES: Record<string, string[]> = {
                 @for (c of choices(); track c.value) { <mat-option [value]="c.value">{{ c.label }}</mat-option> }
               </mat-select>
             </mat-form-field>
-            <button mat-stroked-button type="submit" data-testid="incident-assign" [disabled]="assigning() || !roles.has('operator')" [attr.aria-describedby]="describedBy()">Assign</button>
-            <button mat-stroked-button type="button" data-testid="incident-assign-me" [disabled]="assigning() || !roles.has('operator')" [attr.aria-describedby]="describedBy()" (click)="assign(me)">Assign to me</button>
+            <button juiceButton type="submit" data-testid="incident-assign" [disabled]="assigning() || !roles.has('operator')" [attr.aria-describedby]="describedBy()">Assign</button>
+            <button juiceButton type="button" data-testid="incident-assign-me" [disabled]="assigning() || !roles.has('operator')" [attr.aria-describedby]="describedBy()" (click)="assign(me)">Assign to me</button>
             <jc-needs-role role="operator" [id]="'incident-assign-needs-role'" />
             @if (assignError()) { <span class="jc-error" data-testid="incident-assign-error">{{ assignError() }}</span> }
           </form>
@@ -76,15 +73,15 @@ const MOVES: Record<string, string[]> = {
         <h2>Move or note</h2>
         <form class="jc-form" (ngSubmit)="note()">
           <mat-form-field subscriptSizing="dynamic" class="jc-field-wide"><mat-label>Comment or note</mat-label><input matInput name="text" data-testid="incident-text" [(ngModel)]="text" maxlength="2000"></mat-form-field>
-          <button mat-stroked-button type="submit" data-testid="incident-note" [disabled]="sending() || !roles.has('operator')" [attr.aria-describedby]="describedBy('incident-action-needs-role')">Add note</button>
+          <button juiceButton type="submit" data-testid="incident-note" [disabled]="sending() || !roles.has('operator')" [attr.aria-describedby]="describedBy('incident-action-needs-role')">Add note</button>
           @for (m of moves(d.incident.state); track m) {
             @if (m === 'Resolved') {
               <jc-confirm [label]="moveLabel(d.incident.state, m)" question="Resolve this incident?" [primary]="isNext(d.incident.state, m)" testid="incident-move-Resolved" [busy]="sending()" [disabled]="!roles.has('operator')"
                 [describedBy]="describedBy('incident-action-needs-role')" (confirmed)="move(m)" />
             } @else if (isNext(d.incident.state, m)) {
-              <button mat-flat-button type="button" class="jc-primary-action" [attr.data-testid]="'incident-move-' + m" [disabled]="sending() || !roles.has('operator')" [attr.aria-describedby]="describedBy('incident-action-needs-role')" (click)="move(m)">{{ moveLabel(d.incident.state, m) }}</button>
+              <button juiceButton variant="primary" type="button" class="jc-primary-action" [attr.data-testid]="'incident-move-' + m" [disabled]="sending() || !roles.has('operator')" [attr.aria-describedby]="describedBy('incident-action-needs-role')" (click)="move(m)">{{ moveLabel(d.incident.state, m) }}</button>
             } @else {
-              <button mat-stroked-button type="button" [attr.data-testid]="'incident-move-' + m" [disabled]="sending() || !roles.has('operator')" [attr.aria-describedby]="describedBy('incident-action-needs-role')" (click)="move(m)">{{ moveLabel(d.incident.state, m) }}</button>
+              <button juiceButton type="button" [attr.data-testid]="'incident-move-' + m" [disabled]="sending() || !roles.has('operator')" [attr.aria-describedby]="describedBy('incident-action-needs-role')" (click)="move(m)">{{ moveLabel(d.incident.state, m) }}</button>
             }
           }
           <jc-needs-role role="operator" [id]="'incident-action-needs-role'" />

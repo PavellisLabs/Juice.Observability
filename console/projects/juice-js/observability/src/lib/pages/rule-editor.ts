@@ -1,8 +1,7 @@
 import { ChangeDetectionStrategy, ChangeDetectorRef, Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, inject, input, output, signal, viewChild } from '@angular/core';
-import { JuiceCard } from '@juice-js/ui';
+import { JuiceButton, JuiceCard } from '@juice-js/ui';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { MatButtonModule } from '@angular/material/button';
 import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
@@ -125,7 +124,7 @@ function stepText(step: string): string {
 @Component({
   selector: 'jc-rule-editor',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [JuiceCard, FormsModule, MatButtonModule, MatCheckboxModule, MatFormFieldModule, MatInputModule, MatSelectModule, FieldError, TimePipe, DurationInput, InlineConfirm],
+  imports: [JuiceButton, JuiceCard, FormsModule, MatCheckboxModule, MatFormFieldModule, MatInputModule, MatSelectModule, FieldError, TimePipe, DurationInput, InlineConfirm],
   host: { '(keydown.escape)': 'escape($event)' },
   template: `
     <section juiceCard class="jc-card" data-testid="rule-form">
@@ -184,10 +183,10 @@ function stepText(step: string): string {
               <mat-select [attr.name]="'filterOp-' + i" [attr.data-testid]="'rule-filterOp-' + i" [ngModelOptions]="{ standalone: true }" [(ngModel)]="row.op" (ngModelChange)="touch('filters')" [disabled]="ro()"><mat-option value="Equals">Equals</mat-option><mat-option value="In">In</mat-option></mat-select>
             </mat-form-field></div>
             <div class="jc-field jc-field-wide"><mat-form-field subscriptSizing="dynamic" class="jc-field-wide"><mat-label>{{ row.op === 'In' ? 'Values, comma separated' : 'Value' }}</mat-label><input matInput [name]="'filterValues-' + i" [ngModelOptions]="{ standalone: true }" [(ngModel)]="row.values" (ngModelChange)="touch('filters')" [disabled]="ro()" [attr.aria-invalid]="bad('filters')" [attr.aria-describedby]="bad('filters') ? 'err-filters' : null"></mat-form-field>
-              @if (!ro()) { <button mat-button type="button" [attr.data-testid]="'rule-filter-remove-' + i" [attr.aria-label]="'Remove filter ' + (i + 1)" (click)="removeFilter(i)">Remove</button> }</div>
+              @if (!ro()) { <button juiceButton variant="ghost" type="button" [attr.data-testid]="'rule-filter-remove-' + i" [attr.aria-label]="'Remove filter ' + (i + 1)" (click)="removeFilter(i)">Remove</button> }</div>
           }
           <div class="jc-form-actions jc-field-filters">
-            @if (!ro()) { <button mat-button type="button" data-testid="rule-filter-add" (click)="addFilter()">Add attribute filter</button> }
+            @if (!ro()) { <button juiceButton variant="ghost" type="button" data-testid="rule-filter-add" (click)="addFilter()">Add attribute filter</button> }
             <jc-field-error field="filters" [messages]="msgs('filters')" />
           </div>
         }
@@ -206,12 +205,12 @@ function stepText(step: string): string {
         @if (rule() && !ro()) { <p class="jc-muted jc-small jc-form-actions">Disabling this rule, or changing its template or scope, resolves its open alerts: nothing would be watching them any more.</p> }
         @if (summary()) { <p class="jc-error jc-small jc-form-actions" role="alert" data-testid="rule-error">{{ summary() }}</p> }
         <div class="jc-form-actions">
-          @if (!ro()) { <button mat-flat-button type="submit" data-testid="rule-save" [disabled]="saving()">Save</button> }
-          @if (canPreview()) { <button mat-stroked-button type="button" data-testid="rule-preview" [disabled]="previewing()" (click)="preview()">{{ previewing() ? 'Previewing...' : 'Preview last 24 h' }}</button> }
+          @if (!ro()) { <button juiceButton variant="primary" type="submit" data-testid="rule-save" [disabled]="saving()">Save</button> }
+          @if (canPreview()) { <button juiceButton type="button" data-testid="rule-preview" [disabled]="previewing()" (click)="preview()">{{ previewing() ? 'Previewing...' : 'Preview last 24 h' }}</button> }
           @if (changed() && !ro()) {
             <jc-confirm label="Cancel" question="Discard your changes?" confirmLabel="Discard" keepLabel="Keep editing" testid="rule-cancel" (confirmed)="closed.emit()" />
           } @else {
-            <button mat-button type="button" data-testid="rule-cancel" (click)="closed.emit()">{{ ro() ? 'Close' : 'Cancel' }}</button>
+            <button juiceButton variant="ghost" type="button" data-testid="rule-cancel" (click)="closed.emit()">{{ ro() ? 'Close' : 'Cancel' }}</button>
           }
         </div>
         @if (result(); as r) {

@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
-import { MatIconModule } from '@angular/material/icon';
+import { OBSERVABILITY_ICON_PROVIDERS } from './icons';
+import { JuiceIcon } from '@juice-js/icons';
 
 const KNOWN = { critical: 'error', warning: 'warning', info: 'info' } as const;
 
@@ -10,8 +11,9 @@ const KNOWN = { critical: 'error', warning: 'warning', info: 'info' } as const;
 @Component({
   selector: 'jc-severity',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MatIconModule],
-  template: `<span class="jc-badge jc-sev" [class]="'jc-sev-' + tone()"><mat-icon aria-hidden="true" data-testid="sev-icon">{{ icon() }}</mat-icon>{{ text() }}</span>`,
+  providers: OBSERVABILITY_ICON_PROVIDERS,
+  imports: [JuiceIcon],
+  template: `<span class="jc-badge jc-sev" [class]="'jc-sev-' + tone()"><juice-icon data-testid="sev-icon" [name]="icon()" [attr.data-icon]="icon()" />{{ text() }}</span>`,
 })
 export class SeverityBadge {
   readonly severity = input<string | null | undefined>();

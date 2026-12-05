@@ -23,10 +23,9 @@ describe('touch targets', () => {
     expect(compact).toMatch(/\.jc-crumb, a\.jc-chip, \.jc-chip > a, a\.jc-touch \{[^}]*display: inline-flex[^}]*min-height: 24px/);
   });
 
-  it('on a phone they are 44 px, and so are the page buttons in the pages\' own bars', () => {
+  it('on a phone they are 44 px (page buttons are juiceButtons: the touch tokens make them 44 px)', () => {
     const phone = compact.slice(compact.indexOf('@media (max-width: 600px) { .jc-crumb'));
     expect(phone).toMatch(/^@media \(max-width: 600px\) \{ \.jc-crumb, a\.jc-chip, \.jc-chip > a, a\.jc-touch \{ min-height: 44px/);
-    expect(phone).toMatch(/\.jc-context, \.jc-page-header, \.jc-actions[^{]*\.mat-mdc-button-base \{ min-height: 44px/);
   });
 
   it('the Show retired link carries the class', () => {

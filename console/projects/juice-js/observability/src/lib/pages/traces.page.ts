@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
+import { JuiceButton } from '@juice-js/ui';
 import { apiResource } from '../shared/resource';
 import { FormsModule } from '@angular/forms';
-import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
@@ -19,7 +19,7 @@ import { TraceTable } from '../shared/telemetry';
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, MatButtonModule, MatFormFieldModule, MatInputModule, MatSelectModule, ContextBar, TraceTable],
+  imports: [JuiceButton, FormsModule, MatFormFieldModule, MatInputModule, MatSelectModule, ContextBar, TraceTable],
   template: `
     <jc-context-bar><h1>Traces</h1></jc-context-bar>
     <form class="jc-filter-form" (ngSubmit)="apply(f.value)" #f="ngForm">
@@ -45,8 +45,8 @@ import { TraceTable } from '../shared/telemetry';
         <mat-label>Attributes</mat-label>
         <input matInput name="attr" [ngModel]="attributes().join(', ')" placeholder="http.route=/orders, messaging.destination.name=orders">
       </mat-form-field>
-      <button mat-flat-button type="submit">Search</button>
-      <button mat-button type="button" (click)="clear()">Clear</button>
+      <button juiceButton variant="primary" type="submit">Search</button>
+      <button juiceButton variant="ghost" type="button" (click)="clear()">Clear</button>
     </form>
     @if (instance() || resource() || dependency()) {
       <p class="jc-muted">Also filtered by {{ scopeText() }}.
