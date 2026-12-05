@@ -241,6 +241,7 @@ const TEMPLATE_LABELS: Record<string, string> = {
   ErrorRate: 'Error rate', LatencyP95: 'Latency (p95)', ThroughputAbsent: 'Traffic stopped', DeliveryFailureRate: 'Delivery failure rate',
   HostMemory: 'Host memory', HostCpu: 'Host CPU', HostDisk: 'Host disk', MediatorErrors: 'Mediator errors', ConsumerFailures: 'Consumer failures',
   MetricThreshold: 'Metric threshold', SloBurn: 'SLO burn rate', IntegrationHealth: 'Integration health',
+  ServiceDown: 'Service down', ScrapeTargetDown: 'Scrape target down', HealthStalled: 'Platform health stalled',
 };
 
 /** A rule template's name for people ("ErrorRate" is "Error rate"); one this list doesn't know is {@link humanise}d. */
