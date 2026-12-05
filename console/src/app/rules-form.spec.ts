@@ -168,7 +168,7 @@ describe('rules form', () => {
     click(f, 'rule-save');
     await flush(f);
     await new Promise(r => setTimeout(r, 10));
-    expect(document.activeElement?.closest('[role="combobox"]')?.getAttribute('data-testid')).toBe('rule-template');
+    expect(document.activeElement?.closest('juice-select')?.getAttribute('data-testid')).toBe('rule-template');
     f.nativeElement.remove();
   });
 

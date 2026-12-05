@@ -1,11 +1,9 @@
 import { LinkPipe, ObservabilityLinks } from '../core/options';
 import { JuiceGrid } from '@juice-js/layout';
-import { JuiceButton, JuiceProgress, JuiceTable, JuiceCard } from '@juice-js/ui';
+import { JuiceInput, JuiceField, JuiceButton, JuiceProgress, JuiceTable, JuiceCard } from '@juice-js/ui';
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { apiResource } from '../shared/resource';
 import { FormsModule } from '@angular/forms';
-import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatInputModule } from '@angular/material/input';
 import { RouterLink } from '@angular/router';
 import { ApiService } from '../core/api.service';
 import { ContextService } from '../core/context.service';
@@ -25,7 +23,7 @@ import { EvidenceSections } from '../shared/evidence-sections';
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [JuiceButton, JuiceTable, JuiceGrid, JuiceCard, LinkPipe, RouterLink, SubjectPipe, PlainTextPipe, ReasonTextPipe, FormsModule, MatFormFieldModule, MatInputModule, JuiceProgress, ContextBar, HealthBadge, SeverityBadge, TimePipe, TimeText, ReasonPipe, ModuleSlots, EvidenceSections, LoadError, NeedsRole],
+  imports: [JuiceInput, JuiceField, JuiceButton, JuiceTable, JuiceGrid, JuiceCard, LinkPipe, RouterLink, SubjectPipe, PlainTextPipe, ReasonTextPipe, FormsModule, JuiceProgress, ContextBar, HealthBadge, SeverityBadge, TimePipe, TimeText, ReasonPipe, ModuleSlots, EvidenceSections, LoadError, NeedsRole],
   template: `
     <jc-context-bar>
       <a [routerLink]="['alerts'] | jcLink" [queryParams]="ctx.keep()" class="jc-crumb">Alerts</a><span class="jc-crumb-sep">›</span>
@@ -139,7 +137,7 @@ import { EvidenceSections } from '../shared/evidence-sections';
           <p>By <strong>{{ d.alert.acknowledgedBy }}</strong> <jc-time [at]="d.alert.acknowledgedAt" mode="relative" />@if (d.acknowledgeComment) {: “{{ d.acknowledgeComment }}”}</p>
         } @else if (d.alert.state !== 'Resolved') {
           <form (ngSubmit)="acknowledge()" class="jc-filter-form">
-            <mat-form-field subscriptSizing="dynamic" class="jc-field-wide"><mat-label>Comment</mat-label><input matInput name="comment" [(ngModel)]="comment" maxlength="1000" [disabled]="!roles.has('operator')"></mat-form-field>
+            <juice-field class="jc-field-wide" label="Comment"><input juiceInput name="comment" [(ngModel)]="comment" maxlength="1000" [disabled]="!roles.has('operator')"></juice-field>
             <button juiceButton variant="primary" type="submit" data-testid="alert-acknowledge" [disabled]="sending() || !roles.has('operator')" [attr.aria-describedby]="roles.has('operator') ? null : 'alert-ack-needs-role'">Acknowledge</button>
             <jc-needs-role role="operator" [id]="'alert-ack-needs-role'" />
           </form>

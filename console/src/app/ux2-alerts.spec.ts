@@ -189,7 +189,7 @@ describe('incident moves are verbs, with one next step emphasised (UX2 R)', () =
   it('"Unassigned" appears once, and the picker\'s empty choice says "No one"', async () => {
     const { fixture } = await openIncident('operator');
     expect(text(fixture.nativeElement).split('Unassigned').length - 1).toBe(1);
-    const select = fixture.nativeElement.querySelector('[data-testid="incident-assignee-select"]') as HTMLElement;
+    const select = fixture.nativeElement.querySelector('[data-testid="incident-assignee-select"] [role="combobox"]') as HTMLElement;
     select.click();
     await flush(fixture);
     const options = Array.from(document.querySelectorAll('[role="option"]')).map(o => text(o));

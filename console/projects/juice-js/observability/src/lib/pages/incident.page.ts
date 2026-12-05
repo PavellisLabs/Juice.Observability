@@ -1,10 +1,7 @@
 import { LinkPipe } from '../core/options';
-import { JuiceButton, JuiceProgress, JuiceTable, JuiceCard } from '@juice-js/ui';
+import { JuiceOption, JuiceSelect, JuiceInput, JuiceField, JuiceButton, JuiceProgress, JuiceTable, JuiceCard } from '@juice-js/ui';
 import { ChangeDetectionStrategy, Component, Injector, computed, inject, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatInputModule } from '@angular/material/input';
-import { MatSelectModule } from '@angular/material/select';
 import { RouterLink } from '@angular/router';
 import { Observable } from 'rxjs';
 import { ApiService } from '../core/api.service';
@@ -34,7 +31,7 @@ const MOVES: Record<string, string[]> = {
 /** One incident: its state and the moves from it, its alerts, and who did what. Resolving it changes no alert, and says so if some are still open. */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [JuiceButton, JuiceTable, JuiceCard, LinkPipe, RouterLink, TimePipe, SubjectPipe, PlainTextPipe, FormsModule, MatFormFieldModule, MatInputModule, JuiceProgress, MatSelectModule, ContextBar, ModuleSlots, LoadError, InlineConfirm, NeedsRole, SeverityBadge],
+  imports: [JuiceOption, JuiceSelect, JuiceInput, JuiceField, JuiceButton, JuiceTable, JuiceCard, LinkPipe, RouterLink, TimePipe, SubjectPipe, PlainTextPipe, FormsModule, JuiceProgress, ContextBar, ModuleSlots, LoadError, InlineConfirm, NeedsRole, SeverityBadge],
   template: `
     <jc-context-bar>
       <a [routerLink]="['incidents'] | jcLink" [queryParams]="ctx.keep()" class="jc-crumb">Incidents</a><span class="jc-crumb-sep">›</span>
@@ -57,11 +54,11 @@ const MOVES: Record<string, string[]> = {
           @if (assigned(d).incident?.assignedAt; as at) { <span class="jc-muted"> since {{ at | jcTime }}</span> }</p>
         @if (d.incident.state !== 'Resolved') {
           <form class="jc-form" (ngSubmit)="assign(selected())">
-            <mat-form-field subscriptSizing="dynamic" class="jc-field-wide"><mat-label>Assign to</mat-label>
-              <mat-select name="assignee" data-testid="incident-assignee-select" [ngModel]="selected()" (ngModelChange)="picked.set($event)" [disabled]="!roles.has('operator')">
-                @for (c of choices(); track c.value) { <mat-option [value]="c.value">{{ c.label }}</mat-option> }
-              </mat-select>
-            </mat-form-field>
+            <juice-field class="jc-field-wide" label="Assign to">
+              <juice-select name="assignee" data-testid="incident-assignee-select" [ngModel]="selected()" (ngModelChange)="picked.set($event)" [disabled]="!roles.has('operator')">
+                @for (c of choices(); track c.value) { <juice-option [value]="c.value">{{ c.label }}</juice-option> }
+              </juice-select>
+            </juice-field>
             <button juiceButton type="submit" data-testid="incident-assign" [disabled]="assigning() || !roles.has('operator')" [attr.aria-describedby]="describedBy()">Assign</button>
             <button juiceButton type="button" data-testid="incident-assign-me" [disabled]="assigning() || !roles.has('operator')" [attr.aria-describedby]="describedBy()" (click)="assign(me)">Assign to me</button>
             <jc-needs-role role="operator" [id]="'incident-assign-needs-role'" />
@@ -72,7 +69,7 @@ const MOVES: Record<string, string[]> = {
       <section juiceCard class="jc-card">
         <h2>Move or note</h2>
         <form class="jc-form" (ngSubmit)="note()">
-          <mat-form-field subscriptSizing="dynamic" class="jc-field-wide"><mat-label>Comment or note</mat-label><input matInput name="text" data-testid="incident-text" [(ngModel)]="text" maxlength="2000"></mat-form-field>
+          <juice-field class="jc-field-wide" label="Comment or note"><input juiceInput name="text" data-testid="incident-text" [(ngModel)]="text" maxlength="2000"></juice-field>
           <button juiceButton type="submit" data-testid="incident-note" [disabled]="sending() || !roles.has('operator')" [attr.aria-describedby]="describedBy('incident-action-needs-role')">Add note</button>
           @for (m of moves(d.incident.state); track m) {
             @if (m === 'Resolved') {

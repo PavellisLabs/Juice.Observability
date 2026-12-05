@@ -219,12 +219,13 @@ export const shell = {
   decoration: ':is(mat-icon, juice-icon)',
   /** The elements a geometry journey measures (forms-layout): the form-field, its fill, infix and labels, and the checkbox and its box. */
   form: {
-    field: 'mat-form-field', fieldFill: '.mdc-text-field', fieldLabel: 'mat-label', fieldLabels: 'mat-form-field label',
-    fieldInfix: '.mat-mdc-form-field-infix input, .mat-mdc-form-field-infix mat-select, .mat-mdc-form-field-infix',
-    checkbox: 'mat-checkbox', checkboxControl: '.mdc-checkbox__background',
+    field: ':is(mat-form-field, juice-field)', fieldFill: ':is(.mdc-text-field, .juice-field__control)', fieldLabel: ':is(mat-label, .juice-field__label)',
+    fieldLabels: ':is(mat-form-field, juice-field) label',
+    fieldInfix: ':is(.mat-mdc-form-field-infix input, .mat-mdc-form-field-infix mat-select, .mat-mdc-form-field-infix, .juice-field__control)',
+    checkbox: ':is(mat-checkbox, label.jc-check)', checkboxControl: ':is(.mdc-checkbox__background, input[juiceCheckbox])',
   },
-  /** An enabled select (a disabled one carries this class), and a flat (primary) button, as the journeys count them. */
-  enabledSelect: 'mat-select:not(.mat-mdc-select-disabled)',
+  /** An enabled select (a disabled one carries this class, or a disabled trigger), and a flat (primary) button, as the journeys count them. */
+  enabledSelect: ':is(mat-select:not(.mat-mdc-select-disabled), juice-select:has(> button:not([disabled])))',
   flatButton: ':is(.mat-mdc-unelevated-button, [juiceButton][variant="primary"])',
   navItems: page => page.locator(`${shell.sidebar} ${shell.navItem}`),
   /** The text of the whole side menu. */

@@ -1,10 +1,9 @@
 import { LinkPipe } from '../core/options';
-import { JuiceButton, JuiceProgress, JuiceTable } from '@juice-js/ui';
+import { JuiceOption, JuiceSelect, JuiceField, JuiceButton, JuiceProgress, JuiceTable } from '@juice-js/ui';
 import { JuiceGrid } from '@juice-js/layout';
 import { ChangeDetectionStrategy, Component, computed, inject, input, linkedSignal } from '@angular/core';
 import { apiResource } from './resource';
 import { FormsModule } from '@angular/forms';
-import { MatSelectModule } from '@angular/material/select';
 import { RouterLink } from '@angular/router';
 import { ApiService, Query } from '../core/api.service';
 import { ContextService, MAX_SEARCH_MS } from '../core/context.service';
@@ -165,19 +164,19 @@ export class LogTable {
 @Component({
   selector: 'jc-metric-explorer',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, MatSelectModule, JuiceProgress, Chart, LoadError],
+  imports: [JuiceOption, JuiceSelect, JuiceField, FormsModule, JuiceProgress, Chart, LoadError],
   template: `
     @if (metrics.isLoading()) { <juice-progress class="jc-loading-bar" label="Loading" /> }
     @if (metrics.error()) { <jc-load-error what="metrics" [detail]="metricsError()" (retry)="metrics.reload()" /> }
     @if (metrics.hasValue()) {
       @if (names().length === 0) { <p class="jc-muted">No metrics reported in this window.</p> }
       @else {
-        <mat-form-field subscriptSizing="dynamic" class="jc-field-wide">
-          <mat-label>Metric</mat-label>
-          <mat-select [value]="selected()" (valueChange)="selected.set($event)">
-            @for (m of names(); track m.name) { <mat-option [value]="m.name">{{ m.name }} <span class="jc-muted">({{ m.type }}{{ unit(m.unit) ? ', ' + unit(m.unit) : '' }})</span></mat-option> }
-          </mat-select>
-        </mat-form-field>
+        <juice-field class="jc-field-wide" label="Metric">
+          
+          <juice-select [value]="selected()" (valueChange)="selected.set($any($event))">
+            @for (m of names(); track m.name) { <juice-option [value]="m.name">{{ m.name }} <span class="jc-muted">({{ m.type }}{{ unit(m.unit) ? ', ' + unit(m.unit) : '' }})</span></juice-option> }
+          </juice-select>
+        </juice-field>
         @if (series.value(); as s) {
           <jc-chart [title]="title()" [series]="[{ name: s.name, points: points() }]" />
         }
