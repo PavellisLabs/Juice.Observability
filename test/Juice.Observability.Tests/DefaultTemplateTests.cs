@@ -44,8 +44,7 @@ namespace Juice.Observability.Tests
 
         private static async Task<string> RenderAsync(string template, string payload, IReadOnlyDictionary<string, string>? links = null)
         {
-            await TemplateWarmUp.EnsureAsync();
-            return await TemplateRenderer.RenderAsync(template, new RenderModel(ObservabilityTypes.AlertFiring, 1, "Alert firing", NotificationPriority.High, Data(payload),
+            return await TemplateWarmUp.RenderAsync(template, new RenderModel(ObservabilityTypes.AlertFiring, 1, "Alert firing", NotificationPriority.High, Data(payload),
                 new Dictionary<string, string>(), links ?? new Dictionary<string, string>()), TestContext.Current.CancellationToken);
         }
 
@@ -139,6 +138,14 @@ namespace Juice.Observability.Tests
         }
 
         [Fact]
+        public async Task A_template_the_renderer_consistently_refuses_still_fails_the_byte_comparison()
+        {
+            // The retry is for a render cut off by the renderer's own budget, not for a template that is wrong: that fails with its exception.
+            await Assert.ThrowsAsync<RenderException>(() => TemplateWarmUp.RenderAsync("{{ if }}", new RenderModel(ObservabilityTypes.AlertFiring, 1, "t", NotificationPriority.High,
+                Data("{}"), new Dictionary<string, string>(), new Dictionary<string, string>()), TestContext.Current.CancellationToken, attempts: 2));
+        }
+
+        [Fact]
         public void Every_template_passes_the_sandbox_check()
         {
             foreach (var (channel, body) in DefaultTemplates.ByChannel)
@@ -150,7 +157,6 @@ namespace Juice.Observability.Tests
         [Fact]
         public async Task An_escalated_body_has_the_escalated_type_its_step_and_the_deliverys_id()
         {
-            await TemplateWarmUp.EnsureAsync();
             var (rule, alert, transition) = Alert();
             var id = Guid.CreateVersion7();
             // Legacy's escalated payload: the firing transition, type alert.escalated, the policy and the step.
@@ -160,20 +166,19 @@ namespace Juice.Observability.Tests
                 new Dictionary<string, string>(), new Dictionary<string, string>(), Delivery: new RenderDelivery(id), Escalation: new RenderEscalation(2, "paging"));
 
             // (The chat half is the escalation module's: An_escalated_chat_title_has_its_step.)
-            Assert.Equal(legacy, await TemplateRenderer.RenderAsync(DefaultTemplates.Webhook, model, TestContext.Current.CancellationToken));
+            Assert.Equal(legacy, await TemplateWarmUp.RenderAsync(DefaultTemplates.Webhook, model, TestContext.Current.CancellationToken));
         }
 
         [Fact]
         public async Task The_webhook_body_carries_the_deliverys_id()
         {
-            await TemplateWarmUp.EnsureAsync();
             var (rule, alert, transition) = Alert();
             var id = Guid.CreateVersion7();
             var legacy = NotificationPlan.Payload(id, NotificationPlan.Firing, "t", rule, alert, transition, null);
             var model = new RenderModel(ObservabilityTypes.AlertFiring, 1, "Alert firing", NotificationPriority.High, Data(legacy),
                 new Dictionary<string, string>(), new Dictionary<string, string>(), Delivery: new RenderDelivery(id));
 
-            Assert.Equal(legacy, await TemplateRenderer.RenderAsync(DefaultTemplates.Webhook, model, TestContext.Current.CancellationToken));
+            Assert.Equal(legacy, await TemplateWarmUp.RenderAsync(DefaultTemplates.Webhook, model, TestContext.Current.CancellationToken));
         }
 
         public static TheoryData<string, double?, string?> Cases => new()

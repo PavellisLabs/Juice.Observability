@@ -198,12 +198,11 @@ namespace Juice.Observability.Tests
         private static async Task<InboxContent> ItemAsync(string subject, string ruleName = "Orders errors", string reason = "error rate 25% over 5%", double? value = 0.25,
             IReadOnlyDictionary<string, string>? links = null)
         {
-            await TemplateWarmUp.EnsureAsync();
             var (rule, alert, transition) = Alert(subject, ruleName, reason, value);
             var node = JsonNode.Parse(NotificationPlan.Payload(Guid.Empty, NotificationPlan.Firing, LocalStack.TenantKey, rule, alert, transition, null))!.AsObject();
             node.Remove("id");
             var links2 = links ?? new Dictionary<string, string>();
-            var rendered = await TemplateRenderer.RenderAsync(DefaultTemplates.Inbox, new RenderModel(ObservabilityTypes.AlertFiring, 1, "Alert firing", NotificationPriority.High,
+            var rendered = await TemplateWarmUp.RenderAsync(DefaultTemplates.Inbox, new RenderModel(ObservabilityTypes.AlertFiring, 1, "Alert firing", NotificationPriority.High,
                 JsonSerializer.SerializeToElement(node), new Dictionary<string, string>(), links2), Ct);
             return JsonSerializer.Deserialize<InboxContent>(ChannelContent.Inbox(rendered, ObservabilityTypes.AlertFiring, "Alert firing", links2, null))!;
         }

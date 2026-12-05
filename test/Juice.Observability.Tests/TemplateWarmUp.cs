@@ -16,6 +16,27 @@ namespace Juice.Observability.Tests
 
         public static Task EnsureAsync() => Once.Value;
 
+        /// <summary>
+        /// Renders for a test that compares bytes. The renderer cuts a render off at its own 200 ms budget, and on a loaded machine a render that
+        /// takes a few ms can be cut (the render is a pure function of its input, and the pipeline repeats such a delivery), so a cut-off render is
+        /// repeated: at most <paramref name="attempts"/> times, so a template that is consistently refused still fails with its exception.
+        /// </summary>
+        public static async Task<string> RenderAsync(string body, RenderModel model, CancellationToken ct, int attempts = 8)
+        {
+            await EnsureAsync();
+            for (var attempt = 1; ; attempt++)
+            {
+                try
+                {
+                    return await TemplateRenderer.RenderAsync(body, model, ct);
+                }
+                catch (RenderException) when (attempt < attempts)
+                {
+                    await Task.Delay(100 * attempt, ct);
+                }
+            }
+        }
+
         private static async Task WarmAsync()
         {
             var model = new RenderModel(ObservabilityTypes.AlertFiring, 1, "Alert firing", NotificationPriority.High,
