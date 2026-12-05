@@ -81,6 +81,84 @@ test('TO_OVERLAY_and_SEED_HOOK_missing_are_refused', () => {
   }
 });
 
+// ── the tenant: DRILL_TENANT / DRILL_MOVE_TENANT ──
+test('DRILL_TENANT_other_than_the_shared_realms_is_refused_before_teardown', () => {
+  const r = spawnSync('bash', [join(here, 'upgrade-drill.sh')], { encoding: 'utf8', env: { ...process.env, FROM: 'HEAD', DRILL_TENANT: '0193f0aa-0000-7000-8000-00000000dead' } });
+  assert.equal(r.status, 2, r.stdout + r.stderr);
+  // Refused for the tenant, or (no dev-infra Keycloak on this machine) for the missing token: either way before anything is removed or started.
+  assert.match(r.stdout, /DRILL_TENANT 0193f0aa-0000-7000-8000-00000000dead: the shared Keycloak's tokens name|no token naming a tenant from the shared Keycloak/);
+  assert.doesNotMatch(r.stdout, /upgrade drill:|removed|starting/);
+  const drill = readFileSync(join(here, 'upgrade-drill.sh'), 'utf8');
+  assert.ok(drill.indexOf('DRILL_TENANT $tenant_key') < drill.indexOf('remove_project juice-upgrade'));
+});
+test('The_moves_table_changes_are_allowed_only_with_the_move', () => {
+  const allow = readFileSync(join(here, 'upgrade-changed-tables.txt'), 'utf8');
+  const before = tsv([['public.platform_tenants', '1', 'old'], ['public.audit_records', '9', 'a'], ['public.rules', '10', 'r']]);
+  const after = tsv([['public.platform_tenants', '1', 'new'], ['public.audit_records', '10', 'b'], ['public.rules', '10', 'r']]);
+  const plain = diff(before, after, allow);
+  assert.equal(plain.code, 1); assert.deepEqual(plain.lines, ['FAIL\tCHANGED\tpublic.platform_tenants', 'FAIL\tCHANGED\tpublic.audit_records']);
+  // The drill's own rewrite of the file for DRILL_MOVE_TENANT=1.
+  const drill = readFileSync(join(here, 'upgrade-drill.sh'), 'utf8');
+  const sed = drill.match(/if \$move; then (sed '[^']+' "\$changes_file") > "\$out\/changed-tables.txt"/);
+  assert.ok(sed, 'the drill rewrites the allow file for the move');
+  const d = tmp(); writeFileSync(`${d}/allow.txt`, allow);
+  const moved = bash(`changes_file=${d}/allow.txt; ${sed[1]}`).stdout;
+  const r = diff(before, after, moved);
+  assert.equal(r.code, 0, r.lines.join('|'));
+  assert.deepEqual(r.lines.map(l => l.split('\t').slice(0, 3).join(' ')), ['OK ALLOWED public.platform_tenants', 'OK ALLOWED public.audit_records']);
+});
+test('Old_reads_one_verdict_per_read_against_the_rows_before', async () => {
+  const { createServer } = await import('node:http');
+  const { spawn } = await import('node:child_process');
+  const seen = [];
+  const reply = {
+    'resources': [200, '{"items":[1,2]}'],
+    'telemetry/traces/0af7': [200, '{"traceId":"0af7","spans":[1]}'],
+    'telemetry/traces': [200, '{"items":[],"truncated":false}'],
+    'telemetry/logs': [401, ''],
+    'telemetry/metrics': [200, '<html>login</html>'],
+    'health': [200, '{"items":[1]}'],
+    'timeline': [200, '{"entries":[{"type":"health"},{"type":"change"},{"type":"health"}]}'],
+    'rules': [200, '{"items":[1,2,3]}'],
+    'alerts': [200, '{"items":[]}'],
+    'silences': [200, '{"items":[]}'],
+  };
+  const server = createServer((req, res) => {
+    seen.push({ url: req.url, auth: req.headers.authorization });
+    const path = new URL(req.url, 'http://x').pathname.replace('/api/v1/tenants/ten-id/', '');
+    const [code, body] = reply[path] ?? [404, ''];
+    res.writeHead(code); res.end(body);
+  });
+  await new Promise(r => server.listen(0, '127.0.0.1', r));
+  const d = tmp();
+  writeFileSync(`${d}/before.tsv`, tsv([['otel_traces', '500'], ['otel_logs', '500'], ['otel_metrics_sum', '900'], ['pg.services', '10'],
+    ['pg.health_snapshots', '4'], ['pg.health_transitions', '6'], ['pg.rules', '10'], ['pg.alerts', '0'], ['pg.silences', '0'], ['pg.incidents', '2']]));
+  const out = await new Promise(resolve => {
+    const p = spawn('bash', ['-c', `log=/dev/null; source ${lib}; drill_api=http://127.0.0.1:${server.address().port}; out=${d}; token=tok; tenant=ten-id;
+      old_trace=0af7; load_from=2026-12-05T09:00:00Z; load_to=2026-12-05T09:10:00Z; seen_to=2026-12-05T09:12:00Z; old_reads`]);
+    let o = ''; p.stdout.on('data', x => o += x); p.on('close', () => resolve(o));
+  });
+  server.close();
+  const rows = Object.fromEntries(out.trim().split('\n').map(l => l.split('\t')).map(([read, before, verdict]) => [read, `${before} ${verdict}`]));
+  assert.deepEqual(rows, {
+    'Services list': '10 PASS (2)',
+    'A trace by id': '500 PASS (1)',
+    'Trace search over the load': '500 FAIL (0)',
+    'Logs query over the load': '500 FAIL (0)',
+    'Metrics query over the load': '900 FAIL (0)',
+    'Health now': '4 PASS (1)',
+    'Health history (timeline)': '6 PASS (2)',
+    'Rules': '10 PASS (3)',
+    'Alerts': '0 n/a',
+    'Silences, cancelled and ended too': '0 n/a',
+    'Incidents': '2 FAIL (0)',
+  });
+  assert.ok(seen.every(s => s.auth === 'Bearer tok'), 'every read as the viewer');
+  assert.ok(seen.some(s => s.url.endsWith('/telemetry/logs?from=2026-12-05T09:00:00Z&to=2026-12-05T09:10:00Z&limit=10')));
+  assert.ok(seen.some(s => s.url.endsWith('/timeline?from=2026-12-05T09:00:00Z&to=2026-12-05T09:12:00Z')));
+  assert.ok(seen.some(s => s.url.endsWith('/silences?all=true&limit=10')));
+});
+
 const dockerOk = spawnSync('docker', ['image', 'inspect', 'postgres:17.10-alpine'], { encoding: 'utf8' }).status === 0;
 test('sums_sql_covers_nulls_bytea_order_and_mixed_case_in_real_postgres', { skip: !dockerOk && 'no docker or postgres:17.10-alpine image' }, () => {
   const name = `juice-gate-sums-${process.pid}`;

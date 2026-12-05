@@ -7,8 +7,8 @@ drill_api=http://localhost:${DRILL_API_PORT:-5180}
 say() { echo "$(date -u +%H:%M:%S) $*" | tee -a "$log"; }
 # check "<what>" '<test>': the test is evaluated; a failure is recorded, and the drill exits 1 at its end.
 check() { if eval "$2"; then say "ok: $1"; else say "FAILED: $1"; failures+=("$1"); fi; }
-# A setting from the .env in the current directory (the stack's).
-env_of() { sed -n "s/^$1=//p" .env; }
+# A setting from the .env in the current directory (the stack's), or from the file given.
+env_of() { sed -n "s/^$1=//p" "${2:-.env}"; }
 # A count read from a store: a number, or the drill can't judge it (a failed query prints nothing, which must never read as 0).
 is_count() { [[ "$1" =~ ^[0-9]+$ ]]; }
 # A tab-separated file sorted on its first column, as join wants it, whatever the locale.
@@ -122,6 +122,33 @@ table_sums() {
 run_seed_hook() {
   DRILL_API_URL=$drill_api DRILL_TOKEN="$2" DRILL_TENANT_ID="$3" DRILL_PSQL="${out:-.}/psql.sh" DRILL_FROM="${from:-}" \
     DRILL_DIR="${tree:-.}/deploy/local" DRILL_OUT="${out:-.}" bash "$1" >> "$log" 2>&1
+}
+
+# old_reads: the data from before the upgrade read through the upgraded API, as the viewer ($token) of the tenant ($tenant, its id), one line each:
+# "<read> TAB <rows before> TAB <verdict>". The rows before are the read's count in $out/before.tsv; the verdict is PASS (n) when the read found
+# items, FAIL (n) when it found none, n/a when there was nothing to find. A failed or refused answer counts none. Uses the drill's $old_trace (a
+# trace id stored before the upgrade), $load_from and $load_to (the load before it) and $seen_to (when its workers had caught up).
+old_reads() {
+  local read name path expr key before n
+  for read in \
+    "Services list|resources?type=service&limit=10|p => p.items.length|pg.services" \
+    "A trace by id|telemetry/traces/$old_trace|t => t.spans.length|otel_traces" \
+    "Trace search over the load|telemetry/traces?from=$load_from&to=$load_to&limit=10|p => p.items.length|otel_traces" \
+    "Logs query over the load|telemetry/logs?from=$load_from&to=$load_to&limit=10|p => p.items.length|otel_logs" \
+    "Metrics query over the load|telemetry/metrics?from=$load_from&to=$load_to|p => p.items.length|otel_metrics_sum" \
+    "Health now|health?limit=10|p => p.items.length|pg.health_snapshots" \
+    "Health history (timeline)|timeline?from=$load_from&to=$seen_to|t => t.entries.filter(e => e.type === 'health').length|pg.health_transitions" \
+    "Rules|rules?limit=10|p => p.items.length|pg.rules" \
+    "Alerts|alerts?limit=10|p => p.items.length|pg.alerts" \
+    "Silences, cancelled and ended too|silences?all=true&limit=10|p => p.items.length|pg.silences" \
+    "Incidents|incidents?limit=10|p => p.items.length|pg.incidents"; do
+    IFS='|' read -r name path expr key <<< "$read"
+    before=$(awk -F'\t' -v k="$key" '$1 == k { print $2 + 0 }' "$out/before.tsv")
+    n=$(curl -s -H "Authorization: Bearer $token" "$drill_api/api/v1/tenants/$tenant/$path" | json "$expr")
+    n=${n:-0}
+    if (( ${before:-0} == 0 )); then n=n/a; elif (( n > 0 )); then n="PASS ($n)"; else n="FAIL ($n)"; fi
+    printf '%s\t%s\t%s\n' "$name" "${before:-0}" "$n"
+  done
 }
 
 # sums_diff <before.tsv> <after.tsv> <allow file>: compares the two files made from sums_sql and prints one line per table that differs:
