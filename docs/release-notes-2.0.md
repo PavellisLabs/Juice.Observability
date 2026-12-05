@@ -70,7 +70,9 @@ The full steps, including backup, refused 1.x keys, the integration token file a
 [deployment guide](deployment.md#upgrading-from-1x-to-20). In short:
 
 - **With the modules.** Use a distribution image, or your own host that adds the modules. Each module's first migration adopts the 1.x tables, keeping their
-  names and data; enrolled agents reconnect with the same identity, with no re-enrolment. `unclaimed` is empty.
+  names and data; enrolled agents reconnect with the same identity, with no re-enrolment. `unclaimed` is empty. The exception is escalation
+  policies: the core's own migration drops their `steps` and `stop_on_acknowledge` columns first, so a 1.x policy arrives without its steps. Export
+  the legacy tables before upgrading, and re-create the steps afterwards (see below).
 - **Without the modules.** Use the core image. It starts, runs and leaves the moved features' tables alone. Remove `Agents:Enabled`, or the host refuses to start.
 
 Either way the database upgrades itself on start. 2.0 drops the legacy notification tables, so rolling back means restoring the backup taken before.
