@@ -15,6 +15,11 @@
 #                           and DRILL_OUT in its environment. It must exit 0, or the drill stops before the upgrade.
 #   EXPECT_MODULES="a b"    after the upgrade /api/v1/modules lists exactly these external modules (set and empty: core only).
 #   EXPECT_UNCLAIMED="x y"  after the upgrade its unclaimed list is exactly these (the core-only path).
+# The tenant: 2.0 refuses a tenant name, so FROM is installed with the tenant's Id, DRILL_TENANT=<guid>. It defaults to, and must be, the Id the
+# shared Keycloak's tokens name (the upgraded stack signs in there). DRILL_MOVE_TENANT=1 installs FROM with the name upgrade-drill instead and
+# moves it to that Id as docs/deployment.md "Moving to a tenant Id" says, as the new code starts.
+# Either way, after the upgrade every read of the data from before it (old_reads in drill-lib.sh) goes in a table in result.md; with the move, also
+# what each read finds through Platform:PreviousTenantKey alone, before rekey-tenant.sh (a measurement, not a check).
 # Always: an md5 of every platform table (ordered by its primary key; sums_sql in drill-lib.sh) before and after the upgrade, taken with the API stopped. Any
 # difference fails unless the table is in tests/upgrade-changed-tables.txt ("<schema>.<table>  <reason>"); a table that disappears always fails.
 # Runs as its own compose project (juice-upgrade), from a git worktree under build/upgrade-drill, on the stack's usual ports (or all moved
@@ -42,6 +47,16 @@ to_image=${TO_IMAGE:-}; to_overlay=${TO_OVERLAY:-}; seed_hook=${SEED_HOOK:-}
 if [[ -n "${TO_IMAGE+x}" ]]; then require_image "$to_image"; fi
 if [[ -n "$to_overlay" ]]; then to_overlay=$(abs_path "$to_overlay"); require_file TO_OVERLAY "$to_overlay"; fi
 if [[ -n "$seed_hook" ]]; then seed_hook=$(abs_path "$seed_hook"); require_file SEED_HOOK "$seed_hook"; fi
+# The upgraded stack signs in on the shared Keycloak (dev-infra: 2.0's compose has no Keycloak of its own), whose tokens name dev-infra's tenant: a
+# different tenant would have the drill's reads refused. Read from a token, with dev-infra's demo password (the drill's .env gets a random one).
+infra=$root; until [[ -f "$infra/dev-infra/.env" || "$infra" == / ]]; do infra=$(dirname "$infra"); done
+demo_password=$(env_of KEYCLOAK_DEMO_PASSWORD "$infra/dev-infra/.env" 2>/dev/null)
+realm_tenant=$(node -e 'console.log(JSON.parse(Buffer.from(process.argv[1].split(".")[1], "base64url")).platform_tenant ?? "")' "$(viewer_token "$demo_password")" 2>/dev/null)
+[[ -n "$realm_tenant" ]] || { say "no token naming a tenant from the shared Keycloak (localhost:8080, with dev-infra/.env's demo password): start dev-infra first"; exit 2; }
+tenant_key=${DRILL_TENANT:-$realm_tenant}
+[[ "$tenant_key" == "$realm_tenant" ]] || { say "DRILL_TENANT $tenant_key: the shared Keycloak's tokens name $realm_tenant, so the upgraded API would refuse the drill's reads"; exit 2; }
+move=false; [[ "${DRILL_MOVE_TENANT:-}" == 1 ]] && move=true
+from_tenant=$tenant_key; $move && from_tenant=upgrade-drill
 
 cleanup() {
   if ! $keep && [[ -d "$tree/deploy/local" ]]; then
@@ -63,7 +78,7 @@ git -C "$root" worktree remove --force "$tree" >/dev/null 2>&1
 git -C "$root" worktree add --detach "$tree" "$from" >> "$log" 2>&1 || { say "no worktree at $from"; exit 1; }
 # Everything below runs in the drill's own checkout, never the working one: stop if it isn't there.
 cd "$tree/deploy/local" 2>/dev/null && [[ "$(pwd -P)" != "$(cd "$here" && pwd -P)" ]] || { say "$from has no deploy/local in $tree"; exit 1; }
-JUICE_PLATFORM_TENANT_ID=upgrade-drill bash scripts/init.sh >> "$log" 2>&1 || { say "init.sh at $from failed"; exit 1; }
+JUICE_PLATFORM_TENANT_ID=$from_tenant bash scripts/init.sh >> "$log" 2>&1 || { say "init.sh at $from failed"; exit 1; }
 # The exported COMPOSE_PROJECT_NAME already wins over .env; the drill's .env says so too, for anyone running compose in its directory.
 sed -i 's/^COMPOSE_PROJECT_NAME=.*/COMPOSE_PROJECT_NAME=juice-upgrade/' .env
 dc() { docker compose --profile platform "$@"; }
@@ -96,6 +111,7 @@ JUICE_LOCAL_DIR="$tree/deploy/local/" node "$here/scale/generate.mjs" --multipli
   || { say "the load before the upgrade failed: see $log"; exit 1; }
 load_to=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 sleep 90   # discovery, health and rules catch up on the load's last minute
+seen_to=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 
 # What there is: every telemetry table's rows, and every platform table's (as tests/restore-drill.sh counts them). Tables whose rows
 # come and go by design are left out: the outbox's (delivered messages are removed), expiring idempotency keys, and the leases' and
@@ -119,7 +135,7 @@ if [[ -n "$seed_hook" ]]; then
   # The seed (what the 1.x APIs at FROM are given before the upgrade: SLOs, agents...) goes in before anything is counted, so the counts and sums include it.
   printf '#!/usr/bin/env bash\ncd "%s" && COMPOSE_PROJECT_NAME=juice-upgrade docker compose --profile platform exec -T postgres psql -U juice -d juice_observability "$@"\n' "$tree/deploy/local" > "$out/psql.sh"
   seed_token=$(admin_token "$(env_of KEYCLOAK_DEMO_PASSWORD)")
-  seed_tenant=$(tenant_id "$seed_token" upgrade-drill)
+  seed_tenant=$(tenant_id "$seed_token" "$from_tenant")
   say "seed hook: $seed_hook"
   run_seed_hook "$seed_hook" "$seed_token" "$seed_tenant" || { say "the seed hook failed (exit $?): the drill stops before the upgrade"; exit 1; }
 fi
@@ -130,12 +146,22 @@ table_sums "$out/sums-before.tsv" || { say "the table sums before the upgrade co
 say "table sums before: $(wc -l < "$out/sums-before.tsv") tables"
 spans_before=$(awk -F'\t' '$1 == "otel_traces" { print $2 + 0 }' "$out/before.tsv")
 (( spans_before > 0 )) || { say "no spans stored before the upgrade: the drill would test nothing"; exit 1; }
+old_trace=$(ch "SELECT TraceId FROM otel.otel_traces WHERE ResourceAttributes['juice.platform_tenant_id'] = '$from_tenant' LIMIT 1")
 say "before: $(tr '\t\n' '= ' < "$out/before.tsv")"
 
 say "upgrading in place to $to"
 git -C "$tree" checkout --detach "$to" >> "$log" 2>&1 || { say "checkout of $to failed"; exit 1; }
 bash scripts/init.sh >> "$log" 2>&1 || { say "init.sh at $to failed"; exit 1; }
 sed -i 's/^COMPOSE_PROJECT_NAME=.*/COMPOSE_PROJECT_NAME=juice-upgrade/' .env
+if $move; then
+  # The move, as docs/deployment.md "Moving to a tenant Id" says, once the new code is checked out. 1, the backups: skipped, the drill's stack is
+  # thrown away and its table sums are the record. 2, .env (FROM's has no JUICE_PLATFORM_PREVIOUS_TENANT_ID line):
+  sed -i -E '/^JUICE_PLATFORM_(PREVIOUS_)?TENANT_ID=/d' .env
+  printf 'JUICE_PLATFORM_TENANT_ID=%s\nJUICE_PLATFORM_PREVIOUS_TENANT_ID=%s\n' "$tenant_key" "$from_tenant" >> .env
+  # 3, Keycloak: the upgraded stack's realm is the shared one, which already names $tenant_key (checked at the start) and isn't changed: the
+  # working stack signs in there too. 4, the restart, is the compose up below, and 5, rekey-tenant.sh, follows it. 6 and 7 (agents, older
+  # backups) don't apply.
+fi
 shift_ports
 if [[ -n "${TO_IMAGE+x}" || -n "$to_overlay" ]]; then
   # The stack is this checkout's compose file with the image given in place of its build, and the overlay on top. Exported, so the stack's own scripts see it too.
@@ -154,11 +180,21 @@ dc up -d --build --wait --remove-orphans >> "$log" 2>&1 || { say "$to didn't sta
 up_in=$(( $(date +%s) - started ))
 check "scripts/apply-clickhouse-access.sh ran (step 5 of the runbook)" 'bash scripts/apply-clickhouse-access.sh >> "$log" 2>&1'
 say "compose up to the stack up again: $up_in s"
+if $move; then
+  token=$(viewer_token "$demo_password")
+  tenant=$(tenant_id "$token" "$tenant_key")
+  old_reads > "$out/reads-previous.tsv"   # the old telemetry still stamped $from_tenant: what Platform:PreviousTenantKey alone shows
+  check "scripts/rekey-tenant.sh $from_tenant $tenant_key ran (step 5 of the move)" 'bash scripts/rekey-tenant.sh "$from_tenant" "$tenant_key" >> "$log" 2>&1'
+  rekeyed=$(pg "SELECT count(*) FROM audit_records WHERE operation = 'tenant.rekey' AND metadata->>'from' = '$from_tenant' AND metadata->>'to' = '$tenant_key'")
+  check "the API renamed the tenant at start, recorded as tenant.rekey ($rekeyed records)" '[[ "$rekeyed" == 1 ]]'
+fi
 # The sums again, API stopped (the migrations are done: it migrates as it starts), then the API back.
 dc stop platform-api >> "$log" 2>&1 || { say "could not stop platform-api to take the table sums"; exit 1; }
 table_sums "$out/sums-after.tsv" || { say "the table sums after the upgrade could not be taken"; exit 1; }
 dc up -d --no-deps --wait platform-api >> "$log" 2>&1 || { say "platform-api didn't start again after the sums: see $log"; exit 1; }
 changes_file="$here/tests/upgrade-changed-tables.txt"
+# The move's own changes ("move:" lines) count only with the move.
+if $move; then sed 's/^move://' "$changes_file" > "$out/changed-tables.txt"; changes_file=$out/changed-tables.txt; fi
 sums_diff "$out/sums-before.tsv" "$out/sums-after.tsv" "$changes_file" > "$out/sums-diff.tsv"
 sums_fails=$(grep -c '^FAIL' "$out/sums-diff.tsv")
 check "every platform table the same row for row after the upgrade, or allowed with a reason ($(wc -l < "$out/sums-after.tsv") tables, $sums_fails failing: $(grep '^FAIL' "$out/sums-diff.tsv" | cut -f2,3 | tr '\t\n' ': ' | head -c 600))" '[[ "$sums_fails" == 0 ]]'
@@ -181,12 +217,13 @@ shipped=$(ls "$tree/src/Juice.Observability.Data/Migrations" | grep -cE '^[0-9]{
 check "every migration the release has applied ($applied of $shipped)" '[[ "$applied" == "$shipped" ]]'
 columns=$(ch "SELECT count() FROM system.columns WHERE database = 'otel' AND name LIKE 'Juice%' AND default_kind = 'MATERIALIZED'")
 check "the resource columns on all seven tables ($columns of 84)" '[[ "$columns" == 84 ]]'
-# The platform reads the old data through the new columns: a trace search over the load before the upgrade (its tenant filter is
-# JuiceTenant now, on parts written before the column existed) finds its traces.
-token=$(viewer_token "$(env_of KEYCLOAK_DEMO_PASSWORD)")
-tenant=$(tenant_id "$token" upgrade-drill)
-found=$(curl -s -H "Authorization: Bearer $token" "$drill_api/api/v1/tenants/$tenant/telemetry/traces?from=$load_from&to=$load_to&limit=10" | page_items)
-check "the old traces found through the new columns ($found of a page of 10, from before the upgrade)" '[[ "$found" -gt 0 ]]'
+# The platform reads the old data, the telemetry through the new columns (its tenant filter is JuiceTenant now, on parts written before the
+# column existed) and the platform's rows of the tenant.
+token=$(viewer_token "$demo_password")
+tenant=$(tenant_id "$token" "$tenant_key")
+old_reads > "$out/reads-after.tsv"
+unread=$(awk -F'\t' '$3 ~ /^FAIL/ { print $1 }' "$out/reads-after.tsv" | paste -sd, -)
+check "the data from before the upgrade read through the upgraded API (each read in result.md; failing: ${unread:-none})" '[[ -z "$unread" ]]'
 policy=$(ch "SELECT select_filter FROM system.row_policies WHERE short_name = 'grafana_tenant' LIMIT 1")
 check "Grafana's row policy on the tenant column ($policy)" '[[ "$policy" == *JuiceTenant* ]]'
 monitor=$(dc exec -T clickhouse clickhouse client --user platform_monitor --password "$(env_of CLICKHOUSE_MONITOR_PASSWORD)" -q "SELECT count() FROM system.disks" </dev/null)
@@ -239,9 +276,15 @@ check "the platform's own telemetry isn't in the tenant's inventory ($leaked ser
   echo
   echo "${minutes} min of 1× load at $from, then upgraded in place (init.sh, compose up, apply-clickhouse-access.sh), then 2 min more."
   echo "Compose up to the stack up again: $up_in s."
+  echo "Tenant $tenant_key$($move && echo ", moved from $from_tenant as the new code started (docs/deployment.md, \"Moving to a tenant Id\")")."
   echo
   echo "| Count | Before | After |"; echo "|---|--:|--:|"
   LC_ALL=C join -t $'\t' -a1 -a2 -e - -o 0,1.2,2.2 <(keyed "$out/before.tsv") <(keyed "$out/after.tsv") | awk -F'\t' '{ printf "| %s | %s | %s |\n", $1, $2, $3 }'
+  echo
+  echo "| Read of the data from before the upgrade | Rows before | After the upgrade |$($move && echo ' Through PreviousTenantKey alone, before rekey-tenant.sh |')"
+  echo "|---|--:|---|$($move && echo '---|')"
+  if $move; then paste "$out/reads-after.tsv" <(cut -f3 "$out/reads-previous.tsv"); else cat "$out/reads-after.tsv"; fi \
+    | awk 'BEGIN { FS = "\t"; OFS = " | " } { $1 = $1; print "| " $0 " |" }'
   echo
   grep -E ' (ok|FAILED): ' "$log" | sed 's/^[0-9:]* /- /'
 } > "$out/result.md"
