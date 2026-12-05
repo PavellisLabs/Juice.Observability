@@ -140,9 +140,6 @@
   .jc-capacity-measured th { width: 240px; }
   .jc-timeline-change { font-weight: 500; }
   .jc-form { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-bottom: 8px; }
-  // The box centred on the label's first line, which stays level with it when the label wraps.
-  label.jc-check { display: inline-flex; align-items: flex-start; gap: var(--juice-space-2);
-    > input[juiceCheckbox] { font: inherit; margin-top: calc((1lh - var(--juice-checkbox-size)) / 2); } }
   // A form of fields only (`jc-form jc-form-grid`) wraps and fills: a field is one column (sm, md), a wide one is two, and a row of actions or
   // notes takes all of them. The top edges line up whatever a neighbour shows below it, and a label has the width of its column, so none is
   // clipped. A form with buttons or messages among its children stays a flex row.
