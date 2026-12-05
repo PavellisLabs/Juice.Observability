@@ -1,4 +1,4 @@
-# Juice Observability 2.1: release notes (draft)
+# Pavellis Observability 2.1: release notes (draft)
 
 2.1 moves the Console onto juice-layout 3, the Juice UI platform. The API and the server are unchanged; this page is about
 `@juice-js/observability`, the Console pages' library, and the apps that host it.
