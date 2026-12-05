@@ -1,8 +1,7 @@
 import { LinkPipe } from '../core/options';
-import { JuiceProgress, JuiceTable } from '@juice-js/ui';
+import { JuicePaginator, JuiceProgress, JuiceTable } from '@juice-js/ui';
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { apiResource } from '../shared/resource';
-import { MatPaginatorModule } from '@angular/material/paginator';
 import { RouterLink } from '@angular/router';
 import { LoadError } from '../shared/load-error';
 import { ApiService } from '../core/api.service';
@@ -20,7 +19,7 @@ const TYPES = ['host', 'container', 'k8s-pod', 'database', 'messaging-destinatio
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [JuiceTable, LinkPipe, RouterLink, MatPaginatorModule, JuiceProgress, ContextBar, TimeText, LoadError],
+  imports: [JuiceTable, LinkPipe, RouterLink, JuicePaginator, JuiceProgress, ContextBar, TimeText, LoadError],
   template: `
     <jc-context-bar><h1>Resources</h1>
       <input type="search" class="jc-page-filter" data-testid="page-filter" aria-label="Filter resources" placeholder="Filter"
@@ -42,8 +41,8 @@ const TYPES = ['host', 'container', 'k8s-pod', 'database', 'messaging-destinatio
       </tbody>
     </table>
     @if (pages.needed()) {
-      <mat-paginator [length]="rows().length" [pageSize]="pages.size()" [pageIndex]="pages.index()" [pageSizeOptions]="pages.sizes"
-                     (page)="pages.change($event)" aria-label="Pages" />
+      <juice-paginator [label]="'Resources pages'" [length]="rows().length" [pageSize]="pages.size()" [pageIndex]="pages.index()"
+                       [pageSizeOptions]="pages.sizes" (page)="pages.change($event)" />
     }`,
 })
 export class ResourcesPage {
