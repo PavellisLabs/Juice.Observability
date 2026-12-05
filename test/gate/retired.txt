@@ -1,1 +1,2 @@
 # Baseline names accounted for by retirement: "name<TAB>reason" (tools/gate/parity-union.sh). Empty until gate 2 is run.
+ViewsTests.Unknown_environment_on_non_service_resource_still_200_empty	W-36 (#128, 7b15e9dd): an unknown environment is a 404 for every target; covered by EvidenceEnvironmentScopeTests.Foreign_environment_for_a_non_service_resource_is_a_404_and_never_reaches_the_contributor

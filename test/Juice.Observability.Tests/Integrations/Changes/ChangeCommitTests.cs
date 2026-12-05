@@ -231,12 +231,11 @@ namespace Juice.Observability.Tests.Integrations.Changes
 
             await host.RunAsync(instance, Report);
 
-            // Nothing of the run exists: not the changes, not an event, not the outcome (the run isn't recorded, and is claimed again later).
+            // Nothing the run collected exists: not the changes, not an event. The outcome that could not be stored is recorded as Failed (#129).
             Assert.Empty(await ChangesAsync(host));
             Assert.Equal(0, await EnvelopesAsync(host));
             var after = await host.GetAsync(instance);
-            Assert.Null(after.LastOutcome);
-            Assert.Null(after.LastRunAt);
+            Assert.Equal(("Failed", "Internal", null), (after.LastOutcome, after.LastFailure, after.RunToken));
             Assert.True(failing.Calls > 0, "the publisher was reached");
 
             failing.Fail = false;

@@ -382,17 +382,6 @@ namespace Juice.Observability.Tests.Integrations.Views
         }
 
         [Fact]
-        public async Task Unknown_environment_on_non_service_resource_still_200_empty()
-        {
-            await using var host = await IntegrationHealthHost.StartAsync(sample: false);
-            var seed = await SeedAsync(host);
-
-            var body = await GetAsync(host, $"resources/{seed.Host}/evidence-sections?environmentId={Guid.NewGuid()}");
-
-            Assert.Equal(0, body.GetProperty("items").GetArrayLength());
-        }
-
-        [Fact]
         public async Task Other_tenant_resource_404_no_contributor_runs()
         {
             await using var host = await IntegrationHealthHost.StartAsync(sample: false);

@@ -513,9 +513,11 @@ namespace Juice.Observability.Tests
 
             var preview = await Caller.JsonAsync(await admin.PostAsync(PreviewUrl(tenant), Host()));
 
+            // CancelAfter(0) cancels on a timer thread, not at once: under load a fast first query can finish before it fires.
+            var evaluated = preview.GetProperty("pointsEvaluated").GetInt32();
             Assert.False(preview.GetProperty("complete").GetBoolean());
-            Assert.Equal("stopped after 0 of 8 points", preview.GetProperty("cut").GetString());
-            Assert.Equal(0, preview.GetProperty("pointsEvaluated").GetInt32());
+            Assert.Equal($"stopped after {evaluated} of 8 points", preview.GetProperty("cut").GetString());
+            Assert.InRange(evaluated, 0, 7);
             Assert.Equal(8, preview.GetProperty("points").GetInt32());
         }
 
