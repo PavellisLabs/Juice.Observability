@@ -1,5 +1,5 @@
 // UX1 slice A (badge-contrast): the text of every `.jc-health-*` badge reads at 4.5:1 or better on its own tint, in the light and the dark theme of EVERY
-// palette the palette switch offers. In the dark theme the text is still the status colour itself (what it was before: the values are unchanged).
+// palette the palette switch offers. The badge text is the design tokens' emphasis tone of its status (core 2.1).
 // Spans of every health class are injected into the page, so the check doesn't depend on which states the demo data shows.
 //   node e2e/ux1-badges.mjs
 // Needs the stack up. Screenshots land in e2e/shots/.
@@ -34,7 +34,7 @@ function measure(classes) {
   box.id = 'ux1-probe';
   document.body.appendChild(box);
   const out = [];
-  for (const [cls, status] of Object.entries(classes).concat([['', 'none']])) {
+  for (const cls of Object.keys(classes).concat('')) {
     const span = document.createElement('span');
     span.className = cls.startsWith('sev:') ? `jc-badge jc-sev jc-sev-${cls.slice(4)}` : cls ? `jc-badge jc-health-${cls}` : 'jc-badge';
     span.textContent = cls || 'plain';
@@ -42,11 +42,7 @@ function measure(classes) {
     const cs = getComputedStyle(span);
     const fg = rgba(cs.color);
     const bg = rgba(cs.backgroundColor);
-    const probe = document.createElement('span');
-    probe.style.color = `var(--jc-${status})`;
-    box.appendChild(probe);
-    const status_colour = rgba(getComputedStyle(probe).color);
-    out.push({ cls: cls || 'plain', ratio: ratio(fg, bg), fg, bg, same: fg.join() === status_colour.join(), opaque: bg[3] === 255 });
+    out.push({ cls: cls || 'plain', ratio: ratio(fg, bg), fg, bg, opaque: bg[3] === 255 });
   }
   box.remove();
   return out;
@@ -85,9 +81,6 @@ for (const [i, name] of palettes.entries()) {
     console.log(`  ${name} dark: ${row(dark)}`);
     const lowDark = dark.filter(m => !m.opaque || m.ratio < MIN);
     expect(lowDark.length === 0, `${name} dark: ${lowDark.map(m => `${m.cls} ${m.ratio.toFixed(2)}`).join(', ')} (need ${MIN})`);
-    // The "no data" grey is the one dark tone that reads below 4.5:1 as it was: it is lightened (CLASSES that map to `none`), the rest are unchanged.
-    const changed = dark.filter(m => !m.same && !(m.cls in CLASSES ? CLASSES[m.cls] : 'none').match(/^none$/));
-    expect(changed.length === 0, `${name} dark: text is not the status colour for ${changed.map(m => m.cls).join(', ')}`);
     console.log(`  ${name}: light min ${Math.min(...light.map(m => m.ratio)).toFixed(2)}, dark min ${Math.min(...dark.map(m => m.ratio)).toFixed(2)}`);
   });
 }
