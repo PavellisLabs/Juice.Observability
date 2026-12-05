@@ -140,7 +140,9 @@
   .jc-capacity-measured th { width: 240px; }
   .jc-timeline-change { font-weight: 500; }
   .jc-form { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-bottom: 8px; }
-  label.jc-check { display: inline-flex; align-items: flex-start; gap: var(--juice-space-2); }
+  // The box centred on the label's first line, which stays level with it when the label wraps.
+  label.jc-check { display: inline-flex; align-items: flex-start; gap: var(--juice-space-2);
+    > input[juiceCheckbox] { font: inherit; margin-top: calc((1lh - var(--juice-checkbox-size)) / 2); } }
   // A form of fields only (`jc-form jc-form-grid`) wraps and fills: a field is one column (sm, md), a wide one is two, and a row of actions or
   // notes takes all of them. The top edges line up whatever a neighbour shows below it, and a label has the width of its column, so none is
   // clipped. A form with buttons or messages among its children stays a flex row.
@@ -148,12 +150,12 @@
     > juice-field, > .jc-field > juice-field { width: 100%; min-width: 0; }
     > .jc-field, > fieldset { min-width: 0; box-sizing: border-box; }
     > juice-field.jc-field-wide, > .jc-field.jc-field-wide { grid-column: span 2; }
-    // A checkbox or radio group starts at its row's top, level with the neighbouring field's input under its label, whatever a message
-    // under that field adds to the row (e2e/forms-layout.mjs measures it).
-    > label.jc-check, > juice-radio-group, > .jc-field > label.jc-check, > .jc-field > juice-radio-group { align-self: start; margin-top: var(--juice-space-6); }
     > .jc-form-actions { grid-column: 1 / -1; }
     @media (max-width: 520px) { > juice-field.jc-field-wide, > .jc-field.jc-field-wide { grid-column: auto; } } }
-  .jc-form:not(.jc-form-grid) > :is(label.jc-check, juice-radio-group) { align-self: flex-start; margin-top: var(--juice-space-6); }
+  // In a form, a checkbox's or radio group's first line is level with the neighbouring field's control (under its 1.25rem label),
+  // whatever a message under that field adds to the row (e2e/forms-layout.mjs measures it).
+  .jc-form :is(label.jc-check, juice-radio-group) { align-self: start;
+    margin-top: calc(1.25rem + var(--juice-field-label-gap) + (var(--juice-field-height) - 1lh) / 2); }
   .jc-form-actions { display: flex; align-items: center; gap: 8px; width: 100%; }
   .jc-field-error { color: var(--jc-bad); font-size: var(--jc-font-sm); line-height: 16px; padding: 2px 16px 0; overflow-wrap: anywhere; }
   .jc-row-actions { text-align: right; }
