@@ -111,7 +111,7 @@ try {
           .filter(cb => cb.getClientRects().length > 0).map(cb => {
             const box = cb.querySelector(S.checkboxControl).getBoundingClientRect();
             // The first line of the label's own text (the first text node with something in it), not its box.
-            const walker = document.createTreeWalker(cb.querySelector('label'), NodeFilter.SHOW_TEXT);
+            const walker = document.createTreeWalker(cb.closest('label') ?? cb.querySelector('label'), NodeFilter.SHOW_TEXT);
             let text;
             while ((text = walker.nextNode()) && !text.textContent.trim()) { /* skip whitespace */ }
             const range = document.createRange();

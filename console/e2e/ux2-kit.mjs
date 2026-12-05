@@ -53,7 +53,7 @@ for (const [who, user] of [['viewer', 'victor'], ['operator', 'alice']]) {
       const mode = `${width}-${dark ? 'dark' : 'light'}`;
       await s(`${mode} tokens`, async () => {
         await page.goto(`${base}/?env=production&range=15m`);
-        await page.waitForSelector('[data-testid="palette-switch"]', { timeout: 30000 });
+        await page.waitForSelector('.juice-shell__content > :not(router-outlet)', { timeout: 30000 });
         await page.evaluate(d => { document.body.classList.toggle('dark', d); document.documentElement.classList.toggle('dark', d); }, dark);
         const got = await page.evaluate(names => Object.fromEntries(names.map(n => [n, getComputedStyle(document.documentElement).getPropertyValue(n).trim()])), Object.keys(SCALE));
         for (const [name, want] of Object.entries(SCALE)) expect(got[name] === want, `${name} is ${got[name]}, want ${want}`);
