@@ -1,6 +1,6 @@
 # @juice-js/observability
 
-The Juice Console pages for an Angular app built on `@juice-js/layout`: services, traces, dependencies, logs, metrics,
+The Pavellis Observability pages for an Angular app built on `@juice-js/layout`: services, traces, dependencies, logs, metrics,
 resources, alerts and rules. The pages read only the Juice Observability API (the `Juice.Observability.Api` NuGet
 package, or the platform image).
 
@@ -21,7 +21,7 @@ MenuModule.forRoot([...yourMenus, ...observabilityMenus('/observability', 100)])
 ```
 
 The menu puts the investigation pages at the top (Overview, Services, Traces, Logs, Metrics, Alerts, Incidents) and the
-rest in two groups: Explore and Configure. A module library adds its own entries and groups (the agents module's Automation group, say). It needs juice-layout 2.2 or later, which
+rest in two groups: Explore and Configure. A module library adds its own entries and groups (the agents module's Automation group, say). juice-layout
 opens a group on any of its pages and adds the page switcher: every page one Ctrl+K away, and go-to keys
 for the top pages (`g s` Services, `g t` Traces, `g l` Logs, `g m` Metrics, `g a` Alerts, `g i` Incidents, `g o`
 Overview).
@@ -29,39 +29,18 @@ Overview).
 The Agents and Approvals pages, and the count of requests waiting for approval, are the agents module's library's (core 2.0 M5), a separate private package.
 `provideJuiceObservability({ approvalCount })` is no longer read.
 
+It needs `@juice-js/layout`, `core`, `ui` and `icons` 3.x, and `lucide`.
+
 ```scss
-// styles.scss (the app's global styles, once): the pages' layout, in the Juice Console's teal theme, light and dark (.dark).
+// styles.scss (the app's global styles, once)
+@use '@juice-js/layout';
 @use '@juice-js/observability';
-
-// Optional: colours from your own Angular Material (M2) themes instead.
-:root { @include observability.colors($light-theme); }
-.dark { @include observability.colors($dark-theme); }     // under your dark-mode selector
 ```
 
-The default colours sit under zero-specificity `:where()` selectors, so your `colors()` replaces them wherever it
-comes in the file. `colors($theme, $status: (), $series: null)` sets the `--jc-*` custom properties the pages, charts
-and dependency graph read:
-
-| From your theme | Used for |
-|---|---|
-| background, card, divider, text, secondary text | page, cards and tables, borders, text, labels |
-| primary | links, selection, the selected graph node or edge |
-| warn | unhealthy and critical, errors |
-
-A Material theme has no colour for healthy, degraded or offline, nor a categorical palette, so they have defaults
-(Material green, deep orange and greys; ten Material hues for services in a trace and lines in a chart). Set your own:
-
-```scss
-:root {
-  @include observability.colors($light-theme,
-    $status: (ok: #1b5e20, warn: #e65100, bad: #c62828, crit: #8e0000, off: #546e7a, none: #90a4ae),
-    $series: (#1565c0, #6a1b9a, #00838f, #ef6c00));
-}
-```
-
-The pages use the properties but don't style the page itself; give `body` your colours, for example
-`background: var(--jc-bg); color: var(--jc-text);`. A theme switch at runtime (a class change on `<html>` or `<body>`,
-like juice-layout's dark-mode toggle) repaints the charts and the graph.
+The pages' colours follow layout's tokens (`--juice-color-*`), so they take the accent and the light or dark mode the
+viewer picks. They read them through `--jc-*` custom properties set under a zero-specificity `:where(:root)`, so an app
+that sets one itself (`--jc-ok`, `--jc-series-1`, ...) wins wherever it comes in the file. A theme switch at runtime
+repaints the charts and the graph.
 
 - `apiBase`: the API origin; empty when the API serves the app.
 - `basePath`: where the routes are mounted; every link between pages goes under it.

@@ -18,14 +18,15 @@
     "directory": "console/projects/juice-js/observability"
   },
   "peerDependencies": {
-    "@angular/cdk": "^22.0.0",
     "@angular/common": "^22.0.0",
     "@angular/core": "^22.0.0",
     "@angular/forms": "^22.0.0",
-    "@angular/material": "^22.0.0",
     "@angular/router": "^22.0.0",
-    "@juice-js/core": "^2.5.0",
-    "@juice-js/layout": "^2.5.0",
+    "@juice-js/core": "^3.0.0-alpha.0",
+    "@juice-js/icons": "^3.0.0-alpha.0",
+    "@juice-js/layout": "^3.0.0-alpha.0",
+    "@juice-js/ui": "^3.0.0-alpha.0",
+    "lucide": "^1.0.0",
     "rxjs": "^7.8.0"
   },
   "dependencies": {

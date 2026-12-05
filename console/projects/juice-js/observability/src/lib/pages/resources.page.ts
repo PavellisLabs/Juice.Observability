@@ -1,8 +1,7 @@
 import { LinkPipe } from '../core/options';
+import { JuicePaginator, JuiceProgress, JuiceTable } from '@juice-js/ui';
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { apiResource } from '../shared/resource';
-import { MatPaginatorModule } from '@angular/material/paginator';
-import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { RouterLink } from '@angular/router';
 import { LoadError } from '../shared/load-error';
 import { ApiService } from '../core/api.service';
@@ -20,7 +19,7 @@ const TYPES = ['host', 'container', 'k8s-pod', 'database', 'messaging-destinatio
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [LinkPipe, RouterLink, MatPaginatorModule, MatProgressBarModule, ContextBar, TimeText, LoadError],
+  imports: [JuiceTable, LinkPipe, RouterLink, JuicePaginator, JuiceProgress, ContextBar, TimeText, LoadError],
   template: `
     <jc-context-bar><h1>Resources</h1>
       <input type="search" class="jc-page-filter" data-testid="page-filter" aria-label="Filter resources" placeholder="Filter"
@@ -29,10 +28,10 @@ const TYPES = ['host', 'container', 'k8s-pod', 'database', 'messaging-destinatio
         <a class="jc-chip" [class.jc-selected]="t === (type() ?? 'host')" [routerLink]="['resources'] | jcLink" [queryParams]="ctx.keep({ type: t })">{{ t }}</a>
       }
     </jc-context-bar>
-    @if (resources.isLoading()) { <mat-progress-bar class="jc-loading-bar" mode="indeterminate" /> }
+    @if (resources.isLoading()) { <juice-progress class="jc-loading-bar" label="Loading" /> }
     @if (resources.error()) { <jc-load-error what="resources" [detail]="error()" (retry)="resources.reload()" /> }
     @if (capped()) { <p class="jc-notice">Showing the first 5,000 only. Narrow the list with the filter field or a type.</p> }
-    <table class="jc-table">
+    <table juiceTable class="jc-table">
       <thead><tr><th>Name</th><th>Key</th><th>First seen</th><th>Last seen</th></tr></thead>
       <tbody>
         @for (r of pages.visible(); track r.id) {
@@ -42,8 +41,8 @@ const TYPES = ['host', 'container', 'k8s-pod', 'database', 'messaging-destinatio
       </tbody>
     </table>
     @if (pages.needed()) {
-      <mat-paginator [length]="rows().length" [pageSize]="pages.size()" [pageIndex]="pages.index()" [pageSizeOptions]="pages.sizes"
-                     (page)="pages.change($event)" aria-label="Pages" />
+      <juice-paginator [label]="'Resources pages'" [length]="rows().length" [pageSize]="pages.size()" [pageIndex]="pages.index()"
+                       [pageSizeOptions]="pages.sizes" (page)="pages.change($event)" />
     }`,
 })
 export class ResourcesPage {

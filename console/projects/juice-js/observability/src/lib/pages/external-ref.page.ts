@@ -1,7 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { JuiceButton, JuiceProgress, JuiceCard } from '@juice-js/ui';
 import { FormsModule } from '@angular/forms';
-import { MatButtonModule } from '@angular/material/button';
-import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { ApiService } from '../core/api.service';
@@ -59,9 +58,9 @@ const SUBJECT_TYPES: { type: DeclarableSubject; label: string }[] = [{ type: 'se
 @Component({
   selector: 'jc-instance-references',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [LinkPipe, RouterLink, FormsModule, MatButtonModule, MatProgressBarModule, TimeText, LoadError],
+  imports: [JuiceButton, JuiceCard, LinkPipe, RouterLink, FormsModule, JuiceProgress, TimeText, LoadError],
   template: `
-    <section class="jc-card" data-testid="instance-refs">
+    <section juiceCard class="jc-card" data-testid="instance-refs">
       <h2>References</h2>
       <p class="jc-small jc-muted">What this integration reported about things outside the platform. Names come from the plugin; they are not verified.</p>
       <div class="jc-row">
@@ -69,7 +68,7 @@ const SUBJECT_TYPES: { type: DeclarableSubject; label: string }[] = [{ type: 'se
           [ngModel]="q()" (ngModelChange)="search($event)" />
         <label class="jc-small"><input type="checkbox" data-testid="refs-stale" [ngModel]="staleOnly()" (ngModelChange)="staleOnly.set($event)" /> stale only</label>
       </div>
-      @if (first.isLoading()) { <mat-progress-bar class="jc-loading-bar" mode="indeterminate" /> }
+      @if (first.isLoading()) { <juice-progress class="jc-loading-bar" label="Loading" /> }
       @if (first.error()) { <jc-load-error what="references" [detail]="error()" (retry)="first.reload()" /> }
       @for (r of rows(); track r.id) {
         <div class="jc-list-row jc-wrap" data-testid="ref-row">
@@ -81,7 +80,7 @@ const SUBJECT_TYPES: { type: DeclarableSubject; label: string }[] = [{ type: 'se
       } @empty {
         @if (first.hasValue()) { <p class="jc-muted" data-testid="refs-empty">No references reported yet.</p> }
       }
-      @if (cursor()) { <button mat-button data-testid="refs-more" [disabled]="loadingMore()" (click)="more()">Show more</button> }
+      @if (cursor()) { <button juiceButton variant="ghost" data-testid="refs-more" [disabled]="loadingMore()" (click)="more()">Show more</button> }
     </section>`,
 })
 export class InstanceReferences {
@@ -127,7 +126,7 @@ export class InstanceReferences {
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [LinkPipe, RouterLink, FormsModule, MatButtonModule, MatProgressBarModule, ContextBar, KeyValueTable, TimeText, LoadError],
+  imports: [JuiceButton, JuiceCard, LinkPipe, RouterLink, FormsModule, JuiceProgress, ContextBar, KeyValueTable, TimeText, LoadError],
   template: `
     <jc-context-bar>
       <a [routerLink]="['integrations'] | jcLink" class="jc-crumb">Integrations</a>
@@ -136,11 +135,11 @@ export class InstanceReferences {
       <span class="jc-crumb-sep">›</span>
       <h1 data-testid="ref-name">{{ item()?.displayName ?? 'Reference' }}</h1>
     </jc-context-bar>
-    @if (data.isLoading()) { <mat-progress-bar class="jc-loading-bar" mode="indeterminate" /> }
+    @if (data.isLoading()) { <juice-progress class="jc-loading-bar" label="Loading" /> }
     @if (data.error()) { <jc-load-error what="the reference" [detail]="error()" (retry)="data.reload()" /> }
 
     @if (item(); as r) {
-      <section class="jc-card jc-wrap" data-testid="ref-detail">
+      <section juiceCard class="jc-card jc-wrap" data-testid="ref-detail">
         <p>
           <span class="jc-mono" data-testid="ref-kind">{{ r.kind }}</span>
           <span class="jc-mono jc-muted" data-testid="ref-external-id"> {{ r.externalId }}</span>
@@ -152,7 +151,7 @@ export class InstanceReferences {
         <div data-testid="ref-attributes"><jc-kv [values]="attributes()" empty="No attributes." /></div>
       </section>
 
-      <section class="jc-card" data-testid="ref-mappings">
+      <section juiceCard class="jc-card" data-testid="ref-mappings">
         <h2>Mappings</h2>
         @for (m of r.mappings; track m.id) {
           <div class="jc-list-row jc-wrap" data-testid="mapping-row" [class.jc-superseded]="!!m.supersededAt" [attr.data-superseded]="m.supersededAt ? 'true' : null">
@@ -171,24 +170,24 @@ export class InstanceReferences {
       @if (stale()) {
         <div class="jc-notice" role="alert" data-testid="stale-reload">
           <p>This reference was changed by someone else since you opened it. Reload to see the current version.</p>
-          <button mat-flat-button data-testid="stale-reload-button" (click)="reload()">Reload</button>
+          <button juiceButton variant="primary" data-testid="stale-reload-button" (click)="reload()">Reload</button>
         </div>
       }
       @if (actionError()) { <p class="jc-error" role="alert" data-testid="mapping-action-error">{{ actionError() }}</p> }
 
       @if (admin()) {
-        <section class="jc-card" data-testid="mapping-admin">
+        <section juiceCard class="jc-card" data-testid="mapping-admin">
           <h2>Declared mapping</h2>
           @for (t of types; track t.type) {
             <div class="jc-list-row" [attr.data-testid]="'declared-' + t.type">
               <strong>{{ t.label }}</strong>
               @if (declared(r, t.type); as d) {
                 <span data-testid="declared-subject">{{ d.subjectName ?? d.subjectId }}</span>
-                <button mat-button data-testid="declared-change" [disabled]="busy()" (click)="pick(t.type)">Change</button>
-                <button mat-button data-testid="declared-remove" [disabled]="busy()" (click)="remove(r, t.type)">Remove</button>
+                <button juiceButton variant="ghost" data-testid="declared-change" [disabled]="busy()" (click)="pick(t.type)">Change</button>
+                <button juiceButton variant="ghost" data-testid="declared-remove" [disabled]="busy()" (click)="remove(r, t.type)">Remove</button>
               } @else {
                 <span class="jc-muted">none</span>
-                <button mat-button data-testid="declared-add" [disabled]="busy()" (click)="pick(t.type)">Declare</button>
+                <button juiceButton variant="ghost" data-testid="declared-add" [disabled]="busy()" (click)="pick(t.type)">Declare</button>
               }
             </div>
           }
@@ -197,18 +196,18 @@ export class InstanceReferences {
               <h3>Map to a {{ type }}</h3>
               <input type="search" aria-label="Find a subject" placeholder="Find by name or key" data-testid="subject-search"
                 [ngModel]="filter()" (ngModelChange)="filter.set($event)" />
-              @if (subjects.isLoading()) { <mat-progress-bar class="jc-loading-bar" mode="indeterminate" /> }
+              @if (subjects.isLoading()) { <juice-progress class="jc-loading-bar" label="Loading" /> }
               @if (subjects.error()) { <jc-load-error what="subjects" [detail]="subjectsError()" (retry)="subjects.reload()" /> }
               @for (s of candidates(); track s.id) {
                 <div class="jc-list-row" data-testid="subject-option">
                   <span>{{ s.displayName }}</span><span class="jc-mono jc-muted jc-small">{{ s.key }}</span>
-                  <button mat-button data-testid="subject-choose" [disabled]="busy()" (click)="chosen.set(s)">{{ chosen()?.id === s.id ? 'Chosen' : 'Choose' }}</button>
+                  <button juiceButton variant="ghost" data-testid="subject-choose" [disabled]="busy()" (click)="chosen.set(s)">{{ chosen()?.id === s.id ? 'Chosen' : 'Choose' }}</button>
                 </div>
               } @empty { @if (subjects.hasValue()) { <p class="jc-muted" data-testid="subject-none">Nothing matches.</p> } }
               <label class="jc-small">Note (optional) <input type="text" maxlength="256" data-testid="declare-note" [ngModel]="note()" (ngModelChange)="note.set($event)" /></label>
               <div class="jc-row">
-                <button mat-flat-button data-testid="declare-save" [disabled]="busy() || !chosen()" (click)="declare(r, type)">Save</button>
-                <button mat-button (click)="picking.set(null)">Cancel</button>
+                <button juiceButton variant="primary" data-testid="declare-save" [disabled]="busy() || !chosen()" (click)="declare(r, type)">Save</button>
+                <button juiceButton variant="ghost" (click)="picking.set(null)">Cancel</button>
               </div>
             </div>
           }

@@ -1,11 +1,7 @@
 import { ChangeDetectionStrategy, ChangeDetectorRef, Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, inject, input, output, signal, viewChild } from '@angular/core';
+import { JuiceCheckbox, JuiceOption, JuiceSelect, JuiceInput, JuiceField, JuiceButton, JuiceCard } from '@juice-js/ui';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { MatButtonModule } from '@angular/material/button';
-import { MatCheckboxModule } from '@angular/material/checkbox';
-import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatInputModule } from '@angular/material/input';
-import { MatSelectModule } from '@angular/material/select';
 import { Observable } from 'rxjs';
 import { ApiService } from '../core/api.service';
 import { MetricInfo, PreviewSubject, Rule, RulePreview, SignalPack } from '../core/models';
@@ -124,10 +120,10 @@ function stepText(step: string): string {
 @Component({
   selector: 'jc-rule-editor',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, MatButtonModule, MatCheckboxModule, MatFormFieldModule, MatInputModule, MatSelectModule, FieldError, TimePipe, DurationInput, InlineConfirm],
+  imports: [JuiceCheckbox, JuiceOption, JuiceSelect, JuiceInput, JuiceField, JuiceButton, JuiceCard, FormsModule, FieldError, TimePipe, DurationInput, InlineConfirm],
   host: { '(keydown.escape)': 'escape($event)' },
   template: `
-    <section class="jc-card" data-testid="rule-form">
+    <section juiceCard class="jc-card" data-testid="rule-form">
       <h2>{{ title() }}</h2>
       @if (lock(); as why) {
         <p class="jc-muted" role="note" data-testid="rule-readonly">{{ why === 'config' ? 'From the rules file. Change it there.' : 'Made by the platform for a module. It changes with that module.' }}</p>
@@ -140,77 +136,77 @@ function stepText(step: string): string {
       <datalist id="jc-rule-metrics">@for (m of catalog(); track m.name) { <option [value]="m.name"></option> }</datalist>
       <form class="jc-form jc-form-grid" (ngSubmit)="save()">
         @if (!rule()) {
-          <div class="jc-field"><mat-form-field subscriptSizing="dynamic"><mat-label>Key</mat-label><input matInput name="key" [(ngModel)]="f.key" (ngModelChange)="touch('key')" [disabled]="ro()" required [attr.aria-invalid]="bad('key')" [attr.aria-describedby]="bad('key') ? 'err-key' : null"></mat-form-field><jc-field-error field="key" [messages]="msgs('key')" /></div>
+          <div class="jc-field"><juice-field label="Key"><input juiceInput name="key" [(ngModel)]="f.key" (ngModelChange)="touch('key')" [disabled]="ro()" required [attr.aria-invalid]="bad('key')" [attr.aria-describedby]="bad('key') ? 'err-key' : null"></juice-field><jc-field-error field="key" [messages]="msgs('key')" /></div>
         }
-        <div class="jc-field jc-field-wide"><mat-form-field subscriptSizing="dynamic" class="jc-field-wide"><mat-label>Name</mat-label><input matInput name="name" [(ngModel)]="f.name" (ngModelChange)="touch('name')" [disabled]="ro()" required [attr.aria-invalid]="bad('name')" [attr.aria-describedby]="bad('name') ? 'err-name' : null"></mat-form-field><jc-field-error field="name" [messages]="msgs('name')" /></div>
-        <div class="jc-field"><mat-form-field subscriptSizing="dynamic"><mat-label>Template</mat-label>
-          <mat-select name="template" data-testid="rule-template" [attr.data-options]="templates().join(',')" [(ngModel)]="f.template" (ngModelChange)="touch('template')" [disabled]="ro()" [attr.aria-describedby]="bad('template') ? 'err-template' : null">@for (t of templates(); track t) { <mat-option [value]="t">{{ label(t) }}</mat-option> }</mat-select>
-        </mat-form-field><jc-field-error field="template" [messages]="msgs('template')" />
+        <div class="jc-field jc-field-wide"><juice-field class="jc-field-wide" label="Name"><input juiceInput name="name" [(ngModel)]="f.name" (ngModelChange)="touch('name')" [disabled]="ro()" required [attr.aria-invalid]="bad('name')" [attr.aria-describedby]="bad('name') ? 'err-name' : null"></juice-field><jc-field-error field="name" [messages]="msgs('name')" /></div>
+        <div class="jc-field"><juice-field label="Template">
+          <juice-select name="template" data-testid="rule-template" [attr.data-options]="templates().join(',')" [(ngModel)]="f.template" (ngModelChange)="touch('template')" [disabled]="ro()" [attr.aria-describedby]="bad('template') ? 'err-template' : null">@for (t of templates(); track t) { <juice-option [value]="t">{{ label(t) }}</juice-option> }</juice-select>
+        </juice-field><jc-field-error field="template" [messages]="msgs('template')" />
           @if (!rule()) { <p class="jc-muted jc-small" data-testid="rule-template-note">Service down, Scrape target down and Platform health stalled are set in the rules file; SLO burn and Integration health are the platform's own. None is made here.</p> }</div>
-        <div class="jc-field"><mat-form-field subscriptSizing="dynamic" class="jc-field-sm"><mat-label>Severity</mat-label>
-          <mat-select name="severity" data-testid="rule-severity" [(ngModel)]="f.severity" (ngModelChange)="touch('severity')" [disabled]="ro()" [attr.aria-describedby]="bad('severity') ? 'err-severity' : null"><mat-option value="Info">Info</mat-option><mat-option value="Warning">Warning</mat-option><mat-option value="Critical">Critical</mat-option></mat-select>
-        </mat-form-field><jc-field-error field="severity" [messages]="msgs('severity')" /></div>
+        <div class="jc-field"><juice-field class="jc-field-sm" label="Severity">
+          <juice-select name="severity" data-testid="rule-severity" [(ngModel)]="f.severity" (ngModelChange)="touch('severity')" [disabled]="ro()" [attr.aria-describedby]="bad('severity') ? 'err-severity' : null"><juice-option value="Info">Info</juice-option><juice-option value="Warning">Warning</juice-option><juice-option value="Critical">Critical</juice-option></juice-select>
+        </juice-field><jc-field-error field="severity" [messages]="msgs('severity')" /></div>
         @if (metric()) {
-          <div class="jc-field jc-field-wide"><mat-form-field subscriptSizing="dynamic" class="jc-field-wide"><mat-label>Metric</mat-label><input matInput name="metricName" list="jc-rule-metrics" autocomplete="off" data-testid="rule-metric" [(ngModel)]="f.metricName" (ngModelChange)="metricChanged()" [disabled]="ro()" [attr.aria-invalid]="bad('metricName')" [attr.aria-describedby]="bad('metricName') ? 'err-metricName' : null"></mat-form-field><jc-field-error field="metricName" [messages]="msgs('metricName')" />
+          <div class="jc-field jc-field-wide"><juice-field class="jc-field-wide" label="Metric"><input juiceInput name="metricName" list="jc-rule-metrics" autocomplete="off" data-testid="rule-metric" [(ngModel)]="f.metricName" (ngModelChange)="metricChanged()" [disabled]="ro()" [attr.aria-invalid]="bad('metricName')" [attr.aria-describedby]="bad('metricName') ? 'err-metricName' : null"></juice-field><jc-field-error field="metricName" [messages]="msgs('metricName')" />
             @if (f.metricName.trim() && catalogKind()) { <div class="jc-muted jc-small" data-testid="rule-kind">Kind: {{ catalogKind() }}, from what this tenant reported in the last 24 hours.</div> }
             @else if (f.metricName.trim()) { <div class="jc-muted jc-small">Not reported in the last 24 hours: choose its kind.</div> }
           </div>
           @if (needsKind()) {
-            <div class="jc-field"><mat-form-field subscriptSizing="dynamic" class="jc-field-sm"><mat-label>Kind</mat-label>
-              <mat-select name="metricKind" data-testid="rule-metricKind" [(ngModel)]="f.metricKind" (ngModelChange)="kindChanged()" [disabled]="ro()" [attr.aria-describedby]="bad('metricKind') ? 'err-metricKind' : null">@for (k of kinds; track k) { <mat-option [value]="k">{{ k }}</mat-option> }</mat-select>
-            </mat-form-field><jc-field-error field="metricKind" [messages]="msgs('metricKind')" /></div>
+            <div class="jc-field"><juice-field class="jc-field-sm" label="Kind">
+              <juice-select name="metricKind" data-testid="rule-metricKind" [(ngModel)]="f.metricKind" (ngModelChange)="kindChanged()" [disabled]="ro()" [attr.aria-describedby]="bad('metricKind') ? 'err-metricKind' : null">@for (k of kinds; track k) { <juice-option [value]="k">{{ k }}</juice-option> }</juice-select>
+            </juice-field><jc-field-error field="metricKind" [messages]="msgs('metricKind')" /></div>
           }
-          <div class="jc-field"><mat-form-field subscriptSizing="dynamic" class="jc-field-sm"><mat-label>Aggregation</mat-label>
-            <mat-select name="aggregation" data-testid="rule-aggregation" [attr.data-options]="aggregations().join(',')" [(ngModel)]="f.aggregation" (ngModelChange)="touch('aggregation')" [disabled]="ro()" [attr.aria-describedby]="bad('aggregation') ? 'err-aggregation' : null">@for (a of aggregations(); track a) { <mat-option [value]="a">{{ a }}</mat-option> }</mat-select>
-          </mat-form-field><jc-field-error field="aggregation" [messages]="msgs('aggregation')" /></div>
-          <div class="jc-field"><mat-form-field subscriptSizing="dynamic" class="jc-field-sm"><mat-label>Subject</mat-label>
-            <mat-select name="subject" data-testid="rule-subject" [(ngModel)]="f.subject" (ngModelChange)="touch('subject')" [disabled]="ro()" [attr.aria-describedby]="bad('subject') ? 'err-subject' : null"><mat-option value="Service">Service</mat-option><mat-option value="Host">Host</mat-option></mat-select>
-          </mat-form-field><jc-field-error field="subject" [messages]="msgs('subject')" /></div>
-          <div class="jc-field"><mat-form-field subscriptSizing="dynamic" class="jc-field-sm"><mat-label>Fires when</mat-label>
-            <mat-select name="comparison" data-testid="rule-comparison" [(ngModel)]="f.comparison" (ngModelChange)="touch('comparison')" [disabled]="ro()" [attr.aria-describedby]="bad('comparison') ? 'err-comparison' : null"><mat-option value="Above">Above</mat-option><mat-option value="Below">Below</mat-option></mat-select>
-          </mat-form-field><jc-field-error field="comparison" [messages]="msgs('comparison')" /></div>
+          <div class="jc-field"><juice-field class="jc-field-sm" label="Aggregation">
+            <juice-select name="aggregation" data-testid="rule-aggregation" [attr.data-options]="aggregations().join(',')" [(ngModel)]="f.aggregation" (ngModelChange)="touch('aggregation')" [disabled]="ro()" [attr.aria-describedby]="bad('aggregation') ? 'err-aggregation' : null">@for (a of aggregations(); track a) { <juice-option [value]="a">{{ a }}</juice-option> }</juice-select>
+          </juice-field><jc-field-error field="aggregation" [messages]="msgs('aggregation')" /></div>
+          <div class="jc-field"><juice-field class="jc-field-sm" label="Subject">
+            <juice-select name="subject" data-testid="rule-subject" [(ngModel)]="f.subject" (ngModelChange)="touch('subject')" [disabled]="ro()" [attr.aria-describedby]="bad('subject') ? 'err-subject' : null"><juice-option value="Service">Service</juice-option><juice-option value="Host">Host</juice-option></juice-select>
+          </juice-field><jc-field-error field="subject" [messages]="msgs('subject')" /></div>
+          <div class="jc-field"><juice-field class="jc-field-sm" label="Fires when">
+            <juice-select name="comparison" data-testid="rule-comparison" [(ngModel)]="f.comparison" (ngModelChange)="touch('comparison')" [disabled]="ro()" [attr.aria-describedby]="bad('comparison') ? 'err-comparison' : null"><juice-option value="Above">Above</juice-option><juice-option value="Below">Below</juice-option></juice-select>
+          </juice-field><jc-field-error field="comparison" [messages]="msgs('comparison')" /></div>
         }
         @if (hostScoped()) {
-          <div class="jc-field jc-field-wide"><mat-form-field subscriptSizing="dynamic" class="jc-field-wide"><mat-label>Host (all if empty)</mat-label><input matInput name="host" [(ngModel)]="f.host" (ngModelChange)="touch('host')" [disabled]="ro()" [attr.aria-invalid]="bad('host')" [attr.aria-describedby]="bad('host') ? 'err-host' : null"></mat-form-field><jc-field-error field="host" [messages]="msgs('host')" /></div>
+          <div class="jc-field jc-field-wide"><juice-field class="jc-field-wide" label="Host (all if empty)"><input juiceInput name="host" [(ngModel)]="f.host" (ngModelChange)="touch('host')" [disabled]="ro()" [attr.aria-invalid]="bad('host')" [attr.aria-describedby]="bad('host') ? 'err-host' : null"></juice-field><jc-field-error field="host" [messages]="msgs('host')" /></div>
         } @else {
-          <div class="jc-field jc-field-wide"><mat-form-field subscriptSizing="dynamic" class="jc-field-wide"><mat-label>Service (all if empty)</mat-label><input matInput name="service" [(ngModel)]="f.service" (ngModelChange)="touch('service')" [disabled]="ro()" [attr.aria-invalid]="bad('service')" [attr.aria-describedby]="bad('service') ? 'err-service' : null"></mat-form-field><jc-field-error field="service" [messages]="msgs('service')" /></div>
-          <div class="jc-field jc-field-wide"><mat-form-field subscriptSizing="dynamic" class="jc-field-wide"><mat-label>Environment (all if empty)</mat-label><input matInput name="environment" [(ngModel)]="f.environment" (ngModelChange)="touch('environment')" [disabled]="ro()" [attr.aria-invalid]="bad('environment')" [attr.aria-describedby]="bad('environment') ? 'err-environment' : null"></mat-form-field><jc-field-error field="environment" [messages]="msgs('environment')" /></div>
+          <div class="jc-field jc-field-wide"><juice-field class="jc-field-wide" label="Service (all if empty)"><input juiceInput name="service" [(ngModel)]="f.service" (ngModelChange)="touch('service')" [disabled]="ro()" [attr.aria-invalid]="bad('service')" [attr.aria-describedby]="bad('service') ? 'err-service' : null"></juice-field><jc-field-error field="service" [messages]="msgs('service')" /></div>
+          <div class="jc-field jc-field-wide"><juice-field class="jc-field-wide" label="Environment (all if empty)"><input juiceInput name="environment" [(ngModel)]="f.environment" (ngModelChange)="touch('environment')" [disabled]="ro()" [attr.aria-invalid]="bad('environment')" [attr.aria-describedby]="bad('environment') ? 'err-environment' : null"></juice-field><jc-field-error field="environment" [messages]="msgs('environment')" /></div>
         }
         @if (metric()) {
           @for (row of f.filters; track row; let i = $index) {
-            <div class="jc-field" [attr.data-testid]="'rule-filter-' + i" data-row><mat-form-field subscriptSizing="dynamic" class="jc-field-sm"><mat-label>Attribute</mat-label><input matInput [name]="'filterKey-' + i" [ngModelOptions]="{ standalone: true }" [(ngModel)]="row.key" (ngModelChange)="touch('filters')" [disabled]="ro()" [attr.aria-invalid]="bad('filters')" [attr.aria-describedby]="bad('filters') ? 'err-filters' : null"></mat-form-field></div>
-            <div class="jc-field"><mat-form-field subscriptSizing="dynamic" class="jc-field-sm"><mat-label>Match</mat-label>
-              <mat-select [attr.name]="'filterOp-' + i" [attr.data-testid]="'rule-filterOp-' + i" [ngModelOptions]="{ standalone: true }" [(ngModel)]="row.op" (ngModelChange)="touch('filters')" [disabled]="ro()"><mat-option value="Equals">Equals</mat-option><mat-option value="In">In</mat-option></mat-select>
-            </mat-form-field></div>
-            <div class="jc-field jc-field-wide"><mat-form-field subscriptSizing="dynamic" class="jc-field-wide"><mat-label>{{ row.op === 'In' ? 'Values, comma separated' : 'Value' }}</mat-label><input matInput [name]="'filterValues-' + i" [ngModelOptions]="{ standalone: true }" [(ngModel)]="row.values" (ngModelChange)="touch('filters')" [disabled]="ro()" [attr.aria-invalid]="bad('filters')" [attr.aria-describedby]="bad('filters') ? 'err-filters' : null"></mat-form-field>
-              @if (!ro()) { <button mat-button type="button" [attr.data-testid]="'rule-filter-remove-' + i" [attr.aria-label]="'Remove filter ' + (i + 1)" (click)="removeFilter(i)">Remove</button> }</div>
+            <div class="jc-field" [attr.data-testid]="'rule-filter-' + i" data-row><juice-field class="jc-field-sm" label="Attribute"><input juiceInput [name]="'filterKey-' + i" [attr.name]="'filterKey-' + i" [ngModelOptions]="{ standalone: true }" [(ngModel)]="row.key" (ngModelChange)="touch('filters')" [disabled]="ro()" [attr.aria-invalid]="bad('filters')" [attr.aria-describedby]="bad('filters') ? 'err-filters' : null"></juice-field></div>
+            <div class="jc-field"><juice-field class="jc-field-sm" label="Match">
+              <juice-select [attr.name]="'filterOp-' + i" [attr.data-testid]="'rule-filterOp-' + i" [ngModelOptions]="{ standalone: true }" [(ngModel)]="row.op" (ngModelChange)="touch('filters')" [disabled]="ro()"><juice-option value="Equals">Equals</juice-option><juice-option value="In">In</juice-option></juice-select>
+            </juice-field></div>
+            <div class="jc-field jc-field-wide"><juice-field class="jc-field-wide" [label]="row.op === 'In' ? 'Values, comma separated' : 'Value'"><input juiceInput [name]="'filterValues-' + i" [attr.name]="'filterValues-' + i" [ngModelOptions]="{ standalone: true }" [(ngModel)]="row.values" (ngModelChange)="touch('filters')" [disabled]="ro()" [attr.aria-invalid]="bad('filters')" [attr.aria-describedby]="bad('filters') ? 'err-filters' : null"></juice-field>
+              @if (!ro()) { <button juiceButton variant="ghost" type="button" [attr.data-testid]="'rule-filter-remove-' + i" [attr.aria-label]="'Remove filter ' + (i + 1)" (click)="removeFilter(i)">Remove</button> }</div>
           }
           <div class="jc-form-actions jc-field-filters">
-            @if (!ro()) { <button mat-button type="button" data-testid="rule-filter-add" (click)="addFilter()">Add attribute filter</button> }
+            @if (!ro()) { <button juiceButton variant="ghost" type="button" data-testid="rule-filter-add" (click)="addFilter()">Add attribute filter</button> }
             <jc-field-error field="filters" [messages]="msgs('filters')" />
           </div>
         }
         <p class="jc-muted jc-small jc-form-actions">{{ hint() }}</p>
         @if (offPack(); as pack) { <p class="jc-muted jc-small jc-form-actions" data-testid="rule-pack-off">{{ f.template }} reads the {{ pack }} signal pack, which this deployment has switched off: the rule can only be saved disabled.</p> }
-        <div class="jc-field"><mat-form-field subscriptSizing="dynamic" class="jc-field-sm"><mat-label>Threshold</mat-label><input matInput type="number" step="any" name="threshold" [(ngModel)]="f.threshold" (ngModelChange)="touch('threshold')" [disabled]="ro()" required [attr.aria-invalid]="bad('threshold')" [attr.aria-describedby]="bad('threshold') ? 'err-threshold' : null"></mat-form-field><jc-field-error field="threshold" [messages]="msgs('threshold')" />
+        <div class="jc-field"><juice-field class="jc-field-sm" label="Threshold"><input juiceInput type="number" step="any" name="threshold" [(ngModel)]="f.threshold" (ngModelChange)="touch('threshold')" [disabled]="ro()" required [attr.aria-invalid]="bad('threshold')" [attr.aria-describedby]="bad('threshold') ? 'err-threshold' : null"></juice-field><jc-field-error field="threshold" [messages]="msgs('threshold')" />
           @if (unit()) { <div class="jc-muted jc-small" data-testid="rule-unit">Unit: {{ unit() }}</div> }</div>
-        <div class="jc-field"><mat-form-field subscriptSizing="dynamic" class="jc-field-sm"><mat-label>Recovery threshold</mat-label><input matInput type="number" step="any" name="recoveryThreshold" [(ngModel)]="f.recoveryThreshold" (ngModelChange)="touch('recoveryThreshold')" [disabled]="ro()" [attr.aria-invalid]="bad('recoveryThreshold')" [attr.aria-describedby]="bad('recoveryThreshold') ? 'err-recoveryThreshold' : null"></mat-form-field><jc-field-error field="recoveryThreshold" [messages]="msgs('recoveryThreshold')" /></div>
-        <div class="jc-field"><mat-form-field subscriptSizing="dynamic" class="jc-field-sm"><mat-label>Minimum samples</mat-label><input matInput type="number" name="minimumSamples" [(ngModel)]="f.minimumSamples" (ngModelChange)="touch('minimumSamples')" [disabled]="ro()" [attr.aria-invalid]="bad('minimumSamples')" [attr.aria-describedby]="bad('minimumSamples') ? 'err-minimumSamples' : null"></mat-form-field><jc-field-error field="minimumSamples" [messages]="msgs('minimumSamples')" /></div>
+        <div class="jc-field"><juice-field class="jc-field-sm" label="Recovery threshold"><input juiceInput type="number" step="any" name="recoveryThreshold" [(ngModel)]="f.recoveryThreshold" (ngModelChange)="touch('recoveryThreshold')" [disabled]="ro()" [attr.aria-invalid]="bad('recoveryThreshold')" [attr.aria-describedby]="bad('recoveryThreshold') ? 'err-recoveryThreshold' : null"></juice-field><jc-field-error field="recoveryThreshold" [messages]="msgs('recoveryThreshold')" /></div>
+        <div class="jc-field"><juice-field class="jc-field-sm" label="Minimum samples"><input juiceInput type="number" name="minimumSamples" [(ngModel)]="f.minimumSamples" (ngModelChange)="touch('minimumSamples')" [disabled]="ro()" [attr.aria-invalid]="bad('minimumSamples')" [attr.aria-describedby]="bad('minimumSamples') ? 'err-minimumSamples' : null"></juice-field><jc-field-error field="minimumSamples" [messages]="msgs('minimumSamples')" /></div>
         <div class="jc-field"><jc-duration label="Every" name="schedule" testid="rule-duration-schedule" [units]="units" [(ngModel)]="f.scheduleSeconds" (ngModelChange)="touch('schedule')" [disabled]="ro()" [invalid]="!!bad('schedule')" [describedBy]="bad('schedule') ? 'err-schedule' : null" /><jc-field-error field="schedule" [messages]="msgs('schedule')" /><div class="jc-muted jc-small" data-testid="rule-readout-schedule">{{ readout(f.scheduleSeconds) }}</div></div>
         <div class="jc-field"><jc-duration label="Window" name="window" testid="rule-duration-window" [units]="units" [(ngModel)]="f.windowSeconds" (ngModelChange)="touch('window')" [disabled]="ro()" [invalid]="!!bad('window')" [describedBy]="bad('window') ? 'err-window' : null" /><jc-field-error field="window" [messages]="msgs('window')" /><div class="jc-muted jc-small" data-testid="rule-readout-window">{{ readout(f.windowSeconds) }}</div></div>
         <div class="jc-field"><jc-duration label="Fire after" name="for" testid="rule-duration-for" [units]="units" [(ngModel)]="f.forSeconds" (ngModelChange)="touch('forDuration')" [disabled]="ro()" [invalid]="!!bad('forDuration')" [describedBy]="bad('forDuration') ? 'err-forDuration' : null" /><jc-field-error field="forDuration" [messages]="msgs('forDuration')" /><div class="jc-muted jc-small" data-testid="rule-readout-for">{{ readout(f.forSeconds) }}</div></div>
         <div class="jc-field"><jc-duration label="Recover after" name="recovery" testid="rule-duration-recovery" [units]="units" [(ngModel)]="f.recoverySeconds" (ngModelChange)="touch('recoveryDuration')" [disabled]="ro()" [invalid]="!!bad('recoveryDuration')" [describedBy]="bad('recoveryDuration') ? 'err-recoveryDuration' : null" /><jc-field-error field="recoveryDuration" [messages]="msgs('recoveryDuration')" /><div class="jc-muted jc-small" data-testid="rule-readout-recovery">{{ readout(f.recoverySeconds) }}</div></div>
         <div class="jc-field"><jc-duration label="Cooldown" name="cooldown" testid="rule-duration-cooldown" [units]="units" [(ngModel)]="f.cooldownSeconds" (ngModelChange)="touch('cooldown')" [disabled]="ro()" [invalid]="!!bad('cooldown')" [describedBy]="bad('cooldown') ? 'err-cooldown' : null" /><jc-field-error field="cooldown" [messages]="msgs('cooldown')" /><div class="jc-muted jc-small" data-testid="rule-readout-cooldown">{{ readout(f.cooldownSeconds) }}</div></div>
-        <div class="jc-field"><mat-checkbox name="enabled" data-testid="rule-enabled" [(ngModel)]="f.enabled" (ngModelChange)="touch('enabled')" [disabled]="ro()" [attr.aria-describedby]="bad('enabled') ? 'err-enabled' : null">Enabled</mat-checkbox><jc-field-error field="enabled" [messages]="msgs('enabled')" /></div>
+        <div class="jc-field"><label class="jc-check" data-testid="rule-enabled"><input type="checkbox" juiceCheckbox name="enabled" [(ngModel)]="f.enabled" (ngModelChange)="touch('enabled')" [disabled]="ro()" [attr.aria-describedby]="bad('enabled') ? 'err-enabled' : null"> Enabled</label><jc-field-error field="enabled" [messages]="msgs('enabled')" /></div>
         @if (rule() && !ro()) { <p class="jc-muted jc-small jc-form-actions">Disabling this rule, or changing its template or scope, resolves its open alerts: nothing would be watching them any more.</p> }
         @if (summary()) { <p class="jc-error jc-small jc-form-actions" role="alert" data-testid="rule-error">{{ summary() }}</p> }
         <div class="jc-form-actions">
-          @if (!ro()) { <button mat-flat-button type="submit" data-testid="rule-save" [disabled]="saving()">Save</button> }
-          @if (canPreview()) { <button mat-stroked-button type="button" data-testid="rule-preview" [disabled]="previewing()" (click)="preview()">{{ previewing() ? 'Previewing...' : 'Preview last 24 h' }}</button> }
+          @if (!ro()) { <button juiceButton variant="primary" type="submit" data-testid="rule-save" [disabled]="saving()">Save</button> }
+          @if (canPreview()) { <button juiceButton type="button" data-testid="rule-preview" [disabled]="previewing()" (click)="preview()">{{ previewing() ? 'Previewing...' : 'Preview last 24 h' }}</button> }
           @if (changed() && !ro()) {
             <jc-confirm label="Cancel" question="Discard your changes?" confirmLabel="Discard" keepLabel="Keep editing" testid="rule-cancel" (confirmed)="closed.emit()" />
           } @else {
-            <button mat-button type="button" data-testid="rule-cancel" (click)="closed.emit()">{{ ro() ? 'Close' : 'Cancel' }}</button>
+            <button juiceButton variant="ghost" type="button" data-testid="rule-cancel" (click)="closed.emit()">{{ ro() ? 'Close' : 'Cancel' }}</button>
           }
         </div>
         @if (result(); as r) {
@@ -393,8 +389,8 @@ export class RuleEditor {
     const first = FIELD_ORDER.find(k => placed[k]);
     if (first) setTimeout(() => {
       const el = (this.host.nativeElement as HTMLElement).querySelector<HTMLElement>(`[name="${INPUT_NAME[first] ?? first}"]`);
-      // A mat-checkbox carries the name on its host; the focusable control is the input inside it.
-      (el?.matches('mat-checkbox') ? el.querySelector<HTMLElement>('input') : el)?.focus();
+      // A juice-select carries the name on its host; the focusable control is its combobox.
+      (el?.matches('juice-select') ? el.querySelector<HTMLElement>('[role="combobox"]') : el)?.focus();
     });
   }
 

@@ -1,11 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { JuiceButton, JuiceProgress, JuiceTable } from '@juice-js/ui';
 import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { distinctUntilChanged, forkJoin, map, skip } from 'rxjs';
-import { MatButtonModule } from '@angular/material/button';
-import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatInputModule } from '@angular/material/input';
-import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { Router, RouterLink } from '@angular/router';
 import { ApiService } from '../core/api.service';
 import { IntegrationInstanceDto, IntegrationPluginDto, IntegrationsApi } from '../core/integrations-api';
@@ -43,18 +40,18 @@ export function integrationHealthText(i: IntegrationInstanceDto): string {
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [LinkPipe, RouterLink, FormsModule, MatButtonModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, ContextBar, TimeText, IntegrationForm, LoadError, NeedsRole],
+  imports: [JuiceButton, JuiceTable, LinkPipe, RouterLink, FormsModule, JuiceProgress, ContextBar, TimeText, IntegrationForm, LoadError, NeedsRole],
   template: `
     <jc-context-bar>
       <h1>Integrations</h1>
       <span class="jc-spacer"></span>
       @if (plugins().length && !creating()) {
-        <button mat-flat-button data-testid="integration-new" [disabled]="!admin()" [attr.aria-describedby]="admin() ? null : 'integration-new-role'"
+        <button juiceButton variant="primary" data-testid="integration-new" [disabled]="!admin()" [attr.aria-describedby]="admin() ? null : 'integration-new-role'"
                 (click)="creating.set(true)">New instance</button>
         <jc-needs-role role="admin" [id]="'integration-new-role'" />
       }
     </jc-context-bar>
-    @if (data.isLoading()) { <mat-progress-bar class="jc-loading-bar" mode="indeterminate" /> }
+    @if (data.isLoading()) { <juice-progress class="jc-loading-bar" label="Loading" /> }
     @if (data.error()) { <jc-load-error what="integrations" [detail]="error()" (retry)="data.reload()" /> }
 
     @if (data.hasValue() && plugins().length === 0) {
@@ -75,7 +72,7 @@ export function integrationHealthText(i: IntegrationInstanceDto): string {
     }
 
     @if (plugins().length) {
-      <table class="jc-table" data-testid="integrations">
+      <table juiceTable class="jc-table" data-testid="integrations">
         <thead><tr><th>Name</th><th>Plugin</th><th>State</th><th>Health</th><th>Last success</th><th>Next run</th></tr></thead>
         <tbody>
           @for (i of instances(); track i.id) {

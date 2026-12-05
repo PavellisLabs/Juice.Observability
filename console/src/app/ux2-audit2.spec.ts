@@ -178,7 +178,7 @@ describe('inputs named like an HTML attribute leave no attribute on the host', (
       expect(el.hasAttribute('title'), tag).toBe(false);
     }
     expect(text(f.nativeElement.querySelector('h1'))).toBe('Dependencies');
-    expect(text(f.nativeElement.querySelector('jc-chart .jc-chart-title'))).toBe('Latency');
+    expect(text(f.nativeElement.querySelector('jc-chart figcaption'))).toBe('Latency');
   });
 });
 
@@ -266,20 +266,19 @@ describe('layout-shift: room is kept for what is still loading', () => {
     expect(all(f, '.jc-tile strong').map(e => text(e))).not.toContain('–');
   });
 
-  it('Service: three chart-sized placeholders stand where the charts will be, and give way to them', async () => {
+  it('Service: the three charts stand in place, loading, while their figures come (nothing below moves)', async () => {
     const stats = new Subject<unknown>();
     setup({ resource: () => of(SERVICE), topology: () => of({ environment: null, truncated: false, nodes: [], edges: [] }), serviceStats: () => stats, allAlerts: () => new Subject() });
     const f = TestBed.createComponent(ServicePage);
     f.componentRef.setInput('id', 's1');
     await tick(f);
-    expect(all(f, '[data-testid="stats-placeholder"] .jc-chart.jc-skeleton').length).toBe(3);
-    expect(f.nativeElement.querySelector('jc-chart')).toBeNull();
+    expect(all(f, 'jc-chart juice-chart-frame juice-progress').length).toBe(3);
     expect(all(f, '[data-testid="service-alerts"] .jc-reserve-rows').length).toBe(1);
     stats.next({ stepSeconds: 60, points: [] });
     stats.complete();
     await tick(f);
-    expect(q(f, 'stats-placeholder')).toBeNull();
     expect(all(f, 'jc-chart').length).toBe(3);
+    expect(all(f, 'jc-chart juice-progress').length).toBe(0);
   });
 });
 
@@ -343,8 +342,8 @@ describe('r2-platform-internal and r2-select-clipped', () => {
     expect(field).not.toBeNull();
     // The default option's text is what the closed select shows.
     await flush(f);
-    expect(text(f.nativeElement.querySelector('[data-testid="incident-severity"]'))).toBe('From its alerts');
-    expect(text(f.nativeElement.querySelector('[data-testid="incident-severity"]'))).not.toContain('worst');
+    expect(text(f.nativeElement.querySelector('[data-testid="incident-severity"] .juice-select__value'))).toBe('From its alerts');
+    expect(text(f.nativeElement.querySelector('[data-testid="incident-severity"] .juice-select__value'))).not.toContain('worst');
   });
 });
 
@@ -368,7 +367,7 @@ describe('r2-unknown-env-blank: an environment the data does not have', () => {
 
   it('a known environment has no extra option', async () => {
     const f = await open('production');
-    expect(text(f.nativeElement.querySelector('[role="combobox"]'))).toBe('production');
+    expect(text(f.nativeElement.querySelector('[role="combobox"] .juice-select__value'))).toBe('production');
     expect(q(f, 'unknown-environment')).toBeNull();
   });
 });
@@ -519,14 +518,11 @@ describe('focus ring: every container of page controls is in the ring scope', ()
     for (const c of ['.jc-summary', '.jc-summary-actions', '.jc-actions', '.jc-actions-row', '.jc-filters', '.jc-card', '.jc-context']) expect(ring.split(/,\s*/)).toContain(c);
   });
 
-  it('the Material indicator is hidden only on the elements the ring covers', () => {
-    const covered = "a, button:not(.mdc-switch), summary, [role='button'], mat-select, .mat-mdc-select";
-    expect(scss).toContain(`:is(${covered}):focus-visible { outline`);
-    expect(scss).toContain(`:is(${covered}).mat-focus-indicator:focus-visible::before`);
-    expect(scss).not.toMatch(/\n\s*\.mat-focus-indicator:focus-visible::before/);
+  it('the ring covers links, summaries and plain buttons; the juice controls draw their own', () => {
+    expect(scss).toContain(":is(a, summary, [role='button'], button:not([juiceButton], [juiceIconButton])):focus-visible { outline");
   });
 
-  const outside = (f: Fx) => all(f, 'a, button, mat-select').filter(el => !el.closest(ring)).map(el => `${el.tagName} ${text(el)}`);
+  const outside = (f: Fx) => all(f, 'a, button, juice-select').filter(el => !el.closest(ring)).map(el => `${el.tagName} ${text(el)}`);
 
   it('the Alert page buttons and links are all inside the scope', async () => {
     const detail = { alert: { id: 'a1', rule: 'r', subjectKey: 'service:shop@prod', subjectType: 'service', subjectId: 's1', environment: 'prod', severity: 'Warning', state: 'Firing',

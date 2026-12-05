@@ -133,7 +133,7 @@ for (const [who, user] of [['viewer', 'victor'], ['operator', 'erin']]) {
     await loaded(page);
     let skips = await headingSkips(page);
     expect(skips.length === 0, `Service overview skips headings: ${skips.join('; ')}`);
-    await page.click('div[role="tab"]:has-text("Dependencies")');
+    await page.click('[role="tab"]:has-text("Dependencies")');
     await page.waitForSelector('h3:has-text("Calls and uses")', { timeout: 10000 });
     skips = await headingSkips(page);
     expect(skips.length === 0, `Service dependencies skips headings: ${skips.join('; ')}`);

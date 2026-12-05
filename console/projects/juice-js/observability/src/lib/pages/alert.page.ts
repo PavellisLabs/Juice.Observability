@@ -1,11 +1,9 @@
 import { LinkPipe, ObservabilityLinks } from '../core/options';
+import { JuiceGrid } from '@juice-js/layout';
+import { JuiceInput, JuiceField, JuiceButton, JuiceProgress, JuiceTable, JuiceCard } from '@juice-js/ui';
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { apiResource } from '../shared/resource';
 import { FormsModule } from '@angular/forms';
-import { MatButtonModule } from '@angular/material/button';
-import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatInputModule } from '@angular/material/input';
-import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { RouterLink } from '@angular/router';
 import { ApiService } from '../core/api.service';
 import { ContextService } from '../core/context.service';
@@ -25,14 +23,13 @@ import { EvidenceSections } from '../shared/evidence-sections';
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [LinkPipe, RouterLink, SubjectPipe, PlainTextPipe, ReasonTextPipe, FormsModule, MatButtonModule, MatFormFieldModule, MatInputModule, MatProgressBarModule,
-    ContextBar, HealthBadge, SeverityBadge, TimePipe, TimeText, ReasonPipe, ModuleSlots, EvidenceSections, LoadError, NeedsRole],
+  imports: [JuiceInput, JuiceField, JuiceButton, JuiceTable, JuiceGrid, JuiceCard, LinkPipe, RouterLink, SubjectPipe, PlainTextPipe, ReasonTextPipe, FormsModule, JuiceProgress, ContextBar, HealthBadge, SeverityBadge, TimePipe, TimeText, ReasonPipe, ModuleSlots, EvidenceSections, LoadError, NeedsRole],
   template: `
     <jc-context-bar>
       <a [routerLink]="['alerts'] | jcLink" [queryParams]="ctx.keep()" class="jc-crumb">Alerts</a><span class="jc-crumb-sep">›</span>
       <h1 data-testid="alert-title">{{ rule()?.name ?? detail.value()?.alert?.rule ?? '…' }}</h1>
     </jc-context-bar>
-    @if (detail.isLoading()) { <mat-progress-bar class="jc-loading-bar" mode="indeterminate" /> }
+    @if (detail.isLoading()) { <juice-progress class="jc-loading-bar" label="Loading" /> }
     @if (detail.error()) { <jc-load-error what="the alert" [detail]="error()" (retry)="detail.reload()" /> }
     @if (detail.value(); as d) {
       <div class="jc-summary">
@@ -46,23 +43,23 @@ import { EvidenceSections } from '../shared/evidence-sections';
         } @else if (d.alert.noData) { <span class="jc-muted">no data at the last evaluation: state kept</span> }
         <div class="jc-summary-actions" data-testid="alert-actions">
         @if (d.alert.subjectType === 'service' && d.alert.subjectId) {
-          <a mat-flat-button [routerLink]="['services', d.alert.subjectId] | jcLink" [queryParams]="investigate(d.alert.environment)">Investigate</a>
-          <a mat-stroked-button [routerLink]="['services', d.alert.subjectId] | jcLink" [queryParams]="investigate(d.alert.environment, { tab: 'traces', status: 'error' })">Error traces</a>
+          <a juiceButton variant="primary" [routerLink]="['services', d.alert.subjectId] | jcLink" [queryParams]="investigate(d.alert.environment)">Investigate</a>
+          <a juiceButton [routerLink]="['services', d.alert.subjectId] | jcLink" [queryParams]="investigate(d.alert.environment, { tab: 'traces', status: 'error' })">Error traces</a>
         }
         @if (integrationId(d.alert.subjectType, d.alert.subjectKey); as integration) {
-          <a mat-flat-button data-testid="alert-open-integration" [routerLink]="['integrations', integration] | jcLink" [queryParams]="ctx.keep()">Open the integration</a>
+          <a juiceButton variant="primary" data-testid="alert-open-integration" [routerLink]="['integrations', integration] | jcLink" [queryParams]="ctx.keep()">Open the integration</a>
         }
-        @for (l of d.links; track l.url) { <a mat-button [href]="l.url" target="_blank" rel="noopener">{{ l.title }} ↗</a> }
+        @for (l of d.links; track l.url) { <a juiceButton variant="ghost" [href]="l.url" target="_blank" rel="noopener">{{ l.title }} ↗</a> }
         @if (d.alert.state !== 'Resolved') {
           @if (roles.has('operator')) {
-            <a mat-stroked-button data-testid="alert-open-incident" [routerLink]="['incidents'] | jcLink" [queryParams]="incidentLink(d.alert.id, d.alert.rule, d.alert.subjectKey)">Open an incident</a>
+            <a juiceButton data-testid="alert-open-incident" [routerLink]="['incidents'] | jcLink" [queryParams]="incidentLink(d.alert.id, d.alert.rule, d.alert.subjectKey)">Open an incident</a>
             @if (d.alert.subjectType !== 'integration') {
-              <a mat-stroked-button data-testid="alert-silence" [routerLink]="['silences'] | jcLink" [queryParams]="silenceLink(d.alert.subjectKey, d.alert.environment, d.alert.subjectType, d.alert.rule)">Silence this</a>
+              <a juiceButton data-testid="alert-silence" [routerLink]="['silences'] | jcLink" [queryParams]="silenceLink(d.alert.subjectKey, d.alert.environment, d.alert.subjectType, d.alert.rule)">Silence this</a>
             }
           } @else {
-            <button mat-stroked-button type="button" disabled data-testid="alert-open-incident" aria-describedby="alert-needs-role">Open an incident</button>
+            <button juiceButton type="button" disabled data-testid="alert-open-incident" aria-describedby="alert-needs-role">Open an incident</button>
             @if (d.alert.subjectType !== 'integration') {
-              <button mat-stroked-button type="button" disabled data-testid="alert-silence" aria-describedby="alert-needs-role">Silence this</button>
+              <button juiceButton type="button" disabled data-testid="alert-silence" aria-describedby="alert-needs-role">Silence this</button>
             }
             <jc-needs-role role="operator" [id]="'alert-needs-role'" />
           }
@@ -77,26 +74,26 @@ import { EvidenceSections } from '../shared/evidence-sections';
           <p>In incident <a class="jc-text-link" [routerLink]="['incidents', i.id] | jcLink" [queryParams]="ctx.keep()">{{ i.title }}</a> ({{ i.state }})</p>
         }
       }
-      <div class="jc-grid-2">
-        <section class="jc-card" data-testid="alert-evidence"><h2>Evidence</h2>
+      <juice-grid min="22.5rem">
+        <section juiceCard class="jc-card" data-testid="alert-evidence"><h2>Evidence</h2>
           @if (evidence(d.evidence); as rows) {
             @if (rows.length) { <table class="jc-kv"><tbody>@for (e of rows; track e.key) { <tr [attr.title]="e.key"><th>{{ e.label }}</th><td>{{ e.value }}</td></tr> }</tbody></table> }
             @else { <p class="jc-muted">None</p> }
           }
         </section>
-        <section class="jc-card">
+        <section juiceCard class="jc-card">
           <h2>Subject health</h2>
           @for (h of d.subjectHealth; track h.subjectId + h.environment) {
             <p><jc-health [state]="h.state" [stale]="h.stale" /> {{ h.environment }}</p>
             <ul class="jc-reasons">@for (r of h.reasons; track r) { <li>{{ r | reason }}</li> }</ul>
           } @empty { <p class="jc-muted">No health for this subject.</p> }
         </section>
-      </div>
-      <section class="jc-card" data-testid="alert-related">
+      </juice-grid>
+      <section juiceCard class="jc-card" data-testid="alert-related">
         <h2>Around this alert</h2>
         @if (related.value(); as r) {
           <p class="jc-notice" data-testid="alert-related-note">{{ r.note }}</p>
-          <table class="jc-table">
+          <table juiceTable class="jc-table">
             <thead><tr><th>When</th><th>What</th><th>Why it's related</th></tr></thead>
             <tbody>
             @for (i of r.items; track i.type + i.id) {
@@ -108,13 +105,13 @@ import { EvidenceSections } from '../shared/evidence-sections';
             } @empty { <tr><td colspan="3" class="jc-muted">No changes or dependency health changes in the 2 hours before this alert.</td></tr> }
           </tbody></table>
           @if (d.alert.subjectId && d.alert.subjectType === 'service') {
-            <a mat-stroked-button [routerLink]="['timeline'] | jcLink" [queryParams]="timelineLink(d.alert.subjectId, d.alert.environment, r.breachStartedAt)">Open the timeline</a>
+            <a juiceButton [routerLink]="['timeline'] | jcLink" [queryParams]="timelineLink(d.alert.subjectId, d.alert.environment, r.breachStartedAt)">Open the timeline</a>
           }
         }
         @if (related.error()) { <jc-load-error what="what happened around this alert" [detail]="relatedError()" (retry)="related.reload()" /> }
       </section>
       <jc-module-slots kind="alert" placement="related" [subjectId]="id()" />
-      <section class="jc-card" data-testid="alert-notifications">
+      <section juiceCard class="jc-card" data-testid="alert-notifications">
         <h2>Notifications</h2>
         @if (notifications.value(); as n) {
           @if (correlation(n.correlationKey); as link) {
@@ -124,9 +121,9 @@ import { EvidenceSections } from '../shared/evidence-sections';
         }
         @if (notifications.error()) { <jc-load-error what="the alert's notifications" [detail]="notificationsError()" (retry)="notifications.reload()" /> }
       </section>
-      <section class="jc-card">
+      <section juiceCard class="jc-card">
         <h2>History</h2>
-        <table class="jc-table" data-testid="alert-history">
+        <table juiceTable class="jc-table" data-testid="alert-history">
           <thead><tr><th>When</th><th>Change</th><th>Reason</th><th>Value</th></tr></thead>
           <tbody>
           @for (t of d.history; track t.at + t.to) {
@@ -134,14 +131,14 @@ import { EvidenceSections } from '../shared/evidence-sections';
           }
         </tbody></table>
       </section>
-      <section class="jc-card">
+      <section juiceCard class="jc-card">
         <h2>Acknowledgement</h2>
         @if (d.alert.acknowledgedAt) {
           <p>By <strong>{{ d.alert.acknowledgedBy }}</strong> <jc-time [at]="d.alert.acknowledgedAt" mode="relative" />@if (d.acknowledgeComment) {: “{{ d.acknowledgeComment }}”}</p>
         } @else if (d.alert.state !== 'Resolved') {
           <form (ngSubmit)="acknowledge()" class="jc-filter-form">
-            <mat-form-field subscriptSizing="dynamic" class="jc-field-wide"><mat-label>Comment</mat-label><input matInput name="comment" [(ngModel)]="comment" maxlength="1000" [disabled]="!roles.has('operator')"></mat-form-field>
-            <button mat-flat-button type="submit" data-testid="alert-acknowledge" [disabled]="sending() || !roles.has('operator')" [attr.aria-describedby]="roles.has('operator') ? null : 'alert-ack-needs-role'">Acknowledge</button>
+            <juice-field class="jc-field-wide" label="Comment"><input juiceInput name="comment" [(ngModel)]="comment" maxlength="1000" [disabled]="!roles.has('operator')"></juice-field>
+            <button juiceButton variant="primary" type="submit" data-testid="alert-acknowledge" [disabled]="sending() || !roles.has('operator')" [attr.aria-describedby]="roles.has('operator') ? null : 'alert-ack-needs-role'">Acknowledge</button>
             <jc-needs-role role="operator" [id]="'alert-ack-needs-role'" />
           </form>
           @if (ackError()) { <p class="jc-error">{{ ackError() }}</p> }

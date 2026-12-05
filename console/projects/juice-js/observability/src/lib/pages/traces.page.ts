@@ -1,10 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
+import { JuiceOption, JuiceSelect, JuiceInput, JuiceField, JuiceButton } from '@juice-js/ui';
 import { apiResource } from '../shared/resource';
 import { FormsModule } from '@angular/forms';
-import { MatButtonModule } from '@angular/material/button';
-import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatInputModule } from '@angular/material/input';
-import { MatSelectModule } from '@angular/material/select';
 import { Router } from '@angular/router';
 import { map } from 'rxjs';
 import { ApiService } from '../core/api.service';
@@ -19,34 +16,34 @@ import { TraceTable } from '../shared/telemetry';
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, MatButtonModule, MatFormFieldModule, MatInputModule, MatSelectModule, ContextBar, TraceTable],
+  imports: [JuiceOption, JuiceSelect, JuiceInput, JuiceField, JuiceButton, FormsModule, ContextBar, TraceTable],
   template: `
     <jc-context-bar><h1>Traces</h1></jc-context-bar>
     <form class="jc-filter-form" (ngSubmit)="apply(f.value)" #f="ngForm">
-      <mat-form-field subscriptSizing="dynamic">
-        <mat-label>Service</mat-label>
-        <mat-select name="service" [ngModel]="service() ?? ''">
-          <mat-option value="">Any</mat-option>
-          @for (s of services.value() ?? []; track s.id) { <mat-option [value]="s.id">{{ s.key }}</mat-option> }
-        </mat-select>
-      </mat-form-field>
-      <mat-form-field subscriptSizing="dynamic"><mat-label>Operation</mat-label><input matInput name="op" [ngModel]="op() ?? ''"></mat-form-field>
-      <mat-form-field subscriptSizing="dynamic" class="jc-field-sm">
-        <mat-label>Status</mat-label>
-        <mat-select name="status" [ngModel]="status() ?? ''">
-          <mat-option value="">Any</mat-option><mat-option value="error">Error</mat-option><mat-option value="ok">No error</mat-option>
-        </mat-select>
-      </mat-form-field>
-      <mat-form-field subscriptSizing="dynamic" class="jc-field-md"><mat-label>Min duration (ms)</mat-label><input matInput type="number" min="0" name="min" [ngModel]="min() ?? ''"></mat-form-field>
-      <mat-form-field subscriptSizing="dynamic" class="jc-field-md"><mat-label>Max duration (ms)</mat-label><input matInput type="number" min="0" name="max" [ngModel]="max() ?? ''"></mat-form-field>
-      <mat-form-field subscriptSizing="dynamic"><mat-label>Trace ID</mat-label><input matInput name="trace" [ngModel]="trace() ?? ''"></mat-form-field>
-      <mat-form-field subscriptSizing="dynamic"><mat-label>Span ID</mat-label><input matInput name="spanId" [ngModel]="spanId() ?? ''"></mat-form-field>
-      <mat-form-field subscriptSizing="dynamic" class="jc-field-wide">
-        <mat-label>Attributes</mat-label>
-        <input matInput name="attr" [ngModel]="attributes().join(', ')" placeholder="http.route=/orders, messaging.destination.name=orders">
-      </mat-form-field>
-      <button mat-flat-button type="submit">Search</button>
-      <button mat-button type="button" (click)="clear()">Clear</button>
+      <juice-field label="Service">
+        
+        <juice-select name="service" [ngModel]="service() ?? ''">
+          <juice-option value="">Any</juice-option>
+          @for (s of services.value() ?? []; track s.id) { <juice-option [value]="s.id">{{ s.key }}</juice-option> }
+        </juice-select>
+      </juice-field>
+      <juice-field label="Operation"><input juiceInput name="op" [ngModel]="op() ?? ''"></juice-field>
+      <juice-field class="jc-field-sm" label="Status">
+        
+        <juice-select name="status" [ngModel]="status() ?? ''">
+          <juice-option value="">Any</juice-option><juice-option value="error">Error</juice-option><juice-option value="ok">No error</juice-option>
+        </juice-select>
+      </juice-field>
+      <juice-field class="jc-field-md" label="Min duration (ms)"><input juiceInput type="number" min="0" name="min" [ngModel]="min() ?? ''"></juice-field>
+      <juice-field class="jc-field-md" label="Max duration (ms)"><input juiceInput type="number" min="0" name="max" [ngModel]="max() ?? ''"></juice-field>
+      <juice-field label="Trace ID"><input juiceInput name="trace" [ngModel]="trace() ?? ''"></juice-field>
+      <juice-field label="Span ID"><input juiceInput name="spanId" [ngModel]="spanId() ?? ''"></juice-field>
+      <juice-field class="jc-field-wide" label="Attributes">
+        
+        <input juiceInput name="attr" [ngModel]="attributes().join(', ')" placeholder="http.route=/orders, messaging.destination.name=orders">
+      </juice-field>
+      <button juiceButton variant="primary" type="submit">Search</button>
+      <button juiceButton variant="ghost" type="button" (click)="clear()">Clear</button>
     </form>
     @if (instance() || resource() || dependency()) {
       <p class="jc-muted">Also filtered by {{ scopeText() }}.

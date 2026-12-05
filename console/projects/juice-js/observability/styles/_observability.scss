@@ -1,138 +1,21 @@
-// Juice Observability page styles. `@use` the module once, in the app's global styles, and the pages are styled:
+// Pavellis Observability page styles. `@use` the module once, in the app's global styles, after `@use '@juice-js/layout'`:
 //
-//   @use '@juice-js/observability';                            // layout, and a default light and dark (.dark) theme
-//   :root { @include observability.colors($light-theme); }    // optional: colours from the app's own theme
-//   .dark { @include observability.colors($dark-theme); }     // again under the app's own dark-mode selector
+//   @use '@juice-js/layout';
+//   @use '@juice-js/observability';
 //
-// colors() writes the --jc-* custom properties the pages (and their charts and graph) read. Every value comes from the
-// theme: text, background, card and divider from its background and foreground palettes; links and selection from
-// primary; errors from warn. A theme has no slot for "healthy", "degraded" or a categorical palette, so pass those in
-// $status and $series; without them they use Material's green, amber and a mix of its palettes at the theme's lightness.
-//
-// Without colors(), the pages follow juice-layout's theme: with layout.theme() (Material 3) in the app, they take its
-// --juice-* tokens (surfaces, text, accent, and the ok, warn, bad and off tones), so they show the palette the viewer
-// picked, light and dark, like the rest of the app. crit, none and the chart series keep their own colours. Without
-// layout.theme(), they use the Juice Console's teal, amber and red theme. They sit under zero-specificity :where()
-// selectors, so the app's colors() wins whatever the order.
-@use '@angular/material' as mat;
-@use 'sass:color';
-@use 'sass:list';
-@use 'sass:map';
-@use 'sass:meta';
+// The pages read --jc-* custom properties. Their colours follow layout 3's --juice-color-* tokens, so the pages take the
+// accent and the light or dark mode the viewer picked, like the rest of the app. They sit under a zero-specificity
+// :where(:root), so an app that sets a --jc-* property itself wins whatever the order.
 @use '@juice-js/layout/page-header';
 
-@function _hue($palette, $light, $dark, $is-dark) {
-  @return mat.m2-get-color-from-palette($palette, if(sass($is-dark): $dark; else: $light));
-}
-
-@function _tint($color, $surface, $amount) {
-  @return color.mix($color, $surface, $amount);
-}
-
-/// The --jc-* colour properties from an Angular Material (M2) theme. Include it inside a selector: :root for the
-/// default theme, and the app's dark-mode selector (juice-layout: .dark) for the dark one.
-/// @param $theme  the app's theme, from mat.m2-define-light-theme or mat.m2-define-dark-theme
-/// @param $status optional overrides: (ok, warn, bad, crit, off, none) — each a colour; backgrounds are tinted from them
-/// @param $series optional list of colours for services in a trace and lines in a chart
-@mixin colors($theme, $status: (), $series: null) {
-  @include _colors($theme, $status, $series, false);
-}
-
-// juice-layout's --juice-* token each --jc-* property follows by default (the rest keep the theme's value).
-$_layout-tokens: (bg: bg, surface: surface, border: border, text: text, muted: muted, accent: accent, select: select,
-  ok: ok, warn: warn, bad: bad, off: none);
-
-// A value, or with $follow the layout's token for it when the app has layout.theme(), falling back to the value.
-@function _follow($name, $value, $follow) {
-  @if $follow and map.has-key($_layout-tokens, $name) {
-    @return var(--juice-#{map.get($_layout-tokens, $name)}, #{$value});
-  }
-  @return $value;
-}
-
-// How much of the status colour a light theme's text keeps; the rest is black.
-$_fg-keep: 80%;
-// "No data" is a grey, which has to go further toward black than a colour does.
-$_fg-keep-none: 62%;
-// How much of the grey a dark theme's "no data" text keeps.
-$_fg-lift: 90%;
-
-@mixin _colors($theme, $status, $series, $follow) {
-  $config: mat.m2-get-color-config($theme);
-  $is-dark: map.get($config, is-dark);
-  $background: map.get($config, background);
-  $foreground: map.get($config, foreground);
-  $primary: map.get($config, primary);
-  $warn: map.get($config, warn);
-  $surface: map.get($background, card);
-  $tint: if(sass($is-dark): 22%; else: 14%);
-
-  $defaults: (
-    ok: _hue(mat.m2-define-palette(mat.$m2-green-palette), 800, 300, $is-dark),
-    warn: if(sass($is-dark): _hue(mat.m2-define-palette(mat.$m2-amber-palette), 300, 300, true); else: _hue(mat.m2-define-palette(mat.$m2-deep-orange-palette), 900, 900, false)),
-    bad: _hue($warn, 700, 300, $is-dark),
-    crit: _hue($warn, 900, 100, $is-dark),
-    off: map.get($foreground, secondary-text),
-    none: map.get($foreground, hint-text),
-  );
-  $status: map.merge($defaults, $status);
-
-  --jc-bg: #{_follow(bg, map.get($background, background), $follow)};
-  --jc-surface: #{_follow(surface, $surface, $follow)};
-  --jc-border: #{_follow(border, map.get($foreground, divider), $follow)};
-  --jc-text: #{_follow(text, map.get($foreground, text), $follow)};
-  --jc-muted: #{_follow(muted, map.get($foreground, secondary-text), $follow)};
-  --jc-accent: #{_follow(accent, _hue($primary, 700, 200, $is-dark), $follow)};
-  --jc-select: #{_follow(select, _tint(_hue($primary, 500, 300, $is-dark), $surface, $tint), $follow)};
-  @each $name, $value in $status {
-    @if meta.type-of($value) == color and color.alpha($value) < 1 {
-      // Foreground palette entries are translucent: flatten them on the surface so the tint below is solid.
-      $value: color.mix(color.change($value, $alpha: 1), $surface, color.alpha($value) * 100%);
-    }
-    --jc-#{$name}: #{_follow($name, $value, $follow)};
-    @if $follow {
-      // Tinted on the surface in use, which is the layout's when the app has one.
-      --jc-#{$name}-bg: color-mix(in srgb, var(--jc-#{$name}) #{$tint}, var(--jc-surface));
-    } @else {
-      --jc-#{$name}-bg: #{_tint($value, $surface, $tint)};
-    }
-    // The status colour as text on its own tint (badges): in light, mixed toward black until it reads at 4.5:1 on -bg for every palette; in dark the colour itself.
-    @if $is-dark and $name == none {
-      // "No data" is the muted grey, which reads only 4.3:1 on its own tint in dark: lightened a little.
-      --jc-#{$name}-fg: color-mix(in srgb, var(--jc-#{$name}) #{$_fg-lift}, white);
-    } @else if $is-dark {
-      --jc-#{$name}-fg: var(--jc-#{$name});
-    } @else {
-      --jc-#{$name}-fg: color-mix(in srgb, var(--jc-#{$name}) #{if($name == none, $_fg-keep-none, $_fg-keep)}, black);
-    }
-  }
-
-  $series: if(sass($series != null): $series; else: (
-    _hue(mat.m2-define-palette(mat.$m2-blue-palette), 600, 300, $is-dark),
-    _hue(mat.m2-define-palette(mat.$m2-deep-purple-palette), 400, 200, $is-dark),
-    _hue(mat.m2-define-palette(mat.$m2-teal-palette), 500, 200, $is-dark),
-    _hue(mat.m2-define-palette(mat.$m2-amber-palette), 700, 300, $is-dark),
-    _hue(mat.m2-define-palette(mat.$m2-pink-palette), 400, 200, $is-dark),
-    _hue(mat.m2-define-palette(mat.$m2-green-palette), 600, 300, $is-dark),
-    _hue(mat.m2-define-palette(mat.$m2-cyan-palette), 600, 300, $is-dark),
-    _hue(mat.m2-define-palette(mat.$m2-purple-palette), 400, 200, $is-dark),
-    _hue(mat.m2-define-palette(mat.$m2-light-green-palette), 700, 300, $is-dark),
-    _hue(mat.m2-define-palette(mat.$m2-deep-orange-palette), 500, 300, $is-dark),
-  ));
-  @for $i from 1 through list.length($series) {
-    --jc-series-#{$i}: #{list.nth($series, $i)};
-  }
-  --jc-series-count: #{list.length($series)};
-}
-
-/// The layout of the jc-* classes the pages use. No colours: they read the --jc-* properties set by colors().
+/// The layout of the jc-* classes the pages use. No colours: they read the --jc-* properties below.
 @mixin _layout() {
   .jc-muted { color: var(--jc-muted); }
   .jc-small { font-size: var(--jc-font-sm); }
   // A link inside running text is told from the text by more than its colour (WCAG 1.4.1): underlined.
   // Only inside the Console pages' own blocks, never a host's own paragraphs and lists.
   $_text: '.jc-card, .jc-notice, .jc-more, .jc-load-error, .jc-health-strip, .jc-topology, .jc-trace';
-  .jc-text-link, :is(#{$_text}) :is(p, li) a:not(.jc-chip):not([class*='mat-']) { text-decoration: underline; text-underline-offset: 2px; }
+  .jc-text-link, :is(#{$_text}) :is(p, li) a:not(.jc-chip, [juiceButton]) { text-decoration: underline; text-underline-offset: 2px; }
   .jc-mono { font-family: 'JetBrains Mono', Consolas, monospace; font-size: var(--jc-font-md); }
   .jc-nowrap { white-space: nowrap; }
   .jc-bad { color: var(--jc-bad); }
@@ -149,13 +32,12 @@ $_fg-lift: 90%;
   // Every container of a page that holds buttons, links or selects outside a card: the summary and action rows, the filter rows, the waterfall's side panes and so on.
   $_ring: '.jc-context, .jc-card, .jc-form, .jc-filter-form, .jc-table, .jc-more, .jc-load-error, .jc-topology, .jc-trace, .jc-tiles, .jc-health-strip, .jc-page-header, .jc-actions-row, .jc-summary, .jc-summary-actions, .jc-actions, .jc-filters, .jc-page-filter, .jc-envs, .jc-confirm, .jc-row, .jc-list-row, .jc-wrap, .jc-side, .jc-span-detail, .jc-legend, .jc-evidence, .jc-facts, .jc-module-slot, .jc-field-filters, .jc-waterfall';
   :is(#{$_ring}) {
-    // A slide toggle's own button (.mdc-switch) draws its handle ring itself. Material's focus indicator is hidden on exactly the elements the ring covers, so each has one ring and no other element loses its indicator.
-    :is(a, button:not(.mdc-switch), summary, [role='button'], mat-select, .mat-mdc-select):focus-visible { outline: 2px solid var(--jc-accent); outline-offset: 2px; }
-    :is(a, button:not(.mdc-switch), summary, [role='button'], mat-select, .mat-mdc-select).mat-focus-indicator:focus-visible::before { display: none; }
-    .jc-lookup:has(input:focus-visible), .mat-mdc-form-field:has(input:focus-visible, textarea:focus-visible) .mat-mdc-text-field-wrapper { outline: 2px solid var(--jc-accent); outline-offset: 2px; }
+    // The juice controls draw their own focus ring; links, summaries and plain buttons get this one.
+    :is(a, summary, [role='button'], button:not([juiceButton], [juiceIconButton])):focus-visible { outline: 2px solid var(--jc-accent); outline-offset: 2px; }
+    .jc-lookup:has(input:focus-visible) { outline: 2px solid var(--jc-accent); outline-offset: 2px; }
   }
   // A page's top-level table or button row sits outside those: a table is its own scope.
-  table.jc-table:focus-visible, .jc-trace-logs:focus-visible, a.jc-tile:focus-visible, a.jc-chip:focus-visible { outline: 2px solid var(--jc-accent); outline-offset: 2px; }
+  table.jc-table:focus-visible, .jc-trace-logs:focus-visible, a.jc-chip:focus-visible { outline: 2px solid var(--jc-accent); outline-offset: 2px; }
 
   .jc-context h1 { font-size: var(--jc-font-2xl); margin: 0; font-weight: 500; }
   .jc-card h2 { font-size: var(--jc-font-xl); }
@@ -165,19 +47,15 @@ $_fg-lift: 90%;
   .jc-field-sm { width: 150px; }
   .jc-field-md { width: 180px; }
   .jc-field-wide { min-width: 320px; flex: 1; }
-  // Material gives every mat-form-field `min-width: 0`, and its sheet loads after this one: on the class alone a wide field has a zero flex basis
-  // and a zero minimum, so in a flex row that is full it shrinks to nothing (the integration form's Name input was 0 px wide). Element + class wins.
-  mat-form-field.jc-field-wide { min-width: 320px; flex: 1 1 320px; }
+  juice-field.jc-field-wide { min-width: 320px; flex: 1 1 320px; }
   .jc-lookup { display: flex; align-items: center; gap: 4px; border: 1px solid var(--jc-border); border-radius: var(--jc-radius); padding: 2px 8px; background: var(--jc-surface);
     input { border: 0; outline: 0; background: transparent; color: inherit; width: 240px; font: inherit; padding: 6px 0; }
-    mat-icon { color: var(--jc-muted); font-size: var(--jc-font-xl); height: 18px; width: 18px; } }
+    juice-icon { color: var(--jc-muted); } }
   .jc-lookup-message { text-align: right; margin: -8px 0 8px; }
 
-  .jc-card { background: var(--jc-surface); border: 1px solid var(--jc-border); border-radius: var(--jc-radius); padding: 12px 16px; margin-bottom: 12px; }
+  .jc-card { margin-bottom: 12px; } // the surface is [juiceCard]'s
   .jc-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-  .jc-grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 12px; }
-  .jc-grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
-  .jc-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-bottom: 12px; }
+  .jc-tiles { margin-bottom: 12px; } // the columns are <juice-grid min="8rem">'s
   .jc-tiles-stale { filter: grayscale(1); }   // keeps the text contrast (opacity would blend it into the background); the banner carries the meaning
   .jc-stale-banner { margin: 0 0 8px; padding: 6px 10px; border: 1px solid currentColor; border-radius: 4px; }
   .jc-tile { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; strong { font-size: var(--jc-font-fig); } }
@@ -189,7 +67,7 @@ $_fg-lift: 90%;
   .jc-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; min-width: 0; }
   // A button label can carry a span name (a whole SQL statement, say): keep each button within the row and cut its label
   // with an ellipsis; the full text is on the button's title.
-  .jc-actions > .mat-mdc-button-base { max-width: 100%; min-width: 0; }
+  .jc-actions > [juiceButton] { max-width: 100%; min-width: 0; }
   // Touch targets (WCAG 2.5.8: 24 px at least; 44 px on a phone, layout's phone width). The clickable element itself gets the height, so the
   // desktop look moves by a few pixels at most: the breadcrumb, the filter chips (and the x inside one) and the in-header text links.
   .jc-crumb, a.jc-chip, .jc-chip > a, a.jc-touch { display: inline-flex; align-items: center; box-sizing: border-box; min-height: 24px; }
@@ -197,14 +75,8 @@ $_fg-lift: 90%;
   @media (max-width: 600px) {
     .jc-crumb, a.jc-chip, .jc-chip > a, a.jc-touch { min-height: 44px; }
     .jc-chip > a { min-width: 44px; }
-    // Page buttons (New rule, View, Assign, Fit, Refresh, ...): density is the host's, so the floor is set here, on the buttons the pages put in their own bars.
-    :is(.jc-context, .jc-page-header, .jc-actions, .jc-actions-row, .jc-summary-actions, .jc-filter-form, .jc-form, .jc-table) .mat-mdc-button-base { min-height: 44px; }
-    :is(.jc-context, .jc-page-header, .jc-actions, .jc-actions-row, .jc-summary-actions, .jc-filter-form, .jc-form, .jc-table) .mat-mdc-icon-button { min-width: 44px; }
   }
-  .jc-actions .mdc-button__label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  // The filters, the context bar and every other field the pages size label each field. An app theme denser than -1 hides a fill field's label (and
-  // these fields have no placeholder to fall back on), so keep them at -1 whatever the app's density.
-  .jc-context, .jc-filter-form, mat-form-field[class*='jc-field-'] { @include mat.form-field-density(-1); }
+  .jc-actions .juice-button__label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .jc-filter-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
   .jc-filters { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
   .jc-chip { display: inline-flex; gap: 6px; align-items: center; border: 1px solid var(--jc-border); border-radius: var(--jc-radius-pill); padding: 2px 10px; font-size: var(--jc-font-md); color: var(--jc-text); }
@@ -220,7 +92,7 @@ $_fg-lift: 90%;
   .jc-health-unknown, .jc-health-none { background: var(--jc-none-bg); color: var(--jc-none-fg, var(--jc-none)); }
   // A severity (jc-severity): one tone per level, with an icon. Critical is the crit tone, Warning the warn tone, Info and any other text the neutral one.
   .jc-sev { display: inline-flex; align-items: center; gap: 4px; }
-  .jc-sev mat-icon { font-size: var(--jc-font-lg); width: 1em; height: 1em; }
+  .jc-sev juice-icon > svg { width: 1em; height: 1em; }
   .jc-sev-critical { background: var(--jc-crit-bg); color: var(--jc-crit-fg, var(--jc-crit)); }
   .jc-sev-warning { background: var(--jc-warn-bg); color: var(--jc-warn-fg, var(--jc-warn)); }
   .jc-sev-info, .jc-sev-none { background: var(--jc-none-bg); color: var(--jc-none-fg, var(--jc-none)); }
@@ -239,10 +111,8 @@ $_fg-lift: 90%;
   .jc-superseded { color: var(--jc-muted); text-decoration: line-through; text-decoration-thickness: 1px; }
   .jc-wrap { overflow-wrap: anywhere; min-width: 0; }
 
-  .jc-table { position: relative; width: 100%; border-collapse: collapse; background: var(--jc-surface); font-size: var(--jc-font-md); margin-bottom: 8px;
-    th { text-align: left; font-weight: 500; color: var(--jc-muted); padding: 6px 8px; border-bottom: 1px solid var(--jc-border); white-space: nowrap; }
-    td { padding: 6px 8px; border-bottom: 1px solid var(--jc-border); vertical-align: top; }
-    tr.jc-selected td { background: var(--jc-select); } }
+  // Header, rows, hover and figures are [juiceTable]'s; core keeps its spacing and the selected row.
+  .jc-table { position: relative; margin-bottom: 8px; tr.jc-selected td { background: var(--jc-select); } }
   .jc-bar { display: inline-block; height: 6px; border-radius: var(--jc-radius-sm); background: var(--jc-accent); opacity: .5; margin-right: 6px; max-width: 80px; vertical-align: middle; }
   .jc-envs { display: flex; flex-wrap: wrap; gap: 4px 12px; }
   .jc-body { margin: 0; white-space: pre-wrap; word-break: break-word; font-family: 'JetBrains Mono', Consolas, monospace; font-size: var(--jc-font-sm); overflow-wrap: anywhere; min-width: 12rem; }
@@ -259,41 +129,30 @@ $_fg-lift: 90%;
   .jc-health-card { min-width: 240px; flex: 1; max-width: 420px; }
   .jc-health-card.jc-selected { border-color: var(--jc-accent); }
 
-  .jc-chart-title { font-size: var(--jc-font-md); color: var(--jc-muted); margin: 4px 0; }
   // The .jc-capacity-* and .jc-load-steps rules below stay in the core's stylesheet after the capacity pages left (core 2.0 M5, D1): the capacity module's Console
   // library draws with them, and ships no stylesheet of its own.
   .jc-capacity-inputs { display: flex; flex-wrap: wrap; gap: 12px; margin: 8px 0 16px; }
-  .jc-capacity-inputs mat-form-field { width: 170px; }
+  .jc-capacity-inputs juice-field { width: 170px; }
   .jc-capacity-result { display: flex; flex-wrap: wrap; gap: 12px 32px; margin-bottom: 12px; }
   .jc-capacity-result div { display: flex; flex-direction: column; }
   .jc-capacity-result strong { font-size: var(--jc-font-fig); font-weight: 500; line-height: 1.2; }
   .jc-capacity-notes { margin: 12px 0 0; padding-left: 18px; font-size: var(--jc-font-md); }
   .jc-capacity-measured th { width: 240px; }
   .jc-timeline-change { font-weight: 500; }
-  // The controls' density is pinned here, beside the field's, so the 10px offset below (measured with these) holds in any host theme.
-  .jc-form { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-bottom: 8px; @include mat.form-field-density(-1);
-    @include mat.checkbox-density(-2); @include mat.radio-density(-2); @include mat.slide-toggle-density(-2); }
+  .jc-form { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-bottom: 8px; }
   // A form of fields only (`jc-form jc-form-grid`) wraps and fills: a field is one column (sm, md), a wide one is two, and a row of actions or
   // notes takes all of them. The top edges line up whatever a neighbour shows below it, and a label has the width of its column, so none is
   // clipped. A form with buttons or messages among its children stays a flex row.
   .jc-form.jc-form-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); align-items: start;
-    > mat-form-field, > .jc-field > mat-form-field { width: 100%; min-width: 0; }
+    > juice-field, > .jc-field > juice-field { width: 100%; min-width: 0; }
     > .jc-field, > fieldset { min-width: 0; box-sizing: border-box; }
-    > mat-form-field.jc-field-wide, > .jc-field.jc-field-wide { grid-column: span 2; }
-    // A checkbox, radio group or slide toggle is anchored to the top of its row, not centred in it: its box then stays level with the
-    // neighbouring field's input line whatever an error or hint under that field adds to the row's height. 10px is measured, for the
-    // fill appearance with the field at density -1 and the controls at -2 (both pinned on .jc-form): e2e/forms-layout.mjs.
-    > mat-checkbox, > mat-slide-toggle, > mat-radio-group { align-self: start; margin-top: 10px; }
-    > .jc-field > mat-checkbox, > .jc-field > mat-slide-toggle, > .jc-field > mat-radio-group { display: block; padding-top: 10px; }
-    // A label that wraps keeps the box at the first line, not centred beside all of them.
-    > mat-checkbox .mdc-form-field, > .jc-field > mat-checkbox .mdc-form-field { align-items: flex-start; }
-    // 6px puts the label's first line level with the box (measured, e2e/forms-layout.mjs: the 18px box is centred in its 32px state layer, the
-    // 20px label line is not).
-    > mat-checkbox .mdc-form-field > .mdc-label, > .jc-field > mat-checkbox .mdc-form-field > .mdc-label { padding-top: 6px; }
+    > juice-field.jc-field-wide, > .jc-field.jc-field-wide { grid-column: span 2; }
     > .jc-form-actions { grid-column: 1 / -1; }
-    @media (max-width: 520px) { > mat-form-field.jc-field-wide, > .jc-field.jc-field-wide { grid-column: auto; } } }
-  // The same in a plain (flex) form, where the rest of the row stays centred: a checkbox starts at the top, level with the inputs.
-  .jc-form:not(.jc-form-grid) > mat-checkbox, .jc-form:not(.jc-form-grid) > mat-slide-toggle, .jc-form:not(.jc-form-grid) > mat-radio-group { align-self: flex-start; margin-top: 10px; }
+    @media (max-width: 520px) { > juice-field.jc-field-wide, > .jc-field.jc-field-wide { grid-column: auto; } } }
+  // In a form, a checkbox's or radio group's first line is level with the neighbouring field's control (under its 1.25rem label),
+  // whatever a message under that field adds to the row (e2e/forms-layout.mjs measures it).
+  .jc-form :is(label.jc-check, juice-radio-group) { align-self: start;
+    margin-top: calc(1.25rem + var(--juice-field-label-gap) + (var(--juice-field-height) - 1lh) / 2); }
   .jc-form-actions { display: flex; align-items: center; gap: 8px; width: 100%; }
   .jc-field-error { color: var(--jc-bad); font-size: var(--jc-font-sm); line-height: 16px; padding: 2px 16px 0; overflow-wrap: anywhere; }
   .jc-row-actions { text-align: right; }
@@ -324,9 +183,8 @@ $_fg-lift: 90%;
   .jc-platform-head { justify-content: flex-start; flex-wrap: wrap; gap: 8px 12px; }
   .jc-platform.jc-platform-loading { min-height: 360px; }
   // The loading bar is drawn over the top of what follows it instead of pushing it down by its 4 px and back.
-  mat-progress-bar.jc-loading-bar { margin-bottom: -4px; position: relative; z-index: 1; }
-  .jc-chart { height: 180px; width: 100%; background: var(--jc-surface); border: 1px solid var(--jc-border); border-radius: var(--jc-radius); }
-  .jc-chart-empty { display: flex; align-items: center; justify-content: center; color: var(--jc-muted); font-size: var(--jc-font-md); }
+  juice-progress.jc-loading-bar { margin-bottom: calc(-1 * var(--juice-progress-height)); position: relative; z-index: 1; }
+  .jc-chart { box-sizing: border-box; height: 100%; width: 100%; background: var(--jc-surface); border: 1px solid var(--jc-border); border-radius: var(--jc-radius); }
 
   // ─── Waterfall ───
   .jc-legend { display: flex; flex-wrap: wrap; gap: 12px; font-size: var(--jc-font-sm); margin-bottom: 6px; i { display: inline-block; width: 10px; height: 10px; border-radius: var(--jc-radius-sm); margin-right: 4px; } }
@@ -355,7 +213,7 @@ $_fg-lift: 90%;
   .jc-wf-time { position: absolute; top: 2px; font-size: var(--jc-font-xs); color: var(--jc-muted); transform: translateY(12px); }
   .jc-span-detail { position: sticky; top: 8px; max-height: calc(100vh - 140px); overflow: auto; }
   // The trace page fills the window and scrolls inside its panes (waterfall, span), never the whole page as well.
-  mat-sidenav-content > .jc-fill-page { box-sizing: border-box; height: 100%; display: flex; flex-direction: column; overflow: hidden; }
+  .juice-shell__content > .jc-fill-page { box-sizing: border-box; height: 100%; display: flex; flex-direction: column; overflow: hidden; }
   .jc-fill-page > .jc-trace { flex: 1; min-height: 0; grid-template-rows: minmax(0, 1fr); }
   .jc-fill-page > .jc-trace-usage { flex: none; max-height: 40%; overflow: auto; margin-bottom: 12px; }
   .jc-usage-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
@@ -387,11 +245,11 @@ $_fg-lift: 90%;
   @media (max-width: 900px) {
     .jc-trace.jc-with-detail, .jc-topology { grid-template-columns: minmax(0, 1fr); }
     // Stacked panes: the page scrolls as a whole again.
-    mat-sidenav-content > .jc-fill-page { height: auto; display: block; overflow: visible; }
+    .juice-shell__content > .jc-fill-page { height: auto; display: block; overflow: visible; }
     .jc-fill-page > .jc-trace > .jc-waterfall, .jc-fill-page > .jc-trace > .jc-span-detail { overflow: visible; }
-    .jc-field-wide, mat-form-field.jc-field-wide { min-width: 0; }
+    .jc-field-wide, juice-field.jc-field-wide { min-width: 0; }
     // In a form a wide field still wraps to a row of its own before it gets narrower than a label can be read.
-    .jc-form:not(.jc-form-grid) > mat-form-field.jc-field-wide { flex: 1 1 240px; min-width: min(100%, 200px); }
+    .jc-form:not(.jc-form-grid) > juice-field.jc-field-wide { flex: 1 1 240px; min-width: min(100%, 200px); }
   }
 }
 
@@ -399,14 +257,24 @@ $_fg-lift: 90%;
 
 @include _layout();
 
-// The Juice Console's own theme: teal, amber and red.
-$_accent: mat.m2-define-palette(mat.$m2-amber-palette);
-$_warn: mat.m2-define-palette(mat.$m2-red-palette);
+// Status: the colour, its badge background (-bg) and its text on that background (-fg). crit is a stronger bad; off and
+// none are greys. The series are the five chart colours.
+:where(:root) {
+  --jc-bg: var(--juice-color-bg);
+  --jc-surface: var(--juice-color-surface);
+  --jc-border: var(--juice-color-border);
+  --jc-text: var(--juice-color-text);
+  --jc-muted: var(--juice-color-text-muted);
+  --jc-accent: var(--juice-color-accent);
+  --jc-select: var(--juice-color-accent-subtle);
+  --jc-ok: var(--juice-color-ok); --jc-ok-bg: var(--juice-color-ok-subtle); --jc-ok-fg: var(--juice-color-ok-emphasis);
+  --jc-warn: var(--juice-color-warn); --jc-warn-bg: var(--juice-color-warn-subtle); --jc-warn-fg: var(--juice-color-warn-emphasis);
+  --jc-bad: var(--juice-color-bad); --jc-bad-bg: var(--juice-color-bad-subtle); --jc-bad-fg: var(--juice-color-bad-emphasis);
+  --jc-crit: var(--juice-color-bad-emphasis); --jc-crit-bg: var(--juice-color-bad-tint); --jc-crit-fg: var(--juice-color-bad-emphasis);
+  --jc-off: var(--juice-color-text-muted); --jc-off-bg: var(--juice-color-neutral-tint); --jc-off-fg: var(--juice-color-neutral-emphasis);
+  --jc-none: var(--juice-color-text-subtle); --jc-none-bg: var(--juice-color-surface-sunken); --jc-none-fg: var(--juice-color-text-muted);
+  @for $i from 1 through 5 { --jc-series-#{$i}: var(--juice-color-chart-#{$i}); }
+  --jc-series-count: 5;
+}
 
-:where(:root) { @include _colors(mat.m2-define-light-theme((color: (
-  primary: mat.m2-define-palette(mat.$m2-teal-palette, 700), accent: $_accent, warn: $_warn))), (), null, true); }
-:where(.dark) { @include _colors(mat.m2-define-dark-theme((color: (
-  primary: mat.m2-define-palette(mat.$m2-teal-palette, 300), accent: $_accent, warn: $_warn))), (), null, true); }
-
-// The type scale and the radii (--jc-font-*, --jc-radius-*) every font-size and border-radius above reads come from layout.theme() (juice-layout 2.5),
-// which owns them for all the Juice Consoles. The pages need layout.theme() in the app for them: an app's own values win.
+// The type scale and the radii (--jc-font-*, --jc-radius-*) come from @juice-js/layout's tokens.

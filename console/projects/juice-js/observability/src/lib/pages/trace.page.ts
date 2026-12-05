@@ -1,9 +1,9 @@
 import { LinkPipe, ObservabilityLinks } from '../core/options';
+import { OBSERVABILITY_ICON_PROVIDERS } from '../shared/icons';
+import { JuiceIcon } from '@juice-js/icons';
+import { JuiceIconButton, JuiceButton, JuiceProgress, JuiceTable, JuiceCard } from '@juice-js/ui';
 import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, effect, inject, input, signal } from '@angular/core';
 import { apiResource } from '../shared/resource';
-import { MatButtonModule } from '@angular/material/button';
-import { MatIconModule } from '@angular/material/icon';
-import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { Router, RouterLink } from '@angular/router';
 import { ApiService } from '../core/api.service';
 import { ContextService } from '../core/context.service';
@@ -13,7 +13,6 @@ import { LoadError } from '../shared/load-error';
 import { ContextBar, KeyValueTable } from '../shared/ui';
 import { InstanceMetric, LogTable, loadErrorText, logSeverityClass } from '../shared/telemetry';
 import { LogBody } from '../shared/log-body';
-import { themeColor } from '../shared/theme';
 
 interface Row { span: Span; depth: number; children: number; offset: number; selfError: boolean; slowest: boolean; }
 
@@ -74,7 +73,8 @@ export function deepestFailed(spans: Span[]): Span | null {
   changeDetection: ChangeDetectionStrategy.OnPush,
   // Fills the window; the waterfall and the span scroll on their own (styles.scss).
   host: { class: 'jc-fill-page' },
-  imports: [LinkPipe, RouterLink, TimeText, MatButtonModule, MatIconModule, MatProgressBarModule, ContextBar, KeyValueTable, LogTable, LogBody, DurationPipe, InstanceMetric, LoadError],
+  providers: OBSERVABILITY_ICON_PROVIDERS,
+  imports: [JuiceIcon, JuiceIconButton, JuiceButton, JuiceTable, JuiceCard, LinkPipe, RouterLink, TimeText, JuiceProgress, ContextBar, KeyValueTable, LogTable, LogBody, DurationPipe, InstanceMetric, LoadError],
   template: `
     <jc-context-bar>
       <a [routerLink]="['traces'] | jcLink" [queryParams]="ctx.keep()" class="jc-crumb">Traces</a>
@@ -82,7 +82,7 @@ export function deepestFailed(spans: Span[]): Span | null {
       <h1 data-testid="trace-title">{{ title() }}</h1>
       <span class="jc-mono jc-muted" data-testid="trace-id">{{ id() }}</span>
     </jc-context-bar>
-    @if (trace.isLoading()) { <mat-progress-bar class="jc-loading-bar" mode="indeterminate" /> }
+    @if (trace.isLoading()) { <juice-progress class="jc-loading-bar" label="Loading" /> }
     @if (trace.error()) { <jc-load-error what="the trace" [detail]="error()" (retry)="trace.reload()" /> }
 
     @if (trace.value(); as t) {
@@ -94,26 +94,27 @@ export function deepestFailed(spans: Span[]): Span | null {
         @if (errors() > 0) {
           <button type="button" class="jc-badge jc-health-unhealthy" data-testid="trace-failed" [attr.aria-label]="errors() + ' failed: go to the deepest failure'" (click)="jumpToFailure()">{{ errors() }} failed</button>
         }
-        <button mat-button (click)="showErrorsOnly.set(!showErrorsOnly())">{{ showErrorsOnly() ? 'Show all spans' : 'Error paths only' }}</button>
-        <button mat-button type="button" data-testid="trace-logs-toggle" aria-controls="jc-trace-logs" [attr.aria-expanded]="showLogs()" (click)="showLogs.set(!showLogs())">Logs</button>
-        <button mat-button [attr.aria-expanded]="showUsage()" (click)="toggleUsage()">Resource usage</button>
+        <button juiceButton variant="ghost" (click)="showErrorsOnly.set(!showErrorsOnly())">{{ showErrorsOnly() ? 'Show all spans' : 'Error paths only' }}</button>
+        <button juiceButton variant="ghost" type="button" data-testid="trace-logs-toggle" aria-controls="jc-trace-logs" [attr.aria-expanded]="showLogs()" (click)="showLogs.set(!showLogs())">Logs</button>
+        <button juiceButton variant="ghost" [attr.aria-expanded]="showUsage()" (click)="toggleUsage()">Resource usage</button>
         @if (auditLink(); as link) {
-          @if ('route' in link) { <a mat-button [routerLink]="link.route" data-testid="audit-link">Audit records ↗</a> }
-          @else { <a mat-button [href]="link.href" target="_blank" rel="noopener" data-testid="audit-link">Audit records ↗</a> }
+          @if ('route' in link) { <a juiceButton variant="ghost" [routerLink]="link.route" data-testid="audit-link">Audit records ↗</a> }
+          @else { <a juiceButton variant="ghost" [href]="link.href" target="_blank" rel="noopener" data-testid="audit-link">Audit records ↗</a> }
         }
         @if (t.truncated) { <span class="jc-muted">Showing the first {{ t.spans.length }} spans.</span> }
       </div>
-      <div class="jc-legend">@for (s of services(); track s) { <span><i [style.background]="color(s)"></i>{{ s }}</span> }</div>
+      <div class="jc-legend">@for (s of busiest().slice(0, 5); track s) { <span><i [style.background]="color(s)"></i>{{ s }}</span> }
+        @if (busiest().length > 5) { <span><i [style.background]="color('')"></i>Other: {{ busiest().slice(5).join(', ') }}</span> }</div>
 
       @if (showLogs()) {
-        <section id="jc-trace-logs" class="jc-card jc-trace-logs" aria-label="Logs of this trace" data-testid="trace-logs">
-          @if (logs.isLoading()) { <mat-progress-bar class="jc-loading-bar" mode="indeterminate" /> }
+        <section id="jc-trace-logs" juiceCard class="jc-card jc-trace-logs" aria-label="Logs of this trace" data-testid="trace-logs">
+          @if (logs.isLoading()) { <juice-progress class="jc-loading-bar" label="Loading" /> }
           @if (logs.error()) { <jc-load-error what="the logs of this trace" [detail]="logsError()" (retry)="logs.reload()" /> }
           @else if (logs.hasValue()) {
             @if (logRows().length === 0) {
               <p class="jc-muted" data-testid="trace-logs-empty">No logs carry this trace's id. The service may not log inside its spans, or its logs aren't exported.</p>
             } @else {
-              <table class="jc-table jc-logs">
+              <table juiceTable class="jc-table jc-logs">
                 <thead><tr><th>Time</th><th>Service</th><th>Severity</th><th>Span</th><th>Message</th></tr></thead>
                 <tbody>
                   @for (r of logView(); track $index) {
@@ -140,7 +141,7 @@ export function deepestFailed(spans: Span[]): Span | null {
       }
 
       @if (showUsage()) {
-        <section class="jc-card jc-trace-usage" aria-label="Resource usage">
+        <section juiceCard class="jc-card jc-trace-usage" aria-label="Resource usage">
           @for (i of instances(); track i.id) {
             <h3>{{ i.service }} · {{ i.name }}</h3>
             <div class="jc-usage-charts">
@@ -174,8 +175,8 @@ export function deepestFailed(spans: Span[]): Span | null {
                 <span class="jc-wf-service">{{ r.span.service }}</span>&nbsp;<span>{{ r.span.name }}</span>
                 @if (target(r.span); as t) { <span class="jc-muted jc-wf-target" [title]="t">{{ t }}</span> }
                 @if (failure().path.has(r.span.spanId)) { <span class="jc-sr-only">(leads to a failure)</span> }
-                @if (r.selfError) { <mat-icon class="jc-wf-icon jc-bad" title="Failed">error</mat-icon> }
-                @if (r.slowest) { <mat-icon class="jc-wf-icon" title="Among the slowest spans">schedule</mat-icon> }
+                @if (r.selfError) { <juice-icon class="jc-wf-icon jc-bad" title="Failed" name="error" /> }
+                @if (r.slowest) { <juice-icon class="jc-wf-icon" title="Among the slowest spans" name="schedule" /> }
                 @if (collapsed().has(r.span.spanId)) { <span class="jc-muted jc-small">+{{ r.children }}</span> }
               </span>
               <span class="jc-wf-track">
@@ -187,8 +188,8 @@ export function deepestFailed(spans: Span[]): Span | null {
         </div>
 
         @if (selected(); as s) {
-          <aside class="jc-card jc-span-detail">
-            <div class="jc-row"><h2>{{ s.name }}@if (target(s); as t) { <span class="jc-muted jc-small"> {{ t }}</span> }</h2><button mat-icon-button (click)="close(s.spanId)" aria-label="Close"><mat-icon>close</mat-icon></button></div>
+          <aside juiceCard class="jc-card jc-span-detail">
+            <div class="jc-row"><h2>{{ s.name }}@if (target(s); as t) { <span class="jc-muted jc-small"> {{ t }}</span> }</h2><button juiceIconButton (click)="close(s.spanId)" aria-label="Close"><juice-icon name="close" /></button></div>
             <div class="jc-span-facts">
               <span class="jc-badge" [class.jc-health-unhealthy]="s.status === 'Error'" [class.jc-health-healthy]="s.status === 'Ok'">{{ s.status }}</span>
               <span>{{ s.kind }}</span><span>{{ s.durationMs | duration }}</span>
@@ -197,16 +198,16 @@ export function deepestFailed(spans: Span[]): Span | null {
             @if (s.statusMessage) { <p class="jc-error">{{ s.statusMessage }}</p> }
 
             <nav class="jc-actions">
-              @if (s.serviceId) { <a mat-stroked-button [routerLink]="['services', s.serviceId] | jcLink" [queryParams]="ctx.keep()" [title]="'Service ' + s.service">Service {{ s.service }}</a> }
+              @if (s.serviceId) { <a juiceButton [routerLink]="['services', s.serviceId] | jcLink" [queryParams]="ctx.keep()" [title]="'Service ' + s.service">Service {{ s.service }}</a> }
               @if (s.target; as target) {
-                <a mat-stroked-button [routerLink]="(target.kind === 'service' ? ['services', target.id] : ['resources', target.id]) | jcLink" [queryParams]="ctx.keep()"
+                <a juiceButton [routerLink]="(target.kind === 'service' ? ['services', target.id] : ['resources', target.id]) | jcLink" [queryParams]="ctx.keep()"
                    [title]="(target.kind === 'service' ? 'Calls ' : 'Uses ') + target.name">
                   {{ target.kind === 'service' ? 'Calls' : 'Uses' }} {{ target.name }}</a>
               }
               @if (s.serviceId) {
-                <a mat-stroked-button [routerLink]="['services', s.serviceId] | jcLink" [queryParams]="aroundSpan(s, { tab: 'metrics' })">Metrics around</a>
-                <a mat-stroked-button [routerLink]="['services', s.serviceId] | jcLink" [queryParams]="aroundSpan(s, { tab: 'logs' })">Service logs around</a>
-                <a mat-stroked-button [routerLink]="['services', s.serviceId] | jcLink" [queryParams]="ctx.keep({ tab: 'traces', op: s.name })" [title]="'Other traces of ' + s.name">Other traces of {{ s.name }}</a>
+                <a juiceButton [routerLink]="['services', s.serviceId] | jcLink" [queryParams]="aroundSpan(s, { tab: 'metrics' })">Metrics around</a>
+                <a juiceButton [routerLink]="['services', s.serviceId] | jcLink" [queryParams]="aroundSpan(s, { tab: 'logs' })">Service logs around</a>
+                <a juiceButton [routerLink]="['services', s.serviceId] | jcLink" [queryParams]="ctx.keep({ tab: 'traces', op: s.name })" [title]="'Other traces of ' + s.name">Other traces of {{ s.name }}</a>
               }
             </nav>
 
@@ -383,11 +384,17 @@ export class TracePage {
 
   protected readonly ticks = computed(() => [0, 25, 50, 75].map(at => ({ at, label: formatDuration(this.total() * at / 100) })));
 
-  /** The app's categorical colours (observability.colors $series), as CSS variables: a theme switch repaints them. */
-  private readonly seriesCount = Math.max(1, Number(themeColor('series-count')) || 1);
+  /** Services by span count, busiest first. */
+  protected readonly busiest = computed(() => {
+    const counts = new Map<string, number>();
+    for (const s of this.spans()) counts.set(s.service, (counts.get(s.service) ?? 0) + 1);
+    return [...counts].sort((a, b) => b[1] - a[1]).map(([service]) => service);
+  });
 
+  /** The five busiest services take the chart series (never cycled); the rest share a neutral "Other". Names are always shown. */
   color(service: string) {
-    return `var(--jc-series-${this.services().indexOf(service) % this.seriesCount + 1})`;
+    const i = this.busiest().indexOf(service);
+    return i >= 0 && i < 5 ? `var(--jc-series-${i + 1})` : 'var(--jc-muted)';
   }
 
   width(span: Span) {

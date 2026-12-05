@@ -1,7 +1,8 @@
 import { LinkPipe } from '../core/options';
+import { JuiceGrid } from '@juice-js/layout';
+import { JuiceProgress, JuiceCard } from '@juice-js/ui';
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { apiResource } from '../shared/resource';
-import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { ApiService } from '../core/api.service';
@@ -26,13 +27,13 @@ const SHOWN = 10;
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [LinkPipe, RouterLink, MatProgressBarModule, ContextBar, HealthBadge, SeverityBadge, TimeText, PlatformPanel, ModuleSlots, LoadError, SubjectPipe],
+  imports: [JuiceGrid, JuiceCard, LinkPipe, RouterLink, JuiceProgress, ContextBar, HealthBadge, SeverityBadge, TimeText, PlatformPanel, ModuleSlots, LoadError, SubjectPipe],
   template: `
     <jc-context-bar><h1>Overview</h1></jc-context-bar>
-    @if (health.isLoading() || alerts.isLoading()) { <mat-progress-bar class="jc-loading-bar" mode="indeterminate" /> }
+    @if (health.isLoading() || alerts.isLoading()) { <juice-progress class="jc-loading-bar" label="Loading" /> }
 
     @if (health.error()) {
-      <section class="jc-card"><jc-load-error what="service health" [detail]="error()" (retry)="health.reload()" /></section>
+      <section juiceCard class="jc-card"><jc-load-error what="service health" [detail]="error()" (retry)="health.reload()" /></section>
     } @else if (health.isLoading() || (health.hasValue() && !fresh())) {
       <section aria-labelledby="jc-health-title" [attr.aria-busy]="health.hasValue() ? null : 'true'">
         <div role="status" data-testid="health-stale-banner">
@@ -41,17 +42,17 @@ const SHOWN = 10;
           }
         </div>
         <h2 id="jc-health-title" class="jc-small jc-muted" data-testid="service-health-title">Service health</h2>
-        <div class="jc-tiles" [class.jc-tiles-stale]="!!staleSince()">
+        <juice-grid min="8rem" class="jc-tiles" [class.jc-tiles-stale]="!!staleSince()">
           @for (s of order; track s) {
-            <a class="jc-card jc-tile" [routerLink]="['services'] | jcLink" [queryParams]="ctx.keep({ state: s })">
+            <a juiceCard class="jc-card jc-tile" [routerLink]="['services'] | jcLink" [queryParams]="ctx.keep({ state: s })">
               <jc-health [state]="s" /><strong>{{ health.hasValue() ? (counts()[s] ?? 0) : '–' }}</strong><span class="jc-muted">services</span>
             </a>
           }
-        </div>
+        </juice-grid>
       </section>
     }
 
-    <section class="jc-card">
+    <section juiceCard class="jc-card">
       <div class="jc-row">
         <h2>Firing alerts @if (firing().length) { <span class="jc-muted">({{ firing().length }} firing@if (criticalCount()) { · {{ criticalCount() }} critical severity})</span> }</h2>
         @if (firing().length) { <a [routerLink]="['alerts'] | jcLink" [queryParams]="ctx.keep({ state: 'firing' })">All firing alerts</a> }
@@ -77,15 +78,15 @@ const SHOWN = 10;
     </section>
 
     @if (!health.hasValue() && !health.error()) {
-      <section class="jc-card" aria-hidden="true"><h2>Services needing attention</h2><div class="jc-reserve-rows"></div></section>
+      <section juiceCard class="jc-card" aria-hidden="true"><h2>Services needing attention</h2><div class="jc-reserve-rows"></div></section>
     }
     @if (fresh()) {
-    <section class="jc-card" data-testid="overview-first-run">
+    <section juiceCard class="jc-card" data-testid="overview-first-run">
       <h2>Waiting for first telemetry (about 2 min)</h2>
       <p class="jc-muted">No health data yet. A service appears here about 2 minutes after its first span.</p>
     </section>
     } @else if (health.hasValue()) {
-    <section class="jc-card">
+    <section juiceCard class="jc-card">
       <h2>Services needing attention @if (attention().length) { <span class="jc-muted">({{ attention().length }})</span> }</h2>
       @for (h of attention().slice(0, shown); track h.subjectId + h.environment) {
         <div class="jc-list-row">

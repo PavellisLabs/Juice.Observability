@@ -1,4 +1,6 @@
 import { DecimalPipe } from '@angular/common';
+import { JuiceGrid } from '@juice-js/layout';
+import { JuiceCard } from '@juice-js/ui';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { EMPTY, catchError, interval, map, of, throwError, switchMap, takeWhile, tap, timer } from 'rxjs';
@@ -62,10 +64,10 @@ export function formatRate(perSecond: number | null | undefined): string {
 @Component({
   selector: 'jc-platform-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DecimalPipe, LoadError],
+  imports: [JuiceGrid, JuiceCard, DecimalPipe, LoadError],
   template: `
     @if (!hidden()) {
-      <section class="jc-card jc-platform" [class.jc-platform-loading]="!o() && !error()" aria-labelledby="jc-platform-title">
+      <section juiceCard class="jc-card jc-platform" [class.jc-platform-loading]="!o() && !error()" aria-labelledby="jc-platform-title">
         <div class="jc-row jc-platform-head">
           <h2 id="jc-platform-title">Platform</h2>
           @if (o(); as o) {
@@ -75,7 +77,7 @@ export function formatRate(perSecond: number | null | undefined): string {
         </div>
         @if (error()) { <jc-load-error what="platform status" [detail]="error()" (retry)="retry()" /> }
         @if (o(); as o) {
-          <div class="jc-grid-2">
+          <juice-grid min="22.5rem">
             <div>
               <h3>Workers</h3>
               @for (w of o.workers; track w.name) {
@@ -146,7 +148,7 @@ export function formatRate(perSecond: number | null | undefined): string {
                 </div>
               } @else { <p class="jc-muted">No figures.</p> }
             </div>
-          </div>
+          </juice-grid>
         }
       </section>
     }`,

@@ -1,8 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
+import { JuiceButton, JuiceProgress, JuiceTable, JuiceCard } from '@juice-js/ui';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Observable, distinctUntilChanged, forkJoin, map, skip } from 'rxjs';
-import { MatButtonModule } from '@angular/material/button';
-import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { Router, RouterLink } from '@angular/router';
 import { ApiService } from '../core/api.service';
 import { DestinationDto, IntegrationInstanceDto, IntegrationsApi, ValidationCheckDto } from '../core/integrations-api';
@@ -47,9 +46,9 @@ export function destinationErrors(error: unknown): string[] {
 @Component({
   selector: 'jc-instance-destinations',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MatButtonModule, LoadError],
+  imports: [JuiceButton, JuiceTable, JuiceCard, LoadError],
   template: `
-    <section class="jc-card" data-testid="destinations">
+    <section juiceCard class="jc-card" data-testid="destinations">
       <h2>Destinations</h2>
       <p class="jc-small jc-muted">The only hosts this integration’s plugin may call. Calls to anything else are refused, so an empty list refuses every call. Loopback and
         link-local addresses are never allowed; an <em>internal</em> destination may be a private address, and only an internal one may use plain http.</p>
@@ -57,7 +56,7 @@ export function destinationErrors(error: unknown): string[] {
       @if (stale()) {
         <div class="jc-notice" role="alert" data-testid="destinations-stale">
           <p>This instance was changed by someone else since you opened it. Reload to see the current list.</p>
-          <button mat-flat-button data-testid="destinations-reload" (click)="reload()">Reload</button>
+          <button juiceButton variant="primary" data-testid="destinations-reload" (click)="reload()">Reload</button>
         </div>
       }
       @if (saveError().length) {
@@ -71,19 +70,19 @@ export function destinationErrors(error: unknown): string[] {
               <input data-testid="destination-port-input" aria-label="Port" placeholder="443" size="5" [value]="r.port" (input)="text($index, 'port', $event)" />
               <label><input type="checkbox" data-testid="destination-internal-input" [checked]="r.internal" (change)="flag($index, 'internal', $event)" /> internal</label>
               <label><input type="checkbox" data-testid="destination-http-input" [checked]="r.allowHttp" [disabled]="!r.internal" (change)="flag($index, 'allowHttp', $event)" /> plain http</label>
-              <button mat-button data-testid="destination-remove" [disabled]="busy()" (click)="removeRow($index)">Remove</button>
+              <button juiceButton variant="ghost" data-testid="destination-remove" [disabled]="busy()" (click)="removeRow($index)">Remove</button>
             </div>
           }
           <div class="jc-row">
-            <button mat-button data-testid="destination-add" [disabled]="busy() || edit.length >= max" (click)="addRow()">Add destination</button>
-            <button mat-flat-button data-testid="destinations-save" [disabled]="busy()" (click)="save()">Save</button>
-            <button mat-button data-testid="destinations-cancel" [disabled]="busy()" (click)="cancel()">Cancel</button>
+            <button juiceButton variant="ghost" data-testid="destination-add" [disabled]="busy() || edit.length >= max" (click)="addRow()">Add destination</button>
+            <button juiceButton variant="primary" data-testid="destinations-save" [disabled]="busy()" (click)="save()">Save</button>
+            <button juiceButton variant="ghost" data-testid="destinations-cancel" [disabled]="busy()" (click)="cancel()">Cancel</button>
           </div>
         } @else {
           @if (rows.length === 0) {
             <p class="jc-muted" data-testid="destinations-empty">No destinations: every outbound call is refused.</p>
           } @else {
-            <table class="jc-table">
+            <table juiceTable class="jc-table">
               <thead><tr><th>Host</th><th>Port</th><th>Kind</th></tr></thead>
               <tbody>
                 @for (d of rows; track $index) {
@@ -96,7 +95,7 @@ export function destinationErrors(error: unknown): string[] {
               </tbody>
             </table>
           }
-          @if (admin()) { <button mat-button data-testid="destinations-edit" [disabled]="busy()" (click)="edit(rows)">Edit</button> }
+          @if (admin()) { <button juiceButton variant="ghost" data-testid="destinations-edit" [disabled]="busy()" (click)="edit(rows)">Edit</button> }
           @else { <p class="jc-muted jc-small" data-testid="destinations-readonly">Read-only: the admin role changes the list.</p> }
         }
       }
@@ -176,21 +175,21 @@ export class InstanceDestinations {
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [LinkPipe, RouterLink, MatButtonModule, MatProgressBarModule, ContextBar, TimeText, IntegrationForm, InstanceReferences, InstanceDestinations, InlineConfirm, LoadError],
+  imports: [JuiceButton, JuiceTable, JuiceCard, LinkPipe, RouterLink, JuiceProgress, ContextBar, TimeText, IntegrationForm, InstanceReferences, InstanceDestinations, InlineConfirm, LoadError],
   template: `
     <jc-context-bar>
       <h1>{{ item()?.name ?? 'Integration' }}</h1>
       <span class="jc-spacer"></span>
       @if (item(); as i) {
-        <a mat-button data-testid="integration-silence" [routerLink]="['silences'] | jcLink" [queryParams]="silenceQuery(i.id)">Silence this instance</a>
+        <a juiceButton variant="ghost" data-testid="integration-silence" [routerLink]="['silences'] | jcLink" [queryParams]="silenceQuery(i.id)">Silence this instance</a>
       }
-      <a mat-button [routerLink]="['integrations'] | jcLink">All integrations</a>
+      <a juiceButton variant="ghost" [routerLink]="['integrations'] | jcLink">All integrations</a>
     </jc-context-bar>
-    @if (data.isLoading()) { <mat-progress-bar class="jc-loading-bar" mode="indeterminate" /> }
+    @if (data.isLoading()) { <juice-progress class="jc-loading-bar" label="Loading" /> }
     @if (data.error()) { <jc-load-error what="the integration" [detail]="error()" (retry)="data.reload()" /> }
 
     @if (item(); as i) {
-      <section class="jc-card">
+      <section juiceCard class="jc-card">
         <p>
           <span class="jc-badge" data-testid="integration-state" [class]="'jc-badge ' + stateClass(i.state)">{{ i.state }}</span>
           @if (i.stateReason) { <span data-testid="integration-reason"> {{ i.stateReason }}</span> }
@@ -207,10 +206,10 @@ export class InstanceDestinations {
 
       @if (admin()) {
         <div class="jc-row" data-testid="integration-actions">
-          <button mat-button data-testid="integration-edit" [disabled]="busy() || !i.pluginName" (click)="editing.set(!editing())">Edit</button>
-          @if (canValidate(i)) { <button mat-button data-testid="integration-validate" [disabled]="busy()" (click)="validate(i)">Validate</button> }
-          @if (canEnable(i)) { <button mat-flat-button data-testid="integration-enable" [disabled]="busy() || !i.pluginName" (click)="run(enable(i))">Enable</button> }
-          @if (i.state !== 'Disabled') { <button mat-button data-testid="integration-disable" [disabled]="busy()" (click)="run(disable(i))">Disable</button> }
+          <button juiceButton variant="ghost" data-testid="integration-edit" [disabled]="busy() || !i.pluginName" (click)="editing.set(!editing())">Edit</button>
+          @if (canValidate(i)) { <button juiceButton variant="ghost" data-testid="integration-validate" [disabled]="busy()" (click)="validate(i)">Validate</button> }
+          @if (canEnable(i)) { <button juiceButton variant="primary" data-testid="integration-enable" [disabled]="busy() || !i.pluginName" (click)="run(enable(i))">Enable</button> }
+          @if (i.state !== 'Disabled') { <button juiceButton variant="ghost" data-testid="integration-disable" [disabled]="busy()" (click)="run(disable(i))">Disable</button> }
           @if (canDelete(i)) {
             <jc-confirm label="Delete" [question]="'Delete ' + i.name + ' and its checkpoints?'" testid="integration-delete" [busy]="busy()" (confirmed)="remove(i)" />
           }
@@ -219,7 +218,7 @@ export class InstanceDestinations {
       @if (stale()) {
         <div class="jc-notice" role="alert" data-testid="stale-reload">
           <p>This instance was changed by someone else since you opened it. Reload to see the current version.</p>
-          <button mat-flat-button data-testid="stale-reload-button" (click)="reload()">Reload</button>
+          <button juiceButton variant="primary" data-testid="stale-reload-button" (click)="reload()">Reload</button>
         </div>
       }
       @if (actionError()) { <p class="jc-error" role="alert" data-testid="integration-action-error">{{ actionError() }}</p> }
@@ -228,9 +227,9 @@ export class InstanceDestinations {
         <jc-integration-form [plugin]="p" [instance]="i" (saved)="saved()" (cancelled)="editing.set(false)" (reload)="reload()" />
       }
 
-      <section class="jc-card" data-testid="integration-health">
+      <section juiceCard class="jc-card" data-testid="integration-health">
         <h2>Health</h2>
-        <table class="jc-table">
+        <table juiceTable class="jc-table">
           <tbody>
             <tr><th>Runs</th><td>{{ i.health.runtime }}</td></tr>
             <tr><th>Connectivity</th><td>{{ i.health.connectivity }}</td></tr>
@@ -250,7 +249,7 @@ export class InstanceDestinations {
       </section>
 
       @if (checks(); as c) {
-        <section class="jc-card" data-testid="integration-report">
+        <section juiceCard class="jc-card" data-testid="integration-report">
           <h2>Validation {{ c.passed ? 'passed' : 'failed' }}@if (c.at) { <span class="jc-muted jc-small"> · <jc-time [at]="c.at" mode="relative" /></span> }</h2>
           <ul>
             @for (k of c.checks; track $index) {
@@ -266,7 +265,7 @@ export class InstanceDestinations {
       <jc-instance-references [instanceId]="i.id" />
 
       @if (admin() && i.config) {
-        <section class="jc-card" data-testid="integration-config">
+        <section juiceCard class="jc-card" data-testid="integration-config">
           <h2>Configuration</h2>
           <pre class="jc-mono jc-small">{{ json(i.config) }}</pre>
           @if (i.scope && hasKeys(i.scope)) { <h3>Scope</h3><pre class="jc-mono jc-small">{{ json(i.scope) }}</pre> }

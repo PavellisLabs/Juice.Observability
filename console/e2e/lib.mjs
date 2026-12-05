@@ -214,25 +214,26 @@ export const shell = {
   /** The scrolling content region (the skip link's target). */
   content: '#main-content',
   /** Text fields in the toolbar. */
-  toolbarInput: 'mat-toolbar input',
+  toolbarInput: ':is(mat-toolbar, juice-header) input',
   /** What decorates an entry and is not its text (stripped from its label). */
-  decoration: 'mat-icon',
+  decoration: ':is(mat-icon, juice-icon)',
   /** The elements a geometry journey measures (forms-layout): the form-field, its fill, infix and labels, and the checkbox and its box. */
   form: {
-    field: 'mat-form-field', fieldFill: '.mdc-text-field', fieldLabel: 'mat-label', fieldLabels: 'mat-form-field label',
-    fieldInfix: '.mat-mdc-form-field-infix input, .mat-mdc-form-field-infix mat-select, .mat-mdc-form-field-infix',
-    checkbox: 'mat-checkbox', checkboxControl: '.mdc-checkbox__background',
+    field: ':is(mat-form-field, juice-field)', fieldFill: ':is(.mdc-text-field, .juice-field__control)', fieldLabel: ':is(mat-label, .juice-field__label)',
+    fieldLabels: ':is(mat-form-field, juice-field) label',
+    fieldInfix: ':is(.mat-mdc-form-field-infix input, .mat-mdc-form-field-infix mat-select, .mat-mdc-form-field-infix, .juice-field__control)',
+    checkbox: ':is(mat-checkbox, label.jc-check)', checkboxControl: ':is(.mdc-checkbox__background, input[juiceCheckbox])',
   },
-  /** An enabled select (a disabled one carries this class), and a flat (primary) button, as the journeys count them. */
-  enabledSelect: 'mat-select:not(.mat-mdc-select-disabled)',
-  flatButton: '.mat-mdc-unelevated-button',
+  /** An enabled select (a disabled one carries this class, or a disabled trigger), and a flat (primary) button, as the journeys count them. */
+  enabledSelect: ':is(mat-select:not(.mat-mdc-select-disabled), juice-select:has(> button:not([disabled])))',
+  flatButton: ':is(.mat-mdc-unelevated-button, [juiceButton][variant="primary"])',
   navItems: page => page.locator(`${shell.sidebar} ${shell.navItem}`),
   /** The text of the whole side menu. */
   menuText: page => page.locator(shell.sidebar).first().innerText(),
   /** The page's loading bar(s): the library's `jc-loading-bar`s are progress bars. */
   loadingBar: page => page.getByRole('progressbar'),
   /** The header bell's button. */
-  bell: page => page.locator('juice-notification-bell').getByRole('button'),
+  bell: page => page.locator('[data-testid="notification-bell"]'),
   /** The unread count from the bell's name ("Notifications N unread", "99+" capped, no number at 0): the same on layout 2.5 and 3. */
   bellCount: async page => {
     const label = await shell.bell(page).getAttribute('aria-label').catch(() => '');

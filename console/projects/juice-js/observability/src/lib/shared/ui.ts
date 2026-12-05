@@ -1,12 +1,12 @@
 import { ObservabilityLinks } from '../core/options';
+import { JuiceOption, JuiceSelect, JuiceField } from '@juice-js/ui';
+import { OBSERVABILITY_ICON_PROVIDERS } from './icons';
+import { JuiceIcon } from '@juice-js/icons';
 import {
-  ChangeDetectionStrategy, Component, ElementRef, OnDestroy, afterNextRender, computed, effect, inject, input, signal, viewChild,
+  ChangeDetectionStrategy, Component, ElementRef, OnDestroy, afterRenderEffect, computed, effect, inject, input, signal, viewChild,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { MatButtonModule } from '@angular/material/button';
-import { MatIconModule } from '@angular/material/icon';
-import { MatSelectModule } from '@angular/material/select';
 import { Router } from '@angular/router';
 import { catchError, map, of, tap } from 'rxjs';
 import type { ECharts, EChartsOption } from 'echarts';
@@ -14,7 +14,8 @@ import { ApiService } from '../core/api.service';
 import { ContextService, RANGES } from '../core/context.service';
 import { HealthState } from '../core/models';
 import { formatTime, isIsoTimestamp } from './format';
-import { onThemeChange, seriesColors, themeColor } from './theme';
+import { JuiceChartFrame, chartTheme } from '@juice-js/ui';
+import { ThemeService } from '@juice-js/ui/theme';
 
 /** A health state, with "no data" for a missing one (Console requirements §10: missing data is not zero). */
 @Component({
@@ -73,28 +74,29 @@ export class KeyValueTable {
 @Component({
   selector: 'jc-context-bar',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, MatSelectModule, MatIconModule, MatButtonModule],
+  providers: OBSERVABILITY_ICON_PROVIDERS,
+  imports: [JuiceOption, JuiceSelect, JuiceField, JuiceIcon, FormsModule],
   template: `
     <div class="jc-context">
       <ng-content />
       <span class="jc-spacer"></span>
-      <mat-form-field subscriptSizing="dynamic" class="jc-field-sm">
-        <mat-label>Environment</mat-label>
-        <mat-select [value]="ctx.environment()" (valueChange)="ctx.set({ env: $event || null })">
-          <mat-option value="">All</mat-option>
-          @for (e of environments(); track e.id) { <mat-option [value]="e.key">{{ e.key }}</mat-option> }
-          @if (unknownEnvironment(); as unknown) { <mat-option [value]="unknown" data-testid="unknown-environment">{{ unknown }}{{ environmentsLoaded() ? ' (not in this list)' : '' }}</mat-option> }
-        </mat-select>
-      </mat-form-field>
-      <mat-form-field subscriptSizing="dynamic" class="jc-field-sm">
-        <mat-label>Time range</mat-label>
-        <mat-select [value]="ctx.range()" (valueChange)="ctx.set({ range: $event })">
-          @for (r of ranges; track r) { <mat-option [value]="r">Last {{ r }}</mat-option> }
-          @if (ctx.range() === 'custom') { <mat-option value="custom" disabled>Custom window</mat-option> }
-        </mat-select>
-      </mat-form-field>
+      <juice-field class="jc-field-sm" label="Environment">
+        
+        <juice-select [value]="ctx.environment()" (valueChange)="ctx.set({ env: $any($event) || null })">
+          <juice-option value="">All</juice-option>
+          @for (e of environments(); track e.id) { <juice-option [value]="e.key">{{ e.key }}</juice-option> }
+          @if (unknownEnvironment(); as unknown) { <juice-option [value]="unknown" data-testid="unknown-environment">{{ unknown }}{{ environmentsLoaded() ? ' (not in this list)' : '' }}</juice-option> }
+        </juice-select>
+      </juice-field>
+      <juice-field class="jc-field-sm" label="Time range">
+        
+        <juice-select [value]="ctx.range()" (valueChange)="ctx.set({ range: $any($event) })">
+          @for (r of ranges; track r) { <juice-option [value]="r">Last {{ r }}</juice-option> }
+          @if (ctx.range() === 'custom') { <juice-option value="custom" disabled>Custom window</juice-option> }
+        </juice-select>
+      </juice-field>
       <form class="jc-lookup" (ngSubmit)="lookup()">
-        <mat-icon>search</mat-icon>
+        <juice-icon name="search" />
         <input name="q" [(ngModel)]="query" placeholder="Trace ID, span ID or service" aria-label="Go to trace, span or service">
       </form>
     </div>
@@ -157,15 +159,15 @@ export function withGaps(points: { at: string; value: number | null }[], from: s
 }
 
 /**
- * A time series chart (Apache ECharts, loaded on first use). A missing bucket is a gap in the line, never zero.
+ * A time series chart (Apache ECharts, loaded on first use) in a juice-chart-frame: caption, fixed height, loading and empty
+ * states, and a summary for screen readers. A missing bucket is a gap in the line, never zero.
  */
 @Component({
   selector: 'jc-chart',
   host: { '[attr.title]': 'null' },   // see PageHeader: the title is drawn by the component, not a native tooltip
   changeDetection: ChangeDetectionStrategy.OnPush,
-  template: `<div class="jc-chart-title">{{ title() }}</div>
-    @if (empty()) { <div class="jc-chart jc-chart-empty">No data in this window</div> }
-    <div #host class="jc-chart" [hidden]="empty()"></div>`,
+  imports: [JuiceChartFrame],
+  template: `<juice-chart-frame [label]="title()" [state]="state()" [summary]="summary()"><div #host class="jc-chart"></div></juice-chart-frame>`,
 })
 export class Chart implements OnDestroy {
   readonly title = input('');
@@ -173,48 +175,61 @@ export class Chart implements OnDestroy {
   readonly format = input<(v: number) => string>(v => String(Math.round(v * 100) / 100));
   /** Moments to mark with a vertical line. */
   readonly marks = input<string[]>([]);
+  /** The figures are on their way: the frame keeps its height. */
+  readonly loading = input(false);
   private readonly host = viewChild.required<ElementRef<HTMLDivElement>>('host');
-  protected readonly empty = computed(() => this.series().every(s => s.points.every(p => p.value === null)));
+  protected readonly state = computed(() => this.loading() ? 'loading' : this.series().every(s => s.points.every(p => p.value === null)) ? 'empty' : 'ready');
+  /** Each line's latest value, for screen readers. */
+  protected readonly summary = computed(() => this.series().map(s => {
+    const last = [...s.points].reverse().find(p => p.value !== null);
+    return last ? `${s.name}: ${this.format()(last.value!)} at the end of the window` : '';
+  }).filter(Boolean).join('; '));
+  private readonly theme = inject(ThemeService);
   private chart?: ECharts;
   private observer?: ResizeObserver;
-  private stopThemeWatch?: () => void;
 
   constructor() {
-    afterNextRender(async () => {
-      // Only what a line chart needs: the full library is three times the size.
-      const [echarts, charts, components, renderers] = await Promise.all([
-        import('echarts/core'), import('echarts/charts'), import('echarts/components'), import('echarts/renderers')]);
-      echarts.use([charts.LineChart, components.GridComponent, components.TooltipComponent, components.LegendComponent, components.MarkLineComponent, renderers.SVGRenderer]);
-      this.chart = echarts.init(this.host().nativeElement, undefined, { renderer: 'svg' });
-      this.observer = new ResizeObserver(() => this.chart?.resize());
-      this.observer.observe(this.host().nativeElement);
-      this.stopThemeWatch = onThemeChange(() => this.render());
-      this.render();
+    // ECharts loads once there is something to draw: a chart still loading its figures never fetches it.
+    const ready = afterRenderEffect(() => {
+      if (this.state() === 'loading') return;
+      ready.destroy();
+      void this.init();
     });
-    effect(() => { this.series(); this.marks(); this.render(); });
+    // A theme or accent switch repaints: ECharts cannot read CSS, chartTheme() resolves the tokens for it.
+    effect(() => { this.series(); this.marks(); this.theme.resolved(); this.theme.accent(); this.render(); });
+  }
+
+  private async init() {
+    // Only what a line chart needs: the full library is three times the size.
+    const [echarts, charts, components, renderers] = await Promise.all([
+      import('echarts/core'), import('echarts/charts'), import('echarts/components'), import('echarts/renderers')]);
+    echarts.use([charts.LineChart, components.GridComponent, components.TooltipComponent, components.LegendComponent, components.MarkLineComponent, renderers.SVGRenderer]);
+    this.chart = echarts.init(this.host().nativeElement, undefined, { renderer: 'svg' });
+    this.observer = new ResizeObserver(() => this.chart?.resize());
+    this.observer.observe(this.host().nativeElement);
+    this.render();
   }
 
   private render() {
     if (!this.chart) return;
     const format = this.format();
-    // The app's theme colours (observability.colors), read at each render so a theme switch repaints.
     const host = this.host().nativeElement;
-    const [text, muted, border, colors] = [themeColor('text', host), themeColor('muted', host), themeColor('border', host), seriesColors(host)];
+    const theme = chartTheme(host);
     const option: EChartsOption = {
       animation: false,
       textStyle: { fontFamily: consoleFont(host) },
-      color: colors.length ? colors : undefined,
+      color: theme.series,
       grid: { left: 56, right: 16, top: 16, bottom: 28 },
       tooltip: { trigger: 'axis', valueFormatter: v => (typeof v === 'number' ? format(v) : '—') },
-      legend: this.series().length > 1 ? { top: 0, textStyle: { color: text } } : undefined,
-      xAxis: { type: 'time', axisLabel: { color: muted, hideOverlap: true }, axisLine: { lineStyle: { color: border } } },
-      yAxis: { type: 'value', axisLabel: { color: muted, formatter: (v: number) => format(v) },
-        splitLine: { lineStyle: { color: border } } },
+      legend: this.series().length > 1 ? { top: 0, textStyle: { color: theme.text } } : undefined,
+      xAxis: { type: 'time', axisLabel: { color: theme.text, hideOverlap: true }, axisLine: { lineStyle: { color: theme.grid } } },
+      yAxis: { type: 'value', axisLabel: { color: theme.text, formatter: (v: number) => format(v) },
+        splitLine: { lineStyle: { color: theme.grid } } },
       series: this.series().map((s, i) => ({
         name: s.name, type: 'line', showSymbol: false, connectNulls: false,
         data: s.points.map(p => [p.at, p.value]),
         ...(i === 0 && this.marks().length ? { markLine: {
-          silent: true, symbol: 'none', label: { show: false }, lineStyle: { color: muted, type: 'dashed' as const },
+          silent: true, symbol: 'none', label: { show: false }, lineStyle: { color: theme.text, type: 'dashed' as const },
           data: this.marks().map(at => ({ xAxis: at })),
         } } : {}),
       })),
@@ -224,7 +239,6 @@ export class Chart implements OnDestroy {
 
   ngOnDestroy() {
     this.observer?.disconnect();
-    this.stopThemeWatch?.();
     this.chart?.dispose();
   }
 }
