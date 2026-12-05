@@ -214,9 +214,9 @@ export const shell = {
   /** The scrolling content region (the skip link's target). */
   content: '#main-content',
   /** Text fields in the toolbar. */
-  toolbarInput: 'mat-toolbar input',
+  toolbarInput: ':is(mat-toolbar, juice-header) input',
   /** What decorates an entry and is not its text (stripped from its label). */
-  decoration: 'mat-icon',
+  decoration: ':is(mat-icon, juice-icon)',
   /** The elements a geometry journey measures (forms-layout): the form-field, its fill, infix and labels, and the checkbox and its box. */
   form: {
     field: 'mat-form-field', fieldFill: '.mdc-text-field', fieldLabel: 'mat-label', fieldLabels: 'mat-form-field label',
@@ -225,7 +225,7 @@ export const shell = {
   },
   /** An enabled select (a disabled one carries this class), and a flat (primary) button, as the journeys count them. */
   enabledSelect: 'mat-select:not(.mat-mdc-select-disabled)',
-  flatButton: '.mat-mdc-unelevated-button',
+  flatButton: ':is(.mat-mdc-unelevated-button, [juiceButton][variant="primary"])',
   navItems: page => page.locator(`${shell.sidebar} ${shell.navItem}`),
   /** The text of the whole side menu. */
   menuText: page => page.locator(shell.sidebar).first().innerText(),

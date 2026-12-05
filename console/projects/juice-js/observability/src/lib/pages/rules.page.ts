@@ -1,9 +1,7 @@
 import { LinkPipe } from '../core/options';
-import { JuiceTable } from '@juice-js/ui';
+import { JuiceButton, JuiceProgress, JuiceTable } from '@juice-js/ui';
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { MatButtonModule } from '@angular/material/button';
-import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { apiResource } from '../shared/resource';
 import { RouterLink } from '@angular/router';
 import { Subscription, distinctUntilChanged, forkJoin, map, skip } from 'rxjs';
@@ -34,15 +32,15 @@ const CONDITION_WORDS: Record<string, { threshold: string; recoveryThreshold: st
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [JuiceTable, LinkPipe, RouterLink, MatButtonModule, MatProgressBarModule, ContextBar, TimeText, NeedsRole, RuleEditor, LoadError, SeverityBadge, InlineConfirm, SubjectPipe],
+  imports: [JuiceButton, JuiceTable, LinkPipe, RouterLink, JuiceProgress, ContextBar, TimeText, NeedsRole, RuleEditor, LoadError, SeverityBadge, InlineConfirm, SubjectPipe],
   template: `
     <jc-context-bar>
       <h1>Rules</h1>
       <span class="jc-spacer"></span>
-      <button mat-flat-button type="button" data-testid="rule-new" [disabled]="!admin()" [attr.aria-describedby]="admin() ? null : 'rule-new-needs'" (click)="startNew()">New rule</button>
+      <button juiceButton variant="primary" type="button" data-testid="rule-new" [disabled]="!admin()" [attr.aria-describedby]="admin() ? null : 'rule-new-needs'" (click)="startNew()">New rule</button>
       <jc-needs-role role="admin" id="rule-new-needs" />
     </jc-context-bar>
-    @if (data.isLoading()) { <mat-progress-bar class="jc-loading-bar" mode="indeterminate" /> }
+    @if (data.isLoading()) { <juice-progress class="jc-loading-bar" label="Loading" /> }
     @if (data.error()) { <jc-load-error what="rules" [detail]="error()" (retry)="data.reload()" /> }
     @if (actionError()) { <p class="jc-error" role="alert" data-testid="rule-action-error">{{ actionError() }}</p> }
     @if (open(); as o) {
@@ -70,14 +68,14 @@ const CONDITION_WORDS: Record<string, { threshold: string; recoveryThreshold: st
             </td>
             <td><jc-time [at]="r.lastEvaluatedAt" mode="relative" /></td>
             <td class="jc-row-actions">
-              @if (r.managedBy === 'api' && admin()) { <button mat-button type="button" [attr.data-testid]="'rule-edit-' + r.key" [disabled]="data.isLoading()" (click)="edit(r)">Change</button> }
-              @else { <button mat-button type="button" [attr.data-testid]="'rule-view-' + r.key" [disabled]="data.isLoading()" (click)="edit(r)">View</button> }
+              @if (r.managedBy === 'api' && admin()) { <button juiceButton variant="ghost" type="button" [attr.data-testid]="'rule-edit-' + r.key" [disabled]="data.isLoading()" (click)="edit(r)">Change</button> }
+              @else { <button juiceButton variant="ghost" type="button" [attr.data-testid]="'rule-view-' + r.key" [disabled]="data.isLoading()" (click)="edit(r)">View</button> }
               @if (r.managedBy === 'api') {
                 @if (r.enabled) {
                   <jc-confirm label="Disable" [question]="'Stop evaluating ' + r.name + '?'" [testid]="'rule-disable-' + r.key" [busy]="toggling().includes(r.key)"
                     [disabled]="!admin() || data.isLoading()" [describedBy]="admin() ? null : 'rule-new-needs'" (confirmed)="setEnabled(r, false)" />
                 } @else {
-                  <button mat-stroked-button type="button" [attr.data-testid]="'rule-enable-' + r.key" [disabled]="!admin() || data.isLoading() || toggling().includes(r.key) || !!packOff(r)"
+                  <button juiceButton type="button" [attr.data-testid]="'rule-enable-' + r.key" [disabled]="!admin() || data.isLoading() || toggling().includes(r.key) || !!packOff(r)"
                     [attr.aria-describedby]="!admin() ? 'rule-new-needs' : packOff(r) ? 'rule-pack-off-' + r.key : null" (click)="setEnabled(r, true)">Enable</button>
                   @if (packOff(r); as pack) { <div class="jc-muted jc-small" [id]="'rule-pack-off-' + r.key" [attr.data-testid]="'rule-pack-off-' + r.key">The {{ pack }} signal pack is off.</div> }
                 }

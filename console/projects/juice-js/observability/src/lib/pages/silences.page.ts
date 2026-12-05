@@ -1,11 +1,9 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, computed, effect, inject, input, signal, untracked } from '@angular/core';
-import { JuiceTable, JuiceCard } from '@juice-js/ui';
+import { JuiceButton, JuiceProgress, JuiceTable, JuiceCard } from '@juice-js/ui';
 import { FormsModule } from '@angular/forms';
-import { MatButtonModule } from '@angular/material/button';
 import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
-import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatRadioModule } from '@angular/material/radio';
 import { MatSelectModule } from '@angular/material/select';
 import { Router } from '@angular/router';
@@ -28,15 +26,14 @@ import { ContextBar } from '../shared/ui';
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [JuiceTable, JuiceCard, TimePipe, FormsModule, MatButtonModule, MatCheckboxModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, MatRadioModule, MatSelectModule, ContextBar, FieldError, LoadError,
-    InlineConfirm, NeedsRole],
+  imports: [JuiceButton, JuiceTable, JuiceCard, TimePipe, FormsModule, MatCheckboxModule, MatFormFieldModule, MatInputModule, JuiceProgress, MatRadioModule, MatSelectModule, ContextBar, FieldError, LoadError, InlineConfirm, NeedsRole],
   template: `
     <jc-context-bar>
       <h1>Silences</h1>
       <span class="jc-spacer"></span>
       <mat-checkbox [ngModel]="showAll()" (ngModelChange)="showAll.set($event)" data-testid="silences-all">Include ended</mat-checkbox>
     </jc-context-bar>
-    @if (silences.isLoading()) { <mat-progress-bar class="jc-loading-bar" mode="indeterminate" /> }
+    @if (silences.isLoading()) { <juice-progress class="jc-loading-bar" label="Loading" /> }
     @if (silences.error()) { <jc-load-error what="silences" [detail]="error()" (retry)="silences.reload()" /> }
 
     @if (!roles.has('operator')) {
@@ -75,7 +72,7 @@ import { ContextBar } from '../shared/ui';
         <div class="jc-field"><mat-checkbox name="all" [(ngModel)]="all">Everything</mat-checkbox></div>
         @if (marks.summary()) { <p class="jc-error jc-small jc-form-actions" role="alert" data-testid="silence-error">{{ marks.summary() }}</p> }
         <div class="jc-form-actions">
-          <button mat-flat-button type="submit" data-testid="silence-save" [disabled]="saving() || !roles.has('operator')" [attr.aria-describedby]="roles.has('operator') ? null : 'silence-save-needs-role'">{{ kind === 'Silence' ? 'Silence' : 'Schedule' }}</button>
+          <button juiceButton variant="primary" type="submit" data-testid="silence-save" [disabled]="saving() || !roles.has('operator')" [attr.aria-describedby]="roles.has('operator') ? null : 'silence-save-needs-role'">{{ kind === 'Silence' ? 'Silence' : 'Schedule' }}</button>
           <jc-needs-role role="operator" [id]="'silence-save-needs-role'" />
           @if (cancelError()) { <span class="jc-error" data-testid="silence-cancel-error">{{ cancelError() }}</span> }
         </div>

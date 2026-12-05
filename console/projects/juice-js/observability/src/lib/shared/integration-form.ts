@@ -1,7 +1,6 @@
 import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, input, output, signal } from '@angular/core';
-import { JuiceCard } from '@juice-js/ui';
+import { JuiceButton, JuiceCard } from '@juice-js/ui';
 import { FormsModule } from '@angular/forms';
-import { MatButtonModule } from '@angular/material/button';
 import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
@@ -133,7 +132,7 @@ function placeKey(path: string, plugin: IntegrationPluginDto): string | null {
 @Component({
   selector: 'jc-integration-form',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [JuiceCard, FormsModule, MatButtonModule, MatCheckboxModule, MatFormFieldModule, MatInputModule, FieldError],
+  imports: [JuiceButton, JuiceCard, FormsModule, MatCheckboxModule, MatFormFieldModule, MatInputModule, FieldError],
   template: `
     <form juiceCard class="jc-form jc-card" data-testid="integration-form" (ngSubmit)="save()" novalidate>
       <h2>{{ instance() ? 'Edit ' + instance()!.name : 'New ' + cap(plugin().displayName) + ' instance' }}</h2>
@@ -211,13 +210,13 @@ function placeKey(path: string, plugin: IntegrationPluginDto): string | null {
       @if (stale()) {
         <div class="jc-notice" role="alert" data-testid="stale-reload">
           <p>This instance was changed by someone else since you opened it. Reload to see the current version; your edits here are not saved.</p>
-          <button mat-flat-button type="button" data-testid="stale-reload-button" (click)="reload.emit()">Reload</button>
+          <button juiceButton variant="primary" type="button" data-testid="stale-reload-button" (click)="reload.emit()">Reload</button>
         </div>
       }
       @if (marks.summary()) { <p class="jc-error" role="alert" data-testid="integration-form-error">{{ marks.summary() }}</p> }
       <div class="jc-row">
-        <button mat-flat-button type="submit" data-testid="integration-save" [disabled]="busy()">{{ instance() ? 'Save' : 'Create' }}</button>
-        <button mat-button type="button" data-testid="integration-cancel" (click)="cancelled.emit()">Cancel</button>
+        <button juiceButton variant="primary" type="submit" data-testid="integration-save" [disabled]="busy()">{{ instance() ? 'Save' : 'Create' }}</button>
+        <button juiceButton variant="ghost" type="button" data-testid="integration-cancel" (click)="cancelled.emit()">Cancel</button>
       </div>
     </form>`,
 })

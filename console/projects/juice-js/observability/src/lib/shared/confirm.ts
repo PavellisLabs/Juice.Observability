@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, EffectRef, Injector, afterNextRender, effect, inject, input, output, signal, untracked } from '@angular/core';
-import { MatButtonModule } from '@angular/material/button';
+import { JuiceButton } from '@juice-js/ui';
 
 /**
  * Waits for a resource's reload to finish, then calls `done`: for a handler that keeps its in-flight flag until the list it changed is current again
@@ -26,21 +26,21 @@ export function afterReload(resource: { reload(): boolean; isLoading(): boolean 
 @Component({
   selector: 'jc-confirm',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MatButtonModule],
+  imports: [JuiceButton],
   template: `
     @if (!open()) {
       @if (primary()) {
-        <button mat-flat-button type="button" class="jc-primary-action" [attr.data-testid]="testid()" [disabled]="disabled() || busy()"
+        <button juiceButton variant="primary" type="button" class="jc-primary-action" [attr.data-testid]="testid()" [disabled]="disabled() || busy()"
           [attr.aria-describedby]="describedBy()" (click)="start()">{{ label() }}</button>
       } @else {
-        <button mat-stroked-button type="button" [attr.data-testid]="testid()" [disabled]="disabled() || busy()"
+        <button juiceButton type="button" [attr.data-testid]="testid()" [disabled]="disabled() || busy()"
           [attr.aria-describedby]="describedBy()" (click)="start()">{{ label() }}</button>
       }
     } @else {
       <span class="jc-confirm" role="group" [attr.aria-label]="label()">
         @if (question()) { <span class="jc-small">{{ question() }}</span> }
-        <button mat-flat-button type="button" [attr.data-testid]="testid() + '-confirm'" [disabled]="busy()" (click)="confirm()">{{ confirmLabel() || label() }}</button>
-        <button mat-button type="button" [attr.data-testid]="testid() + '-keep'" [disabled]="busy()" (click)="keep()">{{ keepLabel() }}</button>
+        <button juiceButton variant="primary" type="button" [attr.data-testid]="testid() + '-confirm'" [disabled]="busy()" (click)="confirm()">{{ confirmLabel() || label() }}</button>
+        <button juiceButton variant="ghost" type="button" [attr.data-testid]="testid() + '-keep'" [disabled]="busy()" (click)="keep()">{{ keepLabel() }}</button>
       </span>
     }`,
 })

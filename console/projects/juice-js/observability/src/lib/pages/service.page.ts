@@ -1,9 +1,7 @@
 import { LinkPipe, ObservabilityLinks } from '../core/options';
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { apiResource } from '../shared/resource';
-import { MatProgressBarModule } from '@angular/material/progress-bar';
-import { MatButtonModule } from '@angular/material/button';
-import { JuiceTable, JuiceCard, JuiceTab, JuiceTabs } from '@juice-js/ui';
+import { JuiceButton, JuiceProgress, JuiceTable, JuiceCard, JuiceTab, JuiceTabs } from '@juice-js/ui';
 import { Router, RouterLink } from '@angular/router';
 import { ApiService } from '../core/api.service';
 import { ContextService } from '../core/context.service';
@@ -27,17 +25,16 @@ const TABS = ['overview', 'operations', 'dependencies', 'traces', 'logs', 'metri
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [JuiceTable, JuiceCard, LinkPipe, RouterLink, JuiceTabs, JuiceTab, MatProgressBarModule, MatButtonModule, ContextBar, HealthBadge, ConfidenceBadge,
-    TraceTable, LogTable, MetricExplorer, ServiceStatsCharts, TimeText, DurationPipe, PercentPipe, ReasonPipe, ModuleSlots, EvidenceSections, LoadError, SeverityBadge],
+  imports: [JuiceButton, JuiceTable, JuiceCard, LinkPipe, RouterLink, JuiceTabs, JuiceTab, JuiceProgress, ContextBar, HealthBadge, ConfidenceBadge, TraceTable, LogTable, MetricExplorer, ServiceStatsCharts, TimeText, DurationPipe, PercentPipe, ReasonPipe, ModuleSlots, EvidenceSections, LoadError, SeverityBadge],
   template: `
     <jc-context-bar>
       <a [routerLink]="['services'] | jcLink" [queryParams]="ctx.keep()" class="jc-crumb">Services</a>
       <span class="jc-crumb-sep">›</span>
       <h1>{{ service.value()?.key ?? '…' }}</h1>
       @if (service.value()?.signalPacks?.includes('juice')) { <span class="jc-badge jc-health-none" data-testid="service-juice" title="Sends Juice signals: the Juice rule templates and outbox figures apply">Juice</span> }
-      @for (l of service.value()?.links ?? []; track l.url) { <a mat-button [href]="l.url" target="_blank" rel="noopener">{{ l.title }} ↗</a> }
+      @for (l of service.value()?.links ?? []; track l.url) { <a juiceButton variant="ghost" [href]="l.url" target="_blank" rel="noopener">{{ l.title }} ↗</a> }
     </jc-context-bar>
-    @if (service.isLoading()) { <mat-progress-bar class="jc-loading-bar" mode="indeterminate" /> }
+    @if (service.isLoading()) { <juice-progress class="jc-loading-bar" label="Loading" /> }
     @if (service.error()) { <jc-load-error what="the service" [detail]="error()" (retry)="service.reload()" /> }
 
     @if (service.value(); as s) {
@@ -48,10 +45,10 @@ const TABS = ['overview', 'operations', 'dependencies', 'traces', 'logs', 'metri
           <p class="jc-small">Forgetting it removes the service with its instances, dependencies and health history. Alerts, incidents and the
             audit log keep their records; telemetry seen later makes it a new service.</p>
           @if (confirmingForget()) {
-            <button mat-flat-button color="warn" type="button" data-testid="forget-confirm" [disabled]="forgetting()" (click)="forget()">Forget {{ s.key }}</button>
-            <button mat-button type="button" (click)="confirmingForget.set(false)">Cancel</button>
+            <button juiceButton variant="danger" type="button" data-testid="forget-confirm" [disabled]="forgetting()" (click)="forget()">Forget {{ s.key }}</button>
+            <button juiceButton variant="ghost" type="button" (click)="confirmingForget.set(false)">Cancel</button>
           } @else {
-            <button mat-stroked-button type="button" data-testid="forget" (click)="forget()">Forget service</button>
+            <button juiceButton type="button" data-testid="forget" (click)="forget()">Forget service</button>
           }
           @if (forgetError()) { <span class="jc-error" data-testid="forget-error">{{ forgetError() }}</span> }
         </div>
@@ -72,7 +69,7 @@ const TABS = ['overview', 'operations', 'dependencies', 'traces', 'logs', 'metri
             </ul>
             <div class="jc-muted jc-small">since <jc-time [at]="h.since" mode="relative" /> · evaluated <jc-time [at]="h.evaluatedAt" mode="relative" /></div>
             @if (h.environment && h.environment !== ctx.environment()) {
-              <button mat-button (click)="ctx.set({ env: h.environment })">Investigate {{ h.environment }}</button>
+              <button juiceButton variant="ghost" (click)="ctx.set({ env: h.environment })">Investigate {{ h.environment }}</button>
             }
           </div>
         } @empty { <p class="jc-muted">{{ s.retiredAt ? 'Not evaluated while retired.' : 'No health evaluated yet: no data.' }}</p> }
@@ -94,7 +91,7 @@ const TABS = ['overview', 'operations', 'dependencies', 'traces', 'logs', 'metri
         } @else { <div class="jc-reserve-rows" aria-hidden="true"></div> }
       </section>
 
-      <p class="jc-actions-row"><a mat-stroked-button [routerLink]="['timeline'] | jcLink" [queryParams]="ctx.keep({ service: id() })" data-testid="service-timeline">Timeline</a></p>
+      <p class="jc-actions-row"><a juiceButton [routerLink]="['timeline'] | jcLink" [queryParams]="ctx.keep({ service: id() })" data-testid="service-timeline">Timeline</a></p>
       <juice-tabs label="Service" [selected]="current()" (selectedChange)="openTab($event)">
         <juice-tab value="overview" label="Overview">
           @if (current() === 'overview') {
@@ -125,7 +122,7 @@ const TABS = ['overview', 'operations', 'dependencies', 'traces', 'logs', 'metri
 
         <juice-tab value="operations" label="Operations">
           @if (current() === 'operations') {
-            @if (operations.isLoading()) { <mat-progress-bar class="jc-loading-bar" mode="indeterminate" /> }
+            @if (operations.isLoading()) { <juice-progress class="jc-loading-bar" label="Loading" /> }
             <table juiceTable class="jc-table">
               <thead><tr><th>Operation</th><th>Kind</th><th juiceNum>Requests</th><th juiceNum title="Average over the selected time range. The chart shows each moment, so a burst reads higher there.">Avg/s</th><th juiceNum>Errors</th><th juiceNum>p50</th><th juiceNum>p95</th><th juiceNum>p99</th><th>Last seen</th><th><span class="jc-sr-only">Links</span></th></tr></thead>
               <tbody>

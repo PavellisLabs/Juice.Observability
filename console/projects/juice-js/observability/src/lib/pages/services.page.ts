@@ -1,9 +1,8 @@
 import { LinkPipe } from '../core/options';
-import { JuiceTable } from '@juice-js/ui';
+import { JuiceProgress, JuiceTable } from '@juice-js/ui';
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { apiResource } from '../shared/resource';
 import { MatPaginatorModule } from '@angular/material/paginator';
-import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { RouterLink } from '@angular/router';
 import { forkJoin, map } from 'rxjs';
 import { LoadError } from '../shared/load-error';
@@ -23,7 +22,7 @@ const SEVERITY: HealthState[] = ['Critical', 'Unhealthy', 'Degraded', 'Offline',
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [JuiceTable, LinkPipe, RouterLink, MatPaginatorModule, MatProgressBarModule, ContextBar, HealthBadge, TimePipe, TimeText, LoadError],
+  imports: [JuiceTable, LinkPipe, RouterLink, MatPaginatorModule, JuiceProgress, ContextBar, HealthBadge, TimePipe, TimeText, LoadError],
   template: `
     <jc-context-bar><h1>Services</h1>
       <input type="search" class="jc-page-filter" data-testid="page-filter" aria-label="Filter services" placeholder="Filter"
@@ -33,7 +32,7 @@ const SEVERITY: HealthState[] = ['Critical', 'Unhealthy', 'Degraded', 'Offline',
          [queryParams]="ctx.keep({ state: state() || null, retired: showRetired() ? null : 'true' })"
          title="Discovery retires a service after Discovery:ServiceRetireAfter without telemetry (14 days by default)">{{ showRetired() ? 'Hide retired' : 'Show retired' }}</a>
     </jc-context-bar>
-    @if (data.isLoading()) { <mat-progress-bar class="jc-loading-bar" mode="indeterminate" /> }
+    @if (data.isLoading()) { <juice-progress class="jc-loading-bar" label="Loading" /> }
     @if (data.error()) { <jc-load-error what="services" [detail]="error()" (retry)="data.reload()" /> }
     @if (capped()) { <p class="jc-notice">Showing the first 5,000 only. Narrow the list with the filter field or a state.</p> }
     <table juiceTable class="jc-table">

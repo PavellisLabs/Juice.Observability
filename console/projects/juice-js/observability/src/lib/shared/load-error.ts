@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
-import { MatButtonModule } from '@angular/material/button';
+import { JuiceButton } from '@juice-js/ui';
 
 /**
  * What a panel or list shows when its read failed, in place of its rows and its empty sentence: "Couldn't load
@@ -9,11 +9,11 @@ import { MatButtonModule } from '@angular/material/button';
 @Component({
   selector: 'jc-load-error',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MatButtonModule],
+  imports: [JuiceButton],
   template: `
     <div class="jc-load-error" role="alert" data-testid="load-error">
       <p class="jc-error"><strong>Couldn't load {{ what() }}.</strong>@if (detail()) { <span> {{ detail() }}</span> }</p>
-      <button mat-stroked-button type="button" data-testid="load-error-retry" (click)="retry.emit()">Retry</button>
+      <button juiceButton type="button" data-testid="load-error-retry" (click)="retry.emit()">Retry</button>
     </div>`,
 })
 export class LoadError {
