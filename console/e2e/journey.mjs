@@ -82,9 +82,9 @@ await step('resource-usage', async () => {
   await page.waitForURL(/usage=on/);
   await page.waitForSelector('.jc-trace-usage >> text=payments-2');
   await page.reload();
-  for (const title of ['CPU', 'Memory', 'GC pause', 'Thread pool queue']) await page.waitForSelector(`.jc-trace-usage .jc-chart-title:text-is("${title}")`);
-  // A chart reads as empty until its series loads.
-  await page.waitForFunction(() => !document.querySelector('.jc-trace-usage .jc-chart-empty'), null, { timeout: 20000 });
+  for (const title of ['CPU', 'Memory', 'GC pause', 'Thread pool queue']) await page.waitForSelector(`.jc-trace-usage jc-chart figcaption:text-is("${title}")`);
+  // A chart's plot stays hidden until its series loads (the frame shows loading or empty over it).
+  await page.waitForFunction(() => !document.querySelector('.jc-trace-usage .juice-chart__plot--hidden'), null, { timeout: 20000 });
   await page.click('button:has-text("Resource usage")');
   await page.waitForURL(u => !u.toString().includes('usage=on'));
   await page.click('.jc-wf-row.jc-wf-error >> text=POST /charge');
