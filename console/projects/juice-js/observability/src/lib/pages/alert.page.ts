@@ -30,7 +30,7 @@ import { EvidenceSections } from '../shared/evidence-sections';
   template: `
     <jc-context-bar>
       <a [routerLink]="['alerts'] | jcLink" [queryParams]="ctx.keep()" class="jc-crumb">Alerts</a><span class="jc-crumb-sep">›</span>
-      <h1>{{ detail.value()?.alert?.rule ?? '…' }}</h1>
+      <h1 data-testid="alert-title">{{ rule()?.name ?? detail.value()?.alert?.rule ?? '…' }}</h1>
     </jc-context-bar>
     @if (detail.isLoading()) { <mat-progress-bar class="jc-loading-bar" mode="indeterminate" /> }
     @if (detail.error()) { <jc-load-error what="the alert" [detail]="error()" (retry)="detail.reload()" /> }
@@ -39,6 +39,7 @@ import { EvidenceSections } from '../shared/evidence-sections';
         <jc-severity [severity]="d.alert.severity" />
         <strong>{{ d.alert.state }}</strong>
         <span [attr.title]="d.alert.subjectKey">{{ d.alert.subjectKey | jcSubject }}</span>
+        @if (rule(); as r) { <span class="jc-muted">Rule: <a class="jc-text-link" data-testid="alert-rule" [routerLink]="['rules'] | jcLink" [queryParams]="ctx.keep({ rule: r.key })">{{ r.name }}</a></span> }
         @if (d.explanation; as e) {
           <p data-testid="alert-why">{{ e.why }}</p>
           <p class="jc-muted" data-testid="alert-resolves">{{ e.resolves }}</p>
@@ -161,6 +162,9 @@ export class AlertPage {
 
   protected readonly detail = apiResource({ params: () => this.id(), stream: ({ params }) => this.api.alert(params) });
   protected readonly error = computed(() => loadErrorText(this.detail.error()));
+  /** The alert's rule, for its name; without the rules (a deleted rule, a failed read) the key stands in and there is no link. */
+  private readonly rules = apiResource({ params: () => this.id(), stream: () => this.api.rules() });
+  protected readonly rule = computed(() => this.rules.value()?.items.find(r => r.key === this.detail.value()?.alert.rule) ?? null);
   protected readonly related = apiResource({ params: () => this.id(), stream: ({ params }) => this.api.relatedToAlert(params) });
   protected readonly relatedError = computed(() => loadErrorText(this.related.error()));
   protected readonly notifications = apiResource({ params: () => this.id(), stream: ({ params }) => this.api.alertNotifications(params) });

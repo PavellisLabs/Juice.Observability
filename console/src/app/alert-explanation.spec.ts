@@ -58,3 +58,36 @@ describe('the rules page shows each rule\'s condition', () => {
     expect(text(f.nativeElement, 'rule-condition-r1')).toBe('a service failed N of M requests, above 5 %, for 2 min.');
   });
 });
+
+describe('the alert page names its rule', () => {
+  const rule = { key: 'service-error-rate', name: 'Service error rate', template: 'ErrorRate', severity: 'Warning', enabled: true, managedBy: 'config', etag: 'e', definition: {} };
+  const open = async (rules: unknown[]) => {
+    providers({ alert: () => of(detail({})), rules: () => of({ items: rules, nextCursor: null }), alertNotifications: () => of({ correlationKey: 'alert:a1', silences: [], incidents: [] }) });
+    const f = TestBed.createComponent(AlertPage);
+    f.componentRef.setInput('id', 'a1');
+    await settle(f);
+    return f.nativeElement as HTMLElement;
+  };
+
+  it('titles the page with the rule name and links to the rule', async () => {
+    const page = await open([rule]);
+    expect(text(page, 'alert-title')).toBe('Service error rate');
+    const link = page.querySelector<HTMLAnchorElement>('[data-testid="alert-rule"]')!;
+    expect(link.textContent).toBe('Service error rate');
+    expect(link.getAttribute('href')).toContain('rule=service-error-rate');
+  });
+
+  it('keeps the key as the title, without a link, when the rule is gone', async () => {
+    const page = await open([]);
+    expect(text(page, 'alert-title')).toBe('service-error-rate');
+    expect(page.querySelector('[data-testid="alert-rule"]')).toBeNull();
+  });
+
+  it('opens the rule on the rules page when its key is in the address', async () => {
+    providers({ rules: () => of({ items: [rule], nextCursor: null }), allAlerts: () => of({ items: [], nextCursor: null }), signalPacks: () => of([]) });
+    const f = TestBed.createComponent(RulesPage);
+    f.componentRef.setInput('rule', 'service-error-rate');
+    await settle(f);
+    expect(f.nativeElement.querySelector('jc-rule-editor')).not.toBeNull();
+  });
+});

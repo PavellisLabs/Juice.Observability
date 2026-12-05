@@ -1,5 +1,5 @@
 // UX2 slice R (alerts, incidents, silences, rules) through the browser, at 1440 and 390 px, as a viewer (victor), an operator (erin) and an admin (alice), in light and dark.
-//   1. alert-evidence: the Alert page's Evidence has no camelCase label and no unformatted float, History has its four headers, no "(+n)" is left in the related reasons,
+//   1. alert-evidence: the Alert page is titled with its rule's name and links to the rule; its Evidence has no camelCase label and no unformatted float, History has its four headers, no "(+n)" is left in the related reasons,
 //      and the page has its second slot outlet right after "Around this alert".
 //   2. status-colours: a severity badge is the same colour on Alerts, Alert, Incident, Incidents and Rules (per tone), and Rules shows the template by name.
 //   3. incident-buttons: an incident in each state shows exactly one flat button, the verbs, and "Unassigned" once; a viewer sees the moves disabled and makes no write.
@@ -102,6 +102,11 @@ try {
         await erin.getByTestId('alert-evidence').waitFor({ timeout: 20000 });
         await erin.getByTestId('alert-related').waitFor({ timeout: 20000 });
         await setTheme(erin, dark);
+        const ruleOfAlert = allRules.find(r => r.key === alert.rule);
+        if (ruleOfAlert) {
+          expect((await text(erin, '[data-testid=alert-title]')) === ruleOfAlert.name, 'the alert page is titled with the rule name');
+          expect((await erin.getByTestId('alert-rule').getAttribute('href'))?.includes('rule=' + encodeURIComponent(ruleOfAlert.key)), 'the rule name links to the rule');
+        }
         const labels = await erin.locator('[data-testid=alert-evidence] th').allInnerTexts();
         expect(labels.length > 0, 'the evidence has rows');
         const camel = labels.filter(l => /[a-z][A-Z]/.test(l));
