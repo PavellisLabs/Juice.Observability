@@ -8,9 +8,10 @@ ref=${1:-}
 [[ -n "$ref" ]] || { echo "usage: check-attestations.sh <image reference>" >&2; exit 2; }
 sbom=$(docker buildx imagetools inspect "$ref" --format '{{ json .SBOM }}') || { echo "can't inspect $ref" >&2; exit 1; }
 prov=$(docker buildx imagetools inspect "$ref" --format '{{ json .Provenance }}') || { echo "can't inspect $ref" >&2; exit 1; }
-SBOM="$sbom" PROV="$prov" node -e '
-const parse = (name, s) => { try { return JSON.parse(s); } catch { console.error(`${name}: not JSON`); process.exit(1); } };
-const sbom = parse("SBOM", process.env.SBOM), prov = parse("provenance", process.env.PROV);
+# On stdin, not in the environment: a real SBOM is larger than one environment string may be (Linux: 128 KiB, "Argument list too long").
+printf '{"sbom":%s,"prov":%s}' "$sbom" "$prov" | node -e '
+const input = (() => { try { return JSON.parse(require("fs").readFileSync(0, "utf8")); } catch { console.error("SBOM or provenance: not JSON"); process.exit(1); } })();
+const sbom = input.sbom, prov = input.prov;
 const entries = o => (o && typeof o === "object" ? (o.SPDX || o.SLSA ? [o] : Object.values(o)) : []);
 const spdx = entries(sbom).map(e => e?.SPDX).filter(Boolean);
 if (!spdx.some(d => /^SPDX-/.test(d.spdxVersion ?? "") && (d.packages ?? []).length > 0)) { console.error("no SPDX SBOM with packages is attached"); process.exit(1); }
