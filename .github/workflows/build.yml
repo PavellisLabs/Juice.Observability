@@ -210,6 +210,8 @@ jobs:
       - run: npm ci
       - run: npm run build:lib
       - run: npm run build
+      # The Console unit specs (Vitest): a spec two merged PRs broke between them failed nowhere until 5 Dec.
+      - run: npm test -- --watch=false
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: npm-package
