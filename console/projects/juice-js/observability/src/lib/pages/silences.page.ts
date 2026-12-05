@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, computed, effect, inject, input, signal, untracked } from '@angular/core';
-import { JuiceCard } from '@juice-js/ui';
+import { JuiceTable, JuiceCard } from '@juice-js/ui';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCheckboxModule } from '@angular/material/checkbox';
@@ -28,7 +28,7 @@ import { ContextBar } from '../shared/ui';
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [JuiceCard, TimePipe, FormsModule, MatButtonModule, MatCheckboxModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, MatRadioModule, MatSelectModule, ContextBar, FieldError, LoadError,
+  imports: [JuiceTable, JuiceCard, TimePipe, FormsModule, MatButtonModule, MatCheckboxModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, MatRadioModule, MatSelectModule, ContextBar, FieldError, LoadError,
     InlineConfirm, NeedsRole],
   template: `
     <jc-context-bar>
@@ -83,7 +83,7 @@ import { ContextBar } from '../shared/ui';
     </section>
     }
 
-    <table class="jc-table" data-testid="silences">
+    <table juiceTable class="jc-table" data-testid="silences">
       <thead><tr><th>Why</th><th>Holds</th><th>When</th><th>Holding</th><th>By</th><th><span class="jc-sr-only">Actions</span></th></tr></thead>
       <tbody>
         @for (s of silences.value()?.items ?? []; track s.id) {

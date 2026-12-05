@@ -1,5 +1,5 @@
 import { LinkPipe, ObservabilityLinks } from '../core/options';
-import { JuiceCard } from '@juice-js/ui';
+import { JuiceTable, JuiceCard } from '@juice-js/ui';
 import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, effect, inject, input, signal } from '@angular/core';
 import { apiResource } from '../shared/resource';
 import { MatButtonModule } from '@angular/material/button';
@@ -75,7 +75,7 @@ export function deepestFailed(spans: Span[]): Span | null {
   changeDetection: ChangeDetectionStrategy.OnPush,
   // Fills the window; the waterfall and the span scroll on their own (styles.scss).
   host: { class: 'jc-fill-page' },
-  imports: [JuiceCard, LinkPipe, RouterLink, TimeText, MatButtonModule, MatIconModule, MatProgressBarModule, ContextBar, KeyValueTable, LogTable, LogBody, DurationPipe, InstanceMetric, LoadError],
+  imports: [JuiceTable, JuiceCard, LinkPipe, RouterLink, TimeText, MatButtonModule, MatIconModule, MatProgressBarModule, ContextBar, KeyValueTable, LogTable, LogBody, DurationPipe, InstanceMetric, LoadError],
   template: `
     <jc-context-bar>
       <a [routerLink]="['traces'] | jcLink" [queryParams]="ctx.keep()" class="jc-crumb">Traces</a>
@@ -114,7 +114,7 @@ export function deepestFailed(spans: Span[]): Span | null {
             @if (logRows().length === 0) {
               <p class="jc-muted" data-testid="trace-logs-empty">No logs carry this trace's id. The service may not log inside its spans, or its logs aren't exported.</p>
             } @else {
-              <table class="jc-table jc-logs">
+              <table juiceTable class="jc-table jc-logs">
                 <thead><tr><th>Time</th><th>Service</th><th>Severity</th><th>Span</th><th>Message</th></tr></thead>
                 <tbody>
                   @for (r of logView(); track $index) {
