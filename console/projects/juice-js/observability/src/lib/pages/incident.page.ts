@@ -1,4 +1,5 @@
 import { LinkPipe } from '../core/options';
+import { JuiceCard } from '@juice-js/ui';
 import { ChangeDetectionStrategy, Component, Injector, computed, inject, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
@@ -35,7 +36,7 @@ const MOVES: Record<string, string[]> = {
 /** One incident: its state and the moves from it, its alerts, and who did what. Resolving it changes no alert, and says so if some are still open. */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [LinkPipe, RouterLink, TimePipe, SubjectPipe, PlainTextPipe, FormsModule, MatButtonModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, MatSelectModule, ContextBar, ModuleSlots,
+  imports: [JuiceCard, LinkPipe, RouterLink, TimePipe, SubjectPipe, PlainTextPipe, FormsModule, MatButtonModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, MatSelectModule, ContextBar, ModuleSlots,
     LoadError, InlineConfirm, NeedsRole, SeverityBadge],
   template: `
     <jc-context-bar>
@@ -53,7 +54,7 @@ const MOVES: Record<string, string[]> = {
       @if (d.incident.state !== 'Resolved' && d.openAlerts > 0) {
         <p class="jc-notice" data-testid="incident-open-alerts">{{ d.openAlerts }} of its alerts {{ d.openAlerts === 1 ? 'is' : 'are' }} still open. Resolving the incident won't change them.</p>
       }
-      <section class="jc-card" data-testid="incident-assignee">
+      <section juiceCard class="jc-card" data-testid="incident-assignee">
         <h2>Assignee</h2>
         <p data-testid="incident-assignee-name"><strong>{{ assigned(d).incident?.assignee?.name ?? 'Unassigned' }}</strong>
           @if (assigned(d).incident?.assignedAt; as at) { <span class="jc-muted"> since {{ at | jcTime }}</span> }</p>
@@ -71,7 +72,7 @@ const MOVES: Record<string, string[]> = {
           </form>
         }
       </section>
-      <section class="jc-card">
+      <section juiceCard class="jc-card">
         <h2>Move or note</h2>
         <form class="jc-form" (ngSubmit)="note()">
           <mat-form-field subscriptSizing="dynamic" class="jc-field-wide"><mat-label>Comment or note</mat-label><input matInput name="text" data-testid="incident-text" [(ngModel)]="text" maxlength="2000"></mat-form-field>
@@ -90,7 +91,7 @@ const MOVES: Record<string, string[]> = {
           @if (actionError()) { <span class="jc-error" data-testid="incident-action-error">{{ actionError() }}</span> }
         </form>
       </section>
-      <section class="jc-card" data-testid="incident-alerts">
+      <section juiceCard class="jc-card" data-testid="incident-alerts">
         <h2>Alerts</h2>
         <table class="jc-table"><tbody>
           @for (a of d.alerts; track a.id) {
@@ -106,7 +107,7 @@ const MOVES: Record<string, string[]> = {
         </tbody></table>
       </section>
       <jc-module-slots kind="incident" [subjectId]="id()" />
-      <section class="jc-card" data-testid="incident-events">
+      <section juiceCard class="jc-card" data-testid="incident-events">
         <h2>What happened</h2>
         <table class="jc-table"><tbody>
           @for (e of d.events; track $index) {

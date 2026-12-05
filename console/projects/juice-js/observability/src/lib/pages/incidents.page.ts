@@ -1,4 +1,5 @@
 import { LinkPipe } from '../core/options';
+import { JuiceCard } from '@juice-js/ui';
 import { ChangeDetectionStrategy, Component, ElementRef, OnInit, computed, inject, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
@@ -25,7 +26,7 @@ import { ContextBar } from '../shared/ui';
 /** Operational work grouped across alerts: what's being handled, by state, and starting a new one, usually from an alert. */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [LinkPipe, RouterLink, TimePipe, PlainTextPipe, FormsModule, MatButtonModule, MatCheckboxModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, MatSelectModule, ContextBar, FieldError, LoadError, NeedsRole, SeverityBadge],
+  imports: [JuiceCard, LinkPipe, RouterLink, TimePipe, PlainTextPipe, FormsModule, MatButtonModule, MatCheckboxModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, MatSelectModule, ContextBar, FieldError, LoadError, NeedsRole, SeverityBadge],
   template: `
     <jc-context-bar>
       <h1>Incidents</h1>
@@ -39,7 +40,7 @@ import { ContextBar } from '../shared/ui';
     </jc-context-bar>
     @if (incidents.isLoading()) { <mat-progress-bar class="jc-loading-bar" mode="indeterminate" /> }
     @if (incidents.error()) { <jc-load-error what="incidents" [detail]="error()" (retry)="incidents.reload()" /> }
-    <section class="jc-card">
+    <section juiceCard class="jc-card">
       <h2>New incident</h2>
       <form class="jc-form" data-testid="incident-form" (ngSubmit)="create()" novalidate>
         <div class="jc-field jc-field-wide"><mat-form-field subscriptSizing="dynamic" class="jc-field-wide"><mat-label>Title</mat-label><input matInput name="titleField" data-field="title" data-testid="incident-title" [(ngModel)]="titleField" (ngModelChange)="marks.clear('title')" maxlength="200" required [attr.aria-invalid]="marks.bad('title')" [attr.aria-describedby]="marks.describedBy('title')"></mat-form-field><jc-field-error field="title" [messages]="marks.msgs('title')" /></div>

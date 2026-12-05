@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, ChangeDetectorRef, Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, inject, input, output, signal, viewChild } from '@angular/core';
+import { JuiceCard } from '@juice-js/ui';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
@@ -124,10 +125,10 @@ function stepText(step: string): string {
 @Component({
   selector: 'jc-rule-editor',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, MatButtonModule, MatCheckboxModule, MatFormFieldModule, MatInputModule, MatSelectModule, FieldError, TimePipe, DurationInput, InlineConfirm],
+  imports: [JuiceCard, FormsModule, MatButtonModule, MatCheckboxModule, MatFormFieldModule, MatInputModule, MatSelectModule, FieldError, TimePipe, DurationInput, InlineConfirm],
   host: { '(keydown.escape)': 'escape($event)' },
   template: `
-    <section class="jc-card" data-testid="rule-form">
+    <section juiceCard class="jc-card" data-testid="rule-form">
       <h2>{{ title() }}</h2>
       @if (lock(); as why) {
         <p class="jc-muted" role="note" data-testid="rule-readonly">{{ why === 'config' ? 'From the rules file. Change it there.' : 'Made by the platform for a module. It changes with that module.' }}</p>

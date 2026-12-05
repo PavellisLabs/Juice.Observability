@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, input, output, signal } from '@angular/core';
+import { JuiceCard } from '@juice-js/ui';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCheckboxModule } from '@angular/material/checkbox';
@@ -132,9 +133,9 @@ function placeKey(path: string, plugin: IntegrationPluginDto): string | null {
 @Component({
   selector: 'jc-integration-form',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, MatButtonModule, MatCheckboxModule, MatFormFieldModule, MatInputModule, FieldError],
+  imports: [JuiceCard, FormsModule, MatButtonModule, MatCheckboxModule, MatFormFieldModule, MatInputModule, FieldError],
   template: `
-    <form class="jc-form jc-card" data-testid="integration-form" (ngSubmit)="save()" novalidate>
+    <form juiceCard class="jc-form jc-card" data-testid="integration-form" (ngSubmit)="save()" novalidate>
       <h2>{{ instance() ? 'Edit ' + instance()!.name : 'New ' + cap(plugin().displayName) + ' instance' }}</h2>
       <mat-form-field subscriptSizing="dynamic" class="jc-field-wide">
         <mat-label>Name</mat-label>

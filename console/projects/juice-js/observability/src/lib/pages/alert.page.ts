@@ -1,4 +1,6 @@
 import { LinkPipe, ObservabilityLinks } from '../core/options';
+import { JuiceGrid } from '@juice-js/layout';
+import { JuiceCard } from '@juice-js/ui';
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { apiResource } from '../shared/resource';
 import { FormsModule } from '@angular/forms';
@@ -25,7 +27,7 @@ import { EvidenceSections } from '../shared/evidence-sections';
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [LinkPipe, RouterLink, SubjectPipe, PlainTextPipe, ReasonTextPipe, FormsModule, MatButtonModule, MatFormFieldModule, MatInputModule, MatProgressBarModule,
+  imports: [JuiceGrid, JuiceCard, LinkPipe, RouterLink, SubjectPipe, PlainTextPipe, ReasonTextPipe, FormsModule, MatButtonModule, MatFormFieldModule, MatInputModule, MatProgressBarModule,
     ContextBar, HealthBadge, SeverityBadge, TimePipe, TimeText, ReasonPipe, ModuleSlots, EvidenceSections, LoadError, NeedsRole],
   template: `
     <jc-context-bar>
@@ -77,22 +79,22 @@ import { EvidenceSections } from '../shared/evidence-sections';
           <p>In incident <a class="jc-text-link" [routerLink]="['incidents', i.id] | jcLink" [queryParams]="ctx.keep()">{{ i.title }}</a> ({{ i.state }})</p>
         }
       }
-      <div class="jc-grid-2">
-        <section class="jc-card" data-testid="alert-evidence"><h2>Evidence</h2>
+      <juice-grid min="22.5rem">
+        <section juiceCard class="jc-card" data-testid="alert-evidence"><h2>Evidence</h2>
           @if (evidence(d.evidence); as rows) {
             @if (rows.length) { <table class="jc-kv"><tbody>@for (e of rows; track e.key) { <tr [attr.title]="e.key"><th>{{ e.label }}</th><td>{{ e.value }}</td></tr> }</tbody></table> }
             @else { <p class="jc-muted">None</p> }
           }
         </section>
-        <section class="jc-card">
+        <section juiceCard class="jc-card">
           <h2>Subject health</h2>
           @for (h of d.subjectHealth; track h.subjectId + h.environment) {
             <p><jc-health [state]="h.state" [stale]="h.stale" /> {{ h.environment }}</p>
             <ul class="jc-reasons">@for (r of h.reasons; track r) { <li>{{ r | reason }}</li> }</ul>
           } @empty { <p class="jc-muted">No health for this subject.</p> }
         </section>
-      </div>
-      <section class="jc-card" data-testid="alert-related">
+      </juice-grid>
+      <section juiceCard class="jc-card" data-testid="alert-related">
         <h2>Around this alert</h2>
         @if (related.value(); as r) {
           <p class="jc-notice" data-testid="alert-related-note">{{ r.note }}</p>
@@ -114,7 +116,7 @@ import { EvidenceSections } from '../shared/evidence-sections';
         @if (related.error()) { <jc-load-error what="what happened around this alert" [detail]="relatedError()" (retry)="related.reload()" /> }
       </section>
       <jc-module-slots kind="alert" placement="related" [subjectId]="id()" />
-      <section class="jc-card" data-testid="alert-notifications">
+      <section juiceCard class="jc-card" data-testid="alert-notifications">
         <h2>Notifications</h2>
         @if (notifications.value(); as n) {
           @if (correlation(n.correlationKey); as link) {
@@ -124,7 +126,7 @@ import { EvidenceSections } from '../shared/evidence-sections';
         }
         @if (notifications.error()) { <jc-load-error what="the alert's notifications" [detail]="notificationsError()" (retry)="notifications.reload()" /> }
       </section>
-      <section class="jc-card">
+      <section juiceCard class="jc-card">
         <h2>History</h2>
         <table class="jc-table" data-testid="alert-history">
           <thead><tr><th>When</th><th>Change</th><th>Reason</th><th>Value</th></tr></thead>
@@ -134,7 +136,7 @@ import { EvidenceSections } from '../shared/evidence-sections';
           }
         </tbody></table>
       </section>
-      <section class="jc-card">
+      <section juiceCard class="jc-card">
         <h2>Acknowledgement</h2>
         @if (d.alert.acknowledgedAt) {
           <p>By <strong>{{ d.alert.acknowledgedBy }}</strong> <jc-time [at]="d.alert.acknowledgedAt" mode="relative" />@if (d.acknowledgeComment) {: “{{ d.acknowledgeComment }}”}</p>
