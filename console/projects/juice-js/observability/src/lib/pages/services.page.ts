@@ -1,8 +1,7 @@
 import { LinkPipe } from '../core/options';
-import { JuiceProgress, JuiceTable } from '@juice-js/ui';
+import { JuicePaginator, JuiceProgress, JuiceTable } from '@juice-js/ui';
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { apiResource } from '../shared/resource';
-import { MatPaginatorModule } from '@angular/material/paginator';
 import { RouterLink } from '@angular/router';
 import { forkJoin, map } from 'rxjs';
 import { LoadError } from '../shared/load-error';
@@ -22,7 +21,7 @@ const SEVERITY: HealthState[] = ['Critical', 'Unhealthy', 'Degraded', 'Offline',
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [JuiceTable, LinkPipe, RouterLink, MatPaginatorModule, JuiceProgress, ContextBar, HealthBadge, TimePipe, TimeText, LoadError],
+  imports: [JuiceTable, LinkPipe, RouterLink, JuicePaginator, JuiceProgress, ContextBar, HealthBadge, TimePipe, TimeText, LoadError],
   template: `
     <jc-context-bar><h1>Services</h1>
       <input type="search" class="jc-page-filter" data-testid="page-filter" aria-label="Filter services" placeholder="Filter"
@@ -55,8 +54,8 @@ const SEVERITY: HealthState[] = ['Critical', 'Unhealthy', 'Degraded', 'Offline',
       </tbody>
     </table>
     @if (pages.needed()) {
-      <mat-paginator [length]="rows().length" [pageSize]="pages.size()" [pageIndex]="pages.index()" [pageSizeOptions]="pages.sizes"
-                     (page)="pages.change($event)" aria-label="Pages" />
+      <juice-paginator [label]="'Services pages'" [length]="rows().length" [pageSize]="pages.size()" [pageIndex]="pages.index()"
+                       [pageSizeOptions]="pages.sizes" (page)="pages.change($event)" />
     }`,
 })
 export class ServicesPage {

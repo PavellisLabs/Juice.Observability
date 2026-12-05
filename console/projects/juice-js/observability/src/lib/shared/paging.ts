@@ -1,7 +1,7 @@
 import { DestroyRef, Signal, computed, inject, linkedSignal, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { apiResource } from './resource';
-import { PageEvent } from '@angular/material/paginator';
+import type { JuicePageEvent } from '@juice-js/ui';
 import { Observable, map } from 'rxjs';
 import { Query } from '../core/api.service';
 
@@ -59,6 +59,6 @@ export function screenPages<T>(rows: Signal<T[]>, sizes = [50, 100, 200]) {
     visible: computed(() => rows().slice(index() * size(), (index() + 1) * size())),
     /** More rows than one page: show the paginator. */
     needed: computed(() => rows().length > sizes[0]),
-    change(event: PageEvent) { size.set(event.pageSize); index.set(event.pageIndex); },
+    change(event: JuicePageEvent) { size.set(event.pageSize); index.set(event.pageIndex); },
   };
 }
