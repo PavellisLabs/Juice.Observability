@@ -2,6 +2,8 @@
 # stack's ports, the drill's project and worktree, JSON answers, the viewer's token. Sourced after the drill sets root, tree and log.
 
 failures=()
+# The API the upgrade drill talks to: DRILL_API_PORT (default 5180) moves it and every other published port (upgrade-drill.sh).
+drill_api=http://localhost:${DRILL_API_PORT:-5180}
 say() { echo "$(date -u +%H:%M:%S) $*" | tee -a "$log"; }
 # check "<what>" '<test>': the test is evaluated; a failure is recorded, and the drill exits 1 at its end.
 check() { if eval "$2"; then say "ok: $1"; else say "FAILED: $1"; failures+=("$1"); fi; }
@@ -67,7 +69,7 @@ viewer_token() {
     -d username=victor --data-urlencode "password=$1" | json 'r => r.access_token'
 }
 tenant_id() {
-  curl -s -H "Authorization: Bearer $1" http://localhost:5180/api/v1/tenants | KEY=$2 json 'p => p.items.find(t => t.key === process.env.KEY)?.id'
+  curl -s -H "Authorization: Bearer $1" "$drill_api/api/v1/tenants" | KEY=$2 json 'p => p.items.find(t => t.key === process.env.KEY)?.id'
 }
 # How many items an API page holds (0 when it isn't one).
 page_items() { local n; n=$(json 'p => p.items.length'); echo "${n:-0}"; }
@@ -118,7 +120,7 @@ table_sums() {
 # run_seed_hook <script> <admin token> <tenant id>: the SEED_HOOK, with the stack's address and credentials in its environment (see upgrade-drill.sh).
 # Its exit code is the result; the drill stops before the upgrade when it is not 0.
 run_seed_hook() {
-  DRILL_API_URL=http://localhost:5180 DRILL_TOKEN="$2" DRILL_TENANT_ID="$3" DRILL_PSQL="${out:-.}/psql.sh" DRILL_FROM="${from:-}" \
+  DRILL_API_URL=$drill_api DRILL_TOKEN="$2" DRILL_TENANT_ID="$3" DRILL_PSQL="${out:-.}/psql.sh" DRILL_FROM="${from:-}" \
     DRILL_DIR="${tree:-.}/deploy/local" DRILL_OUT="${out:-.}" bash "$1" >> "$log" 2>&1
 }
 
