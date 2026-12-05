@@ -43,8 +43,8 @@ namespace Juice.Observability.Tests.Integrations.Outbound
 
             var pass = host.OnePassAsync();
             await WaitUntilAsync(async () => (await host.GetAsync(id)).RunToken is not null);
-            // The row as the admin's PUT leaves it (a new list, a new version), changed while the run holds the old, empty list. The plugin is not told.
-            await host.UpdateAsync(id, i => { i.Destinations = """[{"host":"api.example.com","port":443,"internal":false,"allowHttp":false}]"""; i.Version++; });
+            // The row as the admin's PUT leaves it (a new list, a new version, the claim cleared), changed while the run holds the old, empty list. The plugin is not told.
+            await host.UpdateAsync(id, i => { i.Destinations = """[{"host":"api.example.com","port":443,"internal":false,"allowHttp":false}]"""; i.Version++; i.RunToken = null; });
             await pass;
 
             // The run finished, and its outcome and checkpoints were not written: it ran against a list that is gone.

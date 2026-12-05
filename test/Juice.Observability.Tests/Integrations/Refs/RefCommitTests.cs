@@ -209,9 +209,9 @@ namespace Juice.Observability.Tests.Integrations.Refs
             await host.OnePassAsync();
             await host.State.WhenRunsDoneAsync();
 
+            // No partial rows; the outcome that could not be stored is recorded as Failed (#129).
             var run = await host.GetAsync(instance);
-            Assert.Null(run.LastOutcome);
-            Assert.Null(run.LastRunAt);
+            Assert.Equal(("Failed", "Internal", null), (run.LastOutcome, run.LastFailure, run.RunToken));
             Assert.Empty(await host.CheckpointsAsync(instance));
             Assert.Empty(await host.RefsAsync(instance));
             Assert.Empty(await host.MappingsAsync());
