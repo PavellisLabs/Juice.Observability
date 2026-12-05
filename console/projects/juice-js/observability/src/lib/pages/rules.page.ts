@@ -1,5 +1,5 @@
 import { LinkPipe } from '../core/options';
-import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
@@ -102,6 +102,9 @@ export class RulesPage {
   private get generation() { return this.epoch(); }
   /** The control the form was opened from, so closing it puts focus back there. */
   private openedFrom = 'rule-new';
+  /** A rule key in the address (an alert's link): that rule opens once its list is in. */
+  readonly rule = input<string>();
+  private linked = '';
   /** The form that is open, if any: a new rule or one of the list's. `id` is new for each opening, so the form starts from scratch every time. */
   protected readonly open = signal<{ id: number; rule: Rule | null } | null>(null);
   private opened = 0;
@@ -139,6 +142,11 @@ export class RulesPage {
   });
 
   constructor() {
+    effect(() => {
+      const key = this.rule();
+      const rule = this.data.value()?.rules.find(r => r.key === key);
+      if (rule && key !== this.linked) untracked(() => { this.linked = key!; this.edit(rule); });
+    });
     this.readCatalog();
     this.destroyRef.onDestroy(() => this.catalogRead?.unsubscribe());
     // A different tenant starts afresh: nothing drafted, previewed or refused for the last one stays on screen, and none of its rows until the new list is in.
