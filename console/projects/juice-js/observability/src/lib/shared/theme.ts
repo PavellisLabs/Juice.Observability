@@ -1,5 +1,5 @@
 /**
- * The app's colours, as `observability.colors($theme)` wrote them in `--jc-*` custom properties, for what CSS cannot
+ * The app's colours, from the `--jc-*` custom properties, for what CSS cannot
  * colour itself: the charts (ECharts) and the dependency graph (Cytoscape) draw on their own.
  */
 export function themeColor(name: string, element: Element = document.body): string {

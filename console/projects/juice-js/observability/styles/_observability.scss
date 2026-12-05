@@ -1,138 +1,21 @@
-// Juice Observability page styles. `@use` the module once, in the app's global styles, and the pages are styled:
+// Juice Observability page styles. `@use` the module once, in the app's global styles, after `@use '@juice-js/layout'`:
 //
-//   @use '@juice-js/observability';                            // layout, and a default light and dark (.dark) theme
-//   :root { @include observability.colors($light-theme); }    // optional: colours from the app's own theme
-//   .dark { @include observability.colors($dark-theme); }     // again under the app's own dark-mode selector
+//   @use '@juice-js/layout';
+//   @use '@juice-js/observability';
 //
-// colors() writes the --jc-* custom properties the pages (and their charts and graph) read. Every value comes from the
-// theme: text, background, card and divider from its background and foreground palettes; links and selection from
-// primary; errors from warn. A theme has no slot for "healthy", "degraded" or a categorical palette, so pass those in
-// $status and $series; without them they use Material's green, amber and a mix of its palettes at the theme's lightness.
-//
-// Without colors(), the pages follow juice-layout's theme: with layout.theme() (Material 3) in the app, they take its
-// --juice-* tokens (surfaces, text, accent, and the ok, warn, bad and off tones), so they show the palette the viewer
-// picked, light and dark, like the rest of the app. crit, none and the chart series keep their own colours. Without
-// layout.theme(), they use the Juice Console's teal, amber and red theme. They sit under zero-specificity :where()
-// selectors, so the app's colors() wins whatever the order.
-@use '@angular/material' as mat;
-@use 'sass:color';
-@use 'sass:list';
-@use 'sass:map';
-@use 'sass:meta';
+// The pages read --jc-* custom properties. Their colours follow layout 3's --juice-color-* tokens, so the pages take the
+// accent and the light or dark mode the viewer picked, like the rest of the app. They sit under a zero-specificity
+// :where(:root), so an app that sets a --jc-* property itself wins whatever the order.
 @use '@juice-js/layout/page-header';
 
-@function _hue($palette, $light, $dark, $is-dark) {
-  @return mat.m2-get-color-from-palette($palette, if(sass($is-dark): $dark; else: $light));
-}
-
-@function _tint($color, $surface, $amount) {
-  @return color.mix($color, $surface, $amount);
-}
-
-/// The --jc-* colour properties from an Angular Material (M2) theme. Include it inside a selector: :root for the
-/// default theme, and the app's dark-mode selector (juice-layout: .dark) for the dark one.
-/// @param $theme  the app's theme, from mat.m2-define-light-theme or mat.m2-define-dark-theme
-/// @param $status optional overrides: (ok, warn, bad, crit, off, none) — each a colour; backgrounds are tinted from them
-/// @param $series optional list of colours for services in a trace and lines in a chart
-@mixin colors($theme, $status: (), $series: null) {
-  @include _colors($theme, $status, $series, false);
-}
-
-// juice-layout's --juice-* token each --jc-* property follows by default (the rest keep the theme's value).
-$_layout-tokens: (bg: bg, surface: surface, border: border, text: text, muted: muted, accent: accent, select: select,
-  ok: ok, warn: warn, bad: bad, off: none);
-
-// A value, or with $follow the layout's token for it when the app has layout.theme(), falling back to the value.
-@function _follow($name, $value, $follow) {
-  @if $follow and map.has-key($_layout-tokens, $name) {
-    @return var(--juice-#{map.get($_layout-tokens, $name)}, #{$value});
-  }
-  @return $value;
-}
-
-// How much of the status colour a light theme's text keeps; the rest is black.
-$_fg-keep: 80%;
-// "No data" is a grey, which has to go further toward black than a colour does.
-$_fg-keep-none: 62%;
-// How much of the grey a dark theme's "no data" text keeps.
-$_fg-lift: 90%;
-
-@mixin _colors($theme, $status, $series, $follow) {
-  $config: mat.m2-get-color-config($theme);
-  $is-dark: map.get($config, is-dark);
-  $background: map.get($config, background);
-  $foreground: map.get($config, foreground);
-  $primary: map.get($config, primary);
-  $warn: map.get($config, warn);
-  $surface: map.get($background, card);
-  $tint: if(sass($is-dark): 22%; else: 14%);
-
-  $defaults: (
-    ok: _hue(mat.m2-define-palette(mat.$m2-green-palette), 800, 300, $is-dark),
-    warn: if(sass($is-dark): _hue(mat.m2-define-palette(mat.$m2-amber-palette), 300, 300, true); else: _hue(mat.m2-define-palette(mat.$m2-deep-orange-palette), 900, 900, false)),
-    bad: _hue($warn, 700, 300, $is-dark),
-    crit: _hue($warn, 900, 100, $is-dark),
-    off: map.get($foreground, secondary-text),
-    none: map.get($foreground, hint-text),
-  );
-  $status: map.merge($defaults, $status);
-
-  --jc-bg: #{_follow(bg, map.get($background, background), $follow)};
-  --jc-surface: #{_follow(surface, $surface, $follow)};
-  --jc-border: #{_follow(border, map.get($foreground, divider), $follow)};
-  --jc-text: #{_follow(text, map.get($foreground, text), $follow)};
-  --jc-muted: #{_follow(muted, map.get($foreground, secondary-text), $follow)};
-  --jc-accent: #{_follow(accent, _hue($primary, 700, 200, $is-dark), $follow)};
-  --jc-select: #{_follow(select, _tint(_hue($primary, 500, 300, $is-dark), $surface, $tint), $follow)};
-  @each $name, $value in $status {
-    @if meta.type-of($value) == color and color.alpha($value) < 1 {
-      // Foreground palette entries are translucent: flatten them on the surface so the tint below is solid.
-      $value: color.mix(color.change($value, $alpha: 1), $surface, color.alpha($value) * 100%);
-    }
-    --jc-#{$name}: #{_follow($name, $value, $follow)};
-    @if $follow {
-      // Tinted on the surface in use, which is the layout's when the app has one.
-      --jc-#{$name}-bg: color-mix(in srgb, var(--jc-#{$name}) #{$tint}, var(--jc-surface));
-    } @else {
-      --jc-#{$name}-bg: #{_tint($value, $surface, $tint)};
-    }
-    // The status colour as text on its own tint (badges): in light, mixed toward black until it reads at 4.5:1 on -bg for every palette; in dark the colour itself.
-    @if $is-dark and $name == none {
-      // "No data" is the muted grey, which reads only 4.3:1 on its own tint in dark: lightened a little.
-      --jc-#{$name}-fg: color-mix(in srgb, var(--jc-#{$name}) #{$_fg-lift}, white);
-    } @else if $is-dark {
-      --jc-#{$name}-fg: var(--jc-#{$name});
-    } @else {
-      --jc-#{$name}-fg: color-mix(in srgb, var(--jc-#{$name}) #{if($name == none, $_fg-keep-none, $_fg-keep)}, black);
-    }
-  }
-
-  $series: if(sass($series != null): $series; else: (
-    _hue(mat.m2-define-palette(mat.$m2-blue-palette), 600, 300, $is-dark),
-    _hue(mat.m2-define-palette(mat.$m2-deep-purple-palette), 400, 200, $is-dark),
-    _hue(mat.m2-define-palette(mat.$m2-teal-palette), 500, 200, $is-dark),
-    _hue(mat.m2-define-palette(mat.$m2-amber-palette), 700, 300, $is-dark),
-    _hue(mat.m2-define-palette(mat.$m2-pink-palette), 400, 200, $is-dark),
-    _hue(mat.m2-define-palette(mat.$m2-green-palette), 600, 300, $is-dark),
-    _hue(mat.m2-define-palette(mat.$m2-cyan-palette), 600, 300, $is-dark),
-    _hue(mat.m2-define-palette(mat.$m2-purple-palette), 400, 200, $is-dark),
-    _hue(mat.m2-define-palette(mat.$m2-light-green-palette), 700, 300, $is-dark),
-    _hue(mat.m2-define-palette(mat.$m2-deep-orange-palette), 500, 300, $is-dark),
-  ));
-  @for $i from 1 through list.length($series) {
-    --jc-series-#{$i}: #{list.nth($series, $i)};
-  }
-  --jc-series-count: #{list.length($series)};
-}
-
-/// The layout of the jc-* classes the pages use. No colours: they read the --jc-* properties set by colors().
+/// The layout of the jc-* classes the pages use. No colours: they read the --jc-* properties below.
 @mixin _layout() {
   .jc-muted { color: var(--jc-muted); }
   .jc-small { font-size: var(--jc-font-sm); }
   // A link inside running text is told from the text by more than its colour (WCAG 1.4.1): underlined.
   // Only inside the Console pages' own blocks, never a host's own paragraphs and lists.
   $_text: '.jc-card, .jc-notice, .jc-more, .jc-load-error, .jc-health-strip, .jc-topology, .jc-trace';
-  .jc-text-link, :is(#{$_text}) :is(p, li) a:not(.jc-chip):not([class*='mat-']) { text-decoration: underline; text-underline-offset: 2px; }
+  .jc-text-link, :is(#{$_text}) :is(p, li) a:not(.jc-chip, [juiceButton]) { text-decoration: underline; text-underline-offset: 2px; }
   .jc-mono { font-family: 'JetBrains Mono', Consolas, monospace; font-size: var(--jc-font-md); }
   .jc-nowrap { white-space: nowrap; }
   .jc-bad { color: var(--jc-bad); }
@@ -333,7 +216,7 @@ $_fg-lift: 90%;
   .jc-wf-time { position: absolute; top: 2px; font-size: var(--jc-font-xs); color: var(--jc-muted); transform: translateY(12px); }
   .jc-span-detail { position: sticky; top: 8px; max-height: calc(100vh - 140px); overflow: auto; }
   // The trace page fills the window and scrolls inside its panes (waterfall, span), never the whole page as well.
-  :is(mat-sidenav-content, .juice-shell__content) > .jc-fill-page { box-sizing: border-box; height: 100%; display: flex; flex-direction: column; overflow: hidden; }
+  .juice-shell__content > .jc-fill-page { box-sizing: border-box; height: 100%; display: flex; flex-direction: column; overflow: hidden; }
   .jc-fill-page > .jc-trace { flex: 1; min-height: 0; grid-template-rows: minmax(0, 1fr); }
   .jc-fill-page > .jc-trace-usage { flex: none; max-height: 40%; overflow: auto; margin-bottom: 12px; }
   .jc-usage-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
@@ -365,7 +248,7 @@ $_fg-lift: 90%;
   @media (max-width: 900px) {
     .jc-trace.jc-with-detail, .jc-topology { grid-template-columns: minmax(0, 1fr); }
     // Stacked panes: the page scrolls as a whole again.
-    :is(mat-sidenav-content, .juice-shell__content) > .jc-fill-page { height: auto; display: block; overflow: visible; }
+    .juice-shell__content > .jc-fill-page { height: auto; display: block; overflow: visible; }
     .jc-fill-page > .jc-trace > .jc-waterfall, .jc-fill-page > .jc-trace > .jc-span-detail { overflow: visible; }
     .jc-field-wide, juice-field.jc-field-wide { min-width: 0; }
     // In a form a wide field still wraps to a row of its own before it gets narrower than a label can be read.
@@ -377,14 +260,24 @@ $_fg-lift: 90%;
 
 @include _layout();
 
-// The Juice Console's own theme: teal, amber and red.
-$_accent: mat.m2-define-palette(mat.$m2-amber-palette);
-$_warn: mat.m2-define-palette(mat.$m2-red-palette);
+// Status: the colour, its badge background (-bg) and its text on that background (-fg). crit is a stronger bad; off and
+// none are greys. The series are the five chart colours.
+:where(:root) {
+  --jc-bg: var(--juice-color-bg);
+  --jc-surface: var(--juice-color-surface);
+  --jc-border: var(--juice-color-border);
+  --jc-text: var(--juice-color-text);
+  --jc-muted: var(--juice-color-text-muted);
+  --jc-accent: var(--juice-color-accent);
+  --jc-select: var(--juice-color-accent-subtle);
+  --jc-ok: var(--juice-color-ok); --jc-ok-bg: var(--juice-color-ok-subtle); --jc-ok-fg: var(--juice-color-ok-emphasis);
+  --jc-warn: var(--juice-color-warn); --jc-warn-bg: var(--juice-color-warn-subtle); --jc-warn-fg: var(--juice-color-warn-emphasis);
+  --jc-bad: var(--juice-color-bad); --jc-bad-bg: var(--juice-color-bad-subtle); --jc-bad-fg: var(--juice-color-bad-emphasis);
+  --jc-crit: var(--juice-color-bad-emphasis); --jc-crit-bg: var(--juice-color-bad-tint); --jc-crit-fg: var(--juice-color-bad-emphasis);
+  --jc-off: var(--juice-color-text-muted); --jc-off-bg: var(--juice-color-neutral-tint); --jc-off-fg: var(--juice-color-neutral-emphasis);
+  --jc-none: var(--juice-color-text-subtle); --jc-none-bg: var(--juice-color-surface-sunken); --jc-none-fg: var(--juice-color-text-muted);
+  @for $i from 1 through 5 { --jc-series-#{$i}: var(--juice-color-chart-#{$i}); }
+  --jc-series-count: 5;
+}
 
-:where(:root) { @include _colors(mat.m2-define-light-theme((color: (
-  primary: mat.m2-define-palette(mat.$m2-teal-palette, 700), accent: $_accent, warn: $_warn))), (), null, true); }
-:where(.dark) { @include _colors(mat.m2-define-dark-theme((color: (
-  primary: mat.m2-define-palette(mat.$m2-teal-palette, 300), accent: $_accent, warn: $_warn))), (), null, true); }
-
-// The type scale and the radii (--jc-font-*, --jc-radius-*) every font-size and border-radius above reads come from layout.theme() (juice-layout 2.5),
-// which owns them for all the Juice Consoles. The pages need layout.theme() in the app for them: an app's own values win.
+// The type scale and the radii (--jc-font-*, --jc-radius-*) come from @juice-js/layout's tokens.
