@@ -41,8 +41,8 @@ import { EvidenceSections } from '../shared/evidence-sections';
         <span [attr.title]="d.alert.subjectKey">{{ d.alert.subjectKey | jcSubject }}</span>
         @if (rule(); as r) { <span class="jc-muted">Rule: <a class="jc-text-link" data-testid="alert-rule" [routerLink]="['rules'] | jcLink" [queryParams]="ctx.keep({ rule: r.key })">{{ r.name }}</a></span> }
         @if (d.explanation; as e) {
-          <p data-testid="alert-why">{{ e.why }}</p>
-          <p class="jc-muted" data-testid="alert-resolves">{{ e.resolves }}</p>
+          <p data-testid="alert-why">{{ e.why | jcReasonText }}</p>
+          <p class="jc-muted" data-testid="alert-resolves">{{ e.resolves | jcReasonText }}</p>
         } @else if (d.alert.noData) { <span class="jc-muted">no data at the last evaluation: state kept</span> }
         <div class="jc-summary-actions" data-testid="alert-actions">
         @if (d.alert.subjectType === 'service' && d.alert.subjectId) {

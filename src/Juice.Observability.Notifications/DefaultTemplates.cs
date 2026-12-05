@@ -53,8 +53,11 @@ namespace Juice.Observability.Notifications
             {{~ func title() ~}}
             {{~ ret plain(title_raw()) ~}}
             {{~ end ~}}
+            {{~ func named(t) ~}}
+            {{~ ret (t ?? "") | string.replace "service:" "" | string.replace "@" " · " ~}}
+            {{~ end ~}}
             {{~ func inbox_title() ~}}
-            {{~ $t = clean("[" + data.alert.severity + "] " + (data.alert.ruleName ?? data.alert.rule) + ": " + data.alert.subject) ~}}
+            {{~ $t = clean("[" + data.alert.severity + "] " + (data.alert.ruleName ?? data.alert.rule) + ": " + named(data.alert.subject)) ~}}
             {{~ ret $t.size > 250 ? (($t | string.truncate 249 "") + "…") : $t ~}}
             {{~ end ~}}
             {{~ func explanation() ~}}
@@ -83,14 +86,13 @@ namespace Juice.Observability.Notifications
 
         /// <summary>
         /// The inbox item (M54): its title is <c>[severity] rule name: subject</c> on one line, at most the 250 characters an item's title holds
-        /// (cut with an ellipsis, not mid-word silently), and its text is the reason and the value. Plain text: the Console shows it as text, never as
+        /// (cut with an ellipsis, not mid-word silently), and its text is the explanation (the reason and the value with their units, subjects as names), else the reason and the raw value. Plain text: the Console shows it as text, never as
         /// markup. The link is the request's <c>links.self</c>, the Console's address as written.
         /// </summary>
         public static readonly string Inbox = Functions + """
             Title: {{ inbox_title() }}
-            {{ if plain(data.alert.reason) != "" }}Reason: {{ plain(data.alert.reason) }}
-            {{ end }}{{ if explanation() != "" }}Why: {{ explanation() }}
-            {{ end }}Value: {{ value() }}
+            {{ if explanation() != "" }}{{ named(explanation()) }}{{ else }}{{ if plain(data.alert.reason) != "" }}Reason: {{ plain(data.alert.reason) }}
+            {{ end }}Value: {{ value() }}{{ end }}
             """;
 
         /// <summary>The templates by channel, as a <see cref="Juice.Notifications.Types.TypeDeclaration"/> takes them (the <c>en</c> locale).</summary>

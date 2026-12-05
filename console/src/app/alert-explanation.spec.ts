@@ -4,6 +4,8 @@ import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { BehaviorSubject, EMPTY, Observable, of } from 'rxjs';
 import { ApiService, AlertDetail, OBSERVABILITY_CAN_ADMIN, OBSERVABILITY_CAN_OPERATE, OBSERVABILITY_OPTIONS } from '@juice-js/observability';
 import { AlertPage } from '../../projects/juice-js/observability/src/lib/pages/alert.page';
+import { formatTime, reasonText } from '../../projects/juice-js/observability/src/lib/shared/format';
+import { evidenceRows } from '../../projects/juice-js/observability/src/lib/shared/evidence';
 import { RulesPage } from '../../projects/juice-js/observability/src/lib/pages/rules.page';
 
 const detail = (extra: Partial<AlertDetail>, noData = false): AlertDetail => ({
@@ -89,5 +91,22 @@ describe('the alert page names its rule', () => {
     f.componentRef.setInput('rule', 'service-error-rate');
     await settle(f);
     expect(f.nativeElement.querySelector('jc-rule-editor')).not.toBeNull();
+  });
+});
+
+describe('the explanation reads like the rest of the page', () => {
+  const at = formatTime('2026-12-04T22:44:00Z');
+
+  it('shows the explainer\'s UTC times in the viewer\'s zone, and subject keys as names', () => {
+    expect(reasonText('service:shop/api@prod is Offline: no telemetry since 2026-12-04 22:44 UTC (grace 5 min).'))
+      .toBe(`shop/api · prod is Offline: no telemetry since ${at} (grace 5 min).`);
+    expect(reasonText('made on 2026-12-04 22:44 UTC1')).toContain('UTC1');   // only a whole "UTC" word is a time
+  });
+
+  it('shows evidence times in the zone, the grace as a duration and the stalled age in minutes', () => {
+    const rows = Object.fromEntries(evidenceRows({ template: 'HealthStalled', value: '5.07', lastEvidence: '2026-12-04T22:44:37Z', grace: '00:05:00' }).map(r => [r.key, r.value]));
+    expect(rows['lastEvidence']).toBe(formatTime('2026-12-04T22:44:37Z', 'second'));
+    expect(rows['grace']).toBe('5 m 00 s');
+    expect(rows['value']).toBe('5.07 min');
   });
 });
