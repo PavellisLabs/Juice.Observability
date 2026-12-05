@@ -256,7 +256,7 @@ describe('Chart font', () => {
     document.body.appendChild(f.nativeElement);
     f.componentRef.setInput('series', [{ name: 's', points: [{ at: '2026-12-01T10:00:00Z', value: 1 }] }]);
     f.detectChanges();
-    const host = f.nativeElement.querySelector('div.jc-chart:not(.jc-chart-empty)') as HTMLElement;
+    const host = f.nativeElement.querySelector('div.jc-chart') as HTMLElement;
     host.style.fontFamily = 'Fira Test, serif';
     for (let i = 0; i < 400 && !(f.componentInstance as unknown as { chart?: unknown }).chart; i++) { await new Promise(r => setTimeout(r, 50)); await settle(1); }
     const chart = (f.componentInstance as unknown as { chart?: { getOption(): { textStyle?: { fontFamily?: string } | { fontFamily?: string }[] } } }).chart;

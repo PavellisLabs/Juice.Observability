@@ -129,7 +129,6 @@
   .jc-health-card { min-width: 240px; flex: 1; max-width: 420px; }
   .jc-health-card.jc-selected { border-color: var(--jc-accent); }
 
-  .jc-chart-title { font-size: var(--jc-font-md); color: var(--jc-muted); margin: 4px 0; }
   // The .jc-capacity-* and .jc-load-steps rules below stay in the core's stylesheet after the capacity pages left (core 2.0 M5, D1): the capacity module's Console
   // library draws with them, and ships no stylesheet of its own.
   .jc-capacity-inputs { display: flex; flex-wrap: wrap; gap: 12px; margin: 8px 0 16px; }
@@ -186,8 +185,7 @@
   .jc-platform.jc-platform-loading { min-height: 360px; }
   // The loading bar is drawn over the top of what follows it instead of pushing it down by its 4 px and back.
   juice-progress.jc-loading-bar { margin-bottom: calc(-1 * var(--juice-progress-height)); position: relative; z-index: 1; }
-  .jc-chart { height: 180px; width: 100%; background: var(--jc-surface); border: 1px solid var(--jc-border); border-radius: var(--jc-radius); }
-  .jc-chart-empty { display: flex; align-items: center; justify-content: center; color: var(--jc-muted); font-size: var(--jc-font-md); }
+  .jc-chart { box-sizing: border-box; height: 100%; width: 100%; background: var(--jc-surface); border: 1px solid var(--jc-border); border-radius: var(--jc-radius); }
 
   // ─── Waterfall ───
   .jc-legend { display: flex; flex-wrap: wrap; gap: 12px; font-size: var(--jc-font-sm); margin-bottom: 6px; i { display: inline-block; width: 10px; height: 10px; border-radius: var(--jc-radius-sm); margin-right: 4px; } }

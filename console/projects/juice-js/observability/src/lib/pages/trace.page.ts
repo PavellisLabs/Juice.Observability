@@ -13,7 +13,6 @@ import { LoadError } from '../shared/load-error';
 import { ContextBar, KeyValueTable } from '../shared/ui';
 import { InstanceMetric, LogTable, loadErrorText, logSeverityClass } from '../shared/telemetry';
 import { LogBody } from '../shared/log-body';
-import { themeColor } from '../shared/theme';
 
 interface Row { span: Span; depth: number; children: number; offset: number; selfError: boolean; slowest: boolean; }
 
@@ -104,7 +103,8 @@ export function deepestFailed(spans: Span[]): Span | null {
         }
         @if (t.truncated) { <span class="jc-muted">Showing the first {{ t.spans.length }} spans.</span> }
       </div>
-      <div class="jc-legend">@for (s of services(); track s) { <span><i [style.background]="color(s)"></i>{{ s }}</span> }</div>
+      <div class="jc-legend">@for (s of busiest().slice(0, 5); track s) { <span><i [style.background]="color(s)"></i>{{ s }}</span> }
+        @if (busiest().length > 5) { <span><i [style.background]="color('')"></i>Other: {{ busiest().slice(5).join(', ') }}</span> }</div>
 
       @if (showLogs()) {
         <section id="jc-trace-logs" juiceCard class="jc-card jc-trace-logs" aria-label="Logs of this trace" data-testid="trace-logs">
@@ -384,11 +384,17 @@ export class TracePage {
 
   protected readonly ticks = computed(() => [0, 25, 50, 75].map(at => ({ at, label: formatDuration(this.total() * at / 100) })));
 
-  /** The app's categorical colours (observability.colors $series), as CSS variables: a theme switch repaints them. */
-  private readonly seriesCount = Math.max(1, Number(themeColor('series-count')) || 1);
+  /** Services by span count, busiest first. */
+  protected readonly busiest = computed(() => {
+    const counts = new Map<string, number>();
+    for (const s of this.spans()) counts.set(s.service, (counts.get(s.service) ?? 0) + 1);
+    return [...counts].sort((a, b) => b[1] - a[1]).map(([service]) => service);
+  });
 
+  /** The five busiest services take the chart series (never cycled); the rest share a neutral "Other". Names are always shown. */
   color(service: string) {
-    return `var(--jc-series-${this.services().indexOf(service) % this.seriesCount + 1})`;
+    const i = this.busiest().indexOf(service);
+    return i >= 0 && i < 5 ? `var(--jc-series-${i + 1})` : 'var(--jc-muted)';
   }
 
   width(span: Span) {
