@@ -178,7 +178,7 @@ describe('inputs named like an HTML attribute leave no attribute on the host', (
       expect(el.hasAttribute('title'), tag).toBe(false);
     }
     expect(text(f.nativeElement.querySelector('h1'))).toBe('Dependencies');
-    expect(text(f.nativeElement.querySelector('jc-chart .jc-chart-title'))).toBe('Latency');
+    expect(text(f.nativeElement.querySelector('jc-chart figcaption'))).toBe('Latency');
   });
 });
 
@@ -266,20 +266,19 @@ describe('layout-shift: room is kept for what is still loading', () => {
     expect(all(f, '.jc-tile strong').map(e => text(e))).not.toContain('–');
   });
 
-  it('Service: three chart-sized placeholders stand where the charts will be, and give way to them', async () => {
+  it('Service: the three charts stand in place, loading, while their figures come (nothing below moves)', async () => {
     const stats = new Subject<unknown>();
     setup({ resource: () => of(SERVICE), topology: () => of({ environment: null, truncated: false, nodes: [], edges: [] }), serviceStats: () => stats, allAlerts: () => new Subject() });
     const f = TestBed.createComponent(ServicePage);
     f.componentRef.setInput('id', 's1');
     await tick(f);
-    expect(all(f, '[data-testid="stats-placeholder"] .jc-chart.jc-skeleton').length).toBe(3);
-    expect(f.nativeElement.querySelector('jc-chart')).toBeNull();
+    expect(all(f, 'jc-chart juice-chart-frame juice-progress').length).toBe(3);
     expect(all(f, '[data-testid="service-alerts"] .jc-reserve-rows').length).toBe(1);
     stats.next({ stepSeconds: 60, points: [] });
     stats.complete();
     await tick(f);
-    expect(q(f, 'stats-placeholder')).toBeNull();
     expect(all(f, 'jc-chart').length).toBe(3);
+    expect(all(f, 'jc-chart juice-progress').length).toBe(0);
   });
 });
 
