@@ -238,7 +238,8 @@ namespace Juice.Observability.Tests.ModuleNotifications
         // The SHA-256 of ObservabilityTypes.Core() serialized one declaration a line.
         // D3 (core 2.0 M5): the alert types lost their Slack and Teams templates (the escalation module adds them), so the pin moved on purpose; it also covers the unused teams() helper leaving the shared Functions prefix of the templates.
         // The alert-explanation slice (investigation UX, H) moved it on purpose: the email and inbox templates gained their Why line.
-        private const string BaseHash = "7E632C2879B7CC54A402DBB6ADE8E70F385A0D1E73E9FEE8A4E71078289BCF42";
+        // The UX audit (PR A) moved it on purpose: the inbox template names the service and its text is the explanation (the template text is the only change).
+        private const string BaseHash = "920FA4FB6E25A2F8E1A8BC448F3545A03CE3BD342C50B537EF7E9F9E38941448";
 
         // ─── Channels ──────────────────────────────────────────────────────────
 
