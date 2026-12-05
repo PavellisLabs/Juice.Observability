@@ -35,10 +35,12 @@ const SHOWN = 10;
       <section class="jc-card"><jc-load-error what="service health" [detail]="error()" (retry)="health.reload()" /></section>
     } @else if (health.hasValue() || health.isLoading()) {
       <section aria-labelledby="jc-health-title" [attr.aria-busy]="health.hasValue() ? null : 'true'">
+        <div role="status" data-testid="health-stale-banner">
+          @if (staleSince(); as since) {
+            <p class="jc-stale-banner jc-small">Health data is stale: last evaluated <jc-time [at]="since" precision="minute" />. Counts below may be out of date.</p>
+          }
+        </div>
         <h2 id="jc-health-title" class="jc-small jc-muted" data-testid="service-health-title">Service health</h2>
-        @if (staleSince(); as since) {
-          <p class="jc-stale-banner jc-small" role="status" data-testid="health-stale-banner">Health data is stale: last evaluated <jc-time [at]="since" precision="minute" />. Counts below may be out of date.</p>
-        }
         <div class="jc-tiles" [class.jc-tiles-stale]="!!staleSince()">
           @for (s of order; track s) {
             <a class="jc-card jc-tile" [routerLink]="['services'] | jcLink" [queryParams]="ctx.keep({ state: s })">
