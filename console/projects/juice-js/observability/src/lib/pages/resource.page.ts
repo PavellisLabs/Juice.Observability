@@ -1,4 +1,6 @@
 import { LinkPipe } from '../core/options';
+import { JuiceGrid } from '@juice-js/layout';
+import { JuiceCard } from '@juice-js/ui';
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { apiResource } from '../shared/resource';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
@@ -17,7 +19,7 @@ import { LogTable, MetricExplorer, TraceTable, loadErrorText } from '../shared/t
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [LinkPipe, RouterLink, MatProgressBarModule, ContextBar, HealthBadge, ConfidenceBadge, KeyValueTable, TraceTable, LogTable,
+  imports: [JuiceGrid, JuiceCard, LinkPipe, RouterLink, MatProgressBarModule, ContextBar, HealthBadge, ConfidenceBadge, KeyValueTable, TraceTable, LogTable,
     MetricExplorer, TimeText, EvidenceSections, LoadError],
   template: `
     <jc-context-bar>
@@ -29,8 +31,8 @@ import { LogTable, MetricExplorer, TraceTable, loadErrorText } from '../shared/t
     @if (resource.isLoading()) { <mat-progress-bar class="jc-loading-bar" mode="indeterminate" /> }
     @if (resource.error()) { <jc-load-error what="the resource" [detail]="error()" (retry)="resource.reload()" /> }
     @if (resource.value(); as r) {
-      <div class="jc-grid-2">
-        <section class="jc-card">
+      <juice-grid min="22.5rem">
+        <section juiceCard class="jc-card">
           <h2>Identity</h2>
           <jc-kv [values]="{ key: r.key, 'first seen': r.firstSeen, 'last seen': r.lastSeen }" />
           <jc-kv [values]="r.attributes" empty="" />
@@ -38,7 +40,7 @@ import { LogTable, MetricExplorer, TraceTable, loadErrorText } from '../shared/t
             <p><jc-health [state]="h.state" [stale]="h.stale" /> {{ h.reasons.map(reason).join(' · ') }}</p>
           }
         </section>
-        <section class="jc-card">
+        <section juiceCard class="jc-card">
           @if (isInfrastructure()) {
             <h2>Instances running here</h2>
             @for (i of r.instances; track i.id) {
@@ -54,7 +56,7 @@ import { LogTable, MetricExplorer, TraceTable, loadErrorText } from '../shared/t
             } @empty { <p class="jc-muted">No users seen{{ ctx.environment() ? ' in ' + ctx.environment() : '' }}.</p> }
           }
         </section>
-      </div>
+      </juice-grid>
       <jc-evidence-sections target="resource" [subjectId]="id()" />
       @if (isInfrastructure()) {
         <h2>Metrics</h2>

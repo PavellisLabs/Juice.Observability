@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { JuiceCard } from '@juice-js/ui';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
@@ -59,9 +60,9 @@ const SUBJECT_TYPES: { type: DeclarableSubject; label: string }[] = [{ type: 'se
 @Component({
   selector: 'jc-instance-references',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [LinkPipe, RouterLink, FormsModule, MatButtonModule, MatProgressBarModule, TimeText, LoadError],
+  imports: [JuiceCard, LinkPipe, RouterLink, FormsModule, MatButtonModule, MatProgressBarModule, TimeText, LoadError],
   template: `
-    <section class="jc-card" data-testid="instance-refs">
+    <section juiceCard class="jc-card" data-testid="instance-refs">
       <h2>References</h2>
       <p class="jc-small jc-muted">What this integration reported about things outside the platform. Names come from the plugin; they are not verified.</p>
       <div class="jc-row">
@@ -127,7 +128,7 @@ export class InstanceReferences {
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [LinkPipe, RouterLink, FormsModule, MatButtonModule, MatProgressBarModule, ContextBar, KeyValueTable, TimeText, LoadError],
+  imports: [JuiceCard, LinkPipe, RouterLink, FormsModule, MatButtonModule, MatProgressBarModule, ContextBar, KeyValueTable, TimeText, LoadError],
   template: `
     <jc-context-bar>
       <a [routerLink]="['integrations'] | jcLink" class="jc-crumb">Integrations</a>
@@ -140,7 +141,7 @@ export class InstanceReferences {
     @if (data.error()) { <jc-load-error what="the reference" [detail]="error()" (retry)="data.reload()" /> }
 
     @if (item(); as r) {
-      <section class="jc-card jc-wrap" data-testid="ref-detail">
+      <section juiceCard class="jc-card jc-wrap" data-testid="ref-detail">
         <p>
           <span class="jc-mono" data-testid="ref-kind">{{ r.kind }}</span>
           <span class="jc-mono jc-muted" data-testid="ref-external-id"> {{ r.externalId }}</span>
@@ -152,7 +153,7 @@ export class InstanceReferences {
         <div data-testid="ref-attributes"><jc-kv [values]="attributes()" empty="No attributes." /></div>
       </section>
 
-      <section class="jc-card" data-testid="ref-mappings">
+      <section juiceCard class="jc-card" data-testid="ref-mappings">
         <h2>Mappings</h2>
         @for (m of r.mappings; track m.id) {
           <div class="jc-list-row jc-wrap" data-testid="mapping-row" [class.jc-superseded]="!!m.supersededAt" [attr.data-superseded]="m.supersededAt ? 'true' : null">
@@ -177,7 +178,7 @@ export class InstanceReferences {
       @if (actionError()) { <p class="jc-error" role="alert" data-testid="mapping-action-error">{{ actionError() }}</p> }
 
       @if (admin()) {
-        <section class="jc-card" data-testid="mapping-admin">
+        <section juiceCard class="jc-card" data-testid="mapping-admin">
           <h2>Declared mapping</h2>
           @for (t of types; track t.type) {
             <div class="jc-list-row" [attr.data-testid]="'declared-' + t.type">

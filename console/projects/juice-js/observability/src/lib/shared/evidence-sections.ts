@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
+import { JuiceCard } from '@juice-js/ui';
 import { RouterLink } from '@angular/router';
 import { catchError, map, of, switchMap } from 'rxjs';
 import { ApiService } from '../core/api.service';
@@ -58,10 +59,10 @@ const SEVERITIES = new Set(['info', 'warning', 'critical']);
 @Component({
   selector: 'jc-evidence-sections',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TimeText, RouterLink, LinkPipe],
+  imports: [JuiceCard, TimeText, RouterLink, LinkPipe],
   template: `
     @for (s of shown(); track s.key) {
-      <section class="jc-card jc-evidence" [attr.data-testid]="'evidence-' + s.key">
+      <section juiceCard class="jc-card jc-evidence" [attr.data-testid]="'evidence-' + s.key">
         @if (s.state === 'ok') {
           <h2>{{ s.title }}</h2>
           @if (s.note) { <p class="jc-muted">{{ s.note }}</p> }

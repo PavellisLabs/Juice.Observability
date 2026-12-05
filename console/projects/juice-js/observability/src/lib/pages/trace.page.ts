@@ -1,4 +1,5 @@
 import { LinkPipe, ObservabilityLinks } from '../core/options';
+import { JuiceCard } from '@juice-js/ui';
 import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, effect, inject, input, signal } from '@angular/core';
 import { apiResource } from '../shared/resource';
 import { MatButtonModule } from '@angular/material/button';
@@ -74,7 +75,7 @@ export function deepestFailed(spans: Span[]): Span | null {
   changeDetection: ChangeDetectionStrategy.OnPush,
   // Fills the window; the waterfall and the span scroll on their own (styles.scss).
   host: { class: 'jc-fill-page' },
-  imports: [LinkPipe, RouterLink, TimeText, MatButtonModule, MatIconModule, MatProgressBarModule, ContextBar, KeyValueTable, LogTable, LogBody, DurationPipe, InstanceMetric, LoadError],
+  imports: [JuiceCard, LinkPipe, RouterLink, TimeText, MatButtonModule, MatIconModule, MatProgressBarModule, ContextBar, KeyValueTable, LogTable, LogBody, DurationPipe, InstanceMetric, LoadError],
   template: `
     <jc-context-bar>
       <a [routerLink]="['traces'] | jcLink" [queryParams]="ctx.keep()" class="jc-crumb">Traces</a>
@@ -106,7 +107,7 @@ export function deepestFailed(spans: Span[]): Span | null {
       <div class="jc-legend">@for (s of services(); track s) { <span><i [style.background]="color(s)"></i>{{ s }}</span> }</div>
 
       @if (showLogs()) {
-        <section id="jc-trace-logs" class="jc-card jc-trace-logs" aria-label="Logs of this trace" data-testid="trace-logs">
+        <section id="jc-trace-logs" juiceCard class="jc-card jc-trace-logs" aria-label="Logs of this trace" data-testid="trace-logs">
           @if (logs.isLoading()) { <mat-progress-bar class="jc-loading-bar" mode="indeterminate" /> }
           @if (logs.error()) { <jc-load-error what="the logs of this trace" [detail]="logsError()" (retry)="logs.reload()" /> }
           @else if (logs.hasValue()) {
@@ -140,7 +141,7 @@ export function deepestFailed(spans: Span[]): Span | null {
       }
 
       @if (showUsage()) {
-        <section class="jc-card jc-trace-usage" aria-label="Resource usage">
+        <section juiceCard class="jc-card jc-trace-usage" aria-label="Resource usage">
           @for (i of instances(); track i.id) {
             <h3>{{ i.service }} · {{ i.name }}</h3>
             <div class="jc-usage-charts">
@@ -187,7 +188,7 @@ export function deepestFailed(spans: Span[]): Span | null {
         </div>
 
         @if (selected(); as s) {
-          <aside class="jc-card jc-span-detail">
+          <aside juiceCard class="jc-card jc-span-detail">
             <div class="jc-row"><h2>{{ s.name }}@if (target(s); as t) { <span class="jc-muted jc-small"> {{ t }}</span> }</h2><button mat-icon-button (click)="close(s.spanId)" aria-label="Close"><mat-icon>close</mat-icon></button></div>
             <div class="jc-span-facts">
               <span class="jc-badge" [class.jc-health-unhealthy]="s.status === 'Error'" [class.jc-health-healthy]="s.status === 'Ok'">{{ s.status }}</span>

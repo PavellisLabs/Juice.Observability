@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
+import { JuiceCard } from '@juice-js/ui';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Observable, distinctUntilChanged, forkJoin, map, skip } from 'rxjs';
 import { MatButtonModule } from '@angular/material/button';
@@ -47,9 +48,9 @@ export function destinationErrors(error: unknown): string[] {
 @Component({
   selector: 'jc-instance-destinations',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MatButtonModule, LoadError],
+  imports: [JuiceCard, MatButtonModule, LoadError],
   template: `
-    <section class="jc-card" data-testid="destinations">
+    <section juiceCard class="jc-card" data-testid="destinations">
       <h2>Destinations</h2>
       <p class="jc-small jc-muted">The only hosts this integration’s plugin may call. Calls to anything else are refused, so an empty list refuses every call. Loopback and
         link-local addresses are never allowed; an <em>internal</em> destination may be a private address, and only an internal one may use plain http.</p>
@@ -176,7 +177,7 @@ export class InstanceDestinations {
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [LinkPipe, RouterLink, MatButtonModule, MatProgressBarModule, ContextBar, TimeText, IntegrationForm, InstanceReferences, InstanceDestinations, InlineConfirm, LoadError],
+  imports: [JuiceCard, LinkPipe, RouterLink, MatButtonModule, MatProgressBarModule, ContextBar, TimeText, IntegrationForm, InstanceReferences, InstanceDestinations, InlineConfirm, LoadError],
   template: `
     <jc-context-bar>
       <h1>{{ item()?.name ?? 'Integration' }}</h1>
@@ -190,7 +191,7 @@ export class InstanceDestinations {
     @if (data.error()) { <jc-load-error what="the integration" [detail]="error()" (retry)="data.reload()" /> }
 
     @if (item(); as i) {
-      <section class="jc-card">
+      <section juiceCard class="jc-card">
         <p>
           <span class="jc-badge" data-testid="integration-state" [class]="'jc-badge ' + stateClass(i.state)">{{ i.state }}</span>
           @if (i.stateReason) { <span data-testid="integration-reason"> {{ i.stateReason }}</span> }
@@ -228,7 +229,7 @@ export class InstanceDestinations {
         <jc-integration-form [plugin]="p" [instance]="i" (saved)="saved()" (cancelled)="editing.set(false)" (reload)="reload()" />
       }
 
-      <section class="jc-card" data-testid="integration-health">
+      <section juiceCard class="jc-card" data-testid="integration-health">
         <h2>Health</h2>
         <table class="jc-table">
           <tbody>
@@ -250,7 +251,7 @@ export class InstanceDestinations {
       </section>
 
       @if (checks(); as c) {
-        <section class="jc-card" data-testid="integration-report">
+        <section juiceCard class="jc-card" data-testid="integration-report">
           <h2>Validation {{ c.passed ? 'passed' : 'failed' }}@if (c.at) { <span class="jc-muted jc-small"> · <jc-time [at]="c.at" mode="relative" /></span> }</h2>
           <ul>
             @for (k of c.checks; track $index) {
@@ -266,7 +267,7 @@ export class InstanceDestinations {
       <jc-instance-references [instanceId]="i.id" />
 
       @if (admin() && i.config) {
-        <section class="jc-card" data-testid="integration-config">
+        <section juiceCard class="jc-card" data-testid="integration-config">
           <h2>Configuration</h2>
           <pre class="jc-mono jc-small">{{ json(i.config) }}</pre>
           @if (i.scope && hasKeys(i.scope)) { <h3>Scope</h3><pre class="jc-mono jc-small">{{ json(i.scope) }}</pre> }

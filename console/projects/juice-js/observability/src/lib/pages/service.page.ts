@@ -3,7 +3,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, input, signal } f
 import { apiResource } from '../shared/resource';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatButtonModule } from '@angular/material/button';
-import { JuiceTab, JuiceTabs } from '@juice-js/ui';
+import { JuiceCard, JuiceTab, JuiceTabs } from '@juice-js/ui';
 import { Router, RouterLink } from '@angular/router';
 import { ApiService } from '../core/api.service';
 import { ContextService } from '../core/context.service';
@@ -27,7 +27,7 @@ const TABS = ['overview', 'operations', 'dependencies', 'traces', 'logs', 'metri
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [LinkPipe, RouterLink, JuiceTabs, JuiceTab, MatProgressBarModule, MatButtonModule, ContextBar, HealthBadge, ConfidenceBadge,
+  imports: [JuiceCard, LinkPipe, RouterLink, JuiceTabs, JuiceTab, MatProgressBarModule, MatButtonModule, ContextBar, HealthBadge, ConfidenceBadge,
     TraceTable, LogTable, MetricExplorer, ServiceStatsCharts, TimeText, DurationPipe, PercentPipe, ReasonPipe, ModuleSlots, EvidenceSections, LoadError, SeverityBadge],
   template: `
     <jc-context-bar>
@@ -59,7 +59,7 @@ const TABS = ['overview', 'operations', 'dependencies', 'traces', 'logs', 'metri
       <h2 class="jc-sr-only">Health by environment</h2>
       <div class="jc-health-strip">
         @for (h of health(); track h.environment) {
-          <div class="jc-card jc-health-card" [class.jc-selected]="h.environment === ctx.environment()">
+          <div juiceCard class="jc-card jc-health-card" [class.jc-selected]="h.environment === ctx.environment()">
             <div class="jc-row"><strong>{{ h.environment ?? 'no environment' }}</strong><jc-health [state]="h.state" [stale]="h.stale" /></div>
             <ul class="jc-reasons">
               @for (r of h.reasons; track r) {
@@ -78,7 +78,7 @@ const TABS = ['overview', 'operations', 'dependencies', 'traces', 'logs', 'metri
         } @empty { <p class="jc-muted">{{ s.retiredAt ? 'Not evaluated while retired.' : 'No health evaluated yet: no data.' }}</p> }
       </div>
 
-      <section class="jc-card" data-testid="service-alerts">
+      <section juiceCard class="jc-card" data-testid="service-alerts">
         <h2>Firing alerts @if (alerts.hasValue() && !alerts.error()) { <span class="jc-muted" data-testid="service-alerts-count">({{ firing().length }})</span> }</h2>
         @if (alerts.error()) {
           <jc-load-error what="firing alerts" [detail]="alertsError()" (retry)="alerts.reload()" />
