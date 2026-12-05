@@ -178,7 +178,7 @@ $_fg-lift: 90%;
   .jc-grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 12px; }
   .jc-grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
   .jc-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-bottom: 12px; }
-  .jc-tiles-stale { opacity: .6; }
+  .jc-tiles-stale { filter: grayscale(1); }   // keeps the text contrast (opacity would blend it into the background); the banner carries the meaning
   .jc-stale-banner { margin: 0 0 8px; padding: 6px 10px; border: 1px solid currentColor; border-radius: 4px; }
   .jc-tile { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; strong { font-size: var(--jc-font-fig); } }
   .jc-list-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--jc-border); }

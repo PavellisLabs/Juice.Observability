@@ -221,6 +221,7 @@ describe('ux-audit-b: stale health on the Overview cards', () => {
     const f = await render([row(true, '2026-12-05T09:00:00Z'), row(true, '2026-12-05T10:30:00Z')]);
     const banner = q(f, 'health-stale-banner')!;
     expect(banner.getAttribute('role')).toBe('status');
+    expect(banner.querySelector('p')).not.toBeNull();
     expect(text(banner)).toContain('Health data is stale: last evaluated');
     expect(banner.querySelector('time')?.getAttribute('datetime')).toBe('2026-12-05T10:30:00Z');
     expect(f.nativeElement.querySelector('.jc-tiles.jc-tiles-stale')).not.toBeNull();
@@ -229,7 +230,8 @@ describe('ux-audit-b: stale health on the Overview cards', () => {
   it('with fresh rows, or a mix, or none, there is no banner and the tiles are unchanged', async () => {
     for (const rows of [[row(false, '2026-12-05T10:30:00Z')], [row(true, '2026-12-05T09:00:00Z'), row(false, '2026-12-05T10:30:00Z')], []]) {
       const f = await render(rows);
-      expect(q(f, 'health-stale-banner')).toBeNull();
+      expect(q(f, 'health-stale-banner')?.getAttribute('role')).toBe('status');   // always present, so a screen reader hears the text arrive
+      expect(text(q(f, 'health-stale-banner'))).toBe('');
       expect(f.nativeElement.querySelector('.jc-tiles-stale')).toBeNull();
     }
   });
