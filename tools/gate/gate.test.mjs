@@ -207,6 +207,18 @@ test('Theory_rows_match_by_prefix_with_args', () => {
   const f = parityRoot([['Ns.A.One', 'Passed'], ['Ns.A.Two', 'Passed'], ['Ns.A.Theory(a: 1)', 'Passed'], ['Ns.A.Theory(a: 2)', 'Failed']]);
   assert.equal(parity(f).status, 1, 'one failed row fails the theory');
 });
+test('A_display_named_theory_is_keyed_by_its_method', () => {
+  const def = (id, cls) => `<UnitTest name="x" id="${id}"><Execution id="e"/><TestMethod className="${cls}" name="Theory" /></UnitTest>`;
+  const row = (id, name, o) => `<UnitTestResult testName="${name}" testId="${id}" outcome="${o}" />`;
+  const build = second => {
+    const r = parityRoot([]);
+    put(r, 'trx/a.trx', `<TestRun><Results>${row('1', 'Shows a sentence(x: 1)', 'Passed')}${row('2', 'Shows a sentence(x: 2)', second)}${row('3', 'Ns.A.One', 'Passed')}${row('4', 'Ns.A.Two', 'Passed')}</Results>` +
+      `<TestDefinitions>${def('1', 'Ns.A')}${def('2', 'Ns.Outer+A')}</TestDefinitions></TestRun>`);
+    return r;
+  };
+  assert.equal(parity(build('Passed')).status, 0, 'two passing rows map to A.Theory; a nested class keeps its innermost name');
+  assert.equal(parity(build('Failed')).status, 1, 'one failed row fails the method');
+});
 test('Strict_skip_fails', () => {
   const r = parityRoot([['Ns.A.One', 'Passed'], ['Ns.A.Theory(x: 1)', 'Passed'], ['Ns.A.Two', 'NotExecuted']]);
   put(r, 'parity.txt', ''); put(r, 'retired.txt', '');
