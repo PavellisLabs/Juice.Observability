@@ -227,8 +227,8 @@ describe('ux-audit-b: stale health on the Overview cards', () => {
     expect(f.nativeElement.querySelector('.jc-tiles.jc-tiles-stale')).not.toBeNull();
   });
 
-  it('with fresh rows, or a mix, or none, there is no banner and the tiles are unchanged', async () => {
-    for (const rows of [[row(false, '2026-12-05T10:30:00Z')], [row(true, '2026-12-05T09:00:00Z'), row(false, '2026-12-05T10:30:00Z')], []]) {
+  it('with fresh rows or a mix, there is no banner and the tiles are unchanged (no rows at all is the first-run card)', async () => {
+    for (const rows of [[row(false, '2026-12-05T10:30:00Z')], [row(true, '2026-12-05T09:00:00Z'), row(false, '2026-12-05T10:30:00Z')]]) {
       const f = await render(rows);
       expect(q(f, 'health-stale-banner')?.getAttribute('role')).toBe('status');   // always present, so a screen reader hears the text arrive
       expect(text(q(f, 'health-stale-banner'))).toBe('');

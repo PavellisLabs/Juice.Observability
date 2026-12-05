@@ -123,7 +123,7 @@ job_dotnet() {
 }
 
 job_console() {
-  (cd console && npm ci && npm run build:lib && npm run build)
+  (cd console && npm ci && npm run build:lib && npm run build && npm test -- --watch=false)
 }
 
 jobs=(leak-check workflow-lint public-build gate-tools docs dotnet console)
