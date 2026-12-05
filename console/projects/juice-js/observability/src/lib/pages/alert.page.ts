@@ -1,6 +1,6 @@
 import { LinkPipe, ObservabilityLinks } from '../core/options';
 import { JuiceGrid } from '@juice-js/layout';
-import { JuiceCard } from '@juice-js/ui';
+import { JuiceTable, JuiceCard } from '@juice-js/ui';
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { apiResource } from '../shared/resource';
 import { FormsModule } from '@angular/forms';
@@ -27,7 +27,7 @@ import { EvidenceSections } from '../shared/evidence-sections';
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [JuiceGrid, JuiceCard, LinkPipe, RouterLink, SubjectPipe, PlainTextPipe, ReasonTextPipe, FormsModule, MatButtonModule, MatFormFieldModule, MatInputModule, MatProgressBarModule,
+  imports: [JuiceTable, JuiceGrid, JuiceCard, LinkPipe, RouterLink, SubjectPipe, PlainTextPipe, ReasonTextPipe, FormsModule, MatButtonModule, MatFormFieldModule, MatInputModule, MatProgressBarModule,
     ContextBar, HealthBadge, SeverityBadge, TimePipe, TimeText, ReasonPipe, ModuleSlots, EvidenceSections, LoadError, NeedsRole],
   template: `
     <jc-context-bar>
@@ -98,7 +98,7 @@ import { EvidenceSections } from '../shared/evidence-sections';
         <h2>Around this alert</h2>
         @if (related.value(); as r) {
           <p class="jc-notice" data-testid="alert-related-note">{{ r.note }}</p>
-          <table class="jc-table">
+          <table juiceTable class="jc-table">
             <thead><tr><th>When</th><th>What</th><th>Why it's related</th></tr></thead>
             <tbody>
             @for (i of r.items; track i.type + i.id) {
@@ -128,7 +128,7 @@ import { EvidenceSections } from '../shared/evidence-sections';
       </section>
       <section juiceCard class="jc-card">
         <h2>History</h2>
-        <table class="jc-table" data-testid="alert-history">
+        <table juiceTable class="jc-table" data-testid="alert-history">
           <thead><tr><th>When</th><th>Change</th><th>Reason</th><th>Value</th></tr></thead>
           <tbody>
           @for (t of d.history; track t.at + t.to) {

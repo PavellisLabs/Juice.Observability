@@ -1,4 +1,5 @@
 import { LinkPipe } from '../core/options';
+import { JuiceTable } from '@juice-js/ui';
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
@@ -33,7 +34,7 @@ const CONDITION_WORDS: Record<string, { threshold: string; recoveryThreshold: st
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [LinkPipe, RouterLink, MatButtonModule, MatProgressBarModule, ContextBar, TimeText, NeedsRole, RuleEditor, LoadError, SeverityBadge, InlineConfirm, SubjectPipe],
+  imports: [JuiceTable, LinkPipe, RouterLink, MatButtonModule, MatProgressBarModule, ContextBar, TimeText, NeedsRole, RuleEditor, LoadError, SeverityBadge, InlineConfirm, SubjectPipe],
   template: `
     <jc-context-bar>
       <h1>Rules</h1>
@@ -49,7 +50,7 @@ const CONDITION_WORDS: Record<string, { threshold: string; recoveryThreshold: st
         <jc-rule-editor [rule]="o.rule" [templates]="templates()" [packs]="data.value()?.packs ?? []" (saved)="saved()" (closed)="close()" />
       }
     }
-    <table class="jc-table" data-testid="rules">
+    <table juiceTable class="jc-table" data-testid="rules">
       <thead><tr><th>Rule</th><th>Template</th><th>Severity</th><th>Threshold</th><th>Recovery</th><th>Wait</th><th>Open alerts</th><th>Last evaluation</th><th><span class="jc-sr-only">Actions</span></th></tr></thead>
       <tbody>
         @for (r of rows(); track r.key) {

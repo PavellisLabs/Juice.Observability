@@ -1,5 +1,5 @@
 import { LinkPipe } from '../core/options';
-import { JuiceCard } from '@juice-js/ui';
+import { JuiceTable, JuiceCard } from '@juice-js/ui';
 import { ChangeDetectionStrategy, Component, Injector, computed, inject, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
@@ -36,7 +36,7 @@ const MOVES: Record<string, string[]> = {
 /** One incident: its state and the moves from it, its alerts, and who did what. Resolving it changes no alert, and says so if some are still open. */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [JuiceCard, LinkPipe, RouterLink, TimePipe, SubjectPipe, PlainTextPipe, FormsModule, MatButtonModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, MatSelectModule, ContextBar, ModuleSlots,
+  imports: [JuiceTable, JuiceCard, LinkPipe, RouterLink, TimePipe, SubjectPipe, PlainTextPipe, FormsModule, MatButtonModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, MatSelectModule, ContextBar, ModuleSlots,
     LoadError, InlineConfirm, NeedsRole, SeverityBadge],
   template: `
     <jc-context-bar>
@@ -93,7 +93,7 @@ const MOVES: Record<string, string[]> = {
       </section>
       <section juiceCard class="jc-card" data-testid="incident-alerts">
         <h2>Alerts</h2>
-        <table class="jc-table"><tbody>
+        <table juiceTable class="jc-table"><tbody>
           @for (a of d.alerts; track a.id) {
             <tr>
               <td><a [routerLink]="['alerts', a.id] | jcLink" [queryParams]="ctx.keep()">{{ a.rule }}</a></td>
@@ -109,7 +109,7 @@ const MOVES: Record<string, string[]> = {
       <jc-module-slots kind="incident" [subjectId]="id()" />
       <section juiceCard class="jc-card" data-testid="incident-events">
         <h2>What happened</h2>
-        <table class="jc-table"><tbody>
+        <table juiceTable class="jc-table"><tbody>
           @for (e of d.events; track $index) {
             <tr>
               <td class="jc-nowrap">{{ e.at | jcTime: 'second' }}</td>

@@ -1,4 +1,5 @@
 import { LinkPipe } from '../core/options';
+import { JuiceTable } from '@juice-js/ui';
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { apiResource } from '../shared/resource';
 import { MatPaginatorModule } from '@angular/material/paginator';
@@ -20,7 +21,7 @@ const TYPES = ['host', 'container', 'k8s-pod', 'database', 'messaging-destinatio
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [LinkPipe, RouterLink, MatPaginatorModule, MatProgressBarModule, ContextBar, TimeText, LoadError],
+  imports: [JuiceTable, LinkPipe, RouterLink, MatPaginatorModule, MatProgressBarModule, ContextBar, TimeText, LoadError],
   template: `
     <jc-context-bar><h1>Resources</h1>
       <input type="search" class="jc-page-filter" data-testid="page-filter" aria-label="Filter resources" placeholder="Filter"
@@ -32,7 +33,7 @@ const TYPES = ['host', 'container', 'k8s-pod', 'database', 'messaging-destinatio
     @if (resources.isLoading()) { <mat-progress-bar class="jc-loading-bar" mode="indeterminate" /> }
     @if (resources.error()) { <jc-load-error what="resources" [detail]="error()" (retry)="resources.reload()" /> }
     @if (capped()) { <p class="jc-notice">Showing the first 5,000 only. Narrow the list with the filter field or a type.</p> }
-    <table class="jc-table">
+    <table juiceTable class="jc-table">
       <thead><tr><th>Name</th><th>Key</th><th>First seen</th><th>Last seen</th></tr></thead>
       <tbody>
         @for (r of pages.visible(); track r.id) {

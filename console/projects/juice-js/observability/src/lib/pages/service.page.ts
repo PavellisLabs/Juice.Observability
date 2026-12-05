@@ -3,7 +3,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, input, signal } f
 import { apiResource } from '../shared/resource';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatButtonModule } from '@angular/material/button';
-import { JuiceCard, JuiceTab, JuiceTabs } from '@juice-js/ui';
+import { JuiceTable, JuiceCard, JuiceTab, JuiceTabs } from '@juice-js/ui';
 import { Router, RouterLink } from '@angular/router';
 import { ApiService } from '../core/api.service';
 import { ContextService } from '../core/context.service';
@@ -27,7 +27,7 @@ const TABS = ['overview', 'operations', 'dependencies', 'traces', 'logs', 'metri
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [JuiceCard, LinkPipe, RouterLink, JuiceTabs, JuiceTab, MatProgressBarModule, MatButtonModule, ContextBar, HealthBadge, ConfidenceBadge,
+  imports: [JuiceTable, JuiceCard, LinkPipe, RouterLink, JuiceTabs, JuiceTab, MatProgressBarModule, MatButtonModule, ContextBar, HealthBadge, ConfidenceBadge,
     TraceTable, LogTable, MetricExplorer, ServiceStatsCharts, TimeText, DurationPipe, PercentPipe, ReasonPipe, ModuleSlots, EvidenceSections, LoadError, SeverityBadge],
   template: `
     <jc-context-bar>
@@ -100,7 +100,7 @@ const TABS = ['overview', 'operations', 'dependencies', 'traces', 'logs', 'metri
           @if (current() === 'overview') {
             <jc-service-stats [query]="{ serviceId: id() }" />
             <h3>Instances</h3>
-            <table class="jc-table">
+            <table juiceTable class="jc-table">
               <thead><tr><th>Instance</th><th>Environment</th><th>Health</th><th>Version</th><th>State</th><th>Last seen</th><th><span class="jc-sr-only">Links</span></th></tr></thead>
               <tbody>
                 @for (i of instances(); track i.id) {
@@ -126,17 +126,17 @@ const TABS = ['overview', 'operations', 'dependencies', 'traces', 'logs', 'metri
         <juice-tab value="operations" label="Operations">
           @if (current() === 'operations') {
             @if (operations.isLoading()) { <mat-progress-bar class="jc-loading-bar" mode="indeterminate" /> }
-            <table class="jc-table">
-              <thead><tr><th>Operation</th><th>Kind</th><th>Requests</th><th title="Average over the selected time range. The chart shows each moment, so a burst reads higher there.">Avg/s</th><th>Errors</th><th>p50</th><th>p95</th><th>p99</th><th>Last seen</th><th><span class="jc-sr-only">Links</span></th></tr></thead>
+            <table juiceTable class="jc-table">
+              <thead><tr><th>Operation</th><th>Kind</th><th juiceNum>Requests</th><th juiceNum title="Average over the selected time range. The chart shows each moment, so a burst reads higher there.">Avg/s</th><th juiceNum>Errors</th><th juiceNum>p50</th><th juiceNum>p95</th><th juiceNum>p99</th><th>Last seen</th><th><span class="jc-sr-only">Links</span></th></tr></thead>
               <tbody>
                 @for (o of operations.value()?.items ?? []; track o.name + o.kind) {
                   <tr [class.jc-selected]="o.name === operation()">
                     <td><a [routerLink]="[]" [queryParams]="ctx.keep({ tab: 'operations', op: o.name })">{{ o.name }}</a></td>
                     <td>{{ o.kind }}</td>
-                    <td>{{ o.count }}</td>
-                    <td>{{ o.requestsPerSecond.toFixed(2) }}</td>
-                    <td [class.jc-bad]="o.errorRate >= 0.05">{{ o.errorRate | percent2 }}</td>
-                    <td>{{ o.p50Ms | duration }}</td><td>{{ o.p95Ms | duration }}</td><td>{{ o.p99Ms | duration }}</td>
+                    <td juiceNum>{{ o.count }}</td>
+                    <td juiceNum>{{ o.requestsPerSecond.toFixed(2) }}</td>
+                    <td juiceNum [class.jc-bad]="o.errorRate >= 0.05">{{ o.errorRate | percent2 }}</td>
+                    <td juiceNum>{{ o.p50Ms | duration }}</td><td juiceNum>{{ o.p95Ms | duration }}</td><td juiceNum>{{ o.p99Ms | duration }}</td>
                     <td><jc-time [at]="o.lastSeen" mode="relative" /></td>
                     <td class="jc-nowrap">
                       <a [routerLink]="[]" [queryParams]="ctx.keep({ tab: 'traces', op: o.name, status: 'error' })">error traces</a> ·
@@ -156,15 +156,15 @@ const TABS = ['overview', 'operations', 'dependencies', 'traces', 'logs', 'metri
         <juice-tab value="dependencies" label="Dependencies">
           @if (current() === 'dependencies') {
             <h3>Calls and uses</h3>
-            <table class="jc-table">
-              <thead><tr><th>Target</th><th>Relation</th><th>Evidence</th><th>Spans seen</th><th>Last seen</th><th><span class="jc-sr-only">Links</span></th></tr></thead>
+            <table juiceTable class="jc-table">
+              <thead><tr><th>Target</th><th>Relation</th><th>Evidence</th><th juiceNum>Spans seen</th><th>Last seen</th><th><span class="jc-sr-only">Links</span></th></tr></thead>
               <tbody>
                 @for (d of downstream(); track d.edge.id) {
                   <tr>
                     <td><a [routerLink]="d.link" [queryParams]="ctx.keep()">{{ d.name }}</a>&nbsp;<span class="jc-muted jc-small">{{ d.type }}</span></td>
                     <td>{{ relation(d.edge.relation) }}</td>
                     <td><jc-confidence [confidence]="d.edge.confidence" /></td>
-                    <td>{{ d.edge.spanCount }}</td>
+                    <td juiceNum>{{ d.edge.spanCount }}</td>
                     <td><jc-time [at]="d.edge.lastSeen" mode="relative" /></td>
                     <td><a [routerLink]="['topology'] | jcLink" [queryParams]="ctx.keep({ edge: d.edge.id })">evidence</a> ·
                         <a [routerLink]="[]" [queryParams]="ctx.keep({ tab: 'traces', dependency: d.edge.id })">traces</a></td>
@@ -173,7 +173,7 @@ const TABS = ['overview', 'operations', 'dependencies', 'traces', 'logs', 'metri
               </tbody>
             </table>
             <h3>Called by</h3>
-            <table class="jc-table">
+            <table juiceTable class="jc-table">
               <tbody>
                 @for (d of upstream(); track d.edge.id) {
                   <tr><td><a [routerLink]="d.link" [queryParams]="ctx.keep()">{{ d.name }}</a></td><td>{{ relation(d.edge.relation) }}</td>

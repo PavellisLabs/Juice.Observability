@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { JuiceTable } from '@juice-js/ui';
 import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { distinctUntilChanged, forkJoin, map, skip } from 'rxjs';
@@ -43,7 +44,7 @@ export function integrationHealthText(i: IntegrationInstanceDto): string {
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [LinkPipe, RouterLink, FormsModule, MatButtonModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, ContextBar, TimeText, IntegrationForm, LoadError, NeedsRole],
+  imports: [JuiceTable, LinkPipe, RouterLink, FormsModule, MatButtonModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, ContextBar, TimeText, IntegrationForm, LoadError, NeedsRole],
   template: `
     <jc-context-bar>
       <h1>Integrations</h1>
@@ -75,7 +76,7 @@ export function integrationHealthText(i: IntegrationInstanceDto): string {
     }
 
     @if (plugins().length) {
-      <table class="jc-table" data-testid="integrations">
+      <table juiceTable class="jc-table" data-testid="integrations">
         <thead><tr><th>Name</th><th>Plugin</th><th>State</th><th>Health</th><th>Last success</th><th>Next run</th></tr></thead>
         <tbody>
           @for (i of instances(); track i.id) {

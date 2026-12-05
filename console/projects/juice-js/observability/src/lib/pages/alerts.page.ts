@@ -1,4 +1,5 @@
 import { LinkPipe } from '../core/options';
+import { JuiceTable } from '@juice-js/ui';
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
@@ -17,7 +18,7 @@ import { loadErrorText, problemText } from '../shared/telemetry';
 /** Alerts, newest first (Console requirements §14), filtered by state; 100 at a time, with the next on request. */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [LinkPipe, RouterLink, MatButtonModule, MatProgressBarModule, ContextBar, TimeText, LoadError, SeverityBadge, SubjectPipe],
+  imports: [JuiceTable, LinkPipe, RouterLink, MatButtonModule, MatProgressBarModule, ContextBar, TimeText, LoadError, SeverityBadge, SubjectPipe],
   template: `
     <jc-context-bar><h1>Alerts</h1>
       @for (s of states; track s) {
@@ -26,7 +27,7 @@ import { loadErrorText, problemText } from '../shared/telemetry';
     </jc-context-bar>
     @if (alerts.first.isLoading()) { <mat-progress-bar class="jc-loading-bar" mode="indeterminate" /> }
     @if (alerts.first.error()) { <jc-load-error what="alerts" [detail]="error()" (retry)="alerts.first.reload()" /> }
-    <table class="jc-table">
+    <table juiceTable class="jc-table">
       <thead><tr><th>Severity</th><th>Rule</th><th>Subject</th><th>State</th><th>Value</th><th>Fired</th><th>Acknowledged</th></tr></thead>
       <tbody>
         @for (a of alerts.items(); track a.id) {
