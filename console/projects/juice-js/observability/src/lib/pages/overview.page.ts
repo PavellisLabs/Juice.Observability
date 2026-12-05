@@ -1,9 +1,8 @@
 import { LinkPipe } from '../core/options';
 import { JuiceGrid } from '@juice-js/layout';
-import { JuiceCard } from '@juice-js/ui';
+import { JuiceProgress, JuiceCard } from '@juice-js/ui';
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { apiResource } from '../shared/resource';
-import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { ApiService } from '../core/api.service';
@@ -28,10 +27,10 @@ const SHOWN = 10;
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [JuiceGrid, JuiceCard, LinkPipe, RouterLink, MatProgressBarModule, ContextBar, HealthBadge, SeverityBadge, TimeText, PlatformPanel, ModuleSlots, LoadError, SubjectPipe],
+  imports: [JuiceGrid, JuiceCard, LinkPipe, RouterLink, JuiceProgress, ContextBar, HealthBadge, SeverityBadge, TimeText, PlatformPanel, ModuleSlots, LoadError, SubjectPipe],
   template: `
     <jc-context-bar><h1>Overview</h1></jc-context-bar>
-    @if (health.isLoading() || alerts.isLoading()) { <mat-progress-bar class="jc-loading-bar" mode="indeterminate" /> }
+    @if (health.isLoading() || alerts.isLoading()) { <juice-progress class="jc-loading-bar" label="Loading" /> }
 
     @if (health.error()) {
       <section juiceCard class="jc-card"><jc-load-error what="service health" [detail]="error()" (retry)="health.reload()" /></section>

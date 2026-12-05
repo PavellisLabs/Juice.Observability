@@ -170,7 +170,7 @@ $_fg-lift: 90%;
   mat-form-field.jc-field-wide { min-width: 320px; flex: 1 1 320px; }
   .jc-lookup { display: flex; align-items: center; gap: 4px; border: 1px solid var(--jc-border); border-radius: var(--jc-radius); padding: 2px 8px; background: var(--jc-surface);
     input { border: 0; outline: 0; background: transparent; color: inherit; width: 240px; font: inherit; padding: 6px 0; }
-    mat-icon { color: var(--jc-muted); font-size: var(--jc-font-xl); height: 18px; width: 18px; } }
+    juice-icon { color: var(--jc-muted); } }
   .jc-lookup-message { text-align: right; margin: -8px 0 8px; }
 
   .jc-card { margin-bottom: 12px; } // the surface is [juiceCard]'s
@@ -187,7 +187,7 @@ $_fg-lift: 90%;
   .jc-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; min-width: 0; }
   // A button label can carry a span name (a whole SQL statement, say): keep each button within the row and cut its label
   // with an ellipsis; the full text is on the button's title.
-  .jc-actions > .mat-mdc-button-base { max-width: 100%; min-width: 0; }
+  .jc-actions > [juiceButton] { max-width: 100%; min-width: 0; }
   // Touch targets (WCAG 2.5.8: 24 px at least; 44 px on a phone, layout's phone width). The clickable element itself gets the height, so the
   // desktop look moves by a few pixels at most: the breadcrumb, the filter chips (and the x inside one) and the in-header text links.
   .jc-crumb, a.jc-chip, .jc-chip > a, a.jc-touch { display: inline-flex; align-items: center; box-sizing: border-box; min-height: 24px; }
@@ -195,11 +195,8 @@ $_fg-lift: 90%;
   @media (max-width: 600px) {
     .jc-crumb, a.jc-chip, .jc-chip > a, a.jc-touch { min-height: 44px; }
     .jc-chip > a { min-width: 44px; }
-    // Page buttons (New rule, View, Assign, Fit, Refresh, ...): density is the host's, so the floor is set here, on the buttons the pages put in their own bars.
-    :is(.jc-context, .jc-page-header, .jc-actions, .jc-actions-row, .jc-summary-actions, .jc-filter-form, .jc-form, .jc-table) .mat-mdc-button-base { min-height: 44px; }
-    :is(.jc-context, .jc-page-header, .jc-actions, .jc-actions-row, .jc-summary-actions, .jc-filter-form, .jc-form, .jc-table) .mat-mdc-icon-button { min-width: 44px; }
   }
-  .jc-actions .mdc-button__label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .jc-actions .juice-button__label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   // The filters, the context bar and every other field the pages size label each field. An app theme denser than -1 hides a fill field's label (and
   // these fields have no placeholder to fall back on), so keep them at -1 whatever the app's density.
   .jc-context, .jc-filter-form, mat-form-field[class*='jc-field-'] { @include mat.form-field-density(-1); }
@@ -218,7 +215,7 @@ $_fg-lift: 90%;
   .jc-health-unknown, .jc-health-none { background: var(--jc-none-bg); color: var(--jc-none-fg, var(--jc-none)); }
   // A severity (jc-severity): one tone per level, with an icon. Critical is the crit tone, Warning the warn tone, Info and any other text the neutral one.
   .jc-sev { display: inline-flex; align-items: center; gap: 4px; }
-  .jc-sev mat-icon { font-size: var(--jc-font-lg); width: 1em; height: 1em; }
+  .jc-sev juice-icon > svg { width: 1em; height: 1em; }
   .jc-sev-critical { background: var(--jc-crit-bg); color: var(--jc-crit-fg, var(--jc-crit)); }
   .jc-sev-warning { background: var(--jc-warn-bg); color: var(--jc-warn-fg, var(--jc-warn)); }
   .jc-sev-info, .jc-sev-none { background: var(--jc-none-bg); color: var(--jc-none-fg, var(--jc-none)); }
@@ -320,7 +317,7 @@ $_fg-lift: 90%;
   .jc-platform-head { justify-content: flex-start; flex-wrap: wrap; gap: 8px 12px; }
   .jc-platform.jc-platform-loading { min-height: 360px; }
   // The loading bar is drawn over the top of what follows it instead of pushing it down by its 4 px and back.
-  mat-progress-bar.jc-loading-bar { margin-bottom: -4px; position: relative; z-index: 1; }
+  juice-progress.jc-loading-bar { margin-bottom: calc(-1 * var(--juice-progress-height)); position: relative; z-index: 1; }
   .jc-chart { height: 180px; width: 100%; background: var(--jc-surface); border: 1px solid var(--jc-border); border-radius: var(--jc-radius); }
   .jc-chart-empty { display: flex; align-items: center; justify-content: center; color: var(--jc-muted); font-size: var(--jc-font-md); }
 

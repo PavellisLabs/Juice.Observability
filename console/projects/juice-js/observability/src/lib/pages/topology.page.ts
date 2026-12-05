@@ -1,12 +1,9 @@
 import { LinkPipe, ObservabilityLinks } from '../core/options';
-import { JuiceCard } from '@juice-js/ui';
+import { JuiceButton, JuiceProgress, JuiceCard } from '@juice-js/ui';
 import {
   ChangeDetectionStrategy, Component, ElementRef, OnDestroy, afterNextRender, computed, effect, inject, input, untracked, viewChild,
 } from '@angular/core';
 import { apiResource } from '../shared/resource';
-import { MatButtonModule } from '@angular/material/button';
-import { MatIconModule } from '@angular/material/icon';
-import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { Router, RouterLink } from '@angular/router';
 import type { Core, StylesheetJson } from 'cytoscape';
 import { ApiService } from '../core/api.service';
@@ -62,11 +59,10 @@ const EDGE_BAD_ERROR_RATE = 0.05;
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [JuiceCard, LinkPipe, RouterLink, MatButtonModule, MatIconModule, MatProgressBarModule, ContextBar, HealthBadge, ConfidenceBadge,
-    TimeText, DurationPipe, PercentPipe, LoadError],
+  imports: [JuiceButton, JuiceCard, LinkPipe, RouterLink, JuiceProgress, ContextBar, HealthBadge, ConfidenceBadge, TimeText, DurationPipe, PercentPipe, LoadError],
   template: `
     <jc-context-bar><h1>Dependencies</h1></jc-context-bar>
-    @if (topology.isLoading()) { <mat-progress-bar class="jc-loading-bar" mode="indeterminate" /> }
+    @if (topology.isLoading()) { <juice-progress class="jc-loading-bar" label="Loading" /> }
     @if (topology.error()) { <jc-load-error what="the dependency graph" [detail]="error()" (retry)="topology.reload()" /> }
     <div class="jc-topology">
       <div class="jc-graph-wrap">
@@ -79,7 +75,7 @@ const EDGE_BAD_ERROR_RATE = 0.05;
             <span data-testid="legend-integration"><i class="jc-line jc-line-integration"></i> declared by integration</span>
           }
           <span>■ service ◆ database ⬣ destination</span>
-          <button mat-button (click)="fit()">Fit</button>
+          <button juiceButton variant="ghost" (click)="fit()">Fit</button>
         </div>
         @if (topology.value()?.truncated) { <p class="jc-muted">Showing the most recent edges only.</p> }
         @if (topology.value()?.integration?.truncated) { <p class="jc-muted" data-testid="integration-truncated">Only some of the integration edges are shown.</p> }
@@ -100,7 +96,7 @@ const EDGE_BAD_ERROR_RATE = 0.05;
               <dt>Evidence</dt><dd class="jc-wrap" data-testid="integration-edge-evidence">{{ e.evidence }}</dd>
               <dt>Last seen</dt><dd><jc-time [at]="e.lastSeen" mode="relative" /></dd>
             </dl>
-            <a mat-stroked-button data-testid="integration-edge-instance" [routerLink]="['integrations', e.instanceId] | jcLink">Open the integration</a>
+            <a juiceButton data-testid="integration-edge-instance" [routerLink]="['integrations', e.instanceId] | jcLink">Open the integration</a>
             <p><a [routerLink]="link(e.source)" [queryParams]="ctx.keep()">Open {{ name(e.source) }}</a> ·
                <a [routerLink]="link(e.target)" [queryParams]="ctx.keep()">Open {{ name(e.target) }}</a></p>
           </div>
@@ -111,7 +107,7 @@ const EDGE_BAD_ERROR_RATE = 0.05;
             <p class="jc-muted jc-small">Inferred from span attributes (for example db.system.name or messaging.destination.name), not a call
               seen between two instrumented services.</p>
           }
-          @if (evidence.isLoading()) { <mat-progress-bar class="jc-loading-bar" mode="indeterminate" /> }
+          @if (evidence.isLoading()) { <juice-progress class="jc-loading-bar" label="Loading" /> }
           @if (evidence.value(); as ev) {
             <dl class="jc-facts">
               <dt>Calls in window</dt><dd>{{ ev.count }}</dd>
@@ -123,14 +119,14 @@ const EDGE_BAD_ERROR_RATE = 0.05;
             @for (t of ev.errorTraces; track t) { <div><a [routerLink]="['traces', t] | jcLink" [queryParams]="ctx.keep()" class="jc-mono">{{ t.slice(0, 16) }}…</a> <span class="jc-badge jc-health-unhealthy">error</span></div> }
             @for (t of ev.slowestTraces; track t) { <div><a [routerLink]="['traces', t] | jcLink" [queryParams]="ctx.keep()" class="jc-mono">{{ t.slice(0, 16) }}…</a> <span class="jc-muted jc-small">slow</span></div> }
             @if (!ev.errorTraces.length && !ev.slowestTraces.length) { <p class="jc-muted">No calls in this window.</p> }
-            <a mat-stroked-button [routerLink]="['traces'] | jcLink" [queryParams]="ctx.keep({ dependency: e.id })">All traces through this edge</a>
+            <a juiceButton [routerLink]="['traces'] | jcLink" [queryParams]="ctx.keep({ dependency: e.id })">All traces through this edge</a>
           }
           <p><a [routerLink]="link(e.source)" [queryParams]="ctx.keep()">Open {{ name(e.source) }}</a> ·
              <a [routerLink]="link(e.target)" [queryParams]="ctx.keep()">Open {{ name(e.target) }}</a></p>
         } @else if (selectedNode(); as n) {
           <h2>{{ n.displayName }}</h2>
           <p>{{ n.type }} <jc-health [state]="n.health" /></p>
-          <a mat-stroked-button [routerLink]="link(n.id)" [queryParams]="ctx.keep()">Open</a>
+          <a juiceButton [routerLink]="link(n.id)" [queryParams]="ctx.keep()">Open</a>
         } @else {
           <p class="jc-muted">Select a node or an edge. Scroll to zoom, drag to pan.</p>
         }

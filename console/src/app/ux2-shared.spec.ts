@@ -104,7 +104,7 @@ describe('SeverityBadge', () => {
     f.componentInstance.s = s;
     f.detectChanges();
     const badge = (f.nativeElement as HTMLElement).querySelector('.jc-sev')!;
-    return { text: badge.textContent!.trim(), cls: badge.className, icon: badge.querySelector('[data-testid="sev-icon"]')!.textContent!.trim() };
+    return { text: badge.textContent!.trim(), cls: badge.className, icon: badge.querySelector('[data-testid="sev-icon"]')!.getAttribute('data-icon') };
   }
   afterEach(() => TestBed.resetTestingModule());
 

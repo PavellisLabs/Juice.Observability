@@ -1,12 +1,10 @@
 import { LinkPipe } from '../core/options';
-import { JuiceTable, JuiceCard } from '@juice-js/ui';
+import { JuiceButton, JuiceProgress, JuiceTable, JuiceCard } from '@juice-js/ui';
 import { ChangeDetectionStrategy, Component, ElementRef, OnInit, computed, inject, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { MatButtonModule } from '@angular/material/button';
 import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
-import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSelectModule } from '@angular/material/select';
 import { Router, RouterLink } from '@angular/router';
 import { LoadError } from '../shared/load-error';
@@ -26,7 +24,7 @@ import { ContextBar } from '../shared/ui';
 /** Operational work grouped across alerts: what's being handled, by state, and starting a new one, usually from an alert. */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [JuiceTable, JuiceCard, LinkPipe, RouterLink, TimePipe, PlainTextPipe, FormsModule, MatButtonModule, MatCheckboxModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, MatSelectModule, ContextBar, FieldError, LoadError, NeedsRole, SeverityBadge],
+  imports: [JuiceButton, JuiceTable, JuiceCard, LinkPipe, RouterLink, TimePipe, PlainTextPipe, FormsModule, MatCheckboxModule, MatFormFieldModule, MatInputModule, JuiceProgress, MatSelectModule, ContextBar, FieldError, LoadError, NeedsRole, SeverityBadge],
   template: `
     <jc-context-bar>
       <h1>Incidents</h1>
@@ -38,7 +36,7 @@ import { ContextBar } from '../shared/ui';
       </mat-form-field>
       <mat-checkbox [ngModel]="mine()" (ngModelChange)="mine.set($event)" name="mine" data-testid="incidents-mine">Mine</mat-checkbox>
     </jc-context-bar>
-    @if (incidents.isLoading()) { <mat-progress-bar class="jc-loading-bar" mode="indeterminate" /> }
+    @if (incidents.isLoading()) { <juice-progress class="jc-loading-bar" label="Loading" /> }
     @if (incidents.error()) { <jc-load-error what="incidents" [detail]="error()" (retry)="incidents.reload()" /> }
     <section juiceCard class="jc-card">
       <h2>New incident</h2>
@@ -50,7 +48,7 @@ import { ContextBar } from '../shared/ui';
         <mat-form-field subscriptSizing="dynamic" class="jc-field-wide"><mat-label>Note</mat-label><input matInput name="note" [(ngModel)]="note" maxlength="2000"></mat-form-field>
         @if (alert()) { <span class="jc-muted jc-small" data-testid="incident-with-alert">With the alert you came from.</span> }
         <div class="jc-form-actions">
-          <button mat-flat-button type="submit" data-testid="incident-save" [disabled]="saving() || !roles.has('operator')" [attr.aria-describedby]="roles.has('operator') ? null : 'incident-save-needs-role'">Open incident</button>
+          <button juiceButton variant="primary" type="submit" data-testid="incident-save" [disabled]="saving() || !roles.has('operator')" [attr.aria-describedby]="roles.has('operator') ? null : 'incident-save-needs-role'">Open incident</button>
           <jc-needs-role role="operator" [id]="'incident-save-needs-role'" />
           @if (saveError()) { <span class="jc-error" data-testid="incident-error">{{ saveError() }}</span> }
         </div>

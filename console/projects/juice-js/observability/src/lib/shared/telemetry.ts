@@ -1,12 +1,9 @@
 import { LinkPipe } from '../core/options';
-import { JuiceTable } from '@juice-js/ui';
+import { JuiceButton, JuiceProgress, JuiceTable } from '@juice-js/ui';
 import { JuiceGrid } from '@juice-js/layout';
 import { ChangeDetectionStrategy, Component, computed, inject, input, linkedSignal } from '@angular/core';
 import { apiResource } from './resource';
 import { FormsModule } from '@angular/forms';
-import { MatButtonModule } from '@angular/material/button';
-import { MatIconModule } from '@angular/material/icon';
-import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSelectModule } from '@angular/material/select';
 import { RouterLink } from '@angular/router';
 import { ApiService, Query } from '../core/api.service';
@@ -47,9 +44,9 @@ export function loadErrorText(error: unknown): string {
 @Component({
   selector: 'jc-trace-table',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [JuiceTable, LinkPipe, RouterLink, TimeText, DurationPipe, MatProgressBarModule, MatButtonModule, LoadError],
+  imports: [JuiceButton, JuiceTable, LinkPipe, RouterLink, TimeText, DurationPipe, JuiceProgress, LoadError],
   template: `
-    @if (traces.first.isLoading()) { <mat-progress-bar class="jc-loading-bar" mode="indeterminate" /> }
+    @if (traces.first.isLoading()) { <juice-progress class="jc-loading-bar" label="Loading" /> }
     @if (traces.first.error()) { <jc-load-error what="traces" [detail]="error()" (retry)="traces.first.reload()" /> }
     @if (traces.first.hasValue()) {
       @if (rows().length === 0) { <p class="jc-muted">No traces match in this window.</p> }
@@ -74,7 +71,7 @@ export function loadErrorText(error: unknown): string {
         <div class="jc-more">
           <span class="jc-muted">{{ rows().length }} trace{{ rows().length === 1 ? '' : 's' }}{{ traces.hasMore() ? ', newest first' : '' }}</span>
           @if (traces.hasMore()) {
-            <button mat-button (click)="traces.more()" [disabled]="traces.loadingMore()">{{ traces.loadingMore() ? 'Loading…' : 'Older traces' }}</button>
+            <button juiceButton variant="ghost" (click)="traces.more()" [disabled]="traces.loadingMore()">{{ traces.loadingMore() ? 'Loading…' : 'Older traces' }}</button>
           }
           @if (traces.moreError()) { <span class="jc-error">{{ moreError() }}</span> }
         </div>
@@ -107,9 +104,9 @@ export class TraceTable {
 @Component({
   selector: 'jc-log-table',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [JuiceTable, LinkPipe, RouterLink, TimeText, MatProgressBarModule, MatButtonModule, LoadError, LogBody],
+  imports: [JuiceButton, JuiceTable, LinkPipe, RouterLink, TimeText, JuiceProgress, LoadError, LogBody],
   template: `
-    @if (logs.first.isLoading()) { <mat-progress-bar class="jc-loading-bar" mode="indeterminate" /> }
+    @if (logs.first.isLoading()) { <juice-progress class="jc-loading-bar" label="Loading" /> }
     @if (logs.first.error()) { <jc-load-error what="logs" [detail]="error()" (retry)="logs.first.reload()" /> }
     @if (logs.first.hasValue()) {
       @if (rows().length === 0) { <p class="jc-muted">No log records match in this window.</p> }
@@ -135,7 +132,7 @@ export class TraceTable {
         <div class="jc-more">
           <span class="jc-muted">{{ rows().length }} record{{ rows().length === 1 ? '' : 's' }}{{ logs.hasMore() ? ', newest first' : '' }}</span>
           @if (logs.hasMore()) {
-            <button mat-button (click)="logs.more()" [disabled]="logs.loadingMore()">{{ logs.loadingMore() ? 'Loading…' : 'Older logs' }}</button>
+            <button juiceButton variant="ghost" (click)="logs.more()" [disabled]="logs.loadingMore()">{{ logs.loadingMore() ? 'Loading…' : 'Older logs' }}</button>
           }
           @if (logs.moreError()) { <span class="jc-error">{{ moreError() }}</span> }
         </div>
@@ -168,9 +165,9 @@ export class LogTable {
 @Component({
   selector: 'jc-metric-explorer',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, MatSelectModule, MatProgressBarModule, Chart, LoadError],
+  imports: [FormsModule, MatSelectModule, JuiceProgress, Chart, LoadError],
   template: `
-    @if (metrics.isLoading()) { <mat-progress-bar class="jc-loading-bar" mode="indeterminate" /> }
+    @if (metrics.isLoading()) { <juice-progress class="jc-loading-bar" label="Loading" /> }
     @if (metrics.error()) { <jc-load-error what="metrics" [detail]="metricsError()" (retry)="metrics.reload()" /> }
     @if (metrics.hasValue()) {
       @if (names().length === 0) { <p class="jc-muted">No metrics reported in this window.</p> }
@@ -265,9 +262,9 @@ export class InstanceMetric {
 @Component({
   selector: 'jc-service-stats',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [JuiceGrid, Chart, MatProgressBarModule],
+  imports: [JuiceGrid, Chart, JuiceProgress],
   template: `
-    @if (stats.isLoading()) { <mat-progress-bar class="jc-loading-bar" mode="indeterminate" /> }
+    @if (stats.isLoading()) { <juice-progress class="jc-loading-bar" label="Loading" /> }
     @if (stats.hasValue()) {
       <juice-grid min="18.75rem">
         <jc-chart [title]="rates().length > 1 ? 'Requests and messages per second' : rates()[0].title" [series]="rates()" />
