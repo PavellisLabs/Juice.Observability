@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { JuiceCard } from '@juice-js/ui';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCheckboxModule } from '@angular/material/checkbox';
@@ -27,7 +28,7 @@ import { ContextBar } from '../shared/ui';
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TimePipe, FormsModule, MatButtonModule, MatCheckboxModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, MatRadioModule, MatSelectModule, ContextBar, FieldError, LoadError,
+  imports: [JuiceCard, TimePipe, FormsModule, MatButtonModule, MatCheckboxModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, MatRadioModule, MatSelectModule, ContextBar, FieldError, LoadError,
     InlineConfirm, NeedsRole],
   template: `
     <jc-context-bar>
@@ -41,7 +42,7 @@ import { ContextBar } from '../shared/ui';
     @if (!roles.has('operator')) {
       <p class="jc-muted" data-testid="silence-viewer-note">Creating a silence needs the operator or admin role. Existing silences are listed below.</p>
     } @else {
-    <section class="jc-card">
+    <section juiceCard class="jc-card">
       <h2>New</h2>
       <form class="jc-form jc-form-grid" data-testid="silence-form" (ngSubmit)="create()" novalidate>
         <div class="jc-field"><mat-form-field subscriptSizing="dynamic"><mat-label>Kind</mat-label>

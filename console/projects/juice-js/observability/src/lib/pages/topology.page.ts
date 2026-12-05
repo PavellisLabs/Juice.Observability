@@ -1,4 +1,5 @@
 import { LinkPipe, ObservabilityLinks } from '../core/options';
+import { JuiceCard } from '@juice-js/ui';
 import {
   ChangeDetectionStrategy, Component, ElementRef, OnDestroy, afterNextRender, computed, effect, inject, input, untracked, viewChild,
 } from '@angular/core';
@@ -61,7 +62,7 @@ const EDGE_BAD_ERROR_RATE = 0.05;
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [LinkPipe, RouterLink, MatButtonModule, MatIconModule, MatProgressBarModule, ContextBar, HealthBadge, ConfidenceBadge,
+  imports: [JuiceCard, LinkPipe, RouterLink, MatButtonModule, MatIconModule, MatProgressBarModule, ContextBar, HealthBadge, ConfidenceBadge,
     TimeText, DurationPipe, PercentPipe, LoadError],
   template: `
     <jc-context-bar><h1>Dependencies</h1></jc-context-bar>
@@ -88,7 +89,7 @@ const EDGE_BAD_ERROR_RATE = 0.05;
         }
       </div>
 
-      <aside class="jc-card jc-side">
+      <aside juiceCard class="jc-card jc-side">
         @if (selectedIntegrationEdge(); as e) {
           <div class="jc-wrap" data-testid="integration-edge">
             <h2>{{ name(e.source) }} → {{ name(e.target) }}</h2>

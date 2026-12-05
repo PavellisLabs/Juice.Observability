@@ -1,4 +1,5 @@
 import { LinkPipe } from '../core/options';
+import { JuiceGrid } from '@juice-js/layout';
 import { ChangeDetectionStrategy, Component, computed, inject, input, linkedSignal } from '@angular/core';
 import { apiResource } from './resource';
 import { FormsModule } from '@angular/forms';
@@ -263,20 +264,20 @@ export class InstanceMetric {
 @Component({
   selector: 'jc-service-stats',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Chart, MatProgressBarModule],
+  imports: [JuiceGrid, Chart, MatProgressBarModule],
   template: `
     @if (stats.isLoading()) { <mat-progress-bar class="jc-loading-bar" mode="indeterminate" /> }
     @if (stats.hasValue()) {
-      <div class="jc-grid-3">
+      <juice-grid min="18.75rem">
         <jc-chart [title]="rates().length > 1 ? 'Requests and messages per second' : rates()[0].title" [series]="rates()" />
         <jc-chart title="Error rate" [series]="[{ name: 'errors', points: pick('errorRate') }]" [format]="percent" />
         <jc-chart title="p95 latency" [series]="[{ name: 'p95', points: pick('p95Ms') }]" [format]="ms" />
-      </div>
+      </juice-grid>
     } @else if (!stats.error()) {
       <!-- the charts' room while the figures load: the content below the charts doesn't move when they arrive -->
-      <div class="jc-grid-3" aria-hidden="true" data-testid="stats-placeholder">
+      <juice-grid min="18.75rem" aria-hidden="true" data-testid="stats-placeholder">
         @for (n of [1, 2, 3]; track n) { <div><div class="jc-chart-title">&nbsp;</div><div class="jc-chart jc-skeleton"></div></div> }
-      </div>
+      </juice-grid>
     }`,
 })
 export class ServiceStatsCharts {
