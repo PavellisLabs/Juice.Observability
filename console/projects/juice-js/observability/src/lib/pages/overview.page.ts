@@ -33,7 +33,7 @@ const SHOWN = 10;
 
     @if (health.error()) {
       <section class="jc-card"><jc-load-error what="service health" [detail]="error()" (retry)="health.reload()" /></section>
-    } @else if (health.hasValue() || health.isLoading()) {
+    } @else if (health.isLoading() || (health.hasValue() && !fresh())) {
       <section aria-labelledby="jc-health-title" [attr.aria-busy]="health.hasValue() ? null : 'true'">
         <h2 id="jc-health-title" class="jc-small jc-muted" data-testid="service-health-title">Service health</h2>
         <div class="jc-tiles">
@@ -74,7 +74,12 @@ const SHOWN = 10;
     @if (!health.hasValue() && !health.error()) {
       <section class="jc-card" aria-hidden="true"><h2>Services needing attention</h2><div class="jc-reserve-rows"></div></section>
     }
-    @if (health.hasValue()) {
+    @if (fresh()) {
+    <section class="jc-card" data-testid="overview-first-run">
+      <h2>Waiting for first telemetry (about 2 min)</h2>
+      <p class="jc-muted">No service has been seen yet. One appears here about 2 minutes after its first span.</p>
+    </section>
+    } @else if (health.hasValue()) {
     <section class="jc-card">
       <h2>Services needing attention @if (attention().length) { <span class="jc-muted">({{ attention().length }})</span> }</h2>
       @for (h of attention().slice(0, shown); track h.subjectId + h.environment) {
@@ -115,6 +120,8 @@ export class OverviewPage {
     stream: ({ params }) => this.api.allAlerts({ state: 'firing', environment: params }).pipe(map(p => p.items)),
   });
   protected readonly error = computed(() => loadErrorText(this.health.error()));
+  /** No service at all, in no environment filter: nothing has been discovered yet (a first run), so the cards would only say 0 and the list "healthy". */
+  protected readonly fresh = computed(() => this.health.hasValue() && this.health.value()!.length === 0 && !this.ctx.environment());
   protected readonly alertsError = computed(() => loadErrorText(this.alerts.error()));
   /** Critical first, then the newest. */
   protected readonly firing = computed(() => [...(this.alerts.value() ?? [])].sort((a, b) =>

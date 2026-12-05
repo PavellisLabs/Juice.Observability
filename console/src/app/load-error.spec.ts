@@ -76,7 +76,7 @@ describe('load_error_block (UX audit: error states)', () => {
 
   it('overview_retry_reads_again_and_recovers', async () => {
     let fail = true;
-    const calls = setup({ health: () => fail ? failure() : of({ items: [], nextCursor: null }), allAlerts: () => of(emptyPage) });
+    const calls = setup({ health: () => fail ? failure() : of({ items: [{ ...healthRow, state: 'Healthy' }], nextCursor: null }), allAlerts: () => of(emptyPage) });
     const f = TestBed.createComponent(OverviewPage);
     await flush(f);
     expect(calls['health']).toBe(1);
@@ -98,7 +98,8 @@ describe('load_error_block (UX audit: error states)', () => {
 
     expect(errors(f).length).toBe(0);
     expect(text(f)).toContain('Nothing firing.');
-    expect(text(f)).toContain('Every evaluated service is healthy.');
+    expect(text(f)).toContain('Waiting for first telemetry (about 2 min)');   // no service yet: not six zero cards and "healthy"
+    expect(text(f)).not.toContain('Every evaluated service is healthy.');
   });
 
   it('services_failure_replaces_the_empty_row_and_retry_reloads', async () => {
