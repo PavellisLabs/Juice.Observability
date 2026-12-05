@@ -26,12 +26,23 @@ test('Table_sum_changed_row_fails', () => {
   const same = diff(tsv([['public.a', '2', 'aaa']]), tsv([['public.a', '2', 'aaa']]));
   assert.equal(same.code, 0); assert.deepEqual(same.lines, []);
 });
-test('Table_dropped_fails_even_if_allowlisted', () => {
+test('Table_dropped_with_rows_fails_even_if_allowlisted', () => {
   const r = diff(tsv([['public.a', '2', 'aaa'], ['public.gone', '1', 'g']]), tsv([['public.a', '2', 'aaa']]), 'public.gone  the table was removed on purpose\n');
   assert.equal(r.code, 1); assert.deepEqual(r.lines, ['FAIL\tDROPPED\tpublic.gone']);
 });
+test('Empty_table_dropped_passes_only_if_allowlisted', () => {
+  const before = tsv([['public.a', '2', 'aaa'], ['public.gone', '0', 'empty']]), after = tsv([['public.a', '2', 'aaa']]);
+  const r = diff(before, after, 'public.gone  its job moved to a module\n');
+  assert.equal(r.code, 0, r.lines.join('|')); assert.deepEqual(r.lines, ['OK\tALLOWED\tpublic.gone\tits job moved to a module']);
+  const unlisted = diff(before, after);
+  assert.equal(unlisted.code, 1); assert.deepEqual(unlisted.lines, ['FAIL\tDROPPED\tpublic.gone']);
+});
+test('Empty_table_equals_empty_table', () => {
+  const r = diff(tsv([['public.e', '0', 'empty'], ['public.a', '2', 'aaa']]), tsv([['public.e', '0', 'empty'], ['public.a', '2', 'aaa']]));
+  assert.equal(r.code, 0, r.lines.join('|')); assert.deepEqual(r.lines, []);
+});
 test('New_table_ok', () => {
-  const r = diff(tsv([['public.a', '2', 'aaa']]), tsv([['public.a', '2', 'aaa'], ['public.new', '0', '']]));
+  const r = diff(tsv([['public.a', '2', 'aaa']]), tsv([['public.a', '2', 'aaa'], ['public.new', '0', 'empty']]));
   assert.equal(r.code, 0); assert.deepEqual(r.lines, ['OK\tNEW\tpublic.new']);
 });
 test('Allowlisted_change_ok_with_crlf_and_trailing_space', () => {
@@ -43,6 +54,9 @@ test('An_allow_entry_with_no_reason_fails_and_an_empty_sum_is_unreadable', () =>
   assert.equal(diff(tsv([['public.a', '2', 'aaa']]), tsv([['public.a', '3', 'bbb']]), 'public.a\n').code, 1);
   const r = diff(tsv([['public.a', '2', 'aaa']]), tsv([['public.a', '2', '']]));
   assert.equal(r.code, 1); assert.deepEqual(r.lines, ['FAIL\tUNREADABLE\tpublic.a']);
+  // A line cut short (no sum, so no count either) is unreadable for an empty table too.
+  const cut = diff(tsv([['public.e', '0', 'empty']]), 'public.e\n');
+  assert.equal(cut.code, 1); assert.deepEqual(cut.lines, ['FAIL\tUNREADABLE\tpublic.e']);
 });
 test('Mixed_case_quoted_table_names_compared_exactly', () => {
   // "Public.Users" and public.users are different tables; an allow entry for one doesn't cover the other.
@@ -81,22 +95,22 @@ test('TO_OVERLAY_and_SEED_HOOK_missing_are_refused', () => {
   }
 });
 
-// ── the tenant: DRILL_TENANT / DRILL_MOVE_TENANT ──
-test('DRILL_TENANT_other_than_the_shared_realms_is_refused_before_teardown', () => {
-  const r = spawnSync('bash', [join(here, 'upgrade-drill.sh')], { encoding: 'utf8', env: { ...process.env, FROM: 'HEAD', DRILL_TENANT: '0193f0aa-0000-7000-8000-00000000dead' } });
-  assert.equal(r.status, 2, r.stdout + r.stderr);
-  // Refused for the tenant, or (no dev-infra Keycloak on this machine) for the missing token: either way before anything is removed or started.
-  assert.match(r.stdout, /DRILL_TENANT 0193f0aa-0000-7000-8000-00000000dead: the shared Keycloak's tokens name|no token naming a tenant from the shared Keycloak/);
-  assert.doesNotMatch(r.stdout, /upgrade drill:|removed|starting/);
+test('Nothing_lost_skips_only_a_dropped_table_that_had_no_rows', () => {
   const drill = readFileSync(join(here, 'upgrade-drill.sh'), 'utf8');
-  assert.ok(drill.indexOf('DRILL_TENANT $tenant_key') < drill.indexOf('remove_project juice-upgrade'));
+  const awk = drill.match(/^lost=[\s\S]*?\| awk -F'\\t' '([^']+)'/m);
+  assert.ok(awk, 'the drill compares the counts with awk');
+  const d = tmp();
+  writeFileSync(`${d}/joined.tsv`, tsv([['pg.empty_gone', '0', 'MISSING'], ['pg.full_gone', '3', 'MISSING'], ['pg.kept', '5', '5'], ['pg.shrunk', '5', '4'], ['pg.unread', '0', '']]));
+  assert.deepEqual(bash(`awk -F'\\t' '${awk[1]}' ${d}/joined.tsv`).stdout.trim().split('\n'), ['pg.full_gone', 'pg.shrunk', 'pg.unread']);
 });
+
+// ── the tenant: DRILL_MOVE_TENANT ──
 test('The_moves_table_changes_are_allowed_only_with_the_move', () => {
   const allow = readFileSync(join(here, 'upgrade-changed-tables.txt'), 'utf8');
-  const before = tsv([['public.platform_tenants', '1', 'old'], ['public.audit_records', '9', 'a'], ['public.rules', '10', 'r']]);
-  const after = tsv([['public.platform_tenants', '1', 'new'], ['public.audit_records', '10', 'b'], ['public.rules', '10', 'r']]);
+  const before = tsv([['public.platform_tenants', '1', 'old'], ['public.health_transitions', '9', 'a'], ['public.slos', '3', 's']]);
+  const after = tsv([['public.platform_tenants', '1', 'new'], ['public.health_transitions', '10', 'b'], ['public.slos', '3', 's']]);
   const plain = diff(before, after, allow);
-  assert.equal(plain.code, 1); assert.deepEqual(plain.lines, ['FAIL\tCHANGED\tpublic.platform_tenants', 'FAIL\tCHANGED\tpublic.audit_records']);
+  assert.equal(plain.code, 1); assert.deepEqual(plain.lines, ['FAIL\tCHANGED\tpublic.platform_tenants', 'FAIL\tCHANGED\tpublic.health_transitions']);
   // The drill's own rewrite of the file for DRILL_MOVE_TENANT=1.
   const drill = readFileSync(join(here, 'upgrade-drill.sh'), 'utf8');
   const sed = drill.match(/if \$move; then (sed '[^']+' "\$changes_file") > "\$out\/changed-tables.txt"/);
@@ -105,7 +119,7 @@ test('The_moves_table_changes_are_allowed_only_with_the_move', () => {
   const moved = bash(`changes_file=${d}/allow.txt; ${sed[1]}`).stdout;
   const r = diff(before, after, moved);
   assert.equal(r.code, 0, r.lines.join('|'));
-  assert.deepEqual(r.lines.map(l => l.split('\t').slice(0, 3).join(' ')), ['OK ALLOWED public.platform_tenants', 'OK ALLOWED public.audit_records']);
+  assert.deepEqual(r.lines.map(l => l.split('\t').slice(0, 3).join(' ')), ['OK ALLOWED public.platform_tenants', 'OK ALLOWED public.health_transitions']);
 });
 test('Old_reads_one_verdict_per_read_against_the_rows_before', async () => {
   const { createServer } = await import('node:http');
@@ -181,12 +195,14 @@ test('sums_sql_covers_nulls_bytea_order_and_mixed_case_in_real_postgres', { skip
           CREATE TABLE mixed (id int PRIMARY KEY, v text);
           CREATE TABLE nopk (v text);
           CREATE TABLE outbox (id int PRIMARY KEY);
+          CREATE TABLE empty_t (id int PRIMARY KEY);
           INSERT INTO a VALUES (1, NULL, '\\x00ff'), (2, '', '\\x00ff');
           INSERT INTO "Mixed" VALUES (1, 'x'); INSERT INTO mixed VALUES (1, 'x');
           INSERT INTO nopk VALUES ('p'), ('q');`);
     const one = sums();
     assert.ok('public.a' in one && 'public.Mixed' in one && 'public.mixed' in one && 'public.nopk' in one, JSON.stringify(Object.keys(one)));
     assert.ok(!('public.outbox' in one), 'transient tables are left out');
+    assert.equal(one['public.empty_t'], '0:empty', 'a table with no rows has a sum sums_diff can read');
     // Re-inserting in another order changes nothing: ordered by the key (or the row's own md5 without one).
     psql('DELETE FROM a; INSERT INTO a VALUES (2, $$$$, $$\\x00ff$$::bytea), (1, NULL, $$\\x00ff$$::bytea); DELETE FROM nopk; INSERT INTO nopk VALUES ($$q$$), ($$p$$);');
     assert.deepEqual(sums(), one);

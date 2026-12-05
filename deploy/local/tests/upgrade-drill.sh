@@ -15,13 +15,14 @@
 #                           and DRILL_OUT in its environment. It must exit 0, or the drill stops before the upgrade.
 #   EXPECT_MODULES="a b"    after the upgrade /api/v1/modules lists exactly these external modules (set and empty: core only).
 #   EXPECT_UNCLAIMED="x y"  after the upgrade its unclaimed list is exactly these (the core-only path).
-# The tenant: 2.0 refuses a tenant name, so FROM is installed with the tenant's Id, DRILL_TENANT=<guid>. It defaults to, and must be, the Id the
-# shared Keycloak's tokens name (the upgraded stack signs in there). DRILL_MOVE_TENANT=1 installs FROM with the name upgrade-drill instead and
-# moves it to that Id as docs/deployment.md "Moving to a tenant Id" says, as the new code starts.
+# The tenant: 2.0 refuses a tenant name, so FROM is installed with the tenant's Id: the one the shared Keycloak's tokens name (the upgraded stack
+# signs in there). DRILL_MOVE_TENANT=1 installs FROM with the name upgrade-drill instead and moves it to that Id as docs/deployment.md "Moving to
+# a tenant Id" says, as the new code starts.
 # Either way, after the upgrade every read of the data from before it (old_reads in drill-lib.sh) goes in a table in result.md; with the move, also
 # what each read finds through Platform:PreviousTenantKey alone, before rekey-tenant.sh (a measurement, not a check).
 # Always: an md5 of every platform table (ordered by its primary key; sums_sql in drill-lib.sh) before and after the upgrade, taken with the API stopped. Any
-# difference fails unless the table is in tests/upgrade-changed-tables.txt ("<schema>.<table>  <reason>"); a table that disappears always fails.
+# difference fails unless the table is in tests/upgrade-changed-tables.txt ("<schema>.<table>  <reason>"); a table that disappears fails unless it
+# had no rows and is listed there.
 # Runs as its own compose project (juice-upgrade), from a git worktree under build/upgrade-drill, on the stack's usual ports (or all moved
 # by DRILL_API_PORT - 5180): the working stack (and anything else on those ports) must be stopped first. The drill's own stack and volumes are removed at the end unless --keep.
 # Writes build/upgrade-drill-<time>/: drill.log, before.tsv and after.tsv (rows and records), result.md. Exit 0 when every check passed.
@@ -48,13 +49,11 @@ if [[ -n "${TO_IMAGE+x}" ]]; then require_image "$to_image"; fi
 if [[ -n "$to_overlay" ]]; then to_overlay=$(abs_path "$to_overlay"); require_file TO_OVERLAY "$to_overlay"; fi
 if [[ -n "$seed_hook" ]]; then seed_hook=$(abs_path "$seed_hook"); require_file SEED_HOOK "$seed_hook"; fi
 # The upgraded stack signs in on the shared Keycloak (dev-infra: 2.0's compose has no Keycloak of its own), whose tokens name dev-infra's tenant: a
-# different tenant would have the drill's reads refused. Read from a token, with dev-infra's demo password (the drill's .env gets a random one).
+# different tenant would have the drill's reads refused, so the drill installs that one. Read from a token, with dev-infra's demo password (the drill's .env gets a random one).
 infra=$root; until [[ -f "$infra/dev-infra/.env" || "$infra" == / ]]; do infra=$(dirname "$infra"); done
 demo_password=$(env_of KEYCLOAK_DEMO_PASSWORD "$infra/dev-infra/.env" 2>/dev/null)
-realm_tenant=$(node -e 'console.log(JSON.parse(Buffer.from(process.argv[1].split(".")[1], "base64url")).platform_tenant ?? "")' "$(viewer_token "$demo_password")" 2>/dev/null)
-[[ -n "$realm_tenant" ]] || { say "no token naming a tenant from the shared Keycloak (localhost:8080, with dev-infra/.env's demo password): start dev-infra first"; exit 2; }
-tenant_key=${DRILL_TENANT:-$realm_tenant}
-[[ "$tenant_key" == "$realm_tenant" ]] || { say "DRILL_TENANT $tenant_key: the shared Keycloak's tokens name $realm_tenant, so the upgraded API would refuse the drill's reads"; exit 2; }
+tenant_key=$(node -e 'console.log(JSON.parse(Buffer.from(process.argv[1].split(".")[1], "base64url")).platform_tenant ?? "")' "$(viewer_token "$demo_password")" 2>/dev/null)
+[[ -n "$tenant_key" ]] || { say "no token naming a tenant from the shared Keycloak (localhost:8080, with dev-infra/.env's demo password): start dev-infra first"; exit 2; }
 move=false; [[ "${DRILL_MOVE_TENANT:-}" == 1 ]] && move=true
 from_tenant=$tenant_key; $move && from_tenant=upgrade-drill
 
@@ -206,9 +205,10 @@ snapshot > "$out/after.tsv"
 say "after: $(tr '\t\n' '= ' < "$out/after.tsv")"
 
 # ─── the checks ───
-# Every count before against after: one missing after (a table dropped, a count that failed) is lost too.
+# Every count before against after: one missing after (a table dropped, a count that failed) is lost too, but a dropped table that had no rows
+# (the table sums above hold it to the allow file).
 lost=$(LC_ALL=C join -t $'\t' -a1 -e MISSING -o 0,1.2,2.2 <(keyed "$out/before.tsv") <(keyed "$out/after.tsv") \
-  | awk -F'\t' '$2 !~ /^[0-9]+$/ || $3 !~ /^[0-9]+$/ || $3 + 0 < $2 + 0 { print $1 }' | tr '\n' ' ')
+  | awk -F'\t' '$2 == "0" && $3 == "MISSING" { next } $2 !~ /^[0-9]+$/ || $3 !~ /^[0-9]+$/ || $3 + 0 < $2 + 0 { print $1 }' | tr '\n' ' ')
 check "nothing lost: every table and record count at least what it was (${lost:-all kept})" '[[ -z "$lost" ]]'
 grew=$(LC_ALL=C join -t $'\t' <(keyed "$out/before.tsv") <(keyed "$out/after.tsv") | awk -F'\t' '$1 == "otel_traces" && $3 > $2 { print "yes" }')
 check "telemetry still flows: more spans after the upgrade's load" '[[ "$grew" == yes ]]'

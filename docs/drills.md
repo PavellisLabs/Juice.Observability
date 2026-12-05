@@ -7,8 +7,8 @@ latest result. Raw logs stay under `build/`.
 
 `deploy/local/tests/upgrade-drill.sh` (Phase 11 R17, which moved this drill after Phase 11 so it covers 1.3.0).
 - **Ports:** `DRILL_API_PORT=<port>` (default 5180) runs it on another port set, every published port moved by `<port> - 5180`, to run beside the demo.
-- **Tenant:** 2.0 refuses a tenant name, so the release is installed with the tenant's Id, `DRILL_TENANT=<guid>`. It defaults to, and must be, the
-  Id the shared Keycloak's tokens name (dev-infra's `JUICE_PLATFORM_TENANT_ID`): the upgraded stack signs in there. `DRILL_MOVE_TENANT=1` installs
+- **Tenant:** 2.0 refuses a tenant name, so the release is installed with the tenant's Id: the one the shared Keycloak's tokens name (dev-infra's
+  `JUICE_PLATFORM_TENANT_ID`), since the upgraded stack signs in there. `DRILL_MOVE_TENANT=1` installs
   the release with the name `upgrade-drill` instead and moves it to that Id as the new code starts, as [Moving to a tenant
   Id](deployment.md#moving-to-a-tenant-id) says: `.env`, the restart, then `scripts/rekey-tenant.sh` (the backups skipped; the shared realm already
   names the Id, so it isn't changed). Either way `result.md` has a table of every read of the data from before the upgrade (services, a trace by

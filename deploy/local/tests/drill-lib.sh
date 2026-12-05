@@ -93,8 +93,9 @@ abs_path() { case "$1" in /* | [A-Za-z]:*) echo "$1" ;; *) echo "$START_DIR/$1" 
 
 # The SQL that gives, for every table of every non-system schema of the platform database (but the transient ones, whose rows come and go by design),
 # one line "<schema>.<table> TAB <rows> TAB <md5>": the md5 of the md5s of every row's text, ordered by the primary key (the row's own md5 when a table
-# has none). Row text is the whole row as PostgreSQL writes it, so a NULL, an empty string and a bytea each read differently; names are quoted
-# (%I / %L), so a mixed-case table is its own. Run it with psql -At -F tab; psql prints its result, the drill runs that.
+# has none), or "empty" for a table with no rows (an empty sum stays what sums_diff reads as a failed query). Row text is the whole row as PostgreSQL
+# writes it, so a NULL, an empty string and a bytea each read differently; names are quoted (%I / %L), so a mixed-case table is its own. Run it with
+# psql -At -F tab; psql prints its result, the drill runs that.
 sums_sql() {
   local transient=${1:-'^(outbox|idempotency_records|worker_heartbeats|worker_leases|__ef_migrations_history)'}
   cat <<SQL
@@ -104,7 +105,7 @@ SELECT string_agg(format('SELECT %L AS t, count(*)::text AS n, coalesce(md5(stri
               FROM pg_index i CROSS JOIN LATERAL unnest(i.indkey) WITH ORDINALITY AS k(attnum, ord)
               JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = k.attnum
              WHERE i.indrelid = c.oid AND i.indisprimary), 'md5(r::text)'),
-         '', n.nspname, c.relname), ' UNION ALL ' ORDER BY n.nspname, c.relname)
+         'empty', n.nspname, c.relname), ' UNION ALL ' ORDER BY n.nspname, c.relname)
   FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
  WHERE c.relkind IN ('r', 'p') AND n.nspname NOT IN ('pg_catalog', 'information_schema') AND n.nspname NOT LIKE 'pg\_toast%' AND c.relname !~ '$transient'
 SQL
@@ -152,10 +153,10 @@ old_reads() {
 }
 
 # sums_diff <before.tsv> <after.tsv> <allow file>: compares the two files made from sums_sql and prints one line per table that differs:
-#   FAIL<TAB>DROPPED<TAB>t     a table of before is not in after: always a failure, listed in the allow file or not
+#   FAIL<TAB>DROPPED<TAB>t     a table of before is not in after: a failure, unless it held no rows and is allowed (below); one that held rows always fails
 #   FAIL<TAB>CHANGED<TAB>t     rows or checksum differ and the table is not allowed
 #   FAIL<TAB>UNREADABLE<TAB>t  a sum that is empty on either side (a failed query is not "equal")
-#   OK<TAB>ALLOWED<TAB>t<TAB>reason   differs, allowed by a line "<schema>.<table>  <reason>" (reason required) of the allow file
+#   OK<TAB>ALLOWED<TAB>t<TAB>reason   differs, or is gone with no rows, allowed by a line "<schema>.<table>  <reason>" (reason required) of the allow file
 #   OK<TAB>NEW<TAB>t           only in after
 # Returns 1 when any line is a FAIL. Names are compared exactly (case included); CRLF and trailing spaces in any file are ignored.
 sums_diff() {
@@ -173,7 +174,10 @@ sums_diff() {
     END {
       for (i = 1; i <= n; i++) {
         t = order[i]
-        if (!(t in seen)) { print "FAIL\tDROPPED\t" t; bad = 1; continue }
+        if (!(t in seen)) {
+          if (rows[t] == "0" && t in allow) print "OK\tALLOWED\t" t "\t" allow[t]; else { print "FAIL\tDROPPED\t" t; bad = 1 }
+          continue
+        }
         if (sum[t] == "" || asum[t] == "") { print "FAIL\tUNREADABLE\t" t; bad = 1; continue }
         if (rows[t] != arows[t] || sum[t] != asum[t]) {
           if (t in allow) print "OK\tALLOWED\t" t "\t" allow[t]; else { print "FAIL\tCHANGED\t" t; bad = 1 }
