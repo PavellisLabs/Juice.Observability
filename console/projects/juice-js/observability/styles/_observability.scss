@@ -149,10 +149,9 @@ $_fg-lift: 90%;
   // Every container of a page that holds buttons, links or selects outside a card: the summary and action rows, the filter rows, the waterfall's side panes and so on.
   $_ring: '.jc-context, .jc-card, .jc-form, .jc-filter-form, .jc-table, .jc-more, .jc-load-error, .jc-topology, .jc-trace, .jc-tiles, .jc-health-strip, .jc-page-header, .jc-actions-row, .jc-summary, .jc-summary-actions, .jc-actions, .jc-filters, .jc-page-filter, .jc-envs, .jc-confirm, .jc-row, .jc-list-row, .jc-wrap, .jc-side, .jc-span-detail, .jc-legend, .jc-evidence, .jc-facts, .jc-module-slot, .jc-field-filters, .jc-waterfall';
   :is(#{$_ring}) {
-    // A slide toggle's own button (.mdc-switch) draws its handle ring itself. Material's focus indicator is hidden on exactly the elements the ring covers, so each has one ring and no other element loses its indicator.
-    :is(a, button:not(.mdc-switch), summary, [role='button'], mat-select, .mat-mdc-select):focus-visible { outline: 2px solid var(--jc-accent); outline-offset: 2px; }
-    :is(a, button:not(.mdc-switch), summary, [role='button'], mat-select, .mat-mdc-select).mat-focus-indicator:focus-visible::before { display: none; }
-    .jc-lookup:has(input:focus-visible), .mat-mdc-form-field:has(input:focus-visible, textarea:focus-visible) .mat-mdc-text-field-wrapper { outline: 2px solid var(--jc-accent); outline-offset: 2px; }
+    // The juice controls draw their own focus ring; links, summaries and plain buttons get this one.
+    :is(a, summary, [role='button'], button:not([juiceButton], [juiceIconButton])):focus-visible { outline: 2px solid var(--jc-accent); outline-offset: 2px; }
+    .jc-lookup:has(input:focus-visible) { outline: 2px solid var(--jc-accent); outline-offset: 2px; }
   }
   // A page's top-level table or button row sits outside those: a table is its own scope.
   table.jc-table:focus-visible, .jc-trace-logs:focus-visible, a.jc-chip:focus-visible { outline: 2px solid var(--jc-accent); outline-offset: 2px; }
@@ -165,9 +164,7 @@ $_fg-lift: 90%;
   .jc-field-sm { width: 150px; }
   .jc-field-md { width: 180px; }
   .jc-field-wide { min-width: 320px; flex: 1; }
-  // Material gives every mat-form-field `min-width: 0`, and its sheet loads after this one: on the class alone a wide field has a zero flex basis
-  // and a zero minimum, so in a flex row that is full it shrinks to nothing (the integration form's Name input was 0 px wide). Element + class wins.
-  mat-form-field.jc-field-wide { min-width: 320px; flex: 1 1 320px; }
+  juice-field.jc-field-wide { min-width: 320px; flex: 1 1 320px; }
   .jc-lookup { display: flex; align-items: center; gap: 4px; border: 1px solid var(--jc-border); border-radius: var(--jc-radius); padding: 2px 8px; background: var(--jc-surface);
     input { border: 0; outline: 0; background: transparent; color: inherit; width: 240px; font: inherit; padding: 6px 0; }
     juice-icon { color: var(--jc-muted); } }
@@ -197,9 +194,6 @@ $_fg-lift: 90%;
     .jc-chip > a { min-width: 44px; }
   }
   .jc-actions .juice-button__label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  // The filters, the context bar and every other field the pages size label each field. An app theme denser than -1 hides a fill field's label (and
-  // these fields have no placeholder to fall back on), so keep them at -1 whatever the app's density.
-  .jc-context, .jc-filter-form, mat-form-field[class*='jc-field-'] { @include mat.form-field-density(-1); }
   .jc-filter-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
   .jc-filters { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
   .jc-chip { display: inline-flex; gap: 6px; align-items: center; border: 1px solid var(--jc-border); border-radius: var(--jc-radius-pill); padding: 2px 10px; font-size: var(--jc-font-md); color: var(--jc-text); }
@@ -256,37 +250,28 @@ $_fg-lift: 90%;
   // The .jc-capacity-* and .jc-load-steps rules below stay in the core's stylesheet after the capacity pages left (core 2.0 M5, D1): the capacity module's Console
   // library draws with them, and ships no stylesheet of its own.
   .jc-capacity-inputs { display: flex; flex-wrap: wrap; gap: 12px; margin: 8px 0 16px; }
-  .jc-capacity-inputs mat-form-field { width: 170px; }
+  .jc-capacity-inputs juice-field { width: 170px; }
   .jc-capacity-result { display: flex; flex-wrap: wrap; gap: 12px 32px; margin-bottom: 12px; }
   .jc-capacity-result div { display: flex; flex-direction: column; }
   .jc-capacity-result strong { font-size: var(--jc-font-fig); font-weight: 500; line-height: 1.2; }
   .jc-capacity-notes { margin: 12px 0 0; padding-left: 18px; font-size: var(--jc-font-md); }
   .jc-capacity-measured th { width: 240px; }
   .jc-timeline-change { font-weight: 500; }
-  // The controls' density is pinned here, beside the field's, so the 10px offset below (measured with these) holds in any host theme.
-  .jc-form { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-bottom: 8px; @include mat.form-field-density(-1);
-    @include mat.checkbox-density(-2); @include mat.radio-density(-2); @include mat.slide-toggle-density(-2); }
+  .jc-form { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-bottom: 8px; }
+  label.jc-check { display: inline-flex; align-items: flex-start; gap: var(--juice-space-2); }
   // A form of fields only (`jc-form jc-form-grid`) wraps and fills: a field is one column (sm, md), a wide one is two, and a row of actions or
   // notes takes all of them. The top edges line up whatever a neighbour shows below it, and a label has the width of its column, so none is
   // clipped. A form with buttons or messages among its children stays a flex row.
   .jc-form.jc-form-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); align-items: start;
-    > mat-form-field, > .jc-field > mat-form-field { width: 100%; min-width: 0; }
+    > juice-field, > .jc-field > juice-field { width: 100%; min-width: 0; }
     > .jc-field, > fieldset { min-width: 0; box-sizing: border-box; }
-    > mat-form-field.jc-field-wide, > .jc-field.jc-field-wide { grid-column: span 2; }
-    // A checkbox, radio group or slide toggle is anchored to the top of its row, not centred in it: its box then stays level with the
-    // neighbouring field's input line whatever an error or hint under that field adds to the row's height. 10px is measured, for the
-    // fill appearance with the field at density -1 and the controls at -2 (both pinned on .jc-form): e2e/forms-layout.mjs.
-    > mat-checkbox, > mat-slide-toggle, > mat-radio-group { align-self: start; margin-top: 10px; }
-    > .jc-field > mat-checkbox, > .jc-field > mat-slide-toggle, > .jc-field > mat-radio-group { display: block; padding-top: 10px; }
-    // A label that wraps keeps the box at the first line, not centred beside all of them.
-    > mat-checkbox .mdc-form-field, > .jc-field > mat-checkbox .mdc-form-field { align-items: flex-start; }
-    // 6px puts the label's first line level with the box (measured, e2e/forms-layout.mjs: the 18px box is centred in its 32px state layer, the
-    // 20px label line is not).
-    > mat-checkbox .mdc-form-field > .mdc-label, > .jc-field > mat-checkbox .mdc-form-field > .mdc-label { padding-top: 6px; }
+    > juice-field.jc-field-wide, > .jc-field.jc-field-wide { grid-column: span 2; }
+    // A checkbox or radio group starts at its row's top, level with the neighbouring field's input under its label, whatever a message
+    // under that field adds to the row (e2e/forms-layout.mjs measures it).
+    > label.jc-check, > juice-radio-group, > .jc-field > label.jc-check, > .jc-field > juice-radio-group { align-self: start; margin-top: var(--juice-space-6); }
     > .jc-form-actions { grid-column: 1 / -1; }
-    @media (max-width: 520px) { > mat-form-field.jc-field-wide, > .jc-field.jc-field-wide { grid-column: auto; } } }
-  // The same in a plain (flex) form, where the rest of the row stays centred: a checkbox starts at the top, level with the inputs.
-  .jc-form:not(.jc-form-grid) > mat-checkbox, .jc-form:not(.jc-form-grid) > mat-slide-toggle, .jc-form:not(.jc-form-grid) > mat-radio-group { align-self: flex-start; margin-top: 10px; }
+    @media (max-width: 520px) { > juice-field.jc-field-wide, > .jc-field.jc-field-wide { grid-column: auto; } } }
+  .jc-form:not(.jc-form-grid) > :is(label.jc-check, juice-radio-group) { align-self: flex-start; margin-top: var(--juice-space-6); }
   .jc-form-actions { display: flex; align-items: center; gap: 8px; width: 100%; }
   .jc-field-error { color: var(--jc-bad); font-size: var(--jc-font-sm); line-height: 16px; padding: 2px 16px 0; overflow-wrap: anywhere; }
   .jc-row-actions { text-align: right; }
@@ -382,9 +367,9 @@ $_fg-lift: 90%;
     // Stacked panes: the page scrolls as a whole again.
     :is(mat-sidenav-content, .juice-shell__content) > .jc-fill-page { height: auto; display: block; overflow: visible; }
     .jc-fill-page > .jc-trace > .jc-waterfall, .jc-fill-page > .jc-trace > .jc-span-detail { overflow: visible; }
-    .jc-field-wide, mat-form-field.jc-field-wide { min-width: 0; }
+    .jc-field-wide, juice-field.jc-field-wide { min-width: 0; }
     // In a form a wide field still wraps to a row of its own before it gets narrower than a label can be read.
-    .jc-form:not(.jc-form-grid) > mat-form-field.jc-field-wide { flex: 1 1 240px; min-width: min(100%, 200px); }
+    .jc-form:not(.jc-form-grid) > juice-field.jc-field-wide { flex: 1 1 240px; min-width: min(100%, 200px); }
   }
 }
 

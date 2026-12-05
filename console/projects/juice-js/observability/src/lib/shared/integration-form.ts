@@ -1,9 +1,6 @@
 import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, input, output, signal } from '@angular/core';
-import { JuiceButton, JuiceCard } from '@juice-js/ui';
+import { JuiceCheckbox, JuiceInput, JuiceField, JuiceButton, JuiceCard } from '@juice-js/ui';
 import { FormsModule } from '@angular/forms';
-import { MatCheckboxModule } from '@angular/material/checkbox';
-import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatInputModule } from '@angular/material/input';
 import { OBSERVABILITY_CAN_ADMIN } from '../core/options';
 import { FieldDto,IntegrationInstanceDto, IntegrationInstanceRequest, IntegrationPluginDto, IntegrationsApi } from '../core/integrations-api';
 import { FieldError, FormMarks } from './form-errors';
@@ -132,19 +129,19 @@ function placeKey(path: string, plugin: IntegrationPluginDto): string | null {
 @Component({
   selector: 'jc-integration-form',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [JuiceButton, JuiceCard, FormsModule, MatCheckboxModule, MatFormFieldModule, MatInputModule, FieldError],
+  imports: [JuiceCheckbox, JuiceInput, JuiceField, JuiceButton, JuiceCard, FormsModule, FieldError],
   template: `
     <form juiceCard class="jc-form jc-card" data-testid="integration-form" (ngSubmit)="save()" novalidate>
       <h2>{{ instance() ? 'Edit ' + instance()!.name : 'New ' + cap(plugin().displayName) + ' instance' }}</h2>
-      <mat-form-field subscriptSizing="dynamic" class="jc-field-wide">
-        <mat-label>Name</mat-label>
-        <input matInput name="name" data-field="name" data-testid="if-name" maxlength="64" [ngModel]="v()['name']" (ngModelChange)="set('name', $event)" [attr.aria-invalid]="marks.bad('name')">
-      </mat-form-field>
+      <juice-field class="jc-field-wide" label="Name">
+        
+        <input juiceInput name="name" data-field="name" data-testid="if-name" maxlength="64" [ngModel]="v()['name']" (ngModelChange)="set('name', $event)" [attr.aria-invalid]="marks.bad('name')">
+      </juice-field>
       <jc-field-error field="name" [messages]="marks.msgs('name')" />
-      <mat-form-field subscriptSizing="dynamic" class="jc-field-sm">
-        <mat-label>Every (seconds)</mat-label>
-        <input matInput type="number" name="interval" data-field="interval" data-testid="if-interval" [attr.min]="plugin().minIntervalSeconds" [ngModel]="v()['interval']" (ngModelChange)="set('interval', $event)" [attr.aria-invalid]="marks.bad('interval')">
-      </mat-form-field>
+      <juice-field class="jc-field-sm" label="Every (seconds)">
+        
+        <input juiceInput type="number" name="interval" data-field="interval" data-testid="if-interval" [attr.min]="plugin().minIntervalSeconds" [ngModel]="v()['interval']" (ngModelChange)="set('interval', $event)" [attr.aria-invalid]="marks.bad('interval')">
+      </juice-field>
       <jc-field-error field="interval" [messages]="marks.msgs('interval')" />
 
       @for (section of sections(); track section.name) {
@@ -154,34 +151,31 @@ function placeKey(path: string, plugin: IntegrationPluginDto): string | null {
             <div class="jc-field">
               @switch (f.kind) {
                 @case ('boolean') {
-                  <mat-checkbox [name]="key(section.name, f)" [attr.data-field]="key(section.name, f)" [attr.data-testid]="'if-' + key(section.name, f)"
-                    [ngModel]="v()[key(section.name, f)]" (ngModelChange)="set(key(section.name, f), $event)">{{ cap(f.label) }}</mat-checkbox>
+                  <label class="jc-check" [attr.data-testid]="'if-' + key(section.name, f)"><input type="checkbox" juiceCheckbox [name]="key(section.name, f)" [attr.data-field]="key(section.name, f)"
+                    [ngModel]="v()[key(section.name, f)]" (ngModelChange)="set(key(section.name, f), $event)"> {{ cap(f.label) }}</label>
                 }
                 @case ('enum') {
-                  <mat-form-field subscriptSizing="dynamic" class="jc-field-wide">
-                    <mat-label>{{ cap(f.label) }}{{ f.required ? ' *' : '' }}</mat-label>
+                  <juice-field class="jc-field-wide" [label]="cap(f.label) + (f.required ? ' *' : '')">
                     <select matNativeControl [name]="key(section.name, f)" [attr.data-field]="key(section.name, f)" [attr.data-testid]="'if-' + key(section.name, f)"
                       [ngModel]="v()[key(section.name, f)]" (ngModelChange)="set(key(section.name, f), $event)">
                       <option value=""></option>
                       @for (o of f.allowed ?? []; track o) { <option [value]="o">{{ cap(o) }}</option> }
                     </select>
-                  </mat-form-field>
+                  </juice-field>
                 }
                 @case ('stringList') {
-                  <mat-form-field subscriptSizing="dynamic" class="jc-field-wide">
-                    <mat-label>{{ cap(f.label) }}{{ f.required ? ' *' : '' }} (one per line)</mat-label>
-                    <textarea matInput rows="3" [name]="key(section.name, f)" [attr.data-field]="key(section.name, f)" [attr.data-testid]="'if-' + key(section.name, f)"
+                  <juice-field class="jc-field-wide" [label]="cap(f.label) + (f.required ? ' *' : '') + ' (one per line)'">
+                    <textarea juiceInput rows="3" [name]="key(section.name, f)" [attr.name]="key(section.name, f)" [attr.data-field]="key(section.name, f)" [attr.data-testid]="'if-' + key(section.name, f)"
                       [ngModel]="v()[key(section.name, f)]" (ngModelChange)="set(key(section.name, f), $event)"></textarea>
-                  </mat-form-field>
+                  </juice-field>
                 }
                 @default {
-                  <mat-form-field subscriptSizing="dynamic" class="jc-field-wide">
-                    <mat-label>{{ cap(f.label) }}{{ f.required ? ' *' : '' }}{{ f.kind === 'duration' ? ' (hh:mm:ss or ISO 8601)' : '' }}</mat-label>
-                    <input matInput [type]="f.kind === 'integer' || f.kind === 'number' ? 'number' : 'text'" [attr.step]="f.kind === 'number' ? 'any' : null"
+                  <juice-field class="jc-field-wide" [label]="cap(f.label) + (f.required ? ' *' : '') + (f.kind === 'duration' ? ' (hh:mm:ss or ISO 8601)' : '')">
+                    <input juiceInput [type]="f.kind === 'integer' || f.kind === 'number' ? 'number' : 'text'" [attr.step]="f.kind === 'number' ? 'any' : null"
                       [attr.min]="f.min ?? null" [attr.max]="f.max ?? null" [attr.maxlength]="f.maxLength ?? null"
-                      [name]="key(section.name, f)" [attr.data-field]="key(section.name, f)" [attr.data-testid]="'if-' + key(section.name, f)"
+                      [name]="key(section.name, f)" [attr.name]="key(section.name, f)" [attr.data-field]="key(section.name, f)" [attr.data-testid]="'if-' + key(section.name, f)"
                       [ngModel]="v()[key(section.name, f)]" (ngModelChange)="set(key(section.name, f), $event)" [attr.aria-invalid]="marks.bad(key(section.name, f))">
-                  </mat-form-field>
+                  </juice-field>
                 }
               }
               <jc-field-error [field]="key(section.name, f)" [messages]="marks.msgs(key(section.name, f))" />
@@ -195,12 +189,11 @@ function placeKey(path: string, plugin: IntegrationPluginDto): string | null {
         <p class="jc-muted jc-small">Give where each secret is kept, as <span class="jc-mono">env:NAME</span> or <span class="jc-mono">file:/path</span>. The value is read by the platform when it is needed and never passes through the Console.</p>
         @for (s of plugin().secrets; track s.name) {
           <div class="jc-field">
-            <mat-form-field subscriptSizing="dynamic" class="jc-field-wide">
-              <mat-label>{{ cap(s.label) }} (reference){{ s.required ? ' *' : '' }}</mat-label>
-              <input matInput type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="env:JUICE_INTEGRATION_..."
-                [name]="'secret-' + s.name" [attr.data-field]="'secret.' + s.name" [attr.data-testid]="'if-secret.' + s.name"
+            <juice-field class="jc-field-wide" [label]="cap(s.label) + ' (reference)' + (s.required ? ' *' : '')">
+              <input juiceInput type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="env:JUICE_INTEGRATION_..."
+                [name]="'secret-' + s.name" [attr.name]="'secret-' + s.name" [attr.data-field]="'secret.' + s.name" [attr.data-testid]="'if-secret.' + s.name"
                 [ngModel]="v()['secret.' + s.name]" (ngModelChange)="set('secret.' + s.name, $event)" [attr.aria-invalid]="marks.bad('secret.' + s.name)">
-            </mat-form-field>
+            </juice-field>
             <jc-field-error [field]="'secret.' + s.name" [messages]="marks.msgs('secret.' + s.name)" />
           </div>
         }

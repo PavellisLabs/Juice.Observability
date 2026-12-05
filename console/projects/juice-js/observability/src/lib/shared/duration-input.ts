@@ -1,7 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, forwardRef, input, signal } from '@angular/core';
+import { JuiceInput, JuiceField } from '@juice-js/ui';
 import { AbstractControl, ControlValueAccessor, NG_VALIDATORS, NG_VALUE_ACCESSOR, ValidationErrors, Validator } from '@angular/forms';
-import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatInputModule } from '@angular/material/input';
 
 export type DurationUnit = 's' | 'min' | 'h' | 'd';
 const FACTOR: Record<DurationUnit, number> = { s: 1, min: 60, h: 3600, d: 86_400 };
@@ -17,22 +16,21 @@ const DECIMAL = /^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i;
 @Component({
   selector: 'jc-duration',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MatFormFieldModule, MatInputModule],
+  imports: [JuiceInput, JuiceField],
   providers: [
     { provide: NG_VALUE_ACCESSOR, useExisting: forwardRef(() => DurationInput), multi: true },
     { provide: NG_VALIDATORS, useExisting: forwardRef(() => DurationInput), multi: true },
   ],
   template: `
-    <mat-form-field subscriptSizing="dynamic" class="jc-field-md jc-duration-field">
-      <mat-label>{{ label() }}</mat-label>
-      <input matInput type="text" inputmode="decimal" autocomplete="off" [name]="name()" [attr.data-field]="name()" [attr.data-testid]="testid()"
+    <juice-field class="jc-field-md jc-duration-field" [label]="label()">
+      <input juiceInput type="text" inputmode="decimal" autocomplete="off" [name]="name()" [attr.name]="name()" [attr.data-field]="name()" [attr.data-testid]="testid()"
         [value]="text()" [disabled]="disabled()" (input)="typed($any($event.target).value)" (blur)="onTouched()"
         [attr.aria-invalid]="invalid() || error() ? 'true' : null" [attr.aria-describedby]="described()">
-      <select matSuffix class="jc-duration-unit" [attr.aria-label]="label() + ' unit'" [disabled]="disabled()"
+      <select juiceFieldSuffix class="jc-duration-unit" [attr.aria-label]="label() + ' unit'" [disabled]="disabled()"
         (change)="unitChanged($any($event.target).value)">
         @for (u of choices(); track u) { <option [value]="u" [selected]="u === unit()">{{ u }}</option> }
       </select>
-    </mat-form-field>
+    </juice-field>
     @if (error()) { <div class="jc-field-error" role="alert" [id]="ownErrorId()" data-testid="duration-error">{{ error() }}</div> }`,
 })
 export class DurationInput implements ControlValueAccessor, Validator {

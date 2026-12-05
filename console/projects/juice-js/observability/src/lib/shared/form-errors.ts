@@ -137,8 +137,8 @@ export class FormMarks {
     const first = order.find(k => placed[k]);
     if (first) setTimeout(() => {
       const el = host.querySelector<HTMLElement>(`[data-field="${first}"]`);
-      // A mat-checkbox carries the name on its host; the focusable control is the input inside it.
-      (el?.matches('mat-checkbox') ? el.querySelector<HTMLElement>('input') : el)?.focus();
+      // A juice-select carries the name on its host; the focusable control is its combobox.
+      (el?.matches('juice-select') ? el.querySelector<HTMLElement>('[role="combobox"]') : el)?.focus();
     });
   }
 }

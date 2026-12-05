@@ -1,11 +1,7 @@
 import { LinkPipe } from '../core/options';
-import { JuiceButton, JuiceProgress, JuiceTable, JuiceCard } from '@juice-js/ui';
+import { JuiceCheckbox, JuiceOption, JuiceSelect, JuiceInput, JuiceField, JuiceButton, JuiceProgress, JuiceTable, JuiceCard } from '@juice-js/ui';
 import { ChangeDetectionStrategy, Component, ElementRef, OnInit, computed, inject, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { MatCheckboxModule } from '@angular/material/checkbox';
-import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatInputModule } from '@angular/material/input';
-import { MatSelectModule } from '@angular/material/select';
 import { Router, RouterLink } from '@angular/router';
 import { LoadError } from '../shared/load-error';
 import { FieldError, FormMarks } from '../shared/form-errors';
@@ -24,28 +20,28 @@ import { ContextBar } from '../shared/ui';
 /** Operational work grouped across alerts: what's being handled, by state, and starting a new one, usually from an alert. */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [JuiceButton, JuiceTable, JuiceCard, LinkPipe, RouterLink, TimePipe, PlainTextPipe, FormsModule, MatCheckboxModule, MatFormFieldModule, MatInputModule, JuiceProgress, MatSelectModule, ContextBar, FieldError, LoadError, NeedsRole, SeverityBadge],
+  imports: [JuiceCheckbox, JuiceOption, JuiceSelect, JuiceInput, JuiceField, JuiceButton, JuiceTable, JuiceCard, LinkPipe, RouterLink, TimePipe, PlainTextPipe, FormsModule, JuiceProgress, ContextBar, FieldError, LoadError, NeedsRole, SeverityBadge],
   template: `
     <jc-context-bar>
       <h1>Incidents</h1>
       <span class="jc-spacer"></span>
-      <mat-form-field subscriptSizing="dynamic" class="jc-field-sm"><mat-label>State</mat-label>
-        <mat-select [ngModel]="state()" (ngModelChange)="state.set($event)" name="state">
-          <mat-option value="">Any</mat-option><mat-option value="open">Open</mat-option><mat-option value="investigating">Investigating</mat-option><mat-option value="mitigated">Mitigated</mat-option><mat-option value="resolved">Resolved</mat-option>
-        </mat-select>
-      </mat-form-field>
-      <mat-checkbox [ngModel]="mine()" (ngModelChange)="mine.set($event)" name="mine" data-testid="incidents-mine">Mine</mat-checkbox>
+      <juice-field class="jc-field-sm" label="State">
+        <juice-select [ngModel]="state()" (ngModelChange)="state.set($event)" name="state">
+          <juice-option value="">Any</juice-option><juice-option value="open">Open</juice-option><juice-option value="investigating">Investigating</juice-option><juice-option value="mitigated">Mitigated</juice-option><juice-option value="resolved">Resolved</juice-option>
+        </juice-select>
+      </juice-field>
+      <label class="jc-check" data-testid="incidents-mine"><input type="checkbox" juiceCheckbox [ngModel]="mine()" (ngModelChange)="mine.set($event)" name="mine"> Mine</label>
     </jc-context-bar>
     @if (incidents.isLoading()) { <juice-progress class="jc-loading-bar" label="Loading" /> }
     @if (incidents.error()) { <jc-load-error what="incidents" [detail]="error()" (retry)="incidents.reload()" /> }
     <section juiceCard class="jc-card">
       <h2>New incident</h2>
       <form class="jc-form" data-testid="incident-form" (ngSubmit)="create()" novalidate>
-        <div class="jc-field jc-field-wide"><mat-form-field subscriptSizing="dynamic" class="jc-field-wide"><mat-label>Title</mat-label><input matInput name="titleField" data-field="title" data-testid="incident-title" [(ngModel)]="titleField" (ngModelChange)="marks.clear('title')" maxlength="200" required [attr.aria-invalid]="marks.bad('title')" [attr.aria-describedby]="marks.describedBy('title')"></mat-form-field><jc-field-error field="title" [messages]="marks.msgs('title')" /></div>
-        <mat-form-field subscriptSizing="dynamic" class="jc-field-md"><mat-label>Severity</mat-label>
-          <mat-select name="severity" data-testid="incident-severity" [(ngModel)]="severity"><mat-option value="">From its alerts</mat-option><mat-option value="Info">Info</mat-option><mat-option value="Warning">Warning</mat-option><mat-option value="Critical">Critical</mat-option></mat-select>
-        </mat-form-field>
-        <mat-form-field subscriptSizing="dynamic" class="jc-field-wide"><mat-label>Note</mat-label><input matInput name="note" [(ngModel)]="note" maxlength="2000"></mat-form-field>
+        <div class="jc-field jc-field-wide"><juice-field class="jc-field-wide" label="Title"><input juiceInput name="titleField" data-field="title" data-testid="incident-title" [(ngModel)]="titleField" (ngModelChange)="marks.clear('title')" maxlength="200" required [attr.aria-invalid]="marks.bad('title')" [attr.aria-describedby]="marks.describedBy('title')"></juice-field><jc-field-error field="title" [messages]="marks.msgs('title')" /></div>
+        <juice-field class="jc-field-md" label="Severity">
+          <juice-select name="severity" data-testid="incident-severity" [(ngModel)]="severity"><juice-option value="">From its alerts</juice-option><juice-option value="Info">Info</juice-option><juice-option value="Warning">Warning</juice-option><juice-option value="Critical">Critical</juice-option></juice-select>
+        </juice-field>
+        <juice-field class="jc-field-wide" label="Note"><input juiceInput name="note" [(ngModel)]="note" maxlength="2000"></juice-field>
         @if (alert()) { <span class="jc-muted jc-small" data-testid="incident-with-alert">With the alert you came from.</span> }
         <div class="jc-form-actions">
           <button juiceButton variant="primary" type="submit" data-testid="incident-save" [disabled]="saving() || !roles.has('operator')" [attr.aria-describedby]="roles.has('operator') ? null : 'incident-save-needs-role'">Open incident</button>
