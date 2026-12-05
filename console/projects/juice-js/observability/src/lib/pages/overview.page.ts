@@ -36,7 +36,10 @@ const SHOWN = 10;
     } @else if (health.hasValue() || health.isLoading()) {
       <section aria-labelledby="jc-health-title" [attr.aria-busy]="health.hasValue() ? null : 'true'">
         <h2 id="jc-health-title" class="jc-small jc-muted" data-testid="service-health-title">Service health</h2>
-        <div class="jc-tiles">
+        @if (staleSince(); as since) {
+          <p class="jc-stale-banner jc-small" role="status" data-testid="health-stale-banner">Health data is stale: last evaluated <jc-time [at]="since" precision="minute" />. Counts below may be out of date.</p>
+        }
+        <div class="jc-tiles" [class.jc-tiles-stale]="!!staleSince()">
           @for (s of order; track s) {
             <a class="jc-card jc-tile" [routerLink]="['services'] | jcLink" [queryParams]="ctx.keep({ state: s })">
               <jc-health [state]="s" /><strong>{{ health.hasValue() ? (counts()[s] ?? 0) : '–' }}</strong><span class="jc-muted">services</span>
@@ -126,6 +129,12 @@ export class OverviewPage {
     const counts: Partial<Record<HealthState, number>> = {};
     for (const h of this.health.value() ?? []) counts[h.state] = (counts[h.state] ?? 0) + 1;
     return counts;
+  });
+  /** The newest evaluation when every health row is stale (the platform's health pass has stopped, as `platform-health-stalled` reports), else null. */
+  protected readonly staleSince = computed(() => {
+    const rows = this.health.value() ?? [];
+    if (!rows.length || !rows.every(h => h.stale)) return null;
+    return rows.reduce((newest, h) => (Date.parse(h.evaluatedAt) > Date.parse(newest) ? h.evaluatedAt : newest), rows[0].evaluatedAt);
   });
   protected readonly attention = computed(() => (this.health.value() ?? [])
     .filter(h => h.state !== 'Healthy')
