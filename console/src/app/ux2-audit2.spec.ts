@@ -207,6 +207,34 @@ describe('service: empty table headers and the link in the health reason', () =>
   });
 });
 
+describe('ux-audit-b: stale health on the Overview cards', () => {
+  const row = (stale: boolean, evaluatedAt: string) => ({ subjectType: 'service', subjectId: evaluatedAt, subjectName: 'orders', environment: 'production', state: 'Healthy', stale,
+    evaluatedAt, reasons: [], since: '2026-12-01T09:00:00Z' });
+  const render = async (rows: unknown[]) => {
+    setup({ health: () => page(rows), allAlerts: () => page([]) });
+    const f = TestBed.createComponent(OverviewPage);
+    await flush(f);
+    return f;
+  };
+
+  it('when every row is stale, a status banner names the newest evaluation and the tiles are greyed', async () => {
+    const f = await render([row(true, '2026-12-05T09:00:00Z'), row(true, '2026-12-05T10:30:00Z')]);
+    const banner = q(f, 'health-stale-banner')!;
+    expect(banner.getAttribute('role')).toBe('status');
+    expect(text(banner)).toContain('Health data is stale: last evaluated');
+    expect(banner.querySelector('time')?.getAttribute('datetime')).toBe('2026-12-05T10:30:00Z');
+    expect(f.nativeElement.querySelector('.jc-tiles.jc-tiles-stale')).not.toBeNull();
+  });
+
+  it('with fresh rows, or a mix, or none, there is no banner and the tiles are unchanged', async () => {
+    for (const rows of [[row(false, '2026-12-05T10:30:00Z')], [row(true, '2026-12-05T09:00:00Z'), row(false, '2026-12-05T10:30:00Z')], []]) {
+      const f = await render(rows);
+      expect(q(f, 'health-stale-banner')).toBeNull();
+      expect(f.nativeElement.querySelector('.jc-tiles-stale')).toBeNull();
+    }
+  });
+});
+
 // ---------------------------------------------------------------- layout shift
 
 describe('layout-shift: room is kept for what is still loading', () => {

@@ -61,6 +61,9 @@ try {
     expect(alert.severity === 'Critical', `the alert is ${alert.severity}`);
     await alice.goto(`${base}/alerts/${alert.id}`);
     await alice.getByTestId('alert-why').filter({ hasText: 'last successful evaluation' }).waitFor({ timeout: 30000 });
+    // The Overview cards say the counts are stale too (the same `stale` flag the Services page shows as "· stale").
+    await alice.goto(`${base}/`);
+    await alice.getByTestId('health-stale-banner').waitFor({ timeout: 30000 });
   });
   await s('completed-passes-resolve-it', async () => {
     clickhouse('start');
