@@ -1,11 +1,6 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, computed, effect, inject, input, signal, untracked } from '@angular/core';
-import { JuiceButton, JuiceProgress, JuiceTable, JuiceCard } from '@juice-js/ui';
+import { JuiceRadio, JuiceRadioGroup, JuiceCheckbox, JuiceOption, JuiceSelect, JuiceInput, JuiceField, JuiceButton, JuiceProgress, JuiceTable, JuiceCard } from '@juice-js/ui';
 import { FormsModule } from '@angular/forms';
-import { MatCheckboxModule } from '@angular/material/checkbox';
-import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatInputModule } from '@angular/material/input';
-import { MatRadioModule } from '@angular/material/radio';
-import { MatSelectModule } from '@angular/material/select';
 import { Router } from '@angular/router';
 import { Observable, isObservable } from 'rxjs';
 import { InlineConfirm, afterReload } from '../shared/confirm';
@@ -26,12 +21,12 @@ import { ContextBar } from '../shared/ui';
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [JuiceButton, JuiceTable, JuiceCard, TimePipe, FormsModule, MatCheckboxModule, MatFormFieldModule, MatInputModule, JuiceProgress, MatRadioModule, MatSelectModule, ContextBar, FieldError, LoadError, InlineConfirm, NeedsRole],
+  imports: [JuiceCheckbox, JuiceOption, JuiceSelect, JuiceInput, JuiceField, JuiceButton, JuiceTable, JuiceCard, TimePipe, FormsModule, JuiceProgress, JuiceRadio, JuiceRadioGroup, ContextBar, FieldError, LoadError, InlineConfirm, NeedsRole],
   template: `
     <jc-context-bar>
       <h1>Silences</h1>
       <span class="jc-spacer"></span>
-      <mat-checkbox [ngModel]="showAll()" (ngModelChange)="showAll.set($event)" data-testid="silences-all">Include ended</mat-checkbox>
+      <label class="jc-check" data-testid="silences-all"><input type="checkbox" juiceCheckbox [ngModel]="showAll()" (ngModelChange)="showAll.set($event)"> Include ended</label>
     </jc-context-bar>
     @if (silences.isLoading()) { <juice-progress class="jc-loading-bar" label="Loading" /> }
     @if (silences.error()) { <jc-load-error what="silences" [detail]="error()" (retry)="silences.reload()" /> }
@@ -42,34 +37,34 @@ import { ContextBar } from '../shared/ui';
     <section juiceCard class="jc-card">
       <h2>New</h2>
       <form class="jc-form jc-form-grid" data-testid="silence-form" (ngSubmit)="create()" novalidate>
-        <div class="jc-field"><mat-form-field subscriptSizing="dynamic"><mat-label>Kind</mat-label>
-          <mat-select name="kind" data-testid="silence-kind" data-field="kind" [(ngModel)]="kind" [attr.aria-describedby]="marks.describedBy('kind')"><mat-option value="Silence">Silence, from now</mat-option><mat-option value="Maintenance">Maintenance window</mat-option></mat-select>
-        </mat-form-field><jc-field-error field="kind" [messages]="marks.msgs('kind')" /></div>
-        <div class="jc-field jc-field-wide"><mat-form-field subscriptSizing="dynamic" class="jc-field-wide"><mat-label>Why</mat-label><input matInput name="comment" data-field="comment" data-testid="silence-comment" [(ngModel)]="comment" (ngModelChange)="marks.clear('comment')" maxlength="500" required [attr.aria-invalid]="marks.bad('comment')" [attr.aria-describedby]="marks.describedBy('comment')"></mat-form-field><jc-field-error field="comment" [messages]="marks.msgs('comment')" /></div>
+        <div class="jc-field"><juice-field label="Kind">
+          <juice-select name="kind" data-testid="silence-kind" data-field="kind" [(ngModel)]="kind" [attr.aria-describedby]="marks.describedBy('kind')"><juice-option value="Silence">Silence, from now</juice-option><juice-option value="Maintenance">Maintenance window</juice-option></juice-select>
+        </juice-field><jc-field-error field="kind" [messages]="marks.msgs('kind')" /></div>
+        <div class="jc-field jc-field-wide"><juice-field class="jc-field-wide" label="Why"><input juiceInput name="comment" data-field="comment" data-testid="silence-comment" [(ngModel)]="comment" (ngModelChange)="marks.clear('comment')" maxlength="500" required [attr.aria-invalid]="marks.bad('comment')" [attr.aria-describedby]="marks.describedBy('comment')"></juice-field><jc-field-error field="comment" [messages]="marks.msgs('comment')" /></div>
         @if (kind === 'Maintenance') {
-          <div class="jc-field"><mat-form-field subscriptSizing="dynamic"><mat-label>Starts</mat-label><input matInput type="datetime-local" name="starts" data-field="starts" [(ngModel)]="starts" (ngModelChange)="marks.clear('starts')" [attr.aria-invalid]="marks.bad('starts')" [attr.aria-describedby]="marks.describedBy('starts')"></mat-form-field><jc-field-error field="starts" [messages]="marks.msgs('starts')" /></div>
-          <div class="jc-field"><mat-checkbox name="weekly" data-field="weekly" [(ngModel)]="weekly" (ngModelChange)="marks.clear('weekly')" [attr.aria-describedby]="marks.describedBy('weekly')">Every week</mat-checkbox><jc-field-error field="weekly" [messages]="marks.msgs('weekly')" /></div>
+          <div class="jc-field"><juice-field label="Starts"><input juiceInput type="datetime-local" name="starts" data-field="starts" [(ngModel)]="starts" (ngModelChange)="marks.clear('starts')" [attr.aria-invalid]="marks.bad('starts')" [attr.aria-describedby]="marks.describedBy('starts')"></juice-field><jc-field-error field="starts" [messages]="marks.msgs('starts')" /></div>
+          <div class="jc-field"><label class="jc-check"><input type="checkbox" juiceCheckbox name="weekly" data-field="weekly" [(ngModel)]="weekly" (ngModelChange)="marks.clear('weekly')" [attr.aria-describedby]="marks.describedBy('weekly')"> Every week</label><jc-field-error field="weekly" [messages]="marks.msgs('weekly')" /></div>
         }
-        <div class="jc-field"><mat-form-field subscriptSizing="dynamic"><mat-label>For (hours)</mat-label><input matInput type="number" min="0.1" step="0.5" name="hours" data-field="hours" data-testid="silence-hours" [(ngModel)]="hours" (ngModelChange)="marks.clear('hours')" required [attr.aria-invalid]="marks.bad('hours')" [attr.aria-describedby]="marks.describedBy('hours')"></mat-form-field><jc-field-error field="hours" [messages]="marks.msgs('hours')" /></div>
+        <div class="jc-field"><juice-field label="For (hours)"><input juiceInput type="number" min="0.1" step="0.5" name="hours" data-field="hours" data-testid="silence-hours" [(ngModel)]="hours" (ngModelChange)="marks.clear('hours')" required [attr.aria-invalid]="marks.bad('hours')" [attr.aria-describedby]="marks.describedBy('hours')"></juice-field><jc-field-error field="hours" [messages]="marks.msgs('hours')" /></div>
         <p class="jc-muted jc-small jc-form-actions">What to hold. Everything filled in must match.</p>
         @if (scoped()) {
           <fieldset class="jc-field jc-field-wide jc-form-actions" data-testid="silence-scope">
             <legend class="jc-small">What to hold</legend>
-            <mat-radio-group name="scope" aria-label="What to hold" [(ngModel)]="scopeChoice" (ngModelChange)="pickScope($event)">
-              <mat-radio-button value="rule" data-testid="silence-scope-rule">Only {{ prefillRule() }} on {{ scopeSubject() }}</mat-radio-button>
-              <mat-radio-button value="service" data-testid="silence-scope-service">Every alert on {{ scopeSubject() }}</mat-radio-button>
-            </mat-radio-group>
+            <juice-radio-group name="scope" aria-label="What to hold" [(ngModel)]="scopeChoice" (ngModelChange)="pickScope($event)">
+              <label data-testid="silence-scope-rule"><input type="radio" juiceRadio value="rule"> Only {{ prefillRule() }} on {{ scopeSubject() }}</label>
+              <label data-testid="silence-scope-service"><input type="radio" juiceRadio value="service"> Every alert on {{ scopeSubject() }}</label>
+            </juice-radio-group>
           </fieldset>
         }
-        <div class="jc-field"><mat-form-field subscriptSizing="dynamic"><mat-label>Service</mat-label><input matInput name="service" data-field="service" data-testid="silence-service" [(ngModel)]="serviceField" (ngModelChange)="marks.clear('service')" [disabled]="all" [attr.aria-invalid]="marks.bad('service')" [attr.aria-describedby]="marks.describedBy('service')"></mat-form-field><jc-field-error field="service" [messages]="marks.msgs('service')" /></div>
-        <div class="jc-field"><mat-form-field subscriptSizing="dynamic"><mat-label>Environment</mat-label><input matInput name="environment" data-field="environment" [(ngModel)]="environmentField" (ngModelChange)="marks.clear('environment')" [disabled]="all" [attr.aria-invalid]="marks.bad('environment')" [attr.aria-describedby]="marks.describedBy('environment')"></mat-form-field><jc-field-error field="environment" [messages]="marks.msgs('environment')" /></div>
-        <div class="jc-field"><mat-form-field subscriptSizing="dynamic"><mat-label>Host</mat-label><input matInput name="host" data-field="host" [(ngModel)]="hostField" (ngModelChange)="marks.clear('host')" [disabled]="all" [attr.aria-invalid]="marks.bad('host')" [attr.aria-describedby]="marks.describedBy('host')"></mat-form-field><jc-field-error field="host" [messages]="marks.msgs('host')" /></div>
-        <div class="jc-field"><mat-form-field subscriptSizing="dynamic"><mat-label>Rules, comma separated</mat-label><input matInput name="rules" data-field="rules" [(ngModel)]="rules" (ngModelChange)="marks.clear('rules')" [disabled]="all" [attr.aria-invalid]="marks.bad('rules')" [attr.aria-describedby]="marks.describedBy('rules')"></mat-form-field><jc-field-error field="rules" [messages]="marks.msgs('rules')" /></div>
-        <div class="jc-field jc-field-wide"><mat-form-field subscriptSizing="dynamic" class="jc-field-wide"><mat-label>Subjects (service:…, host:…, integration:…)</mat-label><input matInput name="subjects" data-field="subjects" data-testid="silence-subjects" [(ngModel)]="subjects" (ngModelChange)="marks.clear('subjects')" [disabled]="all" [attr.aria-invalid]="marks.bad('subjects')" [attr.aria-describedby]="marks.describedBy('subjects')"></mat-form-field><jc-field-error field="subjects" [messages]="marks.msgs('subjects')" /></div>
-        <div class="jc-field"><mat-form-field subscriptSizing="dynamic"><mat-label>Severity up to</mat-label>
-          <mat-select name="maximum" data-field="maximum" [(ngModel)]="maximum" (ngModelChange)="marks.clear('maximum')" [disabled]="all" [attr.aria-describedby]="marks.describedBy('maximum')"><mat-option value="">Any</mat-option><mat-option value="Info">Info</mat-option><mat-option value="Warning">Warning</mat-option></mat-select>
-        </mat-form-field><jc-field-error field="maximum" [messages]="marks.msgs('maximum')" /></div>
-        <div class="jc-field"><mat-checkbox name="all" [(ngModel)]="all">Everything</mat-checkbox></div>
+        <div class="jc-field"><juice-field label="Service"><input juiceInput name="service" data-field="service" data-testid="silence-service" [(ngModel)]="serviceField" (ngModelChange)="marks.clear('service')" [disabled]="all" [attr.aria-invalid]="marks.bad('service')" [attr.aria-describedby]="marks.describedBy('service')"></juice-field><jc-field-error field="service" [messages]="marks.msgs('service')" /></div>
+        <div class="jc-field"><juice-field label="Environment"><input juiceInput name="environment" data-field="environment" [(ngModel)]="environmentField" (ngModelChange)="marks.clear('environment')" [disabled]="all" [attr.aria-invalid]="marks.bad('environment')" [attr.aria-describedby]="marks.describedBy('environment')"></juice-field><jc-field-error field="environment" [messages]="marks.msgs('environment')" /></div>
+        <div class="jc-field"><juice-field label="Host"><input juiceInput name="host" data-field="host" [(ngModel)]="hostField" (ngModelChange)="marks.clear('host')" [disabled]="all" [attr.aria-invalid]="marks.bad('host')" [attr.aria-describedby]="marks.describedBy('host')"></juice-field><jc-field-error field="host" [messages]="marks.msgs('host')" /></div>
+        <div class="jc-field"><juice-field label="Rules, comma separated"><input juiceInput name="rules" data-field="rules" [(ngModel)]="rules" (ngModelChange)="marks.clear('rules')" [disabled]="all" [attr.aria-invalid]="marks.bad('rules')" [attr.aria-describedby]="marks.describedBy('rules')"></juice-field><jc-field-error field="rules" [messages]="marks.msgs('rules')" /></div>
+        <div class="jc-field jc-field-wide"><juice-field class="jc-field-wide" label="Subjects (service:…, host:…, integration:…)"><input juiceInput name="subjects" data-field="subjects" data-testid="silence-subjects" [(ngModel)]="subjects" (ngModelChange)="marks.clear('subjects')" [disabled]="all" [attr.aria-invalid]="marks.bad('subjects')" [attr.aria-describedby]="marks.describedBy('subjects')"></juice-field><jc-field-error field="subjects" [messages]="marks.msgs('subjects')" /></div>
+        <div class="jc-field"><juice-field label="Severity up to">
+          <juice-select name="maximum" data-field="maximum" [(ngModel)]="maximum" (ngModelChange)="marks.clear('maximum')" [disabled]="all" [attr.aria-describedby]="marks.describedBy('maximum')"><juice-option value="">Any</juice-option><juice-option value="Info">Info</juice-option><juice-option value="Warning">Warning</juice-option></juice-select>
+        </juice-field><jc-field-error field="maximum" [messages]="marks.msgs('maximum')" /></div>
+        <div class="jc-field"><label class="jc-check"><input type="checkbox" juiceCheckbox name="all" [(ngModel)]="all"> Everything</label></div>
         @if (marks.summary()) { <p class="jc-error jc-small jc-form-actions" role="alert" data-testid="silence-error">{{ marks.summary() }}</p> }
         <div class="jc-form-actions">
           <button juiceButton variant="primary" type="submit" data-testid="silence-save" [disabled]="saving() || !roles.has('operator')" [attr.aria-describedby]="roles.has('operator') ? null : 'silence-save-needs-role'">{{ kind === 'Silence' ? 'Silence' : 'Schedule' }}</button>

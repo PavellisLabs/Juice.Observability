@@ -1,4 +1,5 @@
 import { ObservabilityLinks } from '../core/options';
+import { JuiceOption, JuiceSelect, JuiceField } from '@juice-js/ui';
 import { OBSERVABILITY_ICON_PROVIDERS } from './icons';
 import { JuiceIcon } from '@juice-js/icons';
 import {
@@ -6,7 +7,6 @@ import {
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { MatSelectModule } from '@angular/material/select';
 import { Router } from '@angular/router';
 import { catchError, map, of, tap } from 'rxjs';
 import type { ECharts, EChartsOption } from 'echarts';
@@ -74,26 +74,26 @@ export class KeyValueTable {
   selector: 'jc-context-bar',
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: OBSERVABILITY_ICON_PROVIDERS,
-  imports: [JuiceIcon, FormsModule, MatSelectModule],
+  imports: [JuiceOption, JuiceSelect, JuiceField, JuiceIcon, FormsModule],
   template: `
     <div class="jc-context">
       <ng-content />
       <span class="jc-spacer"></span>
-      <mat-form-field subscriptSizing="dynamic" class="jc-field-sm">
-        <mat-label>Environment</mat-label>
-        <mat-select [value]="ctx.environment()" (valueChange)="ctx.set({ env: $event || null })">
-          <mat-option value="">All</mat-option>
-          @for (e of environments(); track e.id) { <mat-option [value]="e.key">{{ e.key }}</mat-option> }
-          @if (unknownEnvironment(); as unknown) { <mat-option [value]="unknown" data-testid="unknown-environment">{{ unknown }}{{ environmentsLoaded() ? ' (not in this list)' : '' }}</mat-option> }
-        </mat-select>
-      </mat-form-field>
-      <mat-form-field subscriptSizing="dynamic" class="jc-field-sm">
-        <mat-label>Time range</mat-label>
-        <mat-select [value]="ctx.range()" (valueChange)="ctx.set({ range: $event })">
-          @for (r of ranges; track r) { <mat-option [value]="r">Last {{ r }}</mat-option> }
-          @if (ctx.range() === 'custom') { <mat-option value="custom" disabled>Custom window</mat-option> }
-        </mat-select>
-      </mat-form-field>
+      <juice-field class="jc-field-sm" label="Environment">
+        
+        <juice-select [value]="ctx.environment()" (valueChange)="ctx.set({ env: $any($event) || null })">
+          <juice-option value="">All</juice-option>
+          @for (e of environments(); track e.id) { <juice-option [value]="e.key">{{ e.key }}</juice-option> }
+          @if (unknownEnvironment(); as unknown) { <juice-option [value]="unknown" data-testid="unknown-environment">{{ unknown }}{{ environmentsLoaded() ? ' (not in this list)' : '' }}</juice-option> }
+        </juice-select>
+      </juice-field>
+      <juice-field class="jc-field-sm" label="Time range">
+        
+        <juice-select [value]="ctx.range()" (valueChange)="ctx.set({ range: $any($event) })">
+          @for (r of ranges; track r) { <juice-option [value]="r">Last {{ r }}</juice-option> }
+          @if (ctx.range() === 'custom') { <juice-option value="custom" disabled>Custom window</juice-option> }
+        </juice-select>
+      </juice-field>
       <form class="jc-lookup" (ngSubmit)="lookup()">
         <juice-icon name="search" />
         <input name="q" [(ngModel)]="query" placeholder="Trace ID, span ID or service" aria-label="Go to trace, span or service">

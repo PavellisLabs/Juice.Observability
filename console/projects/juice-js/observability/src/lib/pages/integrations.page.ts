@@ -3,8 +3,6 @@ import { JuiceButton, JuiceProgress, JuiceTable } from '@juice-js/ui';
 import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { distinctUntilChanged, forkJoin, map, skip } from 'rxjs';
-import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatInputModule } from '@angular/material/input';
 import { Router, RouterLink } from '@angular/router';
 import { ApiService } from '../core/api.service';
 import { IntegrationInstanceDto, IntegrationPluginDto, IntegrationsApi } from '../core/integrations-api';
@@ -42,7 +40,7 @@ export function integrationHealthText(i: IntegrationInstanceDto): string {
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [JuiceButton, JuiceTable, LinkPipe, RouterLink, FormsModule, MatFormFieldModule, MatInputModule, JuiceProgress, ContextBar, TimeText, IntegrationForm, LoadError, NeedsRole],
+  imports: [JuiceButton, JuiceTable, LinkPipe, RouterLink, FormsModule, JuiceProgress, ContextBar, TimeText, IntegrationForm, LoadError, NeedsRole],
   template: `
     <jc-context-bar>
       <h1>Integrations</h1>

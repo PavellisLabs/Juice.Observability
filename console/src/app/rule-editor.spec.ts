@@ -80,7 +80,7 @@ const type = async (f: Fx, name: string, value: string) => {
 };
 const choose = async (f: Fx, name: string, text: string) => {
   const select = f.nativeElement.querySelector(`[data-testid="rule-${name}"]`) as HTMLElement;
-  select.click();
+  (select.querySelector('[role="combobox"]') as HTMLElement).click();
   await flush(f);
   const option = Array.from(document.querySelectorAll('[role="option"]')).find(o => o.textContent!.trim() === (name === 'template' ? templateLabel(text) : text)) as HTMLElement;   // the picker shows the template's name
   option.click();
@@ -345,7 +345,7 @@ describe('roles and ownership', () => {
     expect(id(f, 'rule-readonly')!.textContent).toContain('From the rules file. Change it there.');
     expect(id(f, 'rule-save')).toBeNull();
     for (const input of Array.from(f.nativeElement.querySelectorAll('[data-testid="rule-form"] input')) as HTMLInputElement[]) expect(input.disabled, input.name).toBe(true);
-    expect(f.nativeElement.querySelector('[data-testid="rule-template"]')!.getAttribute('aria-disabled')).toBe('true');
+    expect((f.nativeElement.querySelector('[data-testid="rule-template"] [role="combobox"]') as HTMLButtonElement).disabled).toBe(true);
     f.nativeElement.querySelector('form')!.dispatchEvent(new Event('submit'));
     await flush(f);
     expect(calls['updateRule']).toBeUndefined();

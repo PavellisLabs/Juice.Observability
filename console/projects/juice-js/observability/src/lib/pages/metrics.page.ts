@@ -1,8 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
+import { JuiceOption, JuiceSelect, JuiceField } from '@juice-js/ui';
 import { apiResource } from '../shared/resource';
 import { FormsModule } from '@angular/forms';
-import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatSelectModule } from '@angular/material/select';
 import { Router } from '@angular/router';
 import { map } from 'rxjs';
 import { ApiService } from '../core/api.service';
@@ -13,24 +12,24 @@ import { MetricExplorer } from '../shared/telemetry';
 /** Metrics of a service or a host (Console requirements §7): pick a scope, then a metric. */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, MatFormFieldModule, MatSelectModule, ContextBar, MetricExplorer],
+  imports: [JuiceOption, JuiceSelect, JuiceField, FormsModule, ContextBar, MetricExplorer],
   template: `
     <jc-context-bar><h1>Metrics</h1></jc-context-bar>
     <div class="jc-filter-form">
-      <mat-form-field subscriptSizing="dynamic">
-        <mat-label>Service</mat-label>
-        <mat-select [ngModel]="service() ?? ''" (ngModelChange)="scope({ service: $event || null, resource: null })">
-          <mat-option value="">Any</mat-option>
-          @for (s of services.value() ?? []; track s.id) { <mat-option [value]="s.id">{{ s.key }}</mat-option> }
-        </mat-select>
-      </mat-form-field>
-      <mat-form-field subscriptSizing="dynamic">
-        <mat-label>Host</mat-label>
-        <mat-select [ngModel]="resource() ?? ''" (ngModelChange)="scope({ resource: $event || null, service: null })">
-          <mat-option value="">Any</mat-option>
-          @for (h of hosts.value() ?? []; track h.id) { <mat-option [value]="h.id">{{ h.displayName }}</mat-option> }
-        </mat-select>
-      </mat-form-field>
+      <juice-field label="Service">
+        
+        <juice-select [ngModel]="service() ?? ''" (ngModelChange)="scope({ service: $event || null, resource: null })">
+          <juice-option value="">Any</juice-option>
+          @for (s of services.value() ?? []; track s.id) { <juice-option [value]="s.id">{{ s.key }}</juice-option> }
+        </juice-select>
+      </juice-field>
+      <juice-field label="Host">
+        
+        <juice-select [ngModel]="resource() ?? ''" (ngModelChange)="scope({ resource: $event || null, service: null })">
+          <juice-option value="">Any</juice-option>
+          @for (h of hosts.value() ?? []; track h.id) { <juice-option [value]="h.id">{{ h.displayName }}</juice-option> }
+        </juice-select>
+      </juice-field>
     </div>
     <jc-metric-explorer [scope]="query()" [initial]="metric() ?? null" />`,
 })

@@ -343,8 +343,8 @@ describe('r2-platform-internal and r2-select-clipped', () => {
     expect(field).not.toBeNull();
     // The default option's text is what the closed select shows.
     await flush(f);
-    expect(text(f.nativeElement.querySelector('[data-testid="incident-severity"]'))).toBe('From its alerts');
-    expect(text(f.nativeElement.querySelector('[data-testid="incident-severity"]'))).not.toContain('worst');
+    expect(text(f.nativeElement.querySelector('[data-testid="incident-severity"] .juice-select__value'))).toBe('From its alerts');
+    expect(text(f.nativeElement.querySelector('[data-testid="incident-severity"] .juice-select__value'))).not.toContain('worst');
   });
 });
 
@@ -368,7 +368,7 @@ describe('r2-unknown-env-blank: an environment the data does not have', () => {
 
   it('a known environment has no extra option', async () => {
     const f = await open('production');
-    expect(text(f.nativeElement.querySelector('[role="combobox"]'))).toBe('production');
+    expect(text(f.nativeElement.querySelector('[role="combobox"] .juice-select__value'))).toBe('production');
     expect(q(f, 'unknown-environment')).toBeNull();
   });
 });
@@ -519,14 +519,11 @@ describe('focus ring: every container of page controls is in the ring scope', ()
     for (const c of ['.jc-summary', '.jc-summary-actions', '.jc-actions', '.jc-actions-row', '.jc-filters', '.jc-card', '.jc-context']) expect(ring.split(/,\s*/)).toContain(c);
   });
 
-  it('the Material indicator is hidden only on the elements the ring covers', () => {
-    const covered = "a, button:not(.mdc-switch), summary, [role='button'], mat-select, .mat-mdc-select";
-    expect(scss).toContain(`:is(${covered}):focus-visible { outline`);
-    expect(scss).toContain(`:is(${covered}).mat-focus-indicator:focus-visible::before`);
-    expect(scss).not.toMatch(/\n\s*\.mat-focus-indicator:focus-visible::before/);
+  it('the ring covers links, summaries and plain buttons; the juice controls draw their own', () => {
+    expect(scss).toContain(":is(a, summary, [role='button'], button:not([juiceButton], [juiceIconButton])):focus-visible { outline");
   });
 
-  const outside = (f: Fx) => all(f, 'a, button, mat-select').filter(el => !el.closest(ring)).map(el => `${el.tagName} ${text(el)}`);
+  const outside = (f: Fx) => all(f, 'a, button, juice-select').filter(el => !el.closest(ring)).map(el => `${el.tagName} ${text(el)}`);
 
   it('the Alert page buttons and links are all inside the scope', async () => {
     const detail = { alert: { id: 'a1', rule: 'r', subjectKey: 'service:shop@prod', subjectType: 'service', subjectId: 's1', environment: 'prod', severity: 'Warning', state: 'Firing',

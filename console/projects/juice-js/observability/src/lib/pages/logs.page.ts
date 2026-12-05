@@ -1,10 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
-import { JuiceButton } from '@juice-js/ui';
+import { JuiceOption, JuiceSelect, JuiceInput, JuiceField, JuiceButton } from '@juice-js/ui';
 import { apiResource } from '../shared/resource';
 import { FormsModule } from '@angular/forms';
-import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatInputModule } from '@angular/material/input';
-import { MatSelectModule } from '@angular/material/select';
 import { Router } from '@angular/router';
 import { map } from 'rxjs';
 import { ApiService } from '../core/api.service';
@@ -15,27 +12,27 @@ import { LogTable } from '../shared/telemetry';
 /** Log search (Console requirements §7): by service, severity, text, trace or span; each record links to its trace. */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [JuiceButton, FormsModule, MatFormFieldModule, MatInputModule, MatSelectModule, ContextBar, LogTable],
+  imports: [JuiceOption, JuiceSelect, JuiceInput, JuiceField, JuiceButton, FormsModule, ContextBar, LogTable],
   template: `
     <jc-context-bar><h1>Logs</h1></jc-context-bar>
     <form class="jc-filter-form" (ngSubmit)="apply(f.value)" #f="ngForm">
-      <mat-form-field subscriptSizing="dynamic">
-        <mat-label>Service</mat-label>
-        <mat-select name="service" [ngModel]="service() ?? ''">
-          <mat-option value="">Any</mat-option>
-          @for (s of services.value() ?? []; track s.id) { <mat-option [value]="s.id">{{ s.key }}</mat-option> }
-        </mat-select>
-      </mat-form-field>
-      <mat-form-field subscriptSizing="dynamic" class="jc-field-sm">
-        <mat-label>Severity at least</mat-label>
-        <mat-select name="severity" [ngModel]="severity() ?? ''">
-          <mat-option value="">Any</mat-option><mat-option value="5">Debug</mat-option><mat-option value="9">Info</mat-option>
-          <mat-option value="13">Warn</mat-option><mat-option value="17">Error</mat-option><mat-option value="21">Fatal</mat-option>
-        </mat-select>
-      </mat-form-field>
-      <mat-form-field subscriptSizing="dynamic" class="jc-field-wide"><mat-label>Message contains</mat-label><input matInput name="q" [ngModel]="q() ?? ''"></mat-form-field>
-      <mat-form-field subscriptSizing="dynamic"><mat-label>Trace ID</mat-label><input matInput name="trace" [ngModel]="trace() ?? ''"></mat-form-field>
-      <mat-form-field subscriptSizing="dynamic"><mat-label>Span ID</mat-label><input matInput name="spanId" [ngModel]="spanId() ?? ''"></mat-form-field>
+      <juice-field label="Service">
+        
+        <juice-select name="service" [ngModel]="service() ?? ''">
+          <juice-option value="">Any</juice-option>
+          @for (s of services.value() ?? []; track s.id) { <juice-option [value]="s.id">{{ s.key }}</juice-option> }
+        </juice-select>
+      </juice-field>
+      <juice-field class="jc-field-sm" label="Severity at least">
+        
+        <juice-select name="severity" [ngModel]="severity() ?? ''">
+          <juice-option value="">Any</juice-option><juice-option value="5">Debug</juice-option><juice-option value="9">Info</juice-option>
+          <juice-option value="13">Warn</juice-option><juice-option value="17">Error</juice-option><juice-option value="21">Fatal</juice-option>
+        </juice-select>
+      </juice-field>
+      <juice-field class="jc-field-wide" label="Message contains"><input juiceInput name="q" [ngModel]="q() ?? ''"></juice-field>
+      <juice-field label="Trace ID"><input juiceInput name="trace" [ngModel]="trace() ?? ''"></juice-field>
+      <juice-field label="Span ID"><input juiceInput name="spanId" [ngModel]="spanId() ?? ''"></juice-field>
       <button juiceButton variant="primary" type="submit">Search</button>
       <button juiceButton variant="ghost" type="button" (click)="clear()">Clear</button>
     </form>
