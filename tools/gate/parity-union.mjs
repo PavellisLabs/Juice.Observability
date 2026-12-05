@@ -28,14 +28,18 @@ function readTrx(dirs) {
     if (!files.length) die(`${dir} holds no .trx file`);
     for (const file of files) {
       const xml = readFileSync(file, 'utf8');
+      // A [Theory(DisplayName=...)] row's testName is its display name, so the method it ran comes from its UnitTest definition.
+      const methods = new Map();
+      for (const u of xml.matchAll(/<UnitTest\b([^>]*)>([\s\S]*?)<\/UnitTest>/g)) {
+        const tm = /<TestMethod\b[^>]*>/.exec(u[2]);
+        const id = attr(u[1], 'id'), cls = tm && attr(tm[0], 'className'), method = tm && attr(tm[0], 'name');
+        // Class.Method: the innermost class, as make-baseline.mjs names a test.
+        if (id && cls && method) methods.set(id, `${cls.split(/[.+]/).pop()}.${method}`);
+      }
       for (const m of xml.matchAll(/<UnitTestResult\b[^>]*>/g)) {
         const name = attr(m[0], 'testName'), outcome = attr(m[0], 'outcome');
         if (!name) continue;
-        const bare = name.replace(/\(.*$/s, '').trim();
-        const parts = bare.split('.');
-        // Class.Method: the last two dot-parts, as make-baseline.mjs names a test by its innermost class. A test in a nested test class would reach the
-        // trx as Outer+Inner.Method and miss (a false Gate 2 miss, fail-safe); there is none in the tree at 6c235c4^ or since, so it isn't handled.
-        const key = parts.slice(-2).join('.');
+        const key = methods.get(attr(m[0], 'testId')) ?? name.replace(/\(.*$/s, '').trim().split('.').slice(-2).join('.');
         const r = results.get(key) ?? { passed: 0, failed: 0, skipped: 0 };
         if (outcome === 'Passed') r.passed++; else if (outcome === 'Failed' || outcome === 'Error' || outcome === 'Timeout' || outcome === 'Aborted') r.failed++; else r.skipped++;
         results.set(key, r);
