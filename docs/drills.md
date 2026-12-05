@@ -6,6 +6,7 @@ latest result. Raw logs stay under `build/`.
 ## Upgrade: 1.2.0 → 1.3.0 (16 November)
 
 `deploy/local/tests/upgrade-drill.sh` (Phase 11 R17, which moved this drill after Phase 11 so it covers 1.3.0).
+- **Ports:** `DRILL_API_PORT=<port>` (default 5180) runs it on another port set, every published port moved by `<port> - 5180`, to run beside the demo.
 - **What it does:** checks out the released `api-1.2.0` into a worktree and installs it as its own compose project, `juice-upgrade`, with
   a fresh `.env` and secrets. It sends 10 minutes of the reference load (1×: 1,000 spans, 10,000 points and 1,000 logs a second, from
   `scale/generate.mjs`), and lets discovery, health and rules catch up. Then it upgrades in place, as the [runbook](runbook.md#upgrade)

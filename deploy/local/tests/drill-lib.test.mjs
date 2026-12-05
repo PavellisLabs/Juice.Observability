@@ -161,7 +161,7 @@ test('Modules_fetch_answers_only_for_200_with_an_items_list', async () => {
   } finally { server.close(); }
   // The drill: no answer fails its own check, and neither expectation can pass without one.
   const drill = readFileSync(join(here, 'upgrade-drill.sh'), 'utf8');
-  assert.match(drill, /modules_fetch http:\/\/localhost:5180/);
+  assert.match(drill, /modules_fetch "\$drill_api"/);
   assert.match(drill, /check "\/api\/v1\/modules answered with an items list" '\[\[ -n "\$modules_json" \]\]'/);
   assert.match(drill, /'\[\[ -n "\$modules_json" && "\$have" == "\$want" \]\]'/);
   assert.match(drill, /'\[\[ -n "\$modules_json" && "\$unclaimed" == "\$want" \]\]'/);

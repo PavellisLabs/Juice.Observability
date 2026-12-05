@@ -17,8 +17,8 @@
 #   EXPECT_UNCLAIMED="x y"  after the upgrade its unclaimed list is exactly these (the core-only path).
 # Always: an md5 of every platform table (ordered by its primary key; sums_sql in drill-lib.sh) before and after the upgrade, taken with the API stopped. Any
 # difference fails unless the table is in tests/upgrade-changed-tables.txt ("<schema>.<table>  <reason>"); a table that disappears always fails.
-# Runs as its own compose project (juice-upgrade), from a git worktree under build/upgrade-drill, on the stack's usual ports: the working
-# stack (and anything else on those ports) must be stopped first. The drill's own stack and volumes are removed at the end unless --keep.
+# Runs as its own compose project (juice-upgrade), from a git worktree under build/upgrade-drill, on the stack's usual ports (or all moved
+# by DRILL_API_PORT - 5180): the working stack (and anything else on those ports) must be stopped first. The drill's own stack and volumes are removed at the end unless --keep.
 # Writes build/upgrade-drill-<time>/: drill.log, before.tsv and after.tsv (rows and records), result.md. Exit 0 when every check passed.
 set -uo pipefail
 START_DIR=$(pwd)
@@ -52,7 +52,8 @@ cleanup() {
 # Every port the stack publishes (read from the compose file, the release this checkout is) must be free, whoever holds it (a local API
 # on 5180, say): checked first, before anything is removed. An earlier drill's stack holding them doesn't count: it goes next, with its
 # volumes (interrupted, or --keep), for a fresh install at $from with this run's secrets.
-require_free_ports "$(stack_ports --profile platform)" juice-upgrade
+off=$(( ${DRILL_API_PORT:-5180} - 5180 ))
+require_free_ports "$(for p in $(stack_ports --profile platform); do echo $((p + off)); done)" juice-upgrade
 remove_project juice-upgrade
 
 trap cleanup EXIT
@@ -66,6 +67,14 @@ JUICE_PLATFORM_TENANT_ID=upgrade-drill bash scripts/init.sh >> "$log" 2>&1 || { 
 # The exported COMPOSE_PROJECT_NAME already wins over .env; the drill's .env says so too, for anyone running compose in its directory.
 sed -i 's/^COMPOSE_PROJECT_NAME=.*/COMPOSE_PROJECT_NAME=juice-upgrade/' .env
 dc() { docker compose --profile platform "$@"; }
+# DRILL_API_PORT moves every published port by the same offset, with a compose override as the e2e stack does (e2e/compose.e2e.yml).
+# Written for each checkout's compose file: the release at $from and this commit publish different ports.
+shift_ports() {
+  (( off )) || return 0
+  dc config --format json | OFF=$off json 'c => "services:\n" + Object.entries(c.services).filter(([, s]) => s.ports?.length).map(([n, s]) =>
+    `  ${n}:\n    ports: !override\n` + s.ports.map(p => `      - "${p.host_ip ? p.host_ip + ":" : ""}${+p.published + +process.env.OFF}:${p.target}"`).join("\n")).join("\n")' > docker-compose.override.yml
+}
+shift_ports
 ch() { dc exec -T clickhouse clickhouse client --user admin --password "$(env_of CLICKHOUSE_ADMIN_PASSWORD)" -q "$1" </dev/null; }
 psql_() { dc exec -T postgres psql -U juice -d juice_observability -At "$@" </dev/null; }
 pg() { psql_ -c "$1"; }
@@ -83,7 +92,7 @@ for attempt in 1 2 3; do
 done
 say "sending ${minutes} min of 1× load"
 load_from=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-JUICE_LOCAL_DIR="$tree/deploy/local/" node "$here/scale/generate.mjs" --multiplier 1 --duration $((minutes * 60)) --out "$out/before-load" >> "$log" 2>&1 \
+JUICE_LOCAL_DIR="$tree/deploy/local/" node "$here/scale/generate.mjs" --multiplier 1 --duration $((minutes * 60)) --endpoint "https://localhost:$((4318 + off))" --out "$out/before-load" >> "$log" 2>&1 \
   || { say "the load before the upgrade failed: see $log"; exit 1; }
 load_to=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 sleep 90   # discovery, health and rules catch up on the load's last minute
@@ -127,9 +136,10 @@ say "upgrading in place to $to"
 git -C "$tree" checkout --detach "$to" >> "$log" 2>&1 || { say "checkout of $to failed"; exit 1; }
 bash scripts/init.sh >> "$log" 2>&1 || { say "init.sh at $to failed"; exit 1; }
 sed -i 's/^COMPOSE_PROJECT_NAME=.*/COMPOSE_PROJECT_NAME=juice-upgrade/' .env
+shift_ports
 if [[ -n "${TO_IMAGE+x}" || -n "$to_overlay" ]]; then
   # The stack is this checkout's compose file with the image given in place of its build, and the overlay on top. Exported, so the stack's own scripts see it too.
-  files=(docker-compose.yml)
+  files=(docker-compose.yml); (( off )) && files+=(docker-compose.override.yml)
   if [[ -n "${TO_IMAGE+x}" ]]; then
     printf 'services:\n  platform-api:\n    image: %s\n    build: !reset null\n' "$to_image" > docker-compose.to-image.yml
     files+=(docker-compose.to-image.yml)
@@ -154,7 +164,7 @@ sums_fails=$(grep -c '^FAIL' "$out/sums-diff.tsv")
 check "every platform table the same row for row after the upgrade, or allowed with a reason ($(wc -l < "$out/sums-after.tsv") tables, $sums_fails failing: $(grep '^FAIL' "$out/sums-diff.tsv" | cut -f2,3 | tr '\t\n' ': ' | head -c 600))" '[[ "$sums_fails" == 0 ]]'
 
 say "sending 2 min of 1× load through the upgraded stack"
-check "the load after the upgrade sent" 'JUICE_LOCAL_DIR="$tree/deploy/local/" node "$here/scale/generate.mjs" --multiplier 1 --duration 120 --out "$out/after-load" >> "$log" 2>&1'
+check "the load after the upgrade sent" 'JUICE_LOCAL_DIR="$tree/deploy/local/" node "$here/scale/generate.mjs" --multiplier 1 --duration 120 --endpoint "https://localhost:$((4318 + off))" --out "$out/after-load" >> "$log" 2>&1'
 sleep 60
 snapshot > "$out/after.tsv"
 say "after: $(tr '\t\n' '= ' < "$out/after.tsv")"
@@ -175,7 +185,7 @@ check "the resource columns on all seven tables ($columns of 84)" '[[ "$columns"
 # JuiceTenant now, on parts written before the column existed) finds its traces.
 token=$(viewer_token "$(env_of KEYCLOAK_DEMO_PASSWORD)")
 tenant=$(tenant_id "$token" upgrade-drill)
-found=$(curl -s -H "Authorization: Bearer $token" "http://localhost:5180/api/v1/tenants/$tenant/telemetry/traces?from=$load_from&to=$load_to&limit=10" | page_items)
+found=$(curl -s -H "Authorization: Bearer $token" "$drill_api/api/v1/tenants/$tenant/telemetry/traces?from=$load_from&to=$load_to&limit=10" | page_items)
 check "the old traces found through the new columns ($found of a page of 10, from before the upgrade)" '[[ "$found" -gt 0 ]]'
 policy=$(ch "SELECT select_filter FROM system.row_policies WHERE short_name = 'grafana_tenant' LIMIT 1")
 check "Grafana's row policy on the tenant column ($policy)" '[[ "$policy" == *JuiceTenant* ]]'
@@ -197,14 +207,14 @@ failing=$(pg "SELECT count(*) FROM worker_heartbeats WHERE $live AND NOT (coales
 check "every worker running and passing since the upgrade ($workers of 8, $failing rows failing)" '[[ "$workers" == 8 && "$failing" == 0 ]]'
 status=""
 for _ in $(seq 1 24); do
-  status=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:5180/health/platform); [[ "$status" == 200 ]] && break; sleep 5
+  status=$(curl -s -o /dev/null -w '%{http_code}' "$drill_api/health/platform"); [[ "$status" == 200 ]] && break; sleep 5
 done
 check "/health/platform ok (HTTP $status)" '[[ "$status" == 200 ]]'
 # What the upgraded stack runs (core 2.0 M6): the external modules, and the moved features whose data has no module (unclaimed, null until the start check has answered).
 if [[ -n "${EXPECT_MODULES+x}" || -n "${EXPECT_UNCLAIMED+x}" ]]; then
   modules_json=""; unclaimed=null
   for _ in $(seq 1 24); do
-    modules_json=$(modules_fetch http://localhost:5180 "$token")
+    modules_json=$(modules_fetch "$drill_api" "$token")
     unclaimed=null; [[ -n "$modules_json" ]] && unclaimed=$(echo "$modules_json" | json 'm => m.unclaimed == null ? "null" : [...m.unclaimed].sort().join(" ")')
     [[ -n "$modules_json" && "$unclaimed" != null ]] && break; sleep 5
   done
