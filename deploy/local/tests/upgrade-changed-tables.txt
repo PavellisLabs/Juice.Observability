@@ -19,6 +19,7 @@ public.service_environments  last_seen moved by that metrics read, as applicatio
 public.resources  that metrics read moves the hosts' last_seen, and meets the Collector's own host (host_metrics: the Docker VM, stamped with the deployment's tenant, metrics only) for the first time: one row added
 public.environments  2.0 discovery creates an "unspecified" environment for host-only telemetry (the Collector's host_metrics carry no deployment.environment.name; Reconciler.cs LoadAsync, de8c3740): accepted 2.0 behaviour, in the release notes
 public.alerts  the rules worker evaluates as it starts: each pass rewrites last_evaluated_at, last_value and last_samples on the open alerts, and the 5-min window, sliding past the load's end, can open one (the load's last minute is slow: shipping +1500 ms, which gateway's server spans include through checkout)
+public.alert_transitions  the history of the same alert changes: the upgraded rules worker opens, resolves (`cleared_before_firing`) and closes (`recovered`) alerts as its window slides past the load, and appends one transition for each
 public.reconciliation_checkpoints  discovery moves its two watermarks (spans and logs, metrics) on every pass
 public.health_snapshots  the health worker rewrites every snapshot on every pass (30 s): evaluated_at, the evidence window and the newest evidence
 move:public.platform_tenants  the API renames the tenant at start: the one row's key, the old name, becomes the Id (its id and every other column stay)
