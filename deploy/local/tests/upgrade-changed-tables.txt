@@ -1,7 +1,7 @@
 # Platform tables whose rows may differ between the release before the upgrade and this one, taken with the API stopped (tests/upgrade-drill.sh).
 # One per line: "<schema>.<table>  <reason>". A table that is not listed must be identical row for row. A table that disappears fails, unless it had no
 # rows and is listed here with where its job went; one that had rows always fails.
-# Filled in from the gate 3 runs from api-1.3.1 (build/upgrade-drill-20261205T1021 and T1032), with the reason each time: a migration, what the new code
+# Filled in from the gate 3 runs from api-1.3.1 (build/upgrade-drill-20261205T1021, T1032, and the 10-minute T1117), with the reason each time: a migration, what the new code
 # writes as it starts, or a worker's pass in the seconds between the start and the stop. Never a table whose rows moved (those are the point of the check).
 # "move:" lines count only with DRILL_MOVE_TENANT=1: what the tenant's move (Platform:PreviousTenantKey, TenantProvisioner in Api/Hosting.cs) writes.
 public.alert_escalations  dropped by migration RemoveLegacyNotifications: 1.x's escalation left the core; 2.0 escalates in the notifications module, in its own notifications.* tables; nothing is moved
@@ -17,7 +17,9 @@ public.applications  discovery's first metrics read since the load (Discovery:Me
 public.service_instances  last_seen moved by that metrics read, as applications
 public.service_environments  last_seen moved by that metrics read, as applications
 public.resources  that metrics read moves the hosts' last_seen, and meets the Collector's own host (host_metrics: the Docker VM, stamped with the deployment's tenant, metrics only) for the first time: one row added
+public.environments  2.0 discovery creates an "unspecified" environment for host-only telemetry (the Collector's host_metrics carry no deployment.environment.name; Reconciler.cs LoadAsync, de8c3740): accepted 2.0 behaviour, in the release notes
+public.alerts  the rules worker evaluates as it starts: each pass rewrites last_evaluated_at, last_value and last_samples on the open alerts, and the 5-min window, sliding past the load's end, can open one (the load's last minute is slow: shipping +1500 ms, which gateway's server spans include through checkout)
 public.reconciliation_checkpoints  discovery moves its two watermarks (spans and logs, metrics) on every pass
 public.health_snapshots  the health worker rewrites every snapshot on every pass (30 s): evaluated_at, the evidence window and the newest evidence
 move:public.platform_tenants  the API renames the tenant at start: the one row's key, the old name, becomes the Id (its id and every other column stay)
-move:public.health_transitions  between the start and rekey-tenant.sh the telemetry still carries the old name, so health finds none under the Id and services look silent (docs/deployment.md, "Moving to a tenant Id", step 5): transitions written
+move:public.health_transitions  between the start and rekey-tenant.sh the telemetry still carries the old name, so health reads no requests under the Id: instances and services with errors read Healthy (too few samples; freshness is discovery's last_seen, so none goes Offline), then Degraded or Unhealthy again once the rekey brings their requests back
