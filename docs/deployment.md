@@ -505,6 +505,7 @@ deployment:
    with the old name, on every table that carries the stamp.
    - Until it has run, the workers (rules, health, discovery) see no history under the Id: rules may fire on missing data, and services
      may look silent. On a large deployment, turn the workers off until it's done.
+   - Traces, logs and metrics reappear when it finishes, so run it right after the restart.
    - A second run finds nothing to do.
 6. **Agents:** an agent that holds the old tenant is told the new one by the agents module (the private Agent repository), which also says when
    `JUICE_PLATFORM_PREVIOUS_TENANT_ID` can go: its guide has the check. The core no longer reads the agent tables, so it no longer warns at start
