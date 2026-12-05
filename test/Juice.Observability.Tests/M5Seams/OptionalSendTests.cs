@@ -57,11 +57,15 @@ namespace Juice.Observability.Tests.M5Seams
             await Assert.ThrowsAsync<NotificationRefusedException>(() => ModuleNotificationFlush.FlushAsync(services, "m", Ct));
         }
 
+        // The counter is process-wide, so parallel tests refusing requests add to it too; a measurement is taken only on the async flow that set this.
+        private static readonly AsyncLocal<List<(string Call, string Code)>?> Counting = new();
+
         [Fact]
         public async Task Optional_refused_recipients_dropped_counted_others_sent()
         {
             var (services, queue, client) = Setup(RefuseRecipients);
             var counted = new List<(string Call, string Code)>();
+            Counting.Value = counted;
             using var listener = new MeterListener();
             listener.InstrumentPublished = (i, l) =>
             {
@@ -72,6 +76,10 @@ namespace Juice.Observability.Tests.M5Seams
             };
             listener.SetMeasurementEventCallback<long>((_, _, tags, _) =>
             {
+                if (Counting.Value is null)
+                {
+                    return;
+                }
                 string call = "", code = "";
                 foreach (var t in tags)
                 {
