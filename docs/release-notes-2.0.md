@@ -75,6 +75,31 @@ The full steps, including backup, refused 1.x keys, the integration token file a
 
 Either way the database upgrades itself on start. 2.0 drops the legacy notification tables, so rolling back means restoring the backup taken before.
 
+**Keeping the legacy notification data.** The migration `RemoveLegacyNotifications` drops `webhook_endpoints`, `webhook_allowlist`, `webhook_deliveries`,
+`webhook_attempts` and `alert_escalations`, and an escalation policy's `steps` and `stop_on_acknowledge`, and copies none of it into the pipeline. To keep
+it, export it before upgrading, in `deploy/local` with the 1.x stack running:
+
+```bash
+for t in webhook_endpoints webhook_allowlist webhook_deliveries webhook_attempts alert_escalations escalation_policies; do
+  docker compose exec -T postgres psql -U juice -d juice_observability -c "\copy public.$t TO STDOUT WITH (FORMAT csv, HEADER)" > "1x-$t.csv"
+done
+```
+
+Then re-create what you still need in the [provisioning file](deployment.md#the-provisioning-file), or on the Notifications admin pages:
+
+- Each row of `webhook_endpoints` (`key`, `kind`, `url`, `secret_ref`, `events`, `rule_keys`, `environments`, `minimum_severity`, `recipients`, `enabled`)
+  becomes an integration with a target, and routes to that target. A webhook's `url` is the target's `address`; a Slack or Teams `url` is itself a secret,
+  so it goes in an environment variable named by `addressRef`. `secret_ref` is already `env:NAME` or `file:/path` and carries over as `secretRef`. A
+  route's `match` takes `events` as `type` (`alert.firing` becomes `observability.alert.firing`), and `rule_keys` and `environments` as the `rule` and
+  `environment` labels; one route per severity from `minimum_severity` up. An email integration names its server, as the [configuration table](deployment.md#configuration) says.
+- Each row of `webhook_allowlist` (`destination`, `ports`) is an `allowlist` entry.
+- `webhook_deliveries`, `webhook_attempts` and `alert_escalations` are history and running state: keep the files as the record; nothing re-creates them.
+
+1.x stored no signing secret, only the reference, so the files hold none. Treat them as private all the same: a Slack or Teams `url`, `recipients`
+and the deliveries' `payload` are in them.
+
+After upgrading, an `unspecified` environment appears if hosts send telemetry without `deployment.environment.name`.
+
 ## Identity provider and claim settings
 
 The platform works with any OpenID Connect provider that issues JWT access tokens; Keycloak is the local and test provider only. The role and name claims
