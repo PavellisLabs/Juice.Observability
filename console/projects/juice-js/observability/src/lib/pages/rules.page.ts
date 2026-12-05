@@ -18,6 +18,14 @@ import { ContextBar } from '../shared/ui';
 import { loadErrorText, problemText } from '../shared/telemetry';
 import { RuleEditor, TEMPLATES } from './rule-editor';
 
+/** Templates no one makes in the editor: the rules file's, and the platform's own. */
+const NOT_MADE_HERE = ['SloBurn', 'IntegrationHealth', 'ServiceDown', 'ScrapeTargetDown', 'HealthStalled'];
+/** What the threshold and the recovery threshold of these templates mean (their numbers are always 0, so showing them says nothing). */
+const CONDITION_WORDS: Record<string, { threshold: string; recoveryThreshold: string }> = {
+  ServiceDown: { threshold: 'Offline', recoveryThreshold: 'Telemetry returns' },
+  ScrapeTargetDown: { threshold: 'up = 0', recoveryThreshold: 'A scrape succeeds' },
+};
+
 /**
  * Rules and their current state (Console requirements §14); admins change them, everyone else views. They stay typed templates (D5): this page never
  * takes a query. A rule in the deployment's file, or the platform's own for an SLO, is shown but changed elsewhere. The form is {@link RuleEditor}.
@@ -128,7 +136,8 @@ export class RulesPage {
   protected readonly templates = computed(() => {
     const off = new Set((this.data.value()?.packs ?? []).filter(p => !p.enabled).flatMap(p => p.ruleTemplates));
     const current = this.open()?.rule?.template;
-    return Object.keys(TEMPLATES).filter(t => t !== 'SloBurn' && t !== 'IntegrationHealth' && (!off.has(t) || t === current));
+    // The rules file's and the platform's templates are listed only for the rule being viewed.
+    return Object.keys(TEMPLATES).filter(t => (t === current || !NOT_MADE_HERE.includes(t)) && (!off.has(t) || t === current));
   });
   protected readonly rows = computed(() => {
     const d = this.data.value();
@@ -165,6 +174,8 @@ export class RulesPage {
 
   /** A threshold (or, given `value`, a value of the rule) in its template's unit: 0.05 of an ErrorRate is "5 %", not "0.05". */
   protected number(r: Rule, field: string | null, value?: number | null): string {
+    const words = CONDITION_WORDS[r.template]?.[field as 'threshold' | 'recoveryThreshold'];
+    if (words) return words;
     const metric = (r.definition['metric'] ?? {}) as { name?: unknown };
     const unit = r.template === 'MetricThreshold' ? this.catalog().find(m => m.name === metric.name)?.unit : null;
     const v = field === null ? value : r.definition[field];

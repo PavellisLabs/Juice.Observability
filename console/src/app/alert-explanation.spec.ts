@@ -110,3 +110,36 @@ describe('the explanation reads like the rest of the page', () => {
     expect(rows['value']).toBe('5.07 min');
   });
 });
+
+describe('the rules file\'s templates read as conditions, not as 0 and a dash', () => {
+  const file = (key: string, name: string, template: string, definition: Record<string, unknown>) =>
+    ({ key, name, template, severity: 'Critical', enabled: true, managedBy: 'config', etag: 'e', definition });
+  const rules = [file('sd', 'Service down', 'ServiceDown', { threshold: 0, recoveryThreshold: 0 }), file('st', 'Scrape target down', 'ScrapeTargetDown', { threshold: 0 }),
+    file('hs', 'Platform health stalled', 'HealthStalled', { threshold: 5, recoveryThreshold: 1 })];
+  const open = async () => {
+    providers({ rules: () => of({ items: rules, nextCursor: null }), allAlerts: () => of({ items: [], nextCursor: null }), signalPacks: () => of([]) });
+    const f = TestBed.createComponent(RulesPage);
+    await settle(f);
+    return f;
+  };
+  const cells = (f: { nativeElement: HTMLElement }, row: number) => [...f.nativeElement.querySelectorAll('[data-testid="rules"] tbody tr')[row].querySelectorAll('td')].map(td => td.textContent!.trim());
+
+  it('says what the numbers mean, with their unit', async () => {
+    const f = await open();
+    expect(cells(f, 0).slice(3, 5)).toEqual(['Offline', 'Telemetry returns']);
+    expect(cells(f, 1).slice(3, 5)).toEqual(['up = 0', 'A scrape succeeds']);
+    expect(cells(f, 2).slice(3, 5)).toEqual(['5 min', '1 min']);
+  });
+
+  it('shows the template by name when viewed, and says why a new rule cannot take these', async () => {
+    const f = await open();
+    (f.nativeElement.querySelector('[data-testid="rule-view-sd"]') as HTMLElement).click();
+    await settle(f);
+    expect(f.nativeElement.querySelector('[data-testid="rule-template"]')!.textContent).toContain('Service down');
+    expect(f.nativeElement.querySelector('[data-testid="rule-template-note"]')).toBeNull();
+    (f.nativeElement.querySelector('[data-testid="rule-new"]') as HTMLElement).click();
+    await settle(f);
+    expect(f.nativeElement.querySelector('[data-testid="rule-template-note"]')!.textContent).toContain('rules file');
+    expect(f.nativeElement.querySelector('[data-testid="rule-template"]')!.getAttribute('data-options')).not.toContain('ServiceDown');
+  });
+});

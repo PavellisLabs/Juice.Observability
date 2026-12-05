@@ -13,7 +13,7 @@ import { OBSERVABILITY_CAN_ADMIN, OBSERVABILITY_CAN_OPERATE } from '../core/opti
 import { InlineConfirm } from '../shared/confirm';
 import { DurationInput, DurationUnit } from '../shared/duration-input';
 import { FieldError, ruleFieldErrors } from '../shared/form-errors';
-import { TimePipe, ValueUnit, formatDuration, formatValue, templateUnit } from '../shared/format';
+import { TimePipe, ValueUnit, formatDuration, formatValue, templateLabel, templateUnit } from '../shared/format';
 
 /** What a rule can be made from, in the order the picker shows them, and what each does. SloBurn is the platform's own, made for SLOs. */
 export const TEMPLATES: Record<string, string> = {
@@ -29,6 +29,9 @@ export const TEMPLATES: Record<string, string> = {
   MetricThreshold: 'One metric, aggregated over the window, against a threshold. Fires above it, or below it.',
   SloBurn: "An SLO's burn rate over a long and a short window. Fires when both reach the rate; one alert per SLO.",
   IntegrationHealth: "An integration instance that has failed. The platform's own: one alert per instance, raised and resolved with its state.",
+  ServiceDown: 'A service with no telemetry past its grace period (Offline). Set in the rules file.',
+  ScrapeTargetDown: 'A scrape target whose up is 0 in the window. Set in the rules file.',
+  HealthStalled: 'Minutes since health last completed an evaluation, for the deployment. Set in the rules file.',
 };
 
 const HOST_TEMPLATES = ['HostMemory', 'HostCpu', 'HostDisk'];
@@ -141,8 +144,9 @@ function stepText(step: string): string {
         }
         <div class="jc-field jc-field-wide"><mat-form-field subscriptSizing="dynamic" class="jc-field-wide"><mat-label>Name</mat-label><input matInput name="name" [(ngModel)]="f.name" (ngModelChange)="touch('name')" [disabled]="ro()" required [attr.aria-invalid]="bad('name')" [attr.aria-describedby]="bad('name') ? 'err-name' : null"></mat-form-field><jc-field-error field="name" [messages]="msgs('name')" /></div>
         <div class="jc-field"><mat-form-field subscriptSizing="dynamic"><mat-label>Template</mat-label>
-          <mat-select name="template" data-testid="rule-template" [attr.data-options]="templates().join(',')" [(ngModel)]="f.template" (ngModelChange)="touch('template')" [disabled]="ro()" [attr.aria-describedby]="bad('template') ? 'err-template' : null">@for (t of templates(); track t) { <mat-option [value]="t">{{ t }}</mat-option> }</mat-select>
-        </mat-form-field><jc-field-error field="template" [messages]="msgs('template')" /></div>
+          <mat-select name="template" data-testid="rule-template" [attr.data-options]="templates().join(',')" [(ngModel)]="f.template" (ngModelChange)="touch('template')" [disabled]="ro()" [attr.aria-describedby]="bad('template') ? 'err-template' : null">@for (t of templates(); track t) { <mat-option [value]="t">{{ label(t) }}</mat-option> }</mat-select>
+        </mat-form-field><jc-field-error field="template" [messages]="msgs('template')" />
+          @if (!rule()) { <p class="jc-muted jc-small" data-testid="rule-template-note">Service down, Scrape target down and Platform health stalled are set in the rules file; SLO burn and Integration health are the platform's own. None is made here.</p> }</div>
         <div class="jc-field"><mat-form-field subscriptSizing="dynamic" class="jc-field-sm"><mat-label>Severity</mat-label>
           <mat-select name="severity" data-testid="rule-severity" [(ngModel)]="f.severity" (ngModelChange)="touch('severity')" [disabled]="ro()" [attr.aria-describedby]="bad('severity') ? 'err-severity' : null"><mat-option value="Info">Info</mat-option><mat-option value="Warning">Warning</mat-option><mat-option value="Critical">Critical</mat-option></mat-select>
         </mat-form-field><jc-field-error field="severity" [messages]="msgs('severity')" /></div>
@@ -296,6 +300,7 @@ export class RuleEditor {
 
   private refresh() { this.roles.set({ admin: !!this.canAdmin(), operate: !!this.canOperate() }); }
 
+  protected label(template: string): string { return templateLabel(template); }
   protected hint(): string { this.edits(); return TEMPLATES[this.f.template] ?? ''; }
   protected hostScoped(): boolean { this.edits(); return HOST_TEMPLATES.includes(this.f.template) || (this.f.template === 'MetricThreshold' && this.f.subject === 'Host'); }
   protected offPack(): string | null { this.edits(); return this.packs().find(p => !p.enabled && p.ruleTemplates.includes(this.f.template))?.name ?? null; }

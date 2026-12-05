@@ -6,6 +6,7 @@ import { BehaviorSubject, EMPTY, Observable, Subject, of, throwError } from 'rxj
 import { ApiService, OBSERVABILITY_CAN_ADMIN, OBSERVABILITY_CAN_OPERATE, OBSERVABILITY_OPTIONS } from '@juice-js/observability';
 import { RulesPage } from '../../projects/juice-js/observability/src/lib/pages/rules.page';
 import { ruleFieldErrors } from '../../projects/juice-js/observability/src/lib/shared/form-errors';
+import { templateLabel } from '../../projects/juice-js/observability/src/lib/shared/format';
 
 type Api = Record<string, (...args: never[]) => Observable<unknown>>;
 const problem = (status: number, title: string, detail: string, extra: object = {}) => ({ status, error: { title, detail, ...extra } });
@@ -81,7 +82,7 @@ const choose = async (f: Fx, name: string, text: string) => {
   const select = f.nativeElement.querySelector(`[data-testid="rule-${name}"]`) as HTMLElement;
   select.click();
   await flush(f);
-  const option = Array.from(document.querySelectorAll('[role="option"]')).find(o => o.textContent!.trim() === text) as HTMLElement;
+  const option = Array.from(document.querySelectorAll('[role="option"]')).find(o => o.textContent!.trim() === (name === 'template' ? templateLabel(text) : text)) as HTMLElement;   // the picker shows the template's name
   option.click();
   await flush(f);
 };

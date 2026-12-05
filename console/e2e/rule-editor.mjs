@@ -130,7 +130,7 @@ const alice = await signIn(browser, 'alice', problems, onError('alice'));
     await form(alice).waitFor();
     await fill(alice, 'key', key);
     await fill(alice, 'name', `E2E memory ${run}`);
-    await pick(alice, 'template', 'MetricThreshold');
+    await pick(alice, 'template', 'Metric threshold');
     await alice.getByTestId('rule-metric').fill(METRIC);
     await alice.getByTestId('rule-kind').waitFor({ timeout: 10000 });
     const options = (await alice.getByTestId('rule-aggregation').getAttribute('data-options')).split(',');
