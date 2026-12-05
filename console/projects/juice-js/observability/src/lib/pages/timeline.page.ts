@@ -1,4 +1,5 @@
 import { LinkPipe } from '../core/options';
+import { JuiceTable } from '@juice-js/ui';
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { RouterLink } from '@angular/router';
@@ -17,7 +18,7 @@ import { ContextBar } from '../shared/ui';
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [LinkPipe, RouterLink, TimeText, MatProgressBarModule, ContextBar, ServiceStatsCharts, LoadError],
+  imports: [JuiceTable, LinkPipe, RouterLink, TimeText, MatProgressBarModule, ContextBar, ServiceStatsCharts, LoadError],
   template: `
     <jc-context-bar>
       @if (service()) { <a [routerLink]="['services', service()] | jcLink" [queryParams]="ctx.keep()" class="jc-crumb">Service</a><span class="jc-crumb-sep">›</span> }
@@ -28,7 +29,7 @@ import { ContextBar } from '../shared/ui';
     @if (service(); as id) { <jc-service-stats [query]="{ serviceId: id }" /> }
     @if (timeline.value(); as t) {
       @if (t.truncated) { <p class="jc-muted">Showing the newest entries only. Choose a shorter window.</p> }
-      <table class="jc-table" data-testid="timeline">
+      <table juiceTable class="jc-table" data-testid="timeline">
         <thead><tr><th>Time</th><th>What</th><th>Event</th><th>Details</th><th>Environment</th></tr></thead>
         <tbody>
           @for (e of t.entries; track e.at + e.type + e.title) {

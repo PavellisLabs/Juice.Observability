@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
-import { JuiceCard } from '@juice-js/ui';
+import { JuiceTable, JuiceCard } from '@juice-js/ui';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Observable, distinctUntilChanged, forkJoin, map, skip } from 'rxjs';
 import { MatButtonModule } from '@angular/material/button';
@@ -48,7 +48,7 @@ export function destinationErrors(error: unknown): string[] {
 @Component({
   selector: 'jc-instance-destinations',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [JuiceCard, MatButtonModule, LoadError],
+  imports: [JuiceTable, JuiceCard, MatButtonModule, LoadError],
   template: `
     <section juiceCard class="jc-card" data-testid="destinations">
       <h2>Destinations</h2>
@@ -84,7 +84,7 @@ export function destinationErrors(error: unknown): string[] {
           @if (rows.length === 0) {
             <p class="jc-muted" data-testid="destinations-empty">No destinations: every outbound call is refused.</p>
           } @else {
-            <table class="jc-table">
+            <table juiceTable class="jc-table">
               <thead><tr><th>Host</th><th>Port</th><th>Kind</th></tr></thead>
               <tbody>
                 @for (d of rows; track $index) {
@@ -177,7 +177,7 @@ export class InstanceDestinations {
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [JuiceCard, LinkPipe, RouterLink, MatButtonModule, MatProgressBarModule, ContextBar, TimeText, IntegrationForm, InstanceReferences, InstanceDestinations, InlineConfirm, LoadError],
+  imports: [JuiceTable, JuiceCard, LinkPipe, RouterLink, MatButtonModule, MatProgressBarModule, ContextBar, TimeText, IntegrationForm, InstanceReferences, InstanceDestinations, InlineConfirm, LoadError],
   template: `
     <jc-context-bar>
       <h1>{{ item()?.name ?? 'Integration' }}</h1>
@@ -231,7 +231,7 @@ export class InstanceDestinations {
 
       <section juiceCard class="jc-card" data-testid="integration-health">
         <h2>Health</h2>
-        <table class="jc-table">
+        <table juiceTable class="jc-table">
           <tbody>
             <tr><th>Runs</th><td>{{ i.health.runtime }}</td></tr>
             <tr><th>Connectivity</th><td>{{ i.health.connectivity }}</td></tr>

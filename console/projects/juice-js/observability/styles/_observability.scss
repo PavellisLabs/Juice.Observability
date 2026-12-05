@@ -237,10 +237,8 @@ $_fg-lift: 90%;
   .jc-superseded { color: var(--jc-muted); text-decoration: line-through; text-decoration-thickness: 1px; }
   .jc-wrap { overflow-wrap: anywhere; min-width: 0; }
 
-  .jc-table { position: relative; width: 100%; border-collapse: collapse; background: var(--jc-surface); font-size: var(--jc-font-md); margin-bottom: 8px;
-    th { text-align: left; font-weight: 500; color: var(--jc-muted); padding: 6px 8px; border-bottom: 1px solid var(--jc-border); white-space: nowrap; }
-    td { padding: 6px 8px; border-bottom: 1px solid var(--jc-border); vertical-align: top; }
-    tr.jc-selected td { background: var(--jc-select); } }
+  // Header, rows, hover and figures are [juiceTable]'s; core keeps its spacing and the selected row.
+  .jc-table { position: relative; margin-bottom: 8px; tr.jc-selected td { background: var(--jc-select); } }
   .jc-bar { display: inline-block; height: 6px; border-radius: var(--jc-radius-sm); background: var(--jc-accent); opacity: .5; margin-right: 6px; max-width: 80px; vertical-align: middle; }
   .jc-envs { display: flex; flex-wrap: wrap; gap: 4px 12px; }
   .jc-body { margin: 0; white-space: pre-wrap; word-break: break-word; font-family: 'JetBrains Mono', Consolas, monospace; font-size: var(--jc-font-sm); overflow-wrap: anywhere; min-width: 12rem; }

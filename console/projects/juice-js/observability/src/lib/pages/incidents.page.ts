@@ -1,5 +1,5 @@
 import { LinkPipe } from '../core/options';
-import { JuiceCard } from '@juice-js/ui';
+import { JuiceTable, JuiceCard } from '@juice-js/ui';
 import { ChangeDetectionStrategy, Component, ElementRef, OnInit, computed, inject, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
@@ -26,7 +26,7 @@ import { ContextBar } from '../shared/ui';
 /** Operational work grouped across alerts: what's being handled, by state, and starting a new one, usually from an alert. */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [JuiceCard, LinkPipe, RouterLink, TimePipe, PlainTextPipe, FormsModule, MatButtonModule, MatCheckboxModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, MatSelectModule, ContextBar, FieldError, LoadError, NeedsRole, SeverityBadge],
+  imports: [JuiceTable, JuiceCard, LinkPipe, RouterLink, TimePipe, PlainTextPipe, FormsModule, MatButtonModule, MatCheckboxModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, MatSelectModule, ContextBar, FieldError, LoadError, NeedsRole, SeverityBadge],
   template: `
     <jc-context-bar>
       <h1>Incidents</h1>
@@ -56,7 +56,7 @@ import { ContextBar } from '../shared/ui';
         </div>
       </form>
     </section>
-    <table class="jc-table" data-testid="incidents">
+    <table juiceTable class="jc-table" data-testid="incidents">
       <thead><tr><th>Incident</th><th>Severity</th><th>State</th><th>Assignee</th><th>Opened</th><th>By</th><th>Last change</th></tr></thead>
       <tbody>
         @for (i of incidents.value()?.items ?? []; track i.id) {

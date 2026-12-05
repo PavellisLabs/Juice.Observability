@@ -1,4 +1,5 @@
 import { LinkPipe } from '../core/options';
+import { JuiceTable } from '@juice-js/ui';
 import { JuiceGrid } from '@juice-js/layout';
 import { ChangeDetectionStrategy, Component, computed, inject, input, linkedSignal } from '@angular/core';
 import { apiResource } from './resource';
@@ -46,15 +47,15 @@ export function loadErrorText(error: unknown): string {
 @Component({
   selector: 'jc-trace-table',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [LinkPipe, RouterLink, TimeText, DurationPipe, MatProgressBarModule, MatButtonModule, LoadError],
+  imports: [JuiceTable, LinkPipe, RouterLink, TimeText, DurationPipe, MatProgressBarModule, MatButtonModule, LoadError],
   template: `
     @if (traces.first.isLoading()) { <mat-progress-bar class="jc-loading-bar" mode="indeterminate" /> }
     @if (traces.first.error()) { <jc-load-error what="traces" [detail]="error()" (retry)="traces.first.reload()" /> }
     @if (traces.first.hasValue()) {
       @if (rows().length === 0) { <p class="jc-muted">No traces match in this window.</p> }
       @else {
-        <table class="jc-table">
-          <thead><tr><th>Start</th><th>Root operation</th><th>Duration</th><th>Spans</th><th>Status</th><th>Instance</th></tr></thead>
+        <table juiceTable class="jc-table">
+          <thead><tr><th>Start</th><th>Root operation</th><th>Duration</th><th juiceNum>Spans</th><th>Status</th><th>Instance</th></tr></thead>
           <tbody>
             @for (t of rows(); track t.traceId) {
               <tr>
@@ -62,7 +63,7 @@ export function loadErrorText(error: unknown): string {
                 <td><a [routerLink]="['traces', t.traceId] | jcLink" [queryParams]="ctx.keep()">{{ t.rootService }} · {{ t.rootOperation }}</a>
                   @if (t.services.length > 1) { <div class="jc-muted jc-small">{{ t.services.join(' → ') }}</div> }</td>
                 <td class="jc-nowrap"><span class="jc-bar" [style.width.px]="barWidth(t.durationMs)"></span>{{ t.durationMs | duration }}</td>
-                <td>{{ t.spanCount }}</td>
+                <td juiceNum>{{ t.spanCount }}</td>
                 <td>@if (t.errorCount > 0) { <span class="jc-badge jc-health-unhealthy">{{ t.errorCount }} error{{ t.errorCount > 1 ? 's' : '' }}</span> }
                     @else { <span class="jc-badge jc-health-healthy">ok</span> }</td>
                 <td class="jc-muted jc-small">{{ t.rootInstance ?? t.rootHost ?? '—' }}</td>
@@ -106,14 +107,14 @@ export class TraceTable {
 @Component({
   selector: 'jc-log-table',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [LinkPipe, RouterLink, TimeText, MatProgressBarModule, MatButtonModule, LoadError, LogBody],
+  imports: [JuiceTable, LinkPipe, RouterLink, TimeText, MatProgressBarModule, MatButtonModule, LoadError, LogBody],
   template: `
     @if (logs.first.isLoading()) { <mat-progress-bar class="jc-loading-bar" mode="indeterminate" /> }
     @if (logs.first.error()) { <jc-load-error what="logs" [detail]="error()" (retry)="logs.first.reload()" /> }
     @if (logs.first.hasValue()) {
       @if (rows().length === 0) { <p class="jc-muted">No log records match in this window.</p> }
       @else {
-        <table class="jc-table jc-logs">
+        <table juiceTable class="jc-table jc-logs">
           <thead><tr><th>Time</th><th>Severity</th>@if (!compact()) { <th>Service</th> }<th>Message</th>@if (!compact()) { <th>Trace</th> }</tr></thead>
           <tbody>
             @for (l of rows(); track $index) {
