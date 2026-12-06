@@ -115,13 +115,11 @@ Not merged yet. Each item moves to its section above when it lands, with its mig
   alert's sentence, and the scale scenario. Expected to add a migration.
 - **Phase 2a, Console** (#198, #199, #231): the normal range, baseline rules, change markers as buttons, the releases view, and
   their journeys.
-- **Phase 2b, release comparison** (#232, #234, #233): the comparison planner, the read and its endpoint, and the Console's
-  before/after view.
 - **Silence a rule from its row** (#202): silenced alerts are marked in the list with when the silence ends (`heldUntil` on
   `GET /alerts`).
 - **Console UX fixes:**
   - focus into inline confirms and back (#200);
-  - the trace waterfall and log table at 390 px, and tap targets (#201, #228);
+  - the trace waterfall and log table at 390 px, and tap targets (#201);
   - the Services and Resources filter as a Juice UI field (#220);
   - counts with the right noun (#221);
   - a bare 503 reads as unavailable, only a 429 as rate limiting (#222);
@@ -129,6 +127,4 @@ Not merged yet. Each item moves to its section above when it lands, with its mig
   - one log severity vocabulary whatever sent it (#224);
   - the first-run Services empty state, and a `docker run` sample in the quickstart (#225);
   - the scrape target alert explained (#226);
-  - the quickstart sample service sends logs (#227);
-  - the Logs filters on a phone (#229);
-  - "too many unhealthy instances" wording (#230).
+  - the quickstart sample service sends logs (#227).
