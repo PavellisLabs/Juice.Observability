@@ -75,7 +75,7 @@ namespace Juice.Observability.Tests.Baselines
             return (alert.State, reason);
         }
 
-        private static async Task<int> ProvisionAsync(ServiceProvider services, params RuleDefinition[] definitions)
+        internal static async Task<int> ProvisionAsync(ServiceProvider services, params RuleDefinition[] definitions)
         {
             using var context = PlatformMessageContext.Begin("rule-provisioning");
             await using var scope = services.CreateAsyncScope();
