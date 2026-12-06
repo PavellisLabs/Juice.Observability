@@ -18,7 +18,7 @@ namespace Juice.Observability.Api.Releases
             return tenant;
         }
 
-        private static async Task<IResult> ListAsync(Guid tenantId, Guid? serviceId, string? environment, DateTimeOffset? from, DateTimeOffset? to, IReleases releases,
+        private static async Task<IResult> ListAsync(Guid tenantId, Guid? serviceId, string? environment, DateTimeOffset? from, DateTimeOffset? to, ReleaseReader releases,
             TimeProvider clock, CancellationToken ct)
         {
             var end = to ?? clock.GetUtcNow();
@@ -28,7 +28,7 @@ namespace Juice.Observability.Api.Releases
                 return Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "Invalid query", detail: "from must be before to, at most 30 days apart, and the environment at most 128 characters.");
             }
             var found = await releases.ListAsync(tenantId, serviceId, environment, start, end, ct);
-            return Results.Ok(new ReleasesDto(found.Take(MaxItems).ToList(), found.Count > MaxItems));
+            return Results.Ok(new ReleasesDto(found.Take(MaxItems).ToList(), found.Count > MaxItems || releases.Truncated));
         }
 
         private static async Task<IResult> GetAsync(Guid tenantId, Guid releaseId, IReleases releases, CancellationToken ct)
