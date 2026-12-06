@@ -33,7 +33,7 @@ for signal in traces logs; do
   docker run --rm -d ghcr.io/open-telemetry/opentelemetry-collector-contrib/telemetrygen:v0.141.0 $signal \
     --otlp-http --otlp-insecure --otlp-endpoint host.docker.internal:18318 \
     --otlp-header 'Authorization="Bearer demo-only-otlp-token"' --otlp-attributes 'deployment.environment.name="local"' \
-    --service try-pavellis --child-spans 2 --rate 1 --duration 10m
+    --service try-pavellis --rate 1 --duration 10m
 done
 ```
 
