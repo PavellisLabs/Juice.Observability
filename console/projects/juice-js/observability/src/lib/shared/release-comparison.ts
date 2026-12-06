@@ -40,7 +40,7 @@ const median = (xs: number[]) => { const s = [...xs].sort((a, b) => a - b); cons
       <div class="jc-comparison-head">
         <h2 id="jc-comparison-title">Before and after</h2>
         <juice-segmented [value]="window()" (valueChange)="windowChange.emit($any($event))" aria-label="Window" data-testid="comparison-window">
-          <button juiceSegment value="15m">15m</button><button juiceSegment value="30m">30m</button><button juiceSegment value="1h">1h</button><button juiceSegment value="6h">6h</button>
+          @for (w of windows; track w) { <button juiceSegment [value]="w">{{ w }}</button> }
         </juice-segmented>
       </div>
       <p class="jc-muted jc-small">Measured around the release. These numbers show what changed at the same time, not why.</p>
@@ -99,6 +99,7 @@ export class ReleaseComparisonSection {
   readonly windowChange = output<ComparisonWindow>();
   protected readonly ctx = inject(ContextService);
   private readonly api = inject(ApiService);
+  protected readonly windows = COMPARISON_WINDOWS;
   protected readonly time = minute;
 
   protected readonly comparison = apiResource({
