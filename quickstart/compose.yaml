@@ -63,7 +63,7 @@ services:
       keycloak:
         condition: service_healthy
 
-  # The demo app: Python with the stock OpenTelemetry SDK, sending traces and four metrics as service sample-orders.
+  # The demo app: Python with the stock OpenTelemetry SDK, sending traces, four metrics and a log record per order as service sample-orders.
   sample-service:
     extends: { file: ../deploy/local/docker-compose.yml, service: sample-service }
     profiles: !reset []
