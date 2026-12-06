@@ -200,7 +200,15 @@ namespace Juice.Observability.Api.Endpoints
                 return Results.Ok(ToDto(rule) with { Quiet = unseen });
             }
             using var context = PlatformMessageContext.Begin("api", CorrelationId.Get(http));
-            return Results.Ok((await mediator.Send(new ChangeRule(tenantId, rule.Id, definition, mutation.Actor, CorrelationId.Get(http)), ct)) with { Quiet = unseen });
+            try
+            {
+                return Results.Ok((await mediator.Send(new ChangeRule(tenantId, rule.Id, definition, mutation.Actor, CorrelationId.Get(http)), ct)) with { Quiet = unseen });
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                // Saved over since the If-Match check above: the rule's xmin no longer matches the one read here.
+                return Mutation.Problem(StatusCodes.Status412PreconditionFailed, "Rule changed", "Someone changed this rule since you read it. Read it again.");
+            }
         }
 
         /// <summary>Why a platform-managed rule isn't changed here: raised for the module that claimed its template, or its template has no module (core 2.0 M4).</summary>

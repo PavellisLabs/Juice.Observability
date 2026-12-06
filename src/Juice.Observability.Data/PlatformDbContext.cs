@@ -414,6 +414,8 @@ namespace Juice.Observability.Data
                 e.Property(x => x.Definition).HasColumnType("jsonb");
                 e.Property(x => x.DefinitionHash).HasMaxLength(64);
                 e.Property(x => x.ManagedBy).HasMaxLength(20).HasDefaultValue(ManagedBy.Configuration);
+                // Postgres' row version, not DefinitionHash: the file's takeover and removal change a rule without changing its hash.
+                e.Property<uint>("xmin").HasColumnName("xmin").HasColumnType("xid").ValueGeneratedOnAddOrUpdate().IsConcurrencyToken();
                 e.HasIndex(x => new { x.TenantId, x.Key }).IsUnique();
             });
 
