@@ -22,6 +22,12 @@ vi.mock('cytoscape', () => {
   const stub: unknown = new Proxy(function () { /* callable */ }, { get: (_, k) => (k === 'then' ? undefined : stub), apply: () => stub });
   return { default: () => stub };
 });
+// These tests check layout, not drawing: a chart that gets its figures would otherwise load ECharts cold, seconds of
+// module transform charged to a 5-second test (the Service charts test timed out under load).
+vi.mock('echarts/core', () => ({ use: () => undefined, init: () => ({ setOption: () => undefined, resize: () => undefined, dispose: () => undefined }) }));
+vi.mock('echarts/charts', () => ({ LineChart: {} }));
+vi.mock('echarts/components', () => ({ GridComponent: {}, TooltipComponent: {}, LegendComponent: {}, MarkLineComponent: {} }));
+vi.mock('echarts/renderers', () => ({ SVGRenderer: {} }));
 
 // UX audit 2, core fixes: one describe per finding id.
 
