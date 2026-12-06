@@ -617,7 +617,7 @@ describe('baseline rules (2a)', () => {
       service: 'shop', environment: 'production', thresholdSource: { provider: 'baseline', settings: { deviations: 4, seasonality: 'weekly', history: 21, minimumHistory: 7 } } },
     baseline: b,
   });
-  const segment = (f: Fx, value: string) => f.nativeElement.querySelector(`[data-testid="rule-threshold-source"] [value="${value}"]`) as HTMLButtonElement;
+  const segment = (f: Fx, value: string) => f.nativeElement.querySelector(`[data-testid="rule-threshold-kind"] [value="${value}"]`) as HTMLButtonElement;
 
   it('Baseline replaces the thresholds with its settings, fixes the window at 5 minutes, and saves them as the rule\'s threshold source', async () => {
     const { f, calls } = await open({ createRule: () => of({}) });
