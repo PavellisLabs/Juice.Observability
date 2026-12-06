@@ -15,10 +15,17 @@ namespace Juice.Observability.Api.Endpoints
     /// <c>Etag</c> goes in <c>If-Match</c> when changing the rule. <c>Quiet</c>, in a listing: why the rule can never observe the service it names
     /// (<see cref="SignalCoverage"/>), or null. <c>TemplateInstalled</c> is false for a rule whose template nothing runs here: it is neither on the template
     /// registry nor claimed by a module's alert source (the SLO burn rules on a site with no slos module, core 2.0 M4). Such a rule is never evaluated, and its
-    /// open alerts are held as they are.
+    /// open alerts are held as they are. <c>Baseline</c>, in a listing, for a baseline rule only.
     /// </summary>
     public sealed record RuleDto(string Key, string Name, string Template, string Severity, bool Enabled, RuleDefinition Definition, DateTimeOffset LoadedAt, string ManagedBy, string Etag,
-        string? Quiet = null, bool TemplateInstalled = true, AlertExplanation? Condition = null);
+        string? Quiet = null, bool TemplateInstalled = true, AlertExplanation? Condition = null, RuleBaselineDto? Baseline = null);
+
+    /// <summary>
+    /// What a baseline rule learned (W-53): its subjects, those ready, the fewest days learned of the <c>MinimumDays</c> it needs, and when it last computed
+    /// (an old one is stale: its subjects are no data). Of its alerts fired in the last 7 days, the share that resolved within 15 minutes unacknowledged;
+    /// null below 5 fired.
+    /// </summary>
+    public sealed record RuleBaselineDto(int Subjects, int Ready, int LearnedDays, int MinimumDays, DateTimeOffset? ComputedAt, int FiredLast7Days, double? FalsePositiveShare);
 
     public sealed record AlertDto(Guid Id, string Rule, string SubjectKey, string SubjectType, Guid? SubjectId, string? Environment,
         string Severity, string State, DateTimeOffset BreachStartedAt, DateTimeOffset? FiredAt, DateTimeOffset? ResolvedAt,
@@ -47,7 +54,7 @@ namespace Juice.Observability.Api.Endpoints
         }
 
         private static async Task<IResult> ListRulesAsync(Guid tenantId, int? limit, string? cursor, HttpContext http, PlatformDbContext db,
-            Discovery.ClickHouseTelemetrySource clickHouse, TimeProvider clock, Microsoft.Extensions.Logging.ILoggerFactory loggers, CancellationToken ct)
+            Discovery.ClickHouseTelemetrySource clickHouse, TimeProvider clock, Microsoft.Extensions.Logging.ILoggerFactory loggers, BaselineReads baselines, CancellationToken ct)
         {
             if (Cursor.Validate(limit, cursor, out var take, out var after) is { } invalid)
             {
@@ -67,11 +74,38 @@ namespace Juice.Observability.Api.Endpoints
             page = [.. page.Select(r => quiet.TryGetValue(r.Key, out var reason) ? r with { Quiet = reason } : r)];
 
             var now = clock.GetUtcNow();
+            page = await WithBaselinesAsync(page, rows.Take(take).ToList(), tenantId, db, baselines, now, ct);
             page = await MarkNeverObservedAsync(page, now, (names, lookback) => MetricCatalog.LastSeenAsync(clickHouse,
                 (string)http.Items[TelemetryEndpoints.TenantKeyItem]!, names, now, ct, lookback),
                 loggers.CreateLogger("Juice.Observability.Api.RuleList"), ct,
                 names => MetricCatalog.DeltaOnlyAsync(clickHouse, (string)http.Items[TelemetryEndpoints.TenantKeyItem]!, names, now, ct));
             return Results.Ok(new Page<RuleDto>(page, rows.Count > take ? new Cursor("r", rows[take - 1].Id).Encode() : null));
+        }
+
+        /// <summary>The page's baseline rules with what they learned and how often they fired (one alerts query for the page).</summary>
+        private static async Task<List<RuleDto>> WithBaselinesAsync(List<RuleDto> page, List<Rule> rows, Guid tenantId, PlatformDbContext db, BaselineReads baselines,
+            DateTimeOffset now, CancellationToken ct)
+        {
+            var learned = new Dictionary<Guid, BaselineSummary>();
+            foreach (var rule in rows)
+            {
+                if (await baselines.SummaryAsync(tenantId, rule, now, ct) is { } summary) learned[rule.Id] = summary;
+            }
+            if (learned.Count == 0) return page;
+            var ids = learned.Keys.ToList();
+            var since = now.AddDays(-7);
+            var quick = TimeSpan.FromMinutes(15);
+            var fired = await db.Alerts.AsNoTracking().Where(a => a.TenantId == tenantId && ids.Contains(a.RuleId) && a.FiredAt >= since)
+                .GroupBy(a => a.RuleId)
+                .Select(g => new { g.Key, Fired = g.Count(), Short = g.Count(a => a.AcknowledgedAt == null && a.ResolvedAt <= a.FiredAt + quick) })
+                .ToDictionaryAsync(g => g.Key, g => (g.Fired, g.Short), ct);
+            // The page is the rows', in order.
+            return [.. page.Select((r, i) =>
+            {
+                if (!learned.TryGetValue(rows[i].Id, out var s)) return r;
+                var (count, falsePositives) = fired.GetValueOrDefault(rows[i].Id);
+                return r with { Baseline = new(s.Subjects, s.Ready, s.LearnedDays, s.MinimumDays, s.ComputedAt, count, count < 5 ? null : (double)falsePositives / count) };
+            })];
         }
 
         /// <summary>

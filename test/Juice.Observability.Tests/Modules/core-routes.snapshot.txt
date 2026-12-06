@@ -23,6 +23,7 @@ GET /api/v1/tenants/{tenantId:guid}/alerts/{alertId:guid}/related | platform.rea
 GET /api/v1/tenants/{tenantId:guid}/applications | platform.read | -
 GET /api/v1/tenants/{tenantId:guid}/assessments | platform.read | -
 GET /api/v1/tenants/{tenantId:guid}/assessments/{assessmentId:guid} | platform.read | -
+GET /api/v1/tenants/{tenantId:guid}/baselines | platform.read | -
 GET /api/v1/tenants/{tenantId:guid}/changes | platform.read | -
 GET /api/v1/tenants/{tenantId:guid}/environments | platform.read | -
 GET /api/v1/tenants/{tenantId:guid}/evidence/{kind}/{**id} | platform.read | -

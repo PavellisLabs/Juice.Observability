@@ -26,7 +26,7 @@ namespace Juice.Observability.Rules
             public string Detail(string key, string placeholder = "")
                 => evidence is not null && evidence.TryGetValue(key, out var v) ? Clean(v) : placeholder;
 
-            private double? Num(string key) => evidence is not null && evidence.TryGetValue(key, out var v) && double.TryParse(v, Invariant, out var n) ? n : null;
+            public double? Num(string key) => evidence is not null && evidence.TryGetValue(key, out var v) && double.TryParse(v, Invariant, out var n) ? n : null;
 
             public double T => Num("threshold") ?? Rule.Threshold;
             public double R => Num("recoveryThreshold") ?? Rule.Recovery;
@@ -113,6 +113,7 @@ namespace Juice.Observability.Rules
             var source = f.Detail("thresholdSource") is { Length: > 0 } s ? $" (threshold from {s})" : "";
             var why = f.Phase == Condition.NoData
                 ? row.Held?.Invoke(f) ?? $"The last evaluation had no usable data (no value or threshold{(rule.UsesSamples ? $", or fewer than {rule.MinimumSamples} samples" : "")}): the alert keeps its state. No data is never read as zero."
+                : Baseline(f, state) is { } normal ? normal + (state == AlertState.Pending && timed ? $" It fires if this lasts {Span(rule.ForDuration)}." : "")
                 : state == AlertState.Pending && timed ? $"{row.Clause(f)}{source}. It fires if this lasts {Span(rule.ForDuration)}."
                 : $"{row.Clause(f)}{source}{(timed ? $", for {Span(rule.ForDuration)}" : "")}.";
             var resolves = row.Resolves is { } own ? own(f) + "."
@@ -123,6 +124,48 @@ namespace Juice.Observability.Rules
                 resolves = fired && rule.Cooldown > TimeSpan.Zero ? $"A new alert can't fire until {Span(rule.Cooldown)} after it resolved." : "It has resolved.";
             }
             return new(why, resolves);
+        }
+
+        private static readonly Dictionary<RuleTemplate, string> BaselineNouns = new()
+        {
+            [RuleTemplate.ErrorRate] = "Error rate", [RuleTemplate.LatencyP95] = "The p95 latency", [RuleTemplate.ThroughputAbsent] = "Traffic",
+            [RuleTemplate.HostCpu] = "CPU use", [RuleTemplate.HostDisk] = "Disk use",
+        };
+
+        private static readonly Dictionary<string, string> Weekdays = new()
+        {
+            ["Mon"] = "Mondays", ["Tue"] = "Tuesdays", ["Wed"] = "Wednesdays", ["Thu"] = "Thursdays", ["Fri"] = "Fridays", ["Sat"] = "Saturdays", ["Sun"] = "Sundays",
+        };
+
+        /// <summary>
+        /// A baseline alert's value against its learned normal range (W-53, console design §4), or null when a key is missing, so the template's sentence
+        /// stands and never half a sentence. Names are cut so the email and inbox (600 characters) always carry it whole.
+        /// </summary>
+        private static string? Baseline(Facts f, AlertState? state)
+        {
+            if (f.Detail("thresholdSource") != BaselineSettings.Provider || f.Num("value") is not { } value || f.Num("centre") is not { } centre
+                || f.Num("spread") is not { } spread || spread <= 0 || f.Num("k") is not { } k || f.Num("history") is not { } days)
+            {
+                return null;
+            }
+            var noun = f.Rule.Template == RuleTemplate.MetricThreshold ? Cut(f.Detail("metric", f.Rule.Metric?.Name ?? ""), 64) : BaselineNouns.GetValueOrDefault(f.Rule.Template);
+            if (string.IsNullOrEmpty(noun)) return null;
+            var normal = $"{f.Show(centre)} ± {f.Show(spread)}";
+            if (state == AlertState.Resolved && f.Phase == Condition.Recovered) return $"{noun} is back to normal: {f.Show(value)} (normal {normal}).";
+
+            var when = "";
+            if (f.Detail("bucket") != "all")
+            {
+                if (f.Detail("bucket").Split(' ') is not [var day, var hour] || !Weekdays.TryGetValue(day, out var weekday) || f.Detail("timeZone") is not { Length: > 0 } zone) return null;
+                when = $" for {weekday} at {Cut(hour, 5)} ({Cut(zone, 40)})";
+            }
+            var spreads = Math.Abs(value - centre) / spread;
+            var now = f.Rule.Template == RuleTemplate.ThroughputAbsent ? $"{Count(value)} requests in {f.Window}" : f.Show(value);
+            // Above, the threshold is max(centre + k·spread, floor): equal to the floor, the floor decided it.
+            var floor = f.Rule.FiresAbove && f.Num("floor") is { } at && f.Num("threshold") == at ? $" It fires only above {f.Show(at)}, the rule's floor." : "";
+            return $"{noun} is {now}. Normal{when} is {normal}, learned over {Count(days)} day{(days == 1 ? "" : "s")}. That is "
+                + $"{(spreads > 10 ? Math.Round(spreads) : Math.Round(spreads, 1)).ToString("0.#", Invariant)} spreads {(value >= centre ? "above" : "below")} normal; "
+                + $"the rule fires at {Count(k)}.{floor}";
         }
 
         private static string ScrapeTargetClause(Facts f)
@@ -185,7 +228,7 @@ namespace Juice.Observability.Rules
         {
             "" or "1" => Significant(v),
             "By" => $"{Significant(v)} bytes",
-            _ => $"{Significant(v)} {unit.Replace("{", "").Replace("}", "")}",
+            _ => $"{Significant(v)} {Cut(unit.Replace("{", "").Replace("}", ""), 16)}",
         };
 
         private static string Span(TimeSpan t) => t == TimeSpan.Zero ? "0 s"
@@ -198,6 +241,7 @@ namespace Juice.Observability.Rules
         // Evidence and names are tenant data, possibly an attacker's: control characters out, one line.
         private static string Clean(string text) => string.Concat(text.Select(c => char.IsControl(c) ? ' ' : c)).Trim();
 
-        private static string Cut(string text, int max) => text.Length > max ? text[..max] + "…" : text;
+        // Never between the halves of a surrogate pair.
+        private static string Cut(string text, int max) => text.Length <= max ? text : text[..(char.IsHighSurrogate(text[max - 1]) ? max - 1 : max)] + "…";
     }
 }

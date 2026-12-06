@@ -5,6 +5,7 @@ using Juice.Observability.Data;
 using Juice.Observability.Rules;
 using Juice.Observability.Signals;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace Juice.Observability.Api.Endpoints
 {
@@ -24,6 +25,7 @@ namespace Juice.Observability.Api.Endpoints
             tenant.MapPost("/rules", CreateAsync);
             tenant.MapPut("/rules/{key}", UpdateAsync);
             tenant.MapRulePreviewEndpoints();
+            tenant.MapBaselineEndpoints();
             return tenant;
         }
 
@@ -142,7 +144,8 @@ namespace Juice.Observability.Api.Endpoints
             }
         }
 
-        private static async Task<IResult> CreateAsync(Guid tenantId, JsonElement body, HttpContext http, PlatformDbContext db, TimeProvider clock, CancellationToken ct)
+        private static async Task<IResult> CreateAsync(Guid tenantId, JsonElement body, HttpContext http, PlatformDbContext db, TimeProvider clock,
+            IOptions<BaselineOptions> baselines, CancellationToken ct)
         {
             var mutation = new Mutation(http, db, tenantId, "rule.create", "rule");
             if (await mutation.RequireAsync(null, ct, Roles.Admin) is { } denied) return denied;
@@ -150,6 +153,9 @@ namespace Juice.Observability.Api.Endpoints
             if (problem is not null) return problem;
             if (await QuietAsync(db, tenantId, definition!, ct) is { } quiet) return quiet;
             if (RuleDefinition.IsReservedKey(definition!.Key)) return Invalid([RuleDefinition.ReservedKeyError(definition.Key)]);
+            // The baseline cap's lock until the insert commits, so two creates can't both count the same rules and pass it together.
+            await using var transaction = await db.Database.BeginTransactionAsync(ct);
+            if (await BaselineCap.RefusalAsync(db, tenantId, definition, baselines.Value.MaxRules, ct) is { } refusal) return TooManyBaselineRules(refusal);
             if (await db.Rules.AnyAsync(r => r.TenantId == tenantId && r.Key == definition!.Key, ct))
             {
                 return Mutation.Problem(StatusCodes.Status409Conflict, "Rule exists", $"A rule with the key '{definition!.Key}' exists.");
@@ -169,6 +175,7 @@ namespace Juice.Observability.Api.Endpoints
             mutation.Audit(AuditOutcome.Succeeded, rule.Key, Metadata(rule));
             mutation.RecordChange($"Rule {rule.Key}: create", now, new() { [ChangeEvent.RuleAttribute] = rule.Key });
             await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
             return Results.Created($"{http.Request.Path}/{rule.Key}", ToDto(rule) with { Quiet = unseen });
         }
 
@@ -204,12 +211,15 @@ namespace Juice.Observability.Api.Endpoints
             var changed = await mediator.Send(new ChangeRule(tenantId, rule.Id, definition, ifMatch, mutation.Actor, CorrelationId.Get(http)), ct);
             return changed switch
             {
+                { Refusal: { } refusal } => TooManyBaselineRules(refusal),
                 { Rule: { } dto } => Results.Ok(dto with { Quiet = unseen }),
                 { ManagedBy: ManagedBy.Configuration } => await mutation.ManagedByConfigurationAsync(key, File, ct),
                 { ManagedBy: ManagedBy.Platform } => await mutation.ManagedByPlatformAsync(key, PlatformManagedDetail(http, key, rule.Template), ct),
                 _ => Mutation.Problem(StatusCodes.Status412PreconditionFailed, "Rule changed", "Someone changed this rule since you read it. Read it again."),
             };
         }
+
+        private static IResult TooManyBaselineRules(string refusal) => Mutation.Problem(StatusCodes.Status409Conflict, "Too many baseline rules", refusal);
 
         /// <summary>Why a platform-managed rule isn't changed here: raised for the module that claimed its template, or its template has no module (core 2.0 M4).</summary>
         private static string PlatformManagedDetail(HttpContext http, string key, RuleTemplate template)
@@ -232,20 +242,28 @@ namespace Juice.Observability.Api.Endpoints
     internal sealed record ChangeRule(Guid PlatformTenantId, Guid RuleId, RuleDefinition Definition, string? IfMatch, string Actor, string? CorrelationId)
         : MessageBase, IRequest<ChangedRule>;
 
-    /// <summary>The changed rule; or null, refused for its owner if that's no longer the API, or else as changed since <c>If-Match</c>.</summary>
-    internal sealed record ChangedRule(RuleDto? Rule, string ManagedBy);
+    /// <summary>
+    /// The changed rule. Or no rule: <c>Refusal</c> set, as it would make more enabled baseline rules than the cap; otherwise refused for its owner if
+    /// that's no longer the API, or else as changed since <c>If-Match</c>.
+    /// </summary>
+    internal sealed record ChangedRule(RuleDto? Rule, string ManagedBy, string? Refusal = null);
 
     /// <summary>
     /// Changes the rule, resolves the open alerts it no longer watches, and writes the audit record and change event. Only changes entities: the
     /// TransactionBehavior saves them, and the notifications the resolved alerts raise, in one transaction.
     /// </summary>
-    internal sealed class ChangeRuleHandler(PlatformDbContext db, TimeProvider clock) : IRequestHandler<ChangeRule, ChangedRule>
+    internal sealed class ChangeRuleHandler(PlatformDbContext db, TimeProvider clock, IOptions<BaselineOptions> baselines) : IRequestHandler<ChangeRule, ChangedRule>
     {
         public async ValueTask<ChangedRule> Handle(ChangeRule request, CancellationToken cancellationToken)
         {
             var definition = request.Definition;
-            // The TransactionBehavior begins its transaction only after the handler, and then saves and commits in this one: the row lock lasts until the commit.
+            // The TransactionBehavior begins its transaction only after the handler, and then saves and commits in this one: the cap's lock and the row
+            // lock last until the commit. The cap lock first, as every baseline save takes it before any rule row.
             if (db.Database.CurrentTransaction is null) await db.Database.BeginTransactionAsync(cancellationToken);
+            if (await BaselineCap.RefusalAsync(db, request.PlatformTenantId, definition, baselines.Value.MaxRules, cancellationToken) is { } refusal)
+            {
+                return new(null, ManagedBy.Api, refusal);
+            }
             var id = (await db.Database.SqlQuery<Guid>($"SELECT id AS \"Value\" FROM rules WHERE tenant_id = {request.PlatformTenantId} AND id = {request.RuleId} FOR UPDATE")
                 .ToListAsync(cancellationToken)).Single();
             var rule = (await db.Rules.FindAsync([id], cancellationToken))!;

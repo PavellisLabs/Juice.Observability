@@ -1,0 +1,79 @@
+[
+  {
+    "name": "weekly, above, 17.4 spreads said as 17",
+    "template": "ErrorRate",
+    "state": "Firing",
+    "evidence": {
+      "condition": "Breach", "from": "2026-12-08T13:55:00Z", "to": "2026-12-08T14:00:00Z", "value": "0.0214", "samples": "400",
+      "threshold": "0.007", "recoveryThreshold": "0.006", "thresholdSource": "baseline", "centre": "0.004", "spread": "0.001", "k": "3", "floor": "0.001",
+      "direction": "above", "seasonality": "weekly", "bucket": "Tue 14:00", "timeZone": "Europe/Berlin", "history": "14", "baselineSamples": "24",
+      "baselineComputedAt": "2026-12-08T13:00:00.0000000+00:00"
+    },
+    "why": "Error rate is 2.14 %. Normal for Tuesdays at 14:00 (Europe/Berlin) is 0.4 % ± 0.1 %, learned over 14 days. That is 17 spreads above normal; the rule fires at 3.",
+    "resolves": "It resolves when the rate is at or below 0.6 %."
+  },
+  {
+    "name": "no seasonality, the floor deciding",
+    "template": "ErrorRate",
+    "state": "Firing",
+    "evidence": {
+      "condition": "Breach", "from": "2026-12-08T13:55:00Z", "to": "2026-12-08T14:00:00Z", "value": "0.03", "samples": "400",
+      "threshold": "0.01", "recoveryThreshold": "0.009", "thresholdSource": "baseline", "centre": "0.004", "spread": "0.001", "k": "3", "floor": "0.01",
+      "direction": "above", "seasonality": "none", "bucket": "all", "timeZone": "UTC", "history": "7", "baselineSamples": "2016",
+      "baselineComputedAt": "2026-12-08T13:00:00.0000000+00:00"
+    },
+    "why": "Error rate is 3 %. Normal is 0.4 % ± 0.1 %, learned over 7 days. That is 26 spreads above normal; the rule fires at 3. It fires only above 1 %, the rule's floor.",
+    "resolves": "It resolves when the rate is at or below 0.9 %."
+  },
+  {
+    "name": "below (ThroughputDrop)",
+    "template": "ThroughputAbsent",
+    "state": "Firing",
+    "evidence": {
+      "condition": "Breach", "from": "2026-12-08T13:55:00Z", "to": "2026-12-08T14:00:00Z", "value": "12", "samples": "4100",
+      "threshold": "280", "recoveryThreshold": "300", "thresholdSource": "baseline", "centre": "340", "spread": "20", "k": "3", "floor": "50",
+      "direction": "below", "seasonality": "none", "bucket": "all", "timeZone": "UTC", "history": "10", "baselineSamples": "2880",
+      "baselineComputedAt": "2026-12-08T13:00:00.0000000+00:00"
+    },
+    "why": "Traffic is 12 requests in 5 min. Normal is 340 ± 20, learned over 10 days. That is 16 spreads below normal; the rule fires at 3.",
+    "resolves": "It resolves when more than 300 arrive in a window. Services with no traffic in the hour before aren't checked; past that, it is no data and the alert stays as it is."
+  },
+  {
+    "name": "weekly, one learned day, under 10 spreads keeps one decimal",
+    "template": "LatencyP95",
+    "state": "Firing",
+    "evidence": {
+      "condition": "Breach", "from": "2026-12-07T08:55:00Z", "to": "2026-12-07T09:00:00Z", "value": "290", "samples": "900",
+      "threshold": "275", "recoveryThreshold": "250", "thresholdSource": "baseline", "centre": "200", "spread": "25", "k": "3", "floor": "100",
+      "direction": "above", "seasonality": "weekly", "bucket": "Mon 09:00", "timeZone": "UTC", "history": "1", "baselineSamples": "12",
+      "baselineComputedAt": "2026-12-07T08:00:00.0000000+00:00"
+    },
+    "why": "The p95 latency is 290 ms. Normal for Mondays at 09:00 (UTC) is 200 ms ± 25 ms, learned over 1 day. That is 3.6 spreads above normal; the rule fires at 3.",
+    "resolves": "It resolves when the latency is at or below 250 ms."
+  },
+  {
+    "name": "a missing key falls back to the template's sentence",
+    "template": "ErrorRate",
+    "state": "Firing",
+    "evidence": {
+      "condition": "Breach", "from": "2026-12-08T13:55:00Z", "to": "2026-12-08T14:00:00Z", "value": "0.0214", "samples": "400",
+      "threshold": "0.007", "recoveryThreshold": "0.006", "thresholdSource": "baseline", "spread": "0.001", "k": "3", "floor": "0.001",
+      "direction": "above", "seasonality": "weekly", "bucket": "Tue 14:00", "timeZone": "Europe/Berlin", "history": "14"
+    },
+    "why": "service:shop/orders@production failed 2.14 % of 400 requests in the last 5 min, above 0.7 % (threshold from baseline).",
+    "resolves": "It resolves when the rate is at or below 0.6 %."
+  },
+  {
+    "name": "resolved",
+    "template": "ErrorRate",
+    "state": "Resolved",
+    "evidence": {
+      "condition": "Recovered", "from": "2026-12-08T14:25:00Z", "to": "2026-12-08T14:30:00Z", "value": "0.005", "samples": "400",
+      "threshold": "0.007", "recoveryThreshold": "0.006", "thresholdSource": "baseline", "centre": "0.004", "spread": "0.001", "k": "3", "floor": "0.001",
+      "direction": "above", "seasonality": "weekly", "bucket": "Tue 14:00", "timeZone": "Europe/Berlin", "history": "14", "baselineSamples": "24",
+      "baselineComputedAt": "2026-12-08T14:00:00.0000000+00:00"
+    },
+    "why": "Error rate is back to normal: 0.5 % (normal 0.4 % ± 0.1 %).",
+    "resolves": "It has resolved."
+  }
+]
