@@ -1,5 +1,5 @@
 import { LinkPipe } from '../core/options';
-import { JuicePaginator, JuiceProgress, JuiceTable } from '@juice-js/ui';
+import { JuiceField, JuiceInput, JuicePaginator, JuiceProgress, JuiceTable } from '@juice-js/ui';
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { apiResource } from '../shared/resource';
 import { RouterLink } from '@angular/router';
@@ -21,11 +21,10 @@ const SEVERITY: HealthState[] = ['Critical', 'Unhealthy', 'Degraded', 'Offline',
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [JuiceTable, LinkPipe, RouterLink, JuicePaginator, JuiceProgress, ContextBar, HealthBadge, TimePipe, TimeText, LoadError],
+  imports: [JuiceField, JuiceInput, JuiceTable, LinkPipe, RouterLink, JuicePaginator, JuiceProgress, ContextBar, HealthBadge, TimePipe, TimeText, LoadError],
   template: `
     <jc-context-bar><h1>Services</h1>
-      <input type="search" class="jc-page-filter" data-testid="page-filter" aria-label="Filter services" placeholder="Filter"
-             [value]="filter()" (input)="onFilter($event)">
+      <juice-field class="jc-page-filter" label="Filter services"><input juiceInput type="search" data-testid="page-filter" [value]="filter()" (input)="onFilter($event)"></juice-field>
       @if (state()) { <span class="jc-chip">{{ state() }} <a [routerLink]="['services'] | jcLink" [queryParams]="ctx.keep({ retired: showRetired() || null })">×</a></span> }
       <a class="jc-small jc-touch" data-testid="services-retired" [routerLink]="['services'] | jcLink"
          [queryParams]="ctx.keep({ state: state() || null, retired: showRetired() ? null : 'true' })"
