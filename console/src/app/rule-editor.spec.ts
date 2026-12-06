@@ -458,6 +458,48 @@ describe('review lows', () => {
     expect('thresholdSource' in (plain.calls['updateRule'][0][1] as Record<string, unknown>)).toBe(false);
   });
 
+  describe('use fixed thresholds', () => {
+    const thresholdSource = { provider: 'baseline.band', settings: { percentile: 95 } };
+    const withSource = (extra: Options = {}) => open({ rules: () => page([{ ...metricRule, definition: { ...metricRule.definition, thresholdSource } }]), updateRule: () => of({}) }, extra, extra.admin === false ? 'rule-view-m1' : 'rule-edit-m1');
+    const sent = (calls: Record<string, unknown[][]>) => calls['updateRule'][0][1] as Record<string, unknown>;
+
+    it('shows no line and no action for a rule without a source', async () => {
+      const { f } = await open({ rules: () => page([metricRule]) }, {}, 'rule-edit-m1');
+      expect(id(f, 'rule-threshold-source')).toBeNull();
+      expect(id(f, 'rule-use-fixed')).toBeNull();
+    });
+
+    it('names the provider of a source', async () => {
+      const { f } = await withSource();
+      expect(id(f, 'rule-threshold-source')!.textContent).toContain('Thresholds come from baseline.band.');
+      expect(id(f, 'rule-use-fixed')).not.toBeNull();
+    });
+
+    it('sends thresholdSource null once fixed thresholds are confirmed', async () => {
+      const { f, calls } = await withSource();
+      await click(f, 'rule-use-fixed');
+      await click(f, 'rule-use-fixed-confirm');
+      expect(id(f, 'rule-threshold-source')!.textContent).toContain('Fixed thresholds after you save.');
+      await click(f, 'rule-save');
+      expect(sent(calls)['thresholdSource']).toBeNull();
+    });
+
+    it('sends the source again after Keep', async () => {
+      const { f, calls } = await withSource();
+      await click(f, 'rule-use-fixed');
+      await click(f, 'rule-use-fixed-confirm');
+      await click(f, 'rule-keep-source');
+      await click(f, 'rule-save');
+      expect(sent(calls)['thresholdSource']).toEqual(thresholdSource);
+    });
+
+    it('offers no action when the form is read-only', async () => {
+      const { f } = await withSource({ admin: false });
+      expect(id(f, 'rule-threshold-source')).not.toBeNull();
+      expect(id(f, 'rule-use-fixed')).toBeNull();
+    });
+  });
+
   it('a message led by an Object.prototype name is not a field', () => {
     const r = ruleFieldErrors(problem(400, 'Invalid request', 'x', { errors: ['constructor is odd', 'toString too'] }));
     expect(r.fields).toEqual({});
