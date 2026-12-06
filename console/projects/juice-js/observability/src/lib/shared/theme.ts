@@ -6,7 +6,10 @@ export function themeColor(name: string, element: Element = document.body): stri
   return resolveColor(rawProperty(name, element), element);
 }
 
-/** The categorical colours (`$series`): services in a trace, lines in a chart. */
+/**
+ * The categorical colours (`--jc-series-*`): services in a trace, lines in a chart.
+ * @deprecated since 2.1: the pages no longer use it; read `chartTheme(element).series` from `@juice-js/ui`. Removed in 2.2.
+ */
 export function seriesColors(element: Element = document.body): string[] {
   const count = Number(rawProperty('series-count', element)) || 0;
   return Array.from({ length: count }, (_, i) => themeColor(`series-${i + 1}`, element)).filter(Boolean);
@@ -15,6 +18,8 @@ export function seriesColors(element: Element = document.body): string[] {
 /**
  * Calls back when the app switches theme: a class change on `<html>` or `<body>` (juice-layout's dark mode toggle), or
  * a palette change (`data-juice-palette`). Returns the function that stops listening.
+ * @deprecated since 2.1: the pages no longer use it; read `ThemeService.resolved()` and `accent()` from `@juice-js/ui/theme` in an
+ * effect. Removed in 2.2.
  */
 export function onThemeChange(callback: () => void): () => void {
   const observer = new MutationObserver(callback);
