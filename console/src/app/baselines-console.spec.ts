@@ -8,7 +8,8 @@ import { ServiceStatsCharts } from '../../projects/juice-js/observability/src/li
 
 // Phase 2a (W-53): the normal range on a chart, its states, the changes on its axis, and its table view. Drawing is ECharts';
 // these check what the Console decides, so ECharts is stubbed (its cold load is not a layout test's cost).
-vi.mock('echarts/core', () => ({ use: () => undefined, init: () => ({ setOption: () => undefined, resize: () => undefined, dispose: () => undefined }) }));
+const echart = vi.hoisted(() => ({ setOption: vi.fn(), convertToPixel: (_: unknown, t: number) => (t % 3_600_000) / 10_000, resize: () => undefined, dispose: () => undefined }));
+vi.mock('echarts/core', () => ({ use: () => undefined, init: () => echart }));
 vi.mock('echarts/charts', () => ({ LineChart: {}, ScatterChart: {} }));
 vi.mock('echarts/components', () => ({ GridComponent: {}, TooltipComponent: {}, LegendComponent: {}, MarkLineComponent: {} }));
 vi.mock('echarts/renderers', () => ({ SVGRenderer: {} }));
@@ -178,5 +179,72 @@ describe('releases and rollout (2a, the 3a release read)', () => {
     expect(text(f.nativeElement.querySelector('[data-testid="release-title"]'))).toContain('1.4.2 → 1.5.0 Rolling');
     expect(text(f.nativeElement.querySelector('[data-testid="release-rollout"]'))).toContain('3 of 10 instances on 1.5.0 · 7 on 1.4.2');
     expect(f.nativeElement.querySelector('[data-testid="release-timeline"]').getAttribute('href')).toContain('service=s1');
+  });
+});
+
+import { AlertBaseline } from '../../projects/juice-js/observability/src/lib/shared/alert-baseline';
+
+describe('change markers as buttons (2a follow-up)', () => {
+  const lines = () => {
+    const option = echart.setOption.mock.calls.at(-1)![0] as { series: { markLine?: { data: { xAxis: string; lineStyle: { width: number } }[] } }[] };
+    return option.series.find(s => s.markLine)!.markLine!.data;
+  };
+  it('each group is a button: merged ones count, open their changes, and the focused one thickens its line', async () => {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [provideNoopAnimations()] });
+    const f = TestBed.createComponent(Chart);
+    document.body.appendChild(f.nativeElement);
+    f.componentRef.setInput('title', 'Error rate');
+    f.componentRef.setInput('series', [{ name: 'errors', points: [{ at: at(0), value: 0.01 }, { at: at(59), value: 0.01 }] }]);
+    f.componentRef.setInput('markers', [{ at: at(10), kind: 'Deployment', label: 'shop 1.5.0' }, { at: at(10), kind: 'Configuration', label: 'pool 80' },
+      { at: at(50), kind: 'Deployment', label: 'shop 1.5.1' }]);
+    f.detectChanges();
+    await settle();
+    f.detectChanges();
+    const buttons = Array.from(f.nativeElement.querySelectorAll('[data-testid="chart-marker"]')) as HTMLButtonElement[];
+    expect(buttons.map(b => b.getAttribute('aria-label'))).toEqual([expect.stringMatching(/^2 changes at /), expect.stringMatching(/^Deployment at .*: shop 1\.5\.1$/)]);
+    expect(text(buttons[0])).toBe('○2');
+    expect(lines().map(l => l.lineStyle.width)).toEqual([1, 1]);
+    buttons[1].dispatchEvent(new FocusEvent('focus'));
+    f.detectChanges();
+    expect(lines().map(l => l.lineStyle.width)).toEqual([1, 2]);
+    buttons[0].click();
+    f.detectChanges();
+    expect(Array.from(document.querySelectorAll('.juice-popover li')).map(li => text(li))).toEqual([expect.stringContaining('Deployment: shop 1.5.0'), expect.stringContaining('Configuration: pool 80')]);
+    f.nativeElement.remove();
+  });
+});
+
+describe('the alert page\'s normal range (2a follow-up)', () => {
+  const alert = (over: Record<string, unknown> = {}) => ({ id: 'a1', rule: 'err', subjectKey: 'service:shop|production', subjectType: 'service', subjectId: 's1', environment: 'production',
+    severity: 'Warning', state: 'Firing', breachStartedAt: at(45), firedAt: at(47), resolvedAt: null, lastEvaluatedAt: at(40), lastValue: 0.02, noData: false, acknowledgedAt: null, acknowledgedBy: null, ...over });
+  const open = async (evidence: Record<string, string>, over: Record<string, unknown> = {}) => {
+    const calls: Record<string, unknown>[] = [];
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [provideNoopAnimations(), { provide: ApiService, useValue: {
+      serviceStats: () => of({ stepSeconds: 60, points: [{ at: at(31), requestsPerSecond: 1, messagesPerSecond: 0, errorRate: 0.02, p95Ms: 40 }] }),
+      baselines: (q: Record<string, unknown>) => { calls.push(q); return of({ items: [band('Ready')] }); },
+      timeline: () => of({ from: at(0), to: at(59), truncated: false, entries: [
+        { at: at(10), type: 'change', title: 'old', detail: null, state: 'Configuration', id: 'c0', serviceId: 's1', environment: 'production' },
+        { at: at(25), type: 'change', title: 'shop 1.5.0', detail: null, state: 'Deployment', id: 'c1', serviceId: 's1', environment: 'production' }] }),
+    } }] });
+    const f = TestBed.createComponent(AlertBaseline);
+    f.componentRef.setInput('alert', alert(over));
+    f.componentRef.setInput('evidence', evidence);
+    f.detectChanges();
+    await settle();
+    f.detectChanges();
+    return { f, calls };
+  };
+  it('a baseline alert on a service shows its signal with the rule\'s band, and the changes in the 30 minutes before', async () => {
+    const { f, calls } = await open({ thresholdSource: 'baseline', template: 'ErrorRate' });
+    expect(calls[0]).toEqual(expect.objectContaining({ serviceId: 's1', environment: 'production', rule: 'err' }));
+    expect(text(f.nativeElement.querySelector('[data-testid="alert-baseline"] figcaption'))).toContain('Error rate');
+    expect(text(f.nativeElement.querySelector('[data-testid="alert-changes-before"]'))).toContain('Deployment: shop 1.5.0');
+    expect(text(f.nativeElement.querySelector('[data-testid="alert-changes-before"]'))).not.toContain('old');
+  });
+  it('a fixed-threshold alert, or a host baseline alert, has no chart', async () => {
+    expect((await open({ thresholdSource: 'fixed', template: 'ErrorRate' })).f.nativeElement.querySelector('[data-testid="alert-baseline"]')).toBeNull();
+    expect((await open({ thresholdSource: 'baseline', template: 'HostCpu' }, { subjectType: 'host' })).f.nativeElement.querySelector('[data-testid="alert-baseline"]')).toBeNull();
   });
 });
