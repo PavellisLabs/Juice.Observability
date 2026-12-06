@@ -609,3 +609,72 @@ describe('#163: silence a rule from its row', () => {
     expect(id(v, 'rule-silence-m1')!.getAttribute('aria-describedby')).toBe('rule-silence-needs');
   });
 });
+
+describe('baseline rules (2a)', () => {
+  const baselineRule = (b: Record<string, unknown> | null) => ({
+    key: 'b1', name: 'Errors off normal', template: 'ErrorRate', severity: 'Warning', enabled: true, managedBy: 'api', etag: 'e1', loadedAt: '2026-12-07T10:00:00Z',
+    definition: { threshold: 0, schedule: '00:01:00', window: '00:05:00', forDuration: '00:02:00', recoveryDuration: '00:02:00', cooldown: '00:10:00', minimumSamples: 10,
+      service: 'shop', environment: 'production', thresholdSource: { provider: 'baseline', settings: { deviations: 4, seasonality: 'weekly', history: 21, minimumHistory: 7 } } },
+    baseline: b,
+  });
+  const segment = (f: Fx, value: string) => f.nativeElement.querySelector(`[data-testid="rule-threshold-source"] [value="${value}"]`) as HTMLButtonElement;
+
+  it('Baseline replaces the thresholds with its settings, fixes the window at 5 minutes, and saves them as the rule\'s threshold source', async () => {
+    const { f, calls } = await open({ createRule: () => of({}) });
+    await type(f, 'key', 'errors-off-normal');
+    await type(f, 'name', 'Errors off normal');
+    segment(f, 'baseline').click();
+    await flush(f);
+    expect(has(f, 'input[name="threshold"]')).toBe(false);
+    expect(id(f, 'rule-window-fixed')!.textContent).toContain('5 min');
+    expect(id(f, 'rule-direction')!.textContent).toContain('Fires above normal');
+    expect(id(f, 'rule-baseline-draft')!.textContent).toContain('Learning starts when the rule is saved');
+    await type(f, 'deviations', '4');
+    await type(f, 'history', '21');
+    await click(f, 'rule-save');
+    const body = calls['createRule'][0][0] as Record<string, unknown>;
+    expect(body['window']).toBe('00:05:00');
+    expect(body['thresholdSource']).toEqual({ provider: 'baseline', settings: { deviations: 4, seasonality: 'none', history: 21, minimumHistory: 7 } });
+  });
+
+  it('a MetricThreshold baseline needs a floor; ranges are checked before sending', async () => {
+    const { f, calls } = await open({ createRule: () => of({}) });
+    await fillMetricRule(f);
+    segment(f, 'baseline').click();
+    await flush(f);
+    await type(f, 'history', '40');
+    await click(f, 'rule-save');
+    expect(calls['createRule']).toBeUndefined();
+    expect(marked(f)).toEqual(['floor', 'history']);
+  });
+
+  it('ThroughputAbsent offers "Drop below normal", which fires below', async () => {
+    const { f } = await open({});
+    await choose(f, 'template', 'Traffic stopped');
+    expect(segment(f, 'baseline').textContent).toContain('Drop below normal');
+    segment(f, 'baseline').click();
+    await flush(f);
+    expect(id(f, 'rule-direction')!.textContent).toContain('Fires below normal');
+    expect(id(f, 'rule-floor')!.closest('juice-field')!.textContent).toContain('Minimum normal traffic');
+  });
+
+  it('the list shows a baseline rule\'s k, its learning, and a stale normal as a warning', async () => {
+    const learning = baselineRule({ subjects: 2, ready: 0, learnedDays: 3, minimumDays: 7, computedAt: '2026-12-07T09:00:00Z', stale: false, firedLast7Days: 0, falsePositiveShare: null });
+    const stale = { ...baselineRule({ subjects: 2, ready: 2, learnedDays: 14, minimumDays: 7, computedAt: '2026-12-07T01:00:00Z', stale: true, firedLast7Days: 6, falsePositiveShare: 0.5 }), key: 'b2' };
+    setup({ ...base, rules: () => page([learning, stale]) });
+    const f = TestBed.createComponent(RulesPage);
+    await flush(f);
+    expect(id(f, 'rule-threshold-b1')!.textContent).toContain('Baseline · k 4');
+    expect(id(f, 'rule-baseline-b1')!.textContent!.replace(/\s+/g, ' ')).toContain('Learning · 3 of 7 days · fired 0 times in 7 days');
+    const b2 = id(f, 'rule-baseline-b2')!.textContent!.replace(/\s+/g, ' ');
+    expect(b2).toContain('Stale');
+    expect(b2).toContain('Normal last computed');
+    expect(b2).toContain('50 % resolved within 15 min unacknowledged');
+  });
+
+  it('an existing baseline rule opens with its settings', async () => {
+    const { f } = await open({ rules: () => page([baselineRule(null)]) }, {}, 'rule-edit-b1');
+    expect(segment(f, 'baseline').getAttribute('aria-checked')).toBe('true');
+    expect((f.nativeElement.querySelector('input[name="deviations"]') as HTMLInputElement).value).toBe('4');
+  });
+});
