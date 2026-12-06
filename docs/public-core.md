@@ -17,7 +17,7 @@ A core-only site loses nothing it needs to collect telemetry, see health, be not
 | **Discovery and the resource model** | Applications, services, instances, environments, hosts, containers, pods, messaging destinations and databases, found from telemetry; retired services; renamed services through aliases |
 | **Health** | Instance, service, application and host health with reasons, policy version and freshness; the `/health/live`, `/health/ready` and `/health/platform` probes |
 | **Topology** | Observed and inferred dependencies between services and resources, with their evidence |
-| **Rules and alerts** | The templates ErrorRate, LatencyP95, ThroughputAbsent, HostMemory, HostCpu, HostDisk and MetricThreshold with a fixed threshold; the Juice [signal pack](signal-packs.md) templates (DeliveryFailureRate, MediatorErrors, ConsumerFailures); the rule list and editor; the alert lifecycle (Pending, Firing, Resolved), acknowledgement, deduplication and cooldown |
+| **Rules and alerts** | The templates ErrorRate, LatencyP95, ThroughputAbsent, HostMemory, HostCpu, HostDisk and MetricThreshold with a fixed threshold or, planned (Phase 2a), a statistical baseline (median and MAD, optional weekly seasonality) with learning, floor and minimum spread, and the band it draws ([baselines](baselines.md)); the Juice [signal pack](signal-packs.md) templates (DeliveryFailureRate, MediatorErrors, ConsumerFailures); the rule list and editor; the alert lifecycle (Pending, Firing, Resolved), acknowledgement, deduplication and cooldown |
 | **Silences** | Silences and maintenance windows, which hold notifications and not alerts |
 | **Incidents** | Basic incidents: group alerts, assign, note, move through their states, resolve ([incidents](incidents.md)) |
 | **Change events and the timeline** | Changes from telemetry, from a pipeline (`POST …/changes`) or from the platform; the timeline of changes, health and alert transitions; the related changes ranked on an alert's page, labelled as correlation, not diagnosis |
@@ -78,7 +78,7 @@ These features were in 1.x and are not in the 2.0 core. Each is a module from a 
 
 Also private, and never part of this repository: installers and high-availability profiles, SAML, LDAP and Entra adapters, audit export, off-host
 backup and disaster recovery, licensing, multi-tenant hosting, signed hardened images and support bundles (Observability Enterprise); the fleet control
-plane and Cloud services (Cloud); the mobile app (Mobile); and forecasting, anomaly detection and local or cloud language models (AI).
+plane and Cloud services (Cloud); the mobile app (Mobile); and model-based forecasting and anomaly detection, and local or cloud language models (AI).
 
 A core-only site keeps the rows these features wrote in 1.x and never reads, changes or drops them. `GET /api/v1/modules` lists the feature under
 `unclaimed` while its tables hold rows, and the log says so once at start ([deployment: upgrading from 1.x](deployment.md#upgrading-from-1x-to-20)).
