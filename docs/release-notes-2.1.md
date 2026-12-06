@@ -39,6 +39,12 @@
 4. **Icons:** `provideJuiceObservability()` registers layout's Material icon names (`MATERIAL_ICON_ALIASES`), so the menu entries
    of the pages and modules draw their icons. A host's own menu entries with other names register them with `provideJuiceIcons`.
 
+## Deprecated
+
+- `seriesColors()` and `onThemeChange()` (`@juice-js/observability`) are kept in 2.1 and removed in 2.2. Use
+  `chartTheme(element).series` from `@juice-js/ui`, and an effect on `ThemeService.resolved()` and `accent()` from
+  `@juice-js/ui/theme`, as the pages now do.
+
 ## Changed
 
 - **Trace view with more than five services:** the five busiest services keep a chart colour; the rest share a muted
