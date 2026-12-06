@@ -439,6 +439,14 @@ describe('trace logs inline', () => {
     expect(q(f, 'trace-logs-open-all')!.getAttribute('href')).toContain(`trace=${ID}`);
   });
 
+  it('#212: severity reads as the Logs page has it, the raw text in the title', async () => {
+    const { f } = await open(() => of({ items: [{ ...logRec('a', '2026-11-30T10:00:00.050Z', 'r'), severity: 'Information', severityNumber: 9 }], truncated: false, nextCursor: null }));
+    await toggle(f);
+    const badge = all(f, '[data-testid="trace-log-row"]')[0].children[2].querySelector('.jc-badge')!;
+    expect(text(badge)).toBe('Info');
+    expect(badge.getAttribute('title')).toBe('Information');
+  });
+
   it('a row click selects its span', async () => {
     const { f } = await open(() => of({ items: [logRec('x', '2026-11-30T10:00:00.110Z', 'c')], truncated: false, nextCursor: null }));
     await toggle(f);
