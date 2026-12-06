@@ -446,6 +446,8 @@ namespace Juice.Observability.Rules
         {
             var definitions = request.Definitions;
             var tenantId = await db.Tenants.Where(t => t.Key == platform.Value.TenantKey).Select(t => t.Id).SingleAsync(cancellationToken);
+            // The cap lock the API's saves take too, before reading the rules, so the count below sees every save it waited for.
+            await BaselineCap.LockAsync(db, tenantId, cancellationToken);
             var existing = await db.Rules.Where(r => r.TenantId == tenantId).ToDictionaryAsync(r => r.Key, cancellationToken);
             var now = clock.GetUtcNow();
             var changes = 0;
@@ -471,9 +473,7 @@ namespace Juice.Observability.Rules
             {
                 throw new InvalidOperationException("Invalid rule configuration:\n" + string.Join("\n", reserved));
             }
-            // The enabled baseline rules once the file is loaded: its own, and the API's it leaves alone (the file's others are disabled below). Under
-            // the cap lock the API's saves take too, so neither passes the cap beside the other.
-            await BaselineCap.LockAsync(db, tenantId, cancellationToken);
+            // The enabled baseline rules once the file is loaded: its own, and the API's it leaves alone (the file's others are disabled below).
             var listed = definitions.Select(d => d.Key).ToHashSet();
             var baselineRules = definitions.Count(d => d.Enabled && BaselineSettings.Names(d))
                 + existing.Values.Count(r => !listed.Contains(r.Key) && r.ManagedBy == ManagedBy.Api && r.Enabled && BaselineSettings.Names(RuleDefinition.FromJson(r.Definition)));

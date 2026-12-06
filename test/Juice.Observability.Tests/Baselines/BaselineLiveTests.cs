@@ -275,6 +275,82 @@ namespace Juice.Observability.Tests.Baselines
             Assert.Equal(10, await check.Rules.CountAsync(Ct));
         }
 
+        [Fact]
+        public async Task Provisioner_counts_the_api_save_it_waited_for_at_the_cap_Async()
+        {
+            LocalStack.RequireAvailable();
+            await using var database = await LocalStack.CreateDatabaseAsync();
+            Guid tenant = default;
+            for (var i = 0; i < 99; i++) tenant = (await AddRuleAsync(database, Baseline($"api-{i:00}"))).Tenant;
+            await using var services = PlatformServices.Build(database);
+
+            // The API's 100th save holds the cap lock, uncommitted, while the file loads one more.
+            await using var api = database.Context();
+            await using var transaction = await api.Database.BeginTransactionAsync(Ct);
+            var definition = Baseline("api-99");
+            Assert.Null(await BaselineCap.RefusalAsync(api, tenant, definition, 100, Ct));
+            api.Rules.Add(new Rule
+            {
+                TenantId = tenant, Key = definition.Key, Name = definition.Name, Template = definition.Template, Severity = definition.Severity, Definition = definition.ToJson(),
+                DefinitionHash = definition.Hash(), LoadedAt = DateTimeOffset.UtcNow,
+            });
+            await api.SaveChangesAsync(Ct);
+            var provision = ProvisionAsync(services, Baseline("file-1"));
+            await WaitingAsync(database);
+            await transaction.CommitAsync(Ct);
+
+            var e = await Assert.ThrowsAsync<InvalidOperationException>(() => provision);
+            Assert.Contains("at most 100 enabled baseline rules", e.Message);
+        }
+
+        [Fact]
+        public async Task Reset_waits_for_a_compute_holding_the_cursor_Async()
+        {
+            LocalStack.RequireAvailable();
+            await using var database = await LocalStack.CreateDatabaseAsync();
+            var (tenant, rule) = await AddRuleAsync(database, Baseline());
+            await using (var db = database.Context())
+            {
+                db.RuleBaselineCursors.Add(new RuleBaselineCursor { TenantId = tenant, RuleId = rule.Id, SourceHash = "old", LearningFrom = Start, SampledTo = Start });
+                db.RuleBaselines.Add(new RuleBaseline { TenantId = tenant, RuleId = rule.Id, SubjectKey = Subject, Bucket = -1, Centre = 0.05, Mad = 0.01, Count = 4000, LearnedDays = 14, ComputedAt = Start });
+                await db.SaveChangesAsync(Ct);
+            }
+
+            // A compute on another replica holds the cursor while a pass resets it (the hash changed), then replaces the rows.
+            await using var compute = new NpgsqlConnection(database.ConnectionString);
+            await compute.OpenAsync(Ct);
+            await using var transaction = await compute.BeginTransactionAsync(Ct);
+            async Task ExecuteAsync(string sql)
+            {
+                await using var command = new NpgsqlCommand(sql, compute, transaction);
+                command.Parameters.AddWithValue("id", rule.Id);
+                await command.ExecuteNonQueryAsync(Ct);
+            }
+            await ExecuteAsync("SELECT 1 FROM rule_baseline_cursors WHERE rule_id = @id FOR UPDATE");
+            var pass = Worker(database, new Clock(Start)).PassAsync(Ct);
+            await WaitingAsync(database);
+            await ExecuteAsync("DELETE FROM rule_baselines WHERE rule_id = @id");   // a deadlock if the reset took the rows first
+            await transaction.CommitAsync(Ct);
+
+            await pass;
+            Assert.Equal(BaselineSettings.SourceHash(Baseline()), (await CursorAsync(database, rule.Id))!.SourceHash);
+        }
+
+        /// <summary>Waits until a session in the database waits for a lock.</summary>
+        private static async Task WaitingAsync(ScratchDatabase database)
+        {
+            await using var connection = new NpgsqlConnection(database.ConnectionString);
+            await connection.OpenAsync(Ct);
+            await using var command = new NpgsqlCommand(
+                "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'", connection);
+            var waited = Stopwatch.StartNew();
+            while ((long)(await command.ExecuteScalarAsync(Ct))! == 0)
+            {
+                Assert.True(waited.Elapsed < TimeSpan.FromSeconds(30), "nothing waited for a lock");
+                await Task.Delay(20, Ct);
+            }
+        }
+
         /// <summary>Edits the rule a pass is about to store, between its query and its commit.</summary>
         private sealed class EditBeforeCommit(ScratchDatabase database, Guid tenantId) : DbCommandInterceptor
         {
