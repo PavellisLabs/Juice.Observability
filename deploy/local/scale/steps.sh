@@ -13,7 +13,9 @@
 #   CALIBRATION_MJS=<the capacity module's scale/calibration.mjs> scale/steps.sh ...   also writes the calibration (see below)
 # After the steps (not for a ceiling), it analyses their components (scale/components.mjs). The capacity view's calibration is the capacity module's (core 2.0 M5):
 # with CALIBRATION_MJS set it writes build/scale/calibration-<time>.json, which the module's Capacity:CalibrationFile reads; without it, it prints the command.
-# Needs the working stack stopped (scale/stack.sh up refuses otherwise). Each step is about 35 minutes.
+# Needs the working stack stopped (scale/stack.sh up refuses otherwise), or SCALE_PORT_OFFSET=<n> to run beside it. A fresh checkout needs dev-infra's
+# KEYCLOAK_DEMO_PASSWORD in its .env (init.sh writes another, which the shared Keycloak rejects) and `npm ci` in console/ (README, "The scale steps").
+# Each step is about 35 minutes.
 # Exit 0: every step held, or a limit was found. 1: a 1× miss, a harness problem, or the stacks not brought back as asked.
 # 2: a wrong option. 130: interrupted (INT, TERM or HUP; the running step is stopped first).
 set -uo pipefail
