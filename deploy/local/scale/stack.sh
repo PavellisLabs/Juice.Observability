@@ -10,8 +10,8 @@ source scale/lib.sh
 case "${1:-}" in
   up)
     working=$(docker compose -p "$COMPOSE_PROJECT_NAME" ps -q --status running 2>/dev/null | wc -l)
-    if (( working > 0 )) && [[ "$COMPOSE_PROJECT_NAME" != "$SCALE_PROJECT" ]]; then
-      echo "the working stack ($COMPOSE_PROJECT_NAME) is running and holds the same ports. Stop it first (its volumes stay):" >&2
+    if (( working > 0 && SCALE_PORT_OFFSET == 0 )) && [[ "$COMPOSE_PROJECT_NAME" != "$SCALE_PROJECT" ]]; then
+      echo "the working stack ($COMPOSE_PROJECT_NAME) is running and holds the same ports. Stop it first (its volumes stay), or set SCALE_PORT_OFFSET=<n> to run beside it:" >&2
       echo "  docker compose --profile platform --profile test --profile grafana stop" >&2
       exit 3
     fi
