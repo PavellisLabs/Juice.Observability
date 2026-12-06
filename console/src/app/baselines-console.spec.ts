@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
-import { of } from 'rxjs';
+import { NEVER, of } from 'rxjs';
 import { ApiService, BaselineBand, ContextService } from '@juice-js/observability';
 import { Chart } from '../../projects/juice-js/observability/src/lib/shared/ui';
 import { ServiceStatsCharts } from '../../projects/juice-js/observability/src/lib/shared/telemetry';
@@ -11,7 +11,7 @@ import { ServiceStatsCharts } from '../../projects/juice-js/observability/src/li
 const echart = vi.hoisted(() => ({ setOption: vi.fn(), convertToPixel: (_: unknown, t: number) => (t % 3_600_000) / 10_000, resize: () => undefined, dispose: () => undefined }));
 vi.mock('echarts/core', () => ({ use: () => undefined, init: () => echart }));
 vi.mock('echarts/charts', () => ({ LineChart: {}, ScatterChart: {} }));
-vi.mock('echarts/components', () => ({ GridComponent: {}, TooltipComponent: {}, LegendComponent: {}, MarkLineComponent: {} }));
+vi.mock('echarts/components', () => ({ GridComponent: {}, TooltipComponent: {}, LegendComponent: {}, MarkLineComponent: {}, MarkAreaComponent: {} }));
 vi.mock('echarts/renderers', () => ({ SVGRenderer: {} }));
 // The chart starts ECharts after a test's own work; jsdom has no ResizeObserver. For the whole file (Vitest isolates files).
 vi.stubGlobal('ResizeObserver', class { observe() { /* none */ } disconnect() { /* none */ } unobserve() { /* none */ } });
@@ -172,7 +172,7 @@ describe('releases and rollout (2a, the 3a release read)', () => {
 
   it('the page: the rollout, the instances still on the old version, and the ways on', async () => {
     TestBed.resetTestingModule();
-    TestBed.configureTestingModule({ providers: providers({ release: () => of(release({})), environments: () => of({ items: [] }) }) });
+    TestBed.configureTestingModule({ providers: providers({ release: () => of(release({})), environments: () => of({ items: [] }), releaseComparison: () => NEVER }) });
     const f = TestBed.createComponent(ReleasePage);
     f.componentRef.setInput('id', 'r1');
     f.detectChanges();

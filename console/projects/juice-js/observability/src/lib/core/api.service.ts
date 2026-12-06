@@ -5,7 +5,7 @@ import { OBSERVABILITY_OPTIONS } from './options';
 import {
   AlertDetail, AlertNotifications, Alert, Application, IncidentDetail, IncidentEvent, IncidentSummary, Silence, DependencyEvidence, DependencyStatsPage, DeploymentEnvironment, Related, Timeline, Health, LogRecord, MetricInfo, Operation,
   Page, PlatformOverview, ResourceDetail, ResourceSummary, Rule, RulePreview, SearchHit, Series, ServiceStats, Tenant, TelemetryPage, Topology, Trace, TraceFindings,
-  TraceSummary, SignalPack, ModulesResponse, EvidenceSectionsDto, AssessmentDto, BaselineBand, Release
+  TraceSummary, SignalPack, ModulesResponse, EvidenceSectionsDto, AssessmentDto, BaselineBand, Release, ReleaseComparison, ComparisonWindow
 } from './models';
 
 /**
@@ -166,6 +166,7 @@ export class ApiService {
   /** A service's releases in a window (at most 30 days, the newest 200). */
   releases(query: Query) { return this.get<{ items: Release[]; truncated: boolean }>('/releases', query); }
   release(id: string) { return this.get<Release>(`/releases/${id}`); }
+  releaseComparison(id: string, window: ComparisonWindow) { return this.get<ReleaseComparison>(`/releases/${id}/comparison`, { window }); }
   /** The modules the deployment runs and their Console manifests (any platform role; not tenant-scoped). */
   modules() { return this.http.get<ModulesResponse>(`${this.base}/modules`); }
   /** What contributors add to an alert page (core 2.0 M3, E9). */

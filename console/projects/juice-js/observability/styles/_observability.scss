@@ -140,6 +140,15 @@
   .jc-page-filter { width: 240px; max-width: 100%; }
   @media (max-width: 600px) { .jc-page-filter { width: 100%; flex: 1 1 100%; } }
   .jc-stale { font-weight: 400; }
+  // A release's before/after comparison: under 40 rem each row is a card, its cells labelled from data-label.
+  .jc-comparison-head { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; }
+  .jc-comparison-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(18.75rem, 1fr)); gap: 16px; margin-top: 16px; }
+  @media (max-width: 40rem) {
+    table.jc-comparison { thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+      tr { display: grid; gap: 2px; padding: 8px 0; border-bottom: 1px solid var(--jc-border); }
+      th[scope='row'], td { display: block; border: 0; padding: 0; text-align: start; }
+      td::before { content: attr(data-label) ': '; color: var(--jc-muted); } }
+  }
   .jc-observed { background: var(--jc-select); color: var(--jc-accent); }
   .jc-inferred { background: transparent; color: var(--jc-muted); border: 1px dashed var(--jc-muted); }
   .jc-declared { background: transparent; color: var(--jc-series-2); border: 1px dotted var(--jc-series-2); }
