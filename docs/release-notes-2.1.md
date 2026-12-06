@@ -24,5 +24,5 @@
 
 1. **Core** (this release): the Console and `@juice-js/observability` 2.1.
 2. **The Pro and Agent hosts**: their consoles move to layout 3 and `@juice-js/observability` 2.1. Neither includes `colors()`.
-3. **notifications-admin 0.3**: a peers-only change (`^2.5.0 || ^3.0.0-alpha.0` for layout and core). Until then, the core
-   Console installs 0.2 with an npm override, and its pages still bring Angular Material.
+3. **notifications-admin 0.3**: a peers-only change (`^2.5.0 || ^3.0.0-alpha.0` for layout and core). The core Console pins
+   0.3.0. Its pages still bring Angular Material.
