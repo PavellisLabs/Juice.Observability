@@ -171,6 +171,9 @@ namespace Juice.Observability.Tests.Assessments
             Assert.Equal("unresolvable-ref", (await Write(a => a with { Claims = [Cited("alert", id.ToUpperInvariant())] }, store)).Reason);
             Assert.Equal("unresolvable-ref", (await Write(a => a with { Claims = [Cited("alert", " " + id)] }, store)).Reason);
             Assert.Equal("unresolvable-ref", (await Write(a => a with { Claims = [Cited("ALERT", id)] }, store)).Reason);
+            Assert.Equal("unresolvable-ref", (await Write(a => a with { Claims = [Cited("alert", id + "/")] }, store)).Reason);
+            var window = EvidenceRef.MetricWindow("http.server.duration", Subject, DateTimeOffset.UtcNow.AddHours(-1), DateTimeOffset.UtcNow, 60);
+            Assert.Equal("unresolvable-ref", (await Write(a => a with { Claims = [Cited("metric-window", window.Id + "/")] }, store)).Reason);
             Assert.Empty(store.Saved);
 
             Assert.Equal(AssessmentWriteStatus.Stored, (await Write(a => a with { Claims = [Cited("alert", id)] }, store)).Status);
