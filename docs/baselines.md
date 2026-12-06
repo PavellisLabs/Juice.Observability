@@ -34,8 +34,8 @@ is a value out of its range; the rule is not saved.
   template, never from a setting: ThroughputAbsent fires below the range, the others above it (MetricThreshold follows its `Comparison`).
 - **Floors.** The default floor is ErrorRate 0.01, LatencyP95 100 (ms), ThroughputAbsent 50 (requests per window), HostCpu 0.5 and HostDisk 0.7. MetricThreshold has no default, as its
   unit is unknown: its rule must give a `floor`.
-- **Threshold and RecoveryThreshold are still required.** The rules API asks for `threshold`, and the template checks the numbers as for a fixed rule (LatencyP95 wants positive ones, for
-  example). A baseline rule never uses them.
+- **Threshold and RecoveryThreshold are optional.** A baseline rule never uses them, so the template doesn't check them: leave them out (an omitted `threshold` reads as 0).
+  The template's other checks still run.
 - **Window:** fixed at 5 minutes (`00:05:00`); another window is refused. The rule observes one value per subject per window.
 - **Spread:** the effective spread is the larger of the MAD times 1.4826 (what makes it estimate a standard deviation), a small absolute minimum and a small relative minimum
   (a share of the centre) for the template, so a flat series does not fire on jitter.
