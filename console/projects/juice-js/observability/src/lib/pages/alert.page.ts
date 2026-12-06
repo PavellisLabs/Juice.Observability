@@ -44,7 +44,7 @@ import { EvidenceSections } from '../shared/evidence-sections';
         <div class="jc-summary-actions" data-testid="alert-actions">
         @if (d.alert.subjectType === 'service' && d.alert.subjectId) {
           <a juiceButton variant="primary" [routerLink]="['services', d.alert.subjectId] | jcLink" [queryParams]="investigate(d.alert.environment)">Investigate</a>
-          <!-- A failed scrape is the platform not reaching the target, not the service erring: its error traces say nothing about it (#215). -->
+          <!-- A failed scrape is the Collector not scraping the target, not the service erring: its error traces say nothing about it (#215). -->
           @if (!scrape()) {
             <a juiceButton [routerLink]="['services', d.alert.subjectId] | jcLink" [queryParams]="investigate(d.alert.environment, { tab: 'traces', status: 'error' })">Error traces</a>
           }
