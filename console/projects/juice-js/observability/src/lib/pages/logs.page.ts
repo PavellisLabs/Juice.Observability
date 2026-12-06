@@ -17,14 +17,12 @@ import { LogTable } from '../shared/telemetry';
     <jc-context-bar><h1>Logs</h1></jc-context-bar>
     <form class="jc-filter-form" (ngSubmit)="apply(f.value)" #f="ngForm">
       <juice-field label="Service">
-        
         <juice-select name="service" [ngModel]="service() ?? ''">
           <juice-option value="">Any</juice-option>
           @for (s of services.value() ?? []; track s.id) { <juice-option [value]="s.id">{{ s.key }}</juice-option> }
         </juice-select>
       </juice-field>
       <juice-field class="jc-field-sm" label="Severity at least">
-        
         <juice-select name="severity" [ngModel]="severity() ?? ''">
           <juice-option value="">Any</juice-option><juice-option value="5">Debug</juice-option><juice-option value="9">Info</juice-option>
           <juice-option value="13">Warn</juice-option><juice-option value="17">Error</juice-option><juice-option value="21">Fatal</juice-option>

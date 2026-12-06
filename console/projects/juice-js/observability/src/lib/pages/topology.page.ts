@@ -13,7 +13,8 @@ import { DurationPipe, PercentPipe, TimeText, humanise } from '../shared/format'
 import { ConfidenceBadge, ContextBar, HealthBadge, consoleFont } from '../shared/ui';
 import { LoadError } from '../shared/load-error';
 import { loadErrorText } from '../shared/telemetry';
-import { onThemeChange, themeColor } from '../shared/theme';
+import { themeColor } from '../shared/theme';
+import { ThemeService } from '@juice-js/ui/theme';
 
 /** A service's health → its --jc-* colour from the app's theme (observability.colors). */
 const HEALTH_TOKENS: Record<string, string> = {
@@ -144,7 +145,7 @@ export class TopologyPage implements OnDestroy {
 
   private readonly graph = viewChild.required<ElementRef<HTMLDivElement>>('graph');
   private cy?: Core;
-  private stopThemeWatch?: () => void;
+  private readonly theme = inject(ThemeService);
   private destroyed = false;
   private resizeWatch?: ResizeObserver;
   private resizeTimer?: ReturnType<typeof setTimeout>;
@@ -172,6 +173,16 @@ export class TopologyPage implements OnDestroy {
   });
 
   constructor() {
+    // The app switched theme or accent: restyle and recolour the nodes, as the charts do.
+    effect(() => {
+      this.theme.resolved();
+      this.theme.accent();
+      untracked(() => {
+        if (!this.cy) return;
+        this.cy.style(this.graphStyle());
+        this.draw(this.topology.value());
+      });
+    });
     afterNextRender(async () => {
       const cytoscape = (await import('cytoscape')).default;
       // Left the page while the graph library loaded: its container is detached (no size, so cytoscape's first layout
@@ -181,11 +192,6 @@ export class TopologyPage implements OnDestroy {
         container: this.graph().nativeElement,
         wheelSensitivity: 0.3,
         style: this.graphStyle(),
-      });
-      // The app switched theme (light/dark): restyle and recolour the nodes.
-      this.stopThemeWatch = onThemeChange(() => {
-        this.cy?.style(this.graphStyle());
-        this.draw(this.topology.value());
       });
       this.cy.on('tap', 'edge', e => this.choose({ edge: e.target.id(), node: null }));
       this.cy.on('tap', 'node', e => this.choose({ node: e.target.id(), edge: null }));
@@ -289,7 +295,6 @@ export class TopologyPage implements OnDestroy {
     this.destroyed = true;
     this.resizeWatch?.disconnect();
     clearTimeout(this.resizeTimer);
-    this.stopThemeWatch?.();
     this.cy?.destroy();
   }
 }

@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, input, output, signal } from '@angular/core';
-import { JuiceCheckbox, JuiceInput, JuiceField, JuiceButton, JuiceCard } from '@juice-js/ui';
+import { JuiceCheckbox, JuiceInput, JuiceField, JuiceButton, JuiceCard, JuiceOption, JuiceSelect } from '@juice-js/ui';
 import { FormsModule } from '@angular/forms';
 import { OBSERVABILITY_CAN_ADMIN } from '../core/options';
 import { FieldDto,IntegrationInstanceDto, IntegrationInstanceRequest, IntegrationPluginDto, IntegrationsApi } from '../core/integrations-api';
@@ -129,17 +129,15 @@ function placeKey(path: string, plugin: IntegrationPluginDto): string | null {
 @Component({
   selector: 'jc-integration-form',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [JuiceCheckbox, JuiceInput, JuiceField, JuiceButton, JuiceCard, FormsModule, FieldError],
+  imports: [JuiceCheckbox, JuiceInput, JuiceField, JuiceButton, JuiceCard, JuiceOption, JuiceSelect, FormsModule, FieldError],
   template: `
     <form juiceCard class="jc-form jc-card" data-testid="integration-form" (ngSubmit)="save()" novalidate>
       <h2>{{ instance() ? 'Edit ' + instance()!.name : 'New ' + cap(plugin().displayName) + ' instance' }}</h2>
       <juice-field class="jc-field-wide" label="Name">
-        
         <input juiceInput name="name" data-field="name" data-testid="if-name" maxlength="64" [ngModel]="v()['name']" (ngModelChange)="set('name', $event)" [attr.aria-invalid]="marks.bad('name')">
       </juice-field>
       <jc-field-error field="name" [messages]="marks.msgs('name')" />
       <juice-field class="jc-field-sm" label="Every (seconds)">
-        
         <input juiceInput type="number" name="interval" data-field="interval" data-testid="if-interval" [attr.min]="plugin().minIntervalSeconds" [ngModel]="v()['interval']" (ngModelChange)="set('interval', $event)" [attr.aria-invalid]="marks.bad('interval')">
       </juice-field>
       <jc-field-error field="interval" [messages]="marks.msgs('interval')" />
@@ -156,11 +154,11 @@ function placeKey(path: string, plugin: IntegrationPluginDto): string | null {
                 }
                 @case ('enum') {
                   <juice-field class="jc-field-wide" [label]="cap(f.label) + (f.required ? ' *' : '')">
-                    <select matNativeControl [name]="key(section.name, f)" [attr.data-field]="key(section.name, f)" [attr.data-testid]="'if-' + key(section.name, f)"
-                      [ngModel]="v()[key(section.name, f)]" (ngModelChange)="set(key(section.name, f), $event)">
-                      <option value=""></option>
-                      @for (o of f.allowed ?? []; track o) { <option [value]="o">{{ cap(o) }}</option> }
-                    </select>
+                    <juice-select [name]="key(section.name, f)" [attr.data-field]="key(section.name, f)" [attr.data-testid]="'if-' + key(section.name, f)"
+                      [ngModel]="v()[key(section.name, f)]" (ngModelChange)="set(key(section.name, f), $any($event))">
+                      <juice-option value="">Not set</juice-option>
+                      @for (o of f.allowed ?? []; track o) { <juice-option [value]="o">{{ cap(o) }}</juice-option> }
+                    </juice-select>
                   </juice-field>
                 }
                 @case ('stringList') {

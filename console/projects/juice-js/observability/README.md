@@ -29,7 +29,8 @@ Overview).
 The Agents and Approvals pages, and the count of requests waiting for approval, are the agents module's library's (core 2.0 M5), a separate private package.
 `provideJuiceObservability({ approvalCount })` is no longer read.
 
-It needs `@juice-js/layout`, `core`, `ui` and `icons` 3.x, and `lucide`.
+It needs `@juice-js/layout`, `core`, `ui` and `icons` 3.0.0-alpha.32 or later, and `lucide`. `provideJuiceObservability` registers
+layout's Material icon names (`MATERIAL_ICON_ALIASES`), so the menu entries the pages and modules add draw their icons.
 
 ```scss
 // styles.scss (the app's global styles, once)
@@ -39,8 +40,9 @@ It needs `@juice-js/layout`, `core`, `ui` and `icons` 3.x, and `lucide`.
 
 The pages' colours follow layout's tokens (`--juice-color-*`), so they take the accent and the light or dark mode the
 viewer picks. They read them through `--jc-*` custom properties set under a zero-specificity `:where(:root)`, so an app
-that sets one itself (`--jc-ok`, `--jc-series-1`, ...) wins wherever it comes in the file. A theme switch at runtime
-repaints the charts and the graph.
+that sets one itself (`--jc-ok`, `--jc-muted`, ...) wins wherever it comes in the file. The line charts draw with Juice UI's
+`chartTheme()`, so their series follow `--juice-color-chart-1` to `-5`: set those to recolour the charts and the trace view
+together. A theme switch at runtime repaints the charts and the graph.
 
 - `apiBase`: the API origin; empty when the API serves the app.
 - `basePath`: where the routes are mounted; every link between pages goes under it.

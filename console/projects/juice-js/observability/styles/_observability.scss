@@ -113,6 +113,14 @@
 
   // Header, rows, hover and figures are [juiceTable]'s; core keeps its spacing and the selected row.
   .jc-table { position: relative; margin-bottom: 8px; tr.jc-selected td { background: var(--jc-select); } }
+  // 2.1 only: module pages (Pro, Agent) still written with class="jc-card" / "jc-table" and jc-grid-*, before they move to
+  // [juiceCard], [juiceTable] and juice-grid. Removed in 2.2.
+  .jc-card:not([juiceCard]) { background: var(--jc-surface); border: 1px solid var(--jc-border); border-radius: var(--jc-radius); padding: 12px 16px; }
+  .jc-table:not([juiceTable]) { width: 100%; border-collapse: collapse; background: var(--jc-surface); font-size: var(--jc-font-md);
+    th { text-align: left; font-weight: 500; color: var(--jc-muted); padding: 6px 8px; border-bottom: 1px solid var(--jc-border); white-space: nowrap; }
+    td { padding: 6px 8px; border-bottom: 1px solid var(--jc-border); vertical-align: top; } }
+  .jc-grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); gap: 12px; }
+  .jc-grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 12px; }
   .jc-bar { display: inline-block; height: 6px; border-radius: var(--jc-radius-sm); background: var(--jc-accent); opacity: .5; margin-right: 6px; max-width: 80px; vertical-align: middle; }
   .jc-envs { display: flex; flex-wrap: wrap; gap: 4px 12px; }
   .jc-body { margin: 0; white-space: pre-wrap; word-break: break-word; font-family: 'JetBrains Mono', Consolas, monospace; font-size: var(--jc-font-sm); overflow-wrap: anywhere; min-width: 12rem; }
@@ -132,7 +140,7 @@
   // The .jc-capacity-* and .jc-load-steps rules below stay in the core's stylesheet after the capacity pages left (core 2.0 M5, D1): the capacity module's Console
   // library draws with them, and ships no stylesheet of its own.
   .jc-capacity-inputs { display: flex; flex-wrap: wrap; gap: 12px; margin: 8px 0 16px; }
-  .jc-capacity-inputs juice-field { width: 170px; }
+  .jc-capacity-inputs :is(juice-field, mat-form-field) { width: 170px; }
   .jc-capacity-result { display: flex; flex-wrap: wrap; gap: 12px 32px; margin-bottom: 12px; }
   .jc-capacity-result div { display: flex; flex-direction: column; }
   .jc-capacity-result strong { font-size: var(--jc-font-fig); font-weight: 500; line-height: 1.2; }
@@ -172,7 +180,6 @@
   .jc-load-steps summary { cursor: pointer; font-size: var(--jc-font-md); }
 
   // Room kept for what is still loading, so the content below doesn't jump when it arrives.
-  .jc-skeleton { background: color-mix(in srgb, var(--jc-border) 40%, var(--jc-surface)); }
   .jc-reserve-rows { min-height: 48px; }
   .jc-trace-logs { overflow-x: auto; }
   .jc-trace-logs .jc-log-msg { max-width: 60ch; min-width: 12rem; }

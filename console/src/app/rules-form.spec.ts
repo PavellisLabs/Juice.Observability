@@ -169,6 +169,11 @@ describe('rules form', () => {
     await flush(f);
     await new Promise(r => setTimeout(r, 10));
     expect(document.activeElement?.closest('juice-select')?.getAttribute('data-testid')).toBe('rule-template');
+    // The combobox is described by its error and marked invalid (the error reaches it through its juice-field).
+    const combobox = document.activeElement!;
+    const described = (combobox.getAttribute('aria-describedby') ?? '').split(' ').map(id => document.getElementById(id)?.textContent ?? '').join(' ');
+    expect(described).toContain(f.nativeElement.querySelector('[data-testid="rule-field-error"][data-field="template"]').textContent.trim());
+    expect(combobox.getAttribute('aria-invalid')).toBe('true');
     f.nativeElement.remove();
   });
 

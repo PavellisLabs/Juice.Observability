@@ -9,14 +9,14 @@
 // The notification pages (@juice-js/notifications-admin, Alerts › Notifications): their layout; their colours follow the layout's palette too.
 @use '@juice-js/notifications-admin';
 
-// The pages still on Material (core's until they move, notifications-admin's until its 0.3) follow the tokens through the bridge,
+// notifications-admin's pages, still on Material, follow the tokens through the bridge,
 // at the density layout 2's theme((density: -2)) gave them.
 @include tokens.material-bridge($density: -2);
 // Below -1, Material hides the label of fill form fields, and the filters have no placeholder to fall back on.
 html { @include mat.form-field-density(-1); }
 
 html, body { height: 100%; }
-body { margin: 0; font-family: Roboto, 'Helvetica Neue', sans-serif; background: var(--jc-bg); color: var(--jc-text); }
+body { margin: 0; background: var(--jc-bg); color: var(--jc-text); }
 .juice-shell__content > *:not(router-outlet) { display: block; padding: 12px 20px 40px; }
 a { color: var(--jc-accent); text-decoration: none; }
 a:hover { text-decoration: underline; }

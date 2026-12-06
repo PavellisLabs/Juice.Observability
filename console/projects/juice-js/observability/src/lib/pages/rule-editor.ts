@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, ChangeDetectorRef, Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, inject, input, output, signal, viewChild } from '@angular/core';
-import { JuiceCheckbox, JuiceOption, JuiceSelect, JuiceInput, JuiceField, JuiceButton, JuiceCard } from '@juice-js/ui';
+import { JuiceCheckbox, JuiceOption, JuiceSelect, JuiceInput, JuiceField, JuiceFieldError, JuiceButton, JuiceCard } from '@juice-js/ui';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { Observable } from 'rxjs';
@@ -120,7 +120,7 @@ function stepText(step: string): string {
 @Component({
   selector: 'jc-rule-editor',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [JuiceCheckbox, JuiceOption, JuiceSelect, JuiceInput, JuiceField, JuiceButton, JuiceCard, FormsModule, FieldError, TimePipe, DurationInput, InlineConfirm],
+  imports: [JuiceCheckbox, JuiceOption, JuiceSelect, JuiceInput, JuiceField, JuiceFieldError, JuiceButton, JuiceCard, FormsModule, FieldError, TimePipe, DurationInput, InlineConfirm],
   host: { '(keydown.escape)': 'escape($event)' },
   template: `
     <section juiceCard class="jc-card" data-testid="rule-form">
@@ -140,12 +140,12 @@ function stepText(step: string): string {
         }
         <div class="jc-field jc-field-wide"><juice-field class="jc-field-wide" label="Name"><input juiceInput name="name" [(ngModel)]="f.name" (ngModelChange)="touch('name')" [disabled]="ro()" required [attr.aria-invalid]="bad('name')" [attr.aria-describedby]="bad('name') ? 'err-name' : null"></juice-field><jc-field-error field="name" [messages]="msgs('name')" /></div>
         <div class="jc-field"><juice-field label="Template">
-          <juice-select name="template" data-testid="rule-template" [attr.data-options]="templates().join(',')" [(ngModel)]="f.template" (ngModelChange)="touch('template')" [disabled]="ro()" [attr.aria-describedby]="bad('template') ? 'err-template' : null">@for (t of templates(); track t) { <juice-option [value]="t">{{ label(t) }}</juice-option> }</juice-select>
-        </juice-field><jc-field-error field="template" [messages]="msgs('template')" />
+          <juice-select name="template" data-testid="rule-template" [attr.data-options]="templates().join(',')" [(ngModel)]="f.template" (ngModelChange)="touch('template')" [disabled]="ro()">@for (t of templates(); track t) { <juice-option [value]="t">{{ label(t) }}</juice-option> }</juice-select>
+        @if (msgs('template').length) { <juice-field-error><jc-field-error field="template" [messages]="msgs('template')" /></juice-field-error> }</juice-field>
           @if (!rule()) { <p class="jc-muted jc-small" data-testid="rule-template-note">Service down, Scrape target down and Platform health stalled are set in the rules file; SLO burn and Integration health are the platform's own. None is made here.</p> }</div>
         <div class="jc-field"><juice-field class="jc-field-sm" label="Severity">
-          <juice-select name="severity" data-testid="rule-severity" [(ngModel)]="f.severity" (ngModelChange)="touch('severity')" [disabled]="ro()" [attr.aria-describedby]="bad('severity') ? 'err-severity' : null"><juice-option value="Info">Info</juice-option><juice-option value="Warning">Warning</juice-option><juice-option value="Critical">Critical</juice-option></juice-select>
-        </juice-field><jc-field-error field="severity" [messages]="msgs('severity')" /></div>
+          <juice-select name="severity" data-testid="rule-severity" [(ngModel)]="f.severity" (ngModelChange)="touch('severity')" [disabled]="ro()"><juice-option value="Info">Info</juice-option><juice-option value="Warning">Warning</juice-option><juice-option value="Critical">Critical</juice-option></juice-select>
+        @if (msgs('severity').length) { <juice-field-error><jc-field-error field="severity" [messages]="msgs('severity')" /></juice-field-error> }</juice-field></div>
         @if (metric()) {
           <div class="jc-field jc-field-wide"><juice-field class="jc-field-wide" label="Metric"><input juiceInput name="metricName" list="jc-rule-metrics" autocomplete="off" data-testid="rule-metric" [(ngModel)]="f.metricName" (ngModelChange)="metricChanged()" [disabled]="ro()" [attr.aria-invalid]="bad('metricName')" [attr.aria-describedby]="bad('metricName') ? 'err-metricName' : null"></juice-field><jc-field-error field="metricName" [messages]="msgs('metricName')" />
             @if (f.metricName.trim() && catalogKind()) { <div class="jc-muted jc-small" data-testid="rule-kind">Kind: {{ catalogKind() }}, from what this tenant reported in the last 24 hours.</div> }
@@ -153,18 +153,18 @@ function stepText(step: string): string {
           </div>
           @if (needsKind()) {
             <div class="jc-field"><juice-field class="jc-field-sm" label="Kind">
-              <juice-select name="metricKind" data-testid="rule-metricKind" [(ngModel)]="f.metricKind" (ngModelChange)="kindChanged()" [disabled]="ro()" [attr.aria-describedby]="bad('metricKind') ? 'err-metricKind' : null">@for (k of kinds; track k) { <juice-option [value]="k">{{ k }}</juice-option> }</juice-select>
-            </juice-field><jc-field-error field="metricKind" [messages]="msgs('metricKind')" /></div>
+              <juice-select name="metricKind" data-testid="rule-metricKind" [(ngModel)]="f.metricKind" (ngModelChange)="kindChanged()" [disabled]="ro()">@for (k of kinds; track k) { <juice-option [value]="k">{{ k }}</juice-option> }</juice-select>
+            @if (msgs('metricKind').length) { <juice-field-error><jc-field-error field="metricKind" [messages]="msgs('metricKind')" /></juice-field-error> }</juice-field></div>
           }
           <div class="jc-field"><juice-field class="jc-field-sm" label="Aggregation">
-            <juice-select name="aggregation" data-testid="rule-aggregation" [attr.data-options]="aggregations().join(',')" [(ngModel)]="f.aggregation" (ngModelChange)="touch('aggregation')" [disabled]="ro()" [attr.aria-describedby]="bad('aggregation') ? 'err-aggregation' : null">@for (a of aggregations(); track a) { <juice-option [value]="a">{{ a }}</juice-option> }</juice-select>
-          </juice-field><jc-field-error field="aggregation" [messages]="msgs('aggregation')" /></div>
+            <juice-select name="aggregation" data-testid="rule-aggregation" [attr.data-options]="aggregations().join(',')" [(ngModel)]="f.aggregation" (ngModelChange)="touch('aggregation')" [disabled]="ro()">@for (a of aggregations(); track a) { <juice-option [value]="a">{{ a }}</juice-option> }</juice-select>
+          @if (msgs('aggregation').length) { <juice-field-error><jc-field-error field="aggregation" [messages]="msgs('aggregation')" /></juice-field-error> }</juice-field></div>
           <div class="jc-field"><juice-field class="jc-field-sm" label="Subject">
-            <juice-select name="subject" data-testid="rule-subject" [(ngModel)]="f.subject" (ngModelChange)="touch('subject')" [disabled]="ro()" [attr.aria-describedby]="bad('subject') ? 'err-subject' : null"><juice-option value="Service">Service</juice-option><juice-option value="Host">Host</juice-option></juice-select>
-          </juice-field><jc-field-error field="subject" [messages]="msgs('subject')" /></div>
+            <juice-select name="subject" data-testid="rule-subject" [(ngModel)]="f.subject" (ngModelChange)="touch('subject')" [disabled]="ro()"><juice-option value="Service">Service</juice-option><juice-option value="Host">Host</juice-option></juice-select>
+          @if (msgs('subject').length) { <juice-field-error><jc-field-error field="subject" [messages]="msgs('subject')" /></juice-field-error> }</juice-field></div>
           <div class="jc-field"><juice-field class="jc-field-sm" label="Fires when">
-            <juice-select name="comparison" data-testid="rule-comparison" [(ngModel)]="f.comparison" (ngModelChange)="touch('comparison')" [disabled]="ro()" [attr.aria-describedby]="bad('comparison') ? 'err-comparison' : null"><juice-option value="Above">Above</juice-option><juice-option value="Below">Below</juice-option></juice-select>
-          </juice-field><jc-field-error field="comparison" [messages]="msgs('comparison')" /></div>
+            <juice-select name="comparison" data-testid="rule-comparison" [(ngModel)]="f.comparison" (ngModelChange)="touch('comparison')" [disabled]="ro()"><juice-option value="Above">Above</juice-option><juice-option value="Below">Below</juice-option></juice-select>
+          @if (msgs('comparison').length) { <juice-field-error><jc-field-error field="comparison" [messages]="msgs('comparison')" /></juice-field-error> }</juice-field></div>
         }
         @if (hostScoped()) {
           <div class="jc-field jc-field-wide"><juice-field class="jc-field-wide" label="Host (all if empty)"><input juiceInput name="host" [(ngModel)]="f.host" (ngModelChange)="touch('host')" [disabled]="ro()" [attr.aria-invalid]="bad('host')" [attr.aria-describedby]="bad('host') ? 'err-host' : null"></juice-field><jc-field-error field="host" [messages]="msgs('host')" /></div>
