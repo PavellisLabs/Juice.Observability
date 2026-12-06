@@ -374,7 +374,7 @@ namespace Juice.Observability.Tests.Baselines
 
         [Fact]
         public void Switch_fixed_to_baseline_closes_open_alerts()
-            => Assert.True(RuleProvisioner.ChangesWhatItWatches(Templates.ThresholdSeamTests.Rule(), Rule()));
+            => Assert.True(RuleProvisioner.ChangesWhatItWatches(Rule(configure: r => r.ThresholdSource = null), Rule()));
 
         [Fact]
         public void Switch_baseline_to_fixed_closes_open_alerts()
