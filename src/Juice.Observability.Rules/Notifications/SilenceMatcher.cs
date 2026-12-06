@@ -58,6 +58,27 @@ namespace Juice.Observability.Rules.Notifications
             return at + (silence.EndsAt - silence.StartsAt - intoWeek);
         }
 
+        /// <summary>
+        /// When <paramref name="holding"/> (the silences that match an alert) let it go: holds that meet or overlap chain, so a silence starting as
+        /// another ends extends it. Null when none holds it at <paramref name="at"/>. A chain that never ends (weekly windows covering the week) stops
+        /// after <see cref="MaxChain"/> links.
+        /// </summary>
+        public static DateTimeOffset? HeldUntil(IReadOnlyCollection<Silence> holding, DateTimeOffset at)
+        {
+            DateTimeOffset? until = null;
+            for (var (t, i) = (at, 0); i < MaxChain; i++)
+            {
+                if (holding.Select(s => HoldsUntil(s, t)).Max() is not { } next)
+                {
+                    break;
+                }
+                until = t = next;
+            }
+            return until;
+        }
+
+        private const int MaxChain = 50;
+
         public static bool Matches(Silence silence, AlertContext alert)
         {
             if (silence.MaximumSeverity is { } maximum && alert.Severity > maximum)

@@ -183,7 +183,8 @@ Use the Silences page, or `Silence this` on an alert. Operators and admins can d
 - **Alerts carry on.** A silence holds notifications and escalation only: alerts still fire, resolve and appear in the Console.
 - **When it ends,** what it held goes out if it still matters: a firing alert still firing and not yet acknowledged, an escalation step its policy would still send, or a resolve for a receiver told it was firing. The rest is dropped.
 - **Every silence** needs a reason, a scope and an end, at most 7 days away. To hold everything, say so with `allAlerts`. A silence with a maximum severity lets more serious alerts through.
-- **A maintenance window** can start up to 90 days ahead and repeat weekly, for at most 72 hours each time, until it's ended.
+- **A maintenance window** can start up to 90 days ahead and repeat weekly, for at most 72 hours each time, until it's ended. A weekly window
+  repeats at the same UTC time each week, so it moves by an hour in local time when daylight saving time changes.
 - **Where did the alerts go?** The Silences page lists what's active and how much each holds. `End now` releases on the next pass, about 2 seconds later.
 
 ## Escalation
