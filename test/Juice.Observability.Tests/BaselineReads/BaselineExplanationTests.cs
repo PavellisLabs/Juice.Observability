@@ -97,6 +97,12 @@ namespace Juice.Observability.Tests.BaselineReadsTests
         }
 
         [Theory]
+        [InlineData("1235", "1234 spreads")]
+        [InlineData("1e300", "1E+300 spreads")]
+        public void Spreads_are_whole_and_plain_below_1e15(string value, string said)
+            => Assert.Contains(said, AlertExplainer.Explain(MetricRule(), MetricEvidence("1", value, "1", "1", "1e301"), AlertState.Firing, Subject).Why);
+
+        [Theory]
         [InlineData("1e300", "1e299", "1e298", "1e300")]
         [InlineData("-1e300", "1e299", "1e298", "1e300")]
         [InlineData("1e-300", "1e-301", "1e-302", "1e-300")]
