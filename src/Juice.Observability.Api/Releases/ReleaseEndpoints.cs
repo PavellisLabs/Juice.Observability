@@ -1,3 +1,4 @@
+using Juice.Observability.Api.Releases.Comparison;
 using Juice.Observability.Extensibility;
 
 namespace Juice.Observability.Api.Releases
@@ -15,6 +16,7 @@ namespace Juice.Observability.Api.Releases
         {
             tenant.MapGet("/releases", ListAsync);
             tenant.MapGet("/releases/{releaseId:guid}", GetAsync);
+            tenant.MapComparison();
             return tenant;
         }
 

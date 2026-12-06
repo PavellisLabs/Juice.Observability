@@ -62,6 +62,8 @@ namespace Juice.Observability.Api.Evidence
             services.AddScoped<EvidenceRunner>();
             services.AddScoped<ReleaseReader>();
             services.AddScoped<IReleases>(sp => sp.GetRequiredService<ReleaseReader>());
+            services.AddScoped<Releases.Comparison.ComparisonReader>();
+            services.AddSingleton<Releases.Comparison.ComparisonCache>();
             services.AddScoped<IEvidenceResolver, EvidenceResolver>();
             services.AddSingleton<IMetricRetention, MetricRetention>();
             return services;
