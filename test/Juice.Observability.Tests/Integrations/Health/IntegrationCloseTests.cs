@@ -181,13 +181,14 @@ namespace Juice.Observability.Tests.Integrations.Health
             {
                 await db.Database.ExecuteSqlRawAsync("ALTER TABLE integrations.integration_instances RENAME TO integration_instances_away", Ct);
             }
-            // The repetition that fails is the one failure; the pass itself ends (Idle) and is not counted again.
+            // The 0.3 s poll can fail more than one repetition inside the rename window, so the count is not exactly one.
+            // The pass itself ends (Idle) and is not counted as a failure.
             await pass.WaitAsync(TimeSpan.FromSeconds(10), Ct);
             await using (var db = host.Platform())
             {
                 await db.Database.ExecuteSqlRawAsync("ALTER TABLE integrations.integration_instances_away RENAME TO integration_instances", Ct);
             }
-            Assert.Equal(1, Volatile.Read(ref failures));
+            Assert.True(Volatile.Read(ref failures) >= 1, "failures: " + Volatile.Read(ref failures));
             await host.State.WhenRunsDoneAsync().WaitAsync(TimeSpan.FromSeconds(10), Ct);
             Assert.False(host.State.HasRuns);
         }
