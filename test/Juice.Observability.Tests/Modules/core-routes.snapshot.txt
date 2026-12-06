@@ -23,6 +23,7 @@ GET /api/v1/tenants/{tenantId:guid}/alerts/{alertId:guid}/related | platform.rea
 GET /api/v1/tenants/{tenantId:guid}/applications | platform.read | -
 GET /api/v1/tenants/{tenantId:guid}/changes | platform.read | -
 GET /api/v1/tenants/{tenantId:guid}/environments | platform.read | -
+GET /api/v1/tenants/{tenantId:guid}/evidence/{kind}/{**id} | platform.read | -
 GET /api/v1/tenants/{tenantId:guid}/health | platform.read | -
 GET /api/v1/tenants/{tenantId:guid}/incidents | platform.read | -
 GET /api/v1/tenants/{tenantId:guid}/incidents/assignees | platform.read | -
@@ -33,6 +34,8 @@ GET /api/v1/tenants/{tenantId:guid}/integrations/instances | platform.read | -
 GET /api/v1/tenants/{tenantId:guid}/integrations/instances/{id:guid} | platform.read | -
 GET /api/v1/tenants/{tenantId:guid}/integrations/instances/{id:guid}/destinations | platform.read | -
 GET /api/v1/tenants/{tenantId:guid}/integrations/plugins | platform.read | -
+GET /api/v1/tenants/{tenantId:guid}/releases | platform.read | -
+GET /api/v1/tenants/{tenantId:guid}/releases/{releaseId:guid} | platform.read | -
 GET /api/v1/tenants/{tenantId:guid}/resources | platform.read | -
 GET /api/v1/tenants/{tenantId:guid}/resources/{resourceId:guid} | platform.read | -
 GET /api/v1/tenants/{tenantId:guid}/resources/{resourceId:guid}/evidence-sections | platform.read | -
