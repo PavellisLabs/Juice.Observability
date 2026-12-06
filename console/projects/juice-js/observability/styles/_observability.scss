@@ -204,6 +204,7 @@
   .jc-platform.jc-platform-loading { min-height: 360px; }
   // The loading bar is drawn over the top of what follows it instead of pushing it down by its 4 px and back.
   juice-progress.jc-loading-bar { margin-bottom: calc(-1 * var(--juice-progress-height)); position: relative; z-index: 1; }
+  .jc-loading-status { margin: 0; }
   .jc-chart { box-sizing: border-box; height: 100%; width: 100%; background: var(--jc-surface); border: 1px solid var(--jc-border); border-radius: var(--jc-radius); }
 
   // ─── Waterfall ───
