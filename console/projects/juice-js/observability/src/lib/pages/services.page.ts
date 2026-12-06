@@ -3,7 +3,7 @@ import { JuiceField, JuiceInput, JuicePaginator, JuiceProgress, JuiceTable } fro
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { apiResource } from '../shared/resource';
 import { RouterLink } from '@angular/router';
-import { forkJoin, map } from 'rxjs';
+import { forkJoin, map, of, switchMap } from 'rxjs';
 import { LoadError } from '../shared/load-error';
 import { ApiService } from '../core/api.service';
 import { ContextService } from '../core/context.service';
@@ -53,6 +53,8 @@ const SEVERITY: HealthState[] = ['Critical', 'Unhealthy', 'Degraded', 'Offline',
           <!-- #213: with nothing filtered and no service in any environment, the first run: say what to do next, not just "No services." -->
           @if (filter() || state()) { No services{{ filter() ? ' match "' + filter() + '"' : '' }}. }
           @else if (data.value()!.services.length) { No services seen in {{ ctx.environment() }}. }
+          @else if (data.value()!.retired) { No services in use, only retired ones.
+            <a [routerLink]="['services'] | jcLink" [queryParams]="ctx.keep({ retired: 'true' })">Show retired</a> }
           @else { No services yet. <a href="https://github.com/PavellisLabs/Juice.Observability#send-your-own-apps-telemetry" target="_blank" rel="noopener">Send your first telemetry</a>: a service appears here about two minutes after its first span. }
         </td></tr> } }
       </tbody>
@@ -76,10 +78,12 @@ export class ServicesPage {
   protected readonly data = apiResource({
     params: () => ({ retired: this.showRetired() }),
     stream: ({ params }) => forkJoin({
-      services: this.api.resources('service', params.retired),
+      // None in use with retired ones hidden: ask once more, so "only retired ones" isn't shown as a first run (#213).
+      services: this.api.resources('service', params.retired).pipe(switchMap(page => page.items.length || params.retired ? of({ page, retired: 0 })
+        : this.api.resources('service', true).pipe(map(all => ({ page, retired: all.items.length }))))),
       health: this.api.health({ subjectType: 'service' }),
-    }).pipe(map(({ services, health }) => ({
-      services: services.items, health: health.items, capped: services.nextCursor !== null || health.nextCursor !== null,
+    }).pipe(map(({ services: { page: services, retired }, health }) => ({
+      services: services.items, retired, health: health.items, capped: services.nextCursor !== null || health.nextCursor !== null,
     }))),
   });
   protected readonly capped = computed(() => this.data.value()?.capped ?? false);

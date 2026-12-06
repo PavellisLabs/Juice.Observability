@@ -102,6 +102,15 @@ describe('ux1 services and resources filter', () => {
     expect(empty.textContent!.trim()).toBe('No services seen in staging.');
   });
 
+  it('#213: retired services only: the empty row says so and offers them, not a first run', async () => {
+    const retired = { ...service('s1', 'shop/Orders'), retiredAt: '2026-11-01T00:00:00Z' };
+    setup({ resources: (_type: string, withRetired?: boolean) => page(withRetired ? [retired] : []), health: () => page([]) });
+    const f = TestBed.createComponent(ServicesPage);
+    await flush(f);
+    const empty = f.nativeElement.querySelector('[data-testid="services-empty"]') as HTMLElement;
+    expect(empty.textContent!.replace(/\s+/g, ' ').trim()).toBe('No services in use, only retired ones. Show retired');
+  });
+
   it('services_have_their_own_filter_and_no_toolbar_search_hook', async () => {
     services();
     const f = TestBed.createComponent(ServicesPage);
