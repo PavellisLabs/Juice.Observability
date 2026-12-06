@@ -186,6 +186,28 @@ namespace Juice.Observability.Tests.Baselines
         // ─── settings ───
 
         [Fact]
+        public void A_baseline_rule_needs_no_threshold_but_a_fixed_one_still_does()
+        {
+            var p95 = Rule(configure: r => (r.Template, r.Threshold) = (RuleTemplate.LatencyP95, 0));
+            Assert.Empty(p95.Validate());
+            Assert.Contains(Rule(configure: r => (r.Template, r.Threshold, r.ThresholdSource!.Provider) = (RuleTemplate.LatencyP95, 0, "fixed")).Validate(),
+                e => e.Contains("latency thresholds are positive", StringComparison.Ordinal));
+            // A template's other checks still run.
+            Assert.Contains(Rule(configure: r => (r.Template, r.Service) = (RuleTemplate.HealthStalled, "shop/orders")).Validate(),
+                e => e.Contains("health stalled is per deployment", StringComparison.Ordinal));
+
+            // The provisioner's path: a rule from configuration, with no Threshold at all.
+            var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Rules:Definitions:0:Key"] = "orders-p95", ["Rules:Definitions:0:Name"] = "Orders p95", ["Rules:Definitions:0:Template"] = "LatencyP95",
+                ["Rules:Definitions:0:Service"] = "shop/orders", ["Rules:Definitions:0:ThresholdSource:Provider"] = "baseline",
+            }).Build();
+            var bound = configuration.GetSection(RulesOptions.Section).Get<RulesOptions>()!.Definitions.Single();
+            Assert.Equal((0, "baseline"), (bound.Threshold, bound.ThresholdSource!.Provider));
+            Assert.Empty(bound.Validate());
+        }
+
+        [Fact]
         public void Valid_baseline_rule_has_no_errors()
         {
             Assert.Empty(Rule().Validate());

@@ -5,6 +5,7 @@ using Juice.Observability.Data;
 using Juice.Observability.Rules;
 using Juice.Observability.Tests.Baselines;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 // Not "…Tests.BaselineReads": that namespace would hide the BaselineReads class from the tests beside it.
 namespace Juice.Observability.Tests.BaselineReadsTests
@@ -274,6 +275,44 @@ namespace Juice.Observability.Tests.BaselineReadsTests
             await using var db = database.Context();
             var definitions = await db.Rules.Where(r => r.TenantId == tenant && r.Enabled).Select(r => r.Definition).ToListAsync(Ct);
             Assert.Equal(100, definitions.Count(d => BaselineSettings.Names(RuleDefinition.FromJson(d))));
+        }
+
+        [Fact]
+        public async Task A_stale_change_at_the_cap_is_refused_for_its_etag_not_the_cap_Async()
+        {
+            LocalStack.RequireAvailable();
+            await using var database = await LocalStack.CreateDatabaseAsync();
+            var (tenant, _) = await BaselineStoreTests.AddRuleAsync(database, Baseline("b-0"));
+            var (_, off) = await BaselineStoreTests.AddRuleAsync(database, Baseline("b-off", configure: r => r.Enabled = false));
+            await using var factory = new ApiTests.ApiFactory(database, settings: new Dictionary<string, string> { ["Baselines:MaxRules"] = "1" });
+            await using var scope = factory.Services.CreateAsyncScope();
+            using var context = PlatformMessageContext.Begin("test");
+
+            // The endpoint's own If-Match check passed before another save changed the rule: the handler's re-check under the lock decides.
+            var changed = await scope.ServiceProvider.GetRequiredService<Juice.MediatR.IMediator>()
+                .Send(new Api.Endpoints.ChangeRule(tenant, off.Id, Baseline("b-off"), "stale", "alice", null), Ct);
+
+            Assert.Null(changed.Rule);
+            Assert.Null(changed.Refusal);
+        }
+
+        [Fact]
+        public async Task A_p95_baseline_rule_is_saved_without_a_threshold_Async()
+        {
+            LocalStack.RequireAvailable();
+            await using var database = await LocalStack.CreateDatabaseAsync();
+            await using var factory = new ApiTests.ApiFactory(database);
+            using var client = factory.CreateClient();
+            var (_, _, admin, _) = await Caller.AllAsync(client, database);
+            await using var db = database.Context();
+            var rules = $"/api/v1/tenants/{(await db.Tenants.SingleAsync(t => t.Key == LocalStack.TenantKey, Ct)).Id}/rules";
+            var body = System.Text.Json.Nodes.JsonNode.Parse(Body(Baseline("orders-p95", configure: r => r.Template = RuleTemplate.LatencyP95)).GetRawText())!.AsObject();
+            body.Remove("threshold");
+
+            Assert.Equal(HttpStatusCode.Created, (await admin.PostAsync(rules, body)).StatusCode);
+            body["thresholdSource"] = null;
+            body["key"] = "orders-p95-fixed";
+            Assert.Equal(HttpStatusCode.BadRequest, (await admin.PostAsync(rules, body)).StatusCode);
         }
 
         // ─── the edit path ───
