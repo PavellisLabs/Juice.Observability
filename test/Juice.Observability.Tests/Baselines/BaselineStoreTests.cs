@@ -21,16 +21,16 @@ namespace Juice.Observability.Tests.Baselines
     {
         private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-        private const string Subject = "service:shop/orders@production";
+        internal const string Subject = "service:shop/orders@production";
 
-        private sealed class Clock(DateTimeOffset now) : TimeProvider
+        internal sealed class Clock(DateTimeOffset now) : TimeProvider
         {
             public DateTimeOffset Now { get; set; } = now;
 
             public override DateTimeOffset GetUtcNow() => Now;
         }
 
-        private static RuleDefinition Baseline(string key = "orders-baseline", string settings = "{}", Action<RuleDefinition>? configure = null)
+        internal static RuleDefinition Baseline(string key = "orders-baseline", string settings = "{}", Action<RuleDefinition>? configure = null)
             => BaselineMathTests.Rule(settings, r =>
             {
                 r.Key = key;
@@ -39,7 +39,7 @@ namespace Juice.Observability.Tests.Baselines
 
         private static RuleDefinition Fixed(string key = "orders-baseline") => Baseline(key, configure: r => r.ThresholdSource = null);
 
-        private static async Task<(Guid Tenant, Rule Rule)> AddRuleAsync(ScratchDatabase database, RuleDefinition definition, string managedBy = ManagedBy.Api, Guid? tenant = null)
+        internal static async Task<(Guid Tenant, Rule Rule)> AddRuleAsync(ScratchDatabase database, RuleDefinition definition, string managedBy = ManagedBy.Api, Guid? tenant = null)
         {
             await using var db = database.Context();
             var rule = new Rule
@@ -284,23 +284,28 @@ namespace Juice.Observability.Tests.Baselines
 
         // ─── the worker's cursor (ClickHouse holds nothing for these subjects) ───
 
-        private static BaselineWorker Worker(ScratchDatabase database, TimeProvider clock, string? clickHouse = null, BaselineOptions? options = null)
+        internal static BaselineWorker Worker(ScratchDatabase database, TimeProvider clock, string? clickHouse = null, BaselineOptions? options = null,
+            string timeZone = "UTC", Microsoft.EntityFrameworkCore.Diagnostics.IInterceptor? interceptor = null)
         {
-            var services = new ServiceCollection().AddDbContext<PlatformDbContext>(o => PlatformDbContext.Configure(o, database.ConnectionString)).BuildServiceProvider();
+            var services = new ServiceCollection().AddDbContext<PlatformDbContext>(o =>
+            {
+                PlatformDbContext.Configure(o, database.ConnectionString);
+                if (interceptor is not null) o.AddInterceptors(interceptor);
+            }).BuildServiceProvider();
             var scopes = services.GetRequiredService<IServiceScopeFactory>();
             var templates = new RuleTemplates(new ClickHouseTelemetrySource(Options.Create(new ClickHouseOptions { ConnectionString = clickHouse ?? LocalStack.ClickHouseReader })),
                 scopes: scopes) { Started = DateTimeOffset.MinValue };
             return new BaselineWorker(scopes, templates, Options.Create(options ?? new BaselineOptions { WindowsPerPass = 100 }), Options.Create(new RulesOptions()),
-                Options.Create(new PlatformOptions { TenantKey = LocalStack.TenantKey }), clock, NullLogger<BaselineWorker>.Instance);
+                Options.Create(new PlatformOptions { TenantKey = LocalStack.TenantKey, TimeZone = timeZone }), clock, NullLogger<BaselineWorker>.Instance);
         }
 
-        private static async Task<RuleBaselineCursor?> CursorAsync(ScratchDatabase database, Guid ruleId)
+        internal static async Task<RuleBaselineCursor?> CursorAsync(ScratchDatabase database, Guid ruleId)
         {
             await using var db = database.Context();
             return await db.RuleBaselineCursors.AsNoTracking().SingleOrDefaultAsync(c => c.RuleId == ruleId, Ct);
         }
 
-        private static readonly DateTimeOffset Start = new(2026, 12, 1, 0, 0, 0, TimeSpan.Zero);
+        internal static readonly DateTimeOffset Start = new(2026, 12, 1, 0, 0, 0, TimeSpan.Zero);
 
         [Fact]
         public async Task Backfill_moves_the_cursor_within_budget_and_rerun_is_idempotent_Async()
