@@ -237,14 +237,18 @@ namespace Juice.Observability.Api.Endpoints
             var definition = request.Definition;
             // The TransactionBehavior begins its transaction only after the handler, and then saves and commits in this one: the row lock lasts until the commit.
             if (db.Database.CurrentTransaction is null) await db.Database.BeginTransactionAsync(cancellationToken);
-            await db.Database.SqlQuery<Guid>($"SELECT id AS \"Value\" FROM rules WHERE tenant_id = {request.PlatformTenantId} AND id = {request.RuleId} FOR UPDATE")
-                .ToListAsync(cancellationToken);
-            var rule = await db.Rules.SingleAsync(r => r.TenantId == request.PlatformTenantId && r.Id == request.RuleId, cancellationToken);
-            // A query doesn't refresh an entity already tracked (the endpoint's, read before the lock).
+            var id = (await db.Database.SqlQuery<Guid>($"SELECT id AS \"Value\" FROM rules WHERE tenant_id = {request.PlatformTenantId} AND id = {request.RuleId} FOR UPDATE")
+                .ToListAsync(cancellationToken)).Single();
+            var rule = (await db.Rules.FindAsync([id], cancellationToken))!;
+            // The endpoint's tracked copy was read before the lock.
             await db.Entry(rule).ReloadAsync(cancellationToken);
             if (rule.ManagedBy != ManagedBy.Api || request.IfMatch is { } match && match != rule.DefinitionHash)
             {
                 return new(null, rule.ManagedBy);
+            }
+            if (definition.Hash() == rule.DefinitionHash)
+            {
+                return new(RuleAdminEndpoints.ToDto(rule), rule.ManagedBy);
             }
             var now = clock.GetUtcNow();
             var closed = 0;
