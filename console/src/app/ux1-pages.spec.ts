@@ -85,6 +85,15 @@ describe('ux1 services and resources filter', () => {
     health: () => page([]),
   });
 
+  it('#213: with no services and nothing filtered, the empty row says how to send the first telemetry', async () => {
+    setup({ resources: () => page([]), health: () => page([]) });
+    const f = TestBed.createComponent(ServicesPage);
+    await flush(f);
+    const empty = f.nativeElement.querySelector('[data-testid="services-empty"]') as HTMLElement;
+    expect(empty.textContent).toContain('No services yet.');
+    expect(empty.querySelector('a')?.getAttribute('href')).toContain('#send-your-own-apps-telemetry');
+  });
+
   it('services_have_their_own_filter_and_no_toolbar_search_hook', async () => {
     services();
     const f = TestBed.createComponent(ServicesPage);
