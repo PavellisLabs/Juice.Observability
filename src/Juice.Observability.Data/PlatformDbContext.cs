@@ -49,6 +49,9 @@ namespace Juice.Observability.Data
         public DbSet<IncidentAlert> IncidentAlerts => Set<IncidentAlert>();
         public DbSet<IncidentEvent> IncidentEvents => Set<IncidentEvent>();
         public DbSet<AssessmentRecord> Assessments => Set<AssessmentRecord>();
+        public DbSet<RuleBaselineCursor> RuleBaselineCursors => Set<RuleBaselineCursor>();
+        public DbSet<RuleBaselineSample> RuleBaselineSamples => Set<RuleBaselineSample>();
+        public DbSet<RuleBaseline> RuleBaselines => Set<RuleBaseline>();
 
         /// <summary>Applies the snake_case naming used by every table. Call it when configuring the context.</summary>
         public static void Configure(DbContextOptionsBuilder options, string connectionString)
@@ -450,6 +453,34 @@ namespace Juice.Observability.Data
                 // The transitions planned in a window (the oldest not yet planned, the planning rate).
                 e.HasIndex(x => x.NotificationsPlannedAt).HasDatabaseName("ix_alert_transitions_notifications_planned_at");
                 e.HasOne<Alert>().WithMany().HasForeignKey(x => x.AlertId).OnDelete(DeleteBehavior.Cascade);
+            });
+
+            // Baseline rules (W-53): only the baselines worker writes and removes these rows, since rules are never deleted.
+            model.Entity<RuleBaselineCursor>(e =>
+            {
+                e.ToTable("rule_baseline_cursors");
+                e.HasKey(x => new { x.TenantId, x.RuleId });
+                Tenant(e);
+                e.Property(x => x.SourceHash).HasMaxLength(64);
+                e.HasOne<Rule>().WithMany().HasForeignKey(x => x.RuleId).OnDelete(DeleteBehavior.Restrict);
+            });
+
+            model.Entity<RuleBaselineSample>(e =>
+            {
+                e.ToTable("rule_baseline_samples");
+                e.HasKey(x => new { x.TenantId, x.RuleId, x.SubjectKey, x.Day });
+                Tenant(e);
+                e.Property(x => x.SubjectKey).HasMaxLength(512);
+                e.HasOne<Rule>().WithMany().HasForeignKey(x => x.RuleId).OnDelete(DeleteBehavior.Restrict);
+            });
+
+            model.Entity<RuleBaseline>(e =>
+            {
+                e.ToTable("rule_baselines");
+                e.HasKey(x => new { x.TenantId, x.RuleId, x.SubjectKey, x.Bucket });
+                Tenant(e);
+                e.Property(x => x.SubjectKey).HasMaxLength(512);
+                e.HasOne<Rule>().WithMany().HasForeignKey(x => x.RuleId).OnDelete(DeleteBehavior.Restrict);
             });
 
             model.Entity<IdempotencyRecord>(e =>

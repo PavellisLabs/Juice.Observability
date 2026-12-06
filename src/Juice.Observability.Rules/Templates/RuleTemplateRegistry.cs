@@ -5,7 +5,7 @@ namespace Juice.Observability.Rules
 {
     /// <summary>
     /// The rule templates the host knows (core 2.0 M2): the built-ins under their <see cref="Juice.Observability.Data.RuleTemplate"/> names, and the
-    /// modules' under <c>&lt;module&gt;.&lt;name&gt;</c>; and the threshold providers: the core's <c>fixed</c> and the modules'. A key is held once.
+    /// modules' under <c>&lt;module&gt;.&lt;name&gt;</c>; and the threshold providers: the core's <c>fixed</c> and <c>baseline</c>, and the modules'. A key is held once.
     /// Built at composition: a module's template or provider with a key outside its module's prefix, or a key held twice, stops the host.
     /// </summary>
     public sealed class RuleTemplateRegistry : IRuleTemplateRegistry
@@ -16,6 +16,13 @@ namespace Juice.Observability.Rules
         public RuleTemplateRegistry(IEnumerable<IRuleTemplate> builtIns, IEnumerable<IRuleTemplate>? modules = null,
             IEnumerable<IRuleThresholdProvider>? providers = null, IEnumerable<ModuleRuleContribution>? contributions = null,
             IEnumerable<ModuleAlertSourceDeclaration>? alertSources = null)
+            : this(builtIns, modules, providers, contributions, alertSources, null)
+        {
+        }
+
+        /// <summary>With <paramref name="baselines"/>, the baseline provider with its store; without, one that validates rules only.</summary>
+        internal RuleTemplateRegistry(IEnumerable<IRuleTemplate> builtIns, IEnumerable<IRuleTemplate>? modules, IEnumerable<IRuleThresholdProvider>? providers,
+            IEnumerable<ModuleRuleContribution>? contributions, IEnumerable<ModuleAlertSourceDeclaration>? alertSources, BaselineThresholdProvider? baselines)
         {
             var owners = (contributions ?? []).ToList();
             var declared = (alertSources ?? []).Select(a => a.Template).ToHashSet(StringComparer.Ordinal);
@@ -30,6 +37,7 @@ namespace Juice.Observability.Rules
                 Add(template, Owner(owners, template.GetType(), "rule template"));
             }
             _providers[FixedThresholdProvider.Key] = new FixedThresholdProvider();
+            _providers[BaselineSettings.Provider] = baselines ?? new BaselineThresholdProvider(null);
             foreach (var provider in providers ?? [])
             {
                 var owner = Owner(owners, provider.GetType(), "threshold provider");
