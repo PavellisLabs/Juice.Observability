@@ -283,6 +283,9 @@ namespace Juice.Observability.Data.Migrations
                     b.HasIndex("TenantId", "DedupKey", "ResolvedAt")
                         .HasDatabaseName("ix_alerts_tenant_id_dedup_key_resolved_at");
 
+                    b.HasIndex("TenantId", "RuleId", "FiredAt")
+                        .HasDatabaseName("ix_alerts_tenant_id_rule_id_fired_at");
+
                     b.ToTable("alerts", (string)null);
                 });
 
