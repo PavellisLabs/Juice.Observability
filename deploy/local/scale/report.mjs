@@ -191,7 +191,7 @@ const targets = [
   ['Telemetry search, last hour (no §9 target)', null,
     queries.search ? `p95 ${f(searchP95)} ms, p50 ${f(queries.search.p50)} ms, max ${f(queries.search.max)} ms; ${queries.search.errors} of ${f(queries.search.count, 0)} failed` : 'no data'],
   ['Console journey (no §9 target)', null,
-    journey.length ? `page p95 ${f(pct(pageMs, 0.95), 0)} ms, max ${f(max(pageMs), 0)} ms; ${journey.filter(r => r.ok !== 'true').length} of ${journey.length} pages failed (navigation timed out, a page error or an API answer ≥ 400)` : 'no journey ran'],
+    queries.page?.skipped ? `skipped (${queries.page.skipped})` : journey.length ? `page p95 ${f(pct(pageMs, 0.95), 0)} ms, max ${f(max(pageMs), 0)} ms; ${journey.filter(r => r.ok !== 'true').length} of ${journey.length} pages failed (navigation timed out, a page error or an API answer ≥ 400)` : 'no journey ran'],
 ];
 // A component ceiling (docs/phase-11-plan.md R19) judges only the lines of what it runs; the others show, unjudged. Its own lines: the
 // Collector's queue not growing (ingest backs up there before it refuses), and for the search ceiling a search p95 ≤ 2 s (no §9
