@@ -2,6 +2,7 @@ using Juice.MediatR;
 using Juice.Messaging.Local;
 using Juice.Messaging.Outbox.Delivery.Internal;
 using Juice.Messaging.Policies;
+using Juice.Observability.Api.Assessments;
 using Juice.Observability.Api.Endpoints;
 using Juice.Observability.Api.Evidence;
 using Juice.Observability.Api.Modules;
@@ -67,6 +68,7 @@ namespace Juice.Observability.Api
             services.AddPlatformHealth(configuration);
             services.AddPlatformRules(configuration);
             services.AddPlatformEvidence(configuration);
+            services.AddPlatformAssessments();
             // Off until Retention:Enabled (H1, W-30): finished silences, incidents and notification rows are purged in audited batches.
             services.AddRetention(configuration);
             // The integrations module, in the slot it always had: composed through the module contract (docs/extensibility.md), registering the same services.

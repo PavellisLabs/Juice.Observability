@@ -14,8 +14,9 @@ namespace Juice.Observability.Api.Retention
         public const string Incidents = "incidents";
         public const string Holds = "holds";
         public const string ParkedCalls = "parked_calls";
+        public const string Assessments = "assessments";
 
-        public static readonly IReadOnlyList<string> All = [Silences, Incidents, Holds, ParkedCalls];
+        public static readonly IReadOnlyList<string> All = [Silences, Incidents, Holds, ParkedCalls, Assessments];
     }
 
     /// <summary>
@@ -80,6 +81,7 @@ namespace Juice.Observability.Api.Retention
             {
                 RetentionKinds.Silences => o.SilencesDays,
                 RetentionKinds.Incidents => o.IncidentsDays,
+                RetentionKinds.Assessments => o.AssessmentsDays,
                 _ => o.NotificationHoldsDays,
             });
             var total = 0;
@@ -175,6 +177,16 @@ namespace Juice.Observability.Api.Retention
                 DELETE FROM notification_parked_calls x USING picked p
                 WHERE x.id = p.id
                   AND x.tenant_id = {tenant} AND x.replayed_at < {cutoff}
+                RETURNING x.id AS "Value"
+                """).ToListAsync(ct),
+            RetentionKinds.Assessments => _db.Database.SqlQuery<Guid>($"""
+                WITH picked AS MATERIALIZED (
+                    SELECT c.id FROM assessments c
+                    WHERE c.tenant_id = {tenant} AND c.at < {cutoff}
+                    ORDER BY c.id LIMIT {batch} FOR UPDATE SKIP LOCKED)
+                DELETE FROM assessments x USING picked p
+                WHERE x.id = p.id
+                  AND x.tenant_id = {tenant} AND x.at < {cutoff}
                 RETURNING x.id AS "Value"
                 """).ToListAsync(ct),
             _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Not a retention kind."),

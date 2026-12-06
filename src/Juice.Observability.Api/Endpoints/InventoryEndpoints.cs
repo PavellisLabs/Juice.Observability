@@ -1,3 +1,4 @@
+using Juice.Observability.Api.Assessments;
 using Juice.Observability.Api.Evidence;
 using Juice.Observability.Data;
 using Microsoft.EntityFrameworkCore;
@@ -106,6 +107,7 @@ namespace Juice.Observability.Api.Endpoints
             // The moved features' routes (core 2.0 M5) are the modules': the one that took a feature over maps its own.
             tenant.MapChangeEndpoints();
             tenant.MapEvidenceEndpoints();
+            tenant.MapAssessmentEndpoints();
             tenant.MapRuleAdminEndpoints();
             tenant.MapSilenceEndpoints();
             tenant.MapIncidentEndpoints();

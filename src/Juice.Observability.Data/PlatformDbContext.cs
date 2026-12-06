@@ -48,6 +48,7 @@ namespace Juice.Observability.Data
         public DbSet<Incident> Incidents => Set<Incident>();
         public DbSet<IncidentAlert> IncidentAlerts => Set<IncidentAlert>();
         public DbSet<IncidentEvent> IncidentEvents => Set<IncidentEvent>();
+        public DbSet<AssessmentRecord> Assessments => Set<AssessmentRecord>();
 
         /// <summary>Applies the snake_case naming used by every table. Call it when configuring the context.</summary>
         public static void Configure(DbContextOptionsBuilder options, string connectionString)
@@ -204,6 +205,7 @@ namespace Juice.Observability.Data
             ConfigureChanges(model);
             ConfigureNotifications(model);
             ConfigureIncidents(model);
+            ConfigureAssessments(model);
 
             model.Entity<HealthSnapshot>(e =>
             {
@@ -334,6 +336,31 @@ namespace Juice.Observability.Data
                 e.HasIndex(x => new { x.IncidentId, x.At });
                 e.HasIndex(x => x.At).HasFilter("noticed_at IS NULL AND type IN ('created','state','assigned')").HasDatabaseName("ix_incident_events_unnoticed");
                 e.HasOne<Incident>().WithMany().HasForeignKey(x => x.IncidentId).OnDelete(DeleteBehavior.Cascade);
+            });
+        }
+
+        private static void ConfigureAssessments(ModelBuilder model)
+        {
+            model.Entity<AssessmentRecord>(e =>
+            {
+                e.ToTable("assessments");
+                Tenant(e);
+                e.Property(x => x.Key).HasMaxLength(128);
+                e.Property(x => x.Producer).HasMaxLength(64);
+                e.Property(x => x.ProducerKind).HasMaxLength(16);
+                e.Property(x => x.ProducerVersion).HasMaxLength(64);
+                e.Property(x => x.Target).HasConversion<string>().HasMaxLength(16);
+                e.Property(x => x.Finding).HasMaxLength(512);
+                e.Property(x => x.Impact).HasMaxLength(512);
+                e.Property(x => x.ConfidenceLevel).HasMaxLength(8);
+                e.Property(x => x.ConfidenceBasis).HasMaxLength(512);
+                e.Property(x => x.Claims).HasColumnType("jsonb");
+                e.Property(x => x.Actions).HasColumnType("jsonb");
+                e.Property(x => x.Verification).HasColumnType("jsonb");
+                e.Property(x => x.Confirmed).HasColumnType("jsonb").HasDefaultValueSql("'[]'::jsonb");
+                e.Property(x => x.Version).HasDefaultValue(1);
+                e.HasIndex(x => new { x.TenantId, x.Producer, x.Key }).IsUnique();
+                e.HasIndex(x => new { x.TenantId, x.Target, x.SubjectId, x.At }).IsDescending(false, false, false, true);
             });
         }
 
