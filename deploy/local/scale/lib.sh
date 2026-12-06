@@ -39,6 +39,20 @@ run_extra_config() {
     *) SCALE_PROJECT="$SCALE_PROJECT" SCALE_CONFIG_DIR="${1:-}" bash "$SCALE_EXTRA_CONFIG" ;;
   esac
 }
+# SCALE_PORT_OFFSET=<n> publishes every port n higher, as the upgrade drill's DRILL_API_PORT does, so the scale stack runs beside the working stack, which stays up. The API
+# (BASE), the Collector's OTLP port and ClickHouse that the scripts reach are shifted with it.
+SCALE_PORT_OFFSET=${SCALE_PORT_OFFSET:-0}
+export BASE=${BASE:-http://localhost:$((5180 + SCALE_PORT_OFFSET))} OTLP_URL=https://localhost:$((4318 + SCALE_PORT_OFFSET)) CLICKHOUSE_URL=http://localhost:$((8123 + SCALE_PORT_OFFSET))
+if (( SCALE_PORT_OFFSET )); then
+  mkdir -p ../../build/scale
+  ports_file=../../build/scale/ports-$SCALE_PROJECT.yml
+  docker compose -p "$SCALE_PROJECT" "${SCALE_FILES[@]}" --profile platform config --format json | OFF=$SCALE_PORT_OFFSET node -e '
+    let s = ""; process.stdin.on("data", d => s += d).on("end", () => { const c = JSON.parse(s), o = +process.env.OFF;
+      console.log("services:\n" + Object.entries(c.services).filter(([, v]) => v.ports?.length).map(([n, v]) => `  ${n}:\n    ports: !override\n` +
+        v.ports.map(p => `      - "${p.host_ip ? p.host_ip + ":" : ""}${+p.published + o}:${p.target}"`).join("\n")).join("\n")); })' > "$ports_file" \
+    || { echo "SCALE_PORT_OFFSET: could not read the stack's ports from its compose files" >&2; exit 2; }
+  SCALE_FILES+=(-f "$ports_file")
+fi
 # The workers overlay mounts these; a missing file would be mounted as an empty directory.
 WORKERS_CONFIG=../../build/scale/workers-config
 if [[ "${CEILING:-}" == workers && ! -f $WORKERS_CONFIG/rules.json ]]; then node scale/config.mjs --factor 1 --out "$WORKERS_CONFIG" >/dev/null; run_extra_config "$WORKERS_CONFIG" || exit 1; fi
@@ -48,7 +62,7 @@ ch() { timeout 20 docker compose -p "$SCALE_PROJECT" "${SCALE_FILES[@]}" --profi
 pg() { timeout 20 docker compose -p "$SCALE_PROJECT" "${SCALE_FILES[@]}" --profile platform exec -T postgres psql -U juice -d juice_observability -AtF, -c "$1" </dev/null; }
 # The main Collector's self-metrics at time $1, summed over label sets, as CSV lines: time,metric,value.
 collector() {
-  curl -s -m 5 http://localhost:8888/metrics | awk -v t="$1" '
+  curl -s -m 5 "http://localhost:$((8888 + SCALE_PORT_OFFSET))/metrics" | awk -v t="$1" '
     /^otelcol_(receiver_accepted|receiver_refused|exporter_sent|exporter_send_failed|exporter_enqueue_failed)_(spans|metric_points|log_records)/ ||
     /^otelcol_exporter_queue_size/ { name = $1; sub(/\{.*/, "", name); if (name ~ /queue_size/) { q[name] += $NF } else { s[name] += $NF } }
     END { for (k in s) printf "%s,%s,%.0f\n", t, k, s[k]; for (k in q) printf "%s,%s,%.0f\n", t, k, q[k] }'
