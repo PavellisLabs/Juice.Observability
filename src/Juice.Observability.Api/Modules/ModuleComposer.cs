@@ -26,7 +26,7 @@ namespace Juice.Observability.Api.Modules
             services.AddSingleton<IListenerComposer>(new Modules.Listeners.ListenerComposerService());
             services.AddSingleton<ICapabilityComposer>(new Modules.Capabilities.CapabilityComposerService());
             services.AddSingleton(Modules.Capabilities.CapabilityProbeOptions.Default);
-            services.AddSingleton(sp => new Modules.Capabilities.CapabilityProbes(sp, sp.GetServices<Modules.Capabilities.CapabilityRegistration>(), services,
+            services.AddSingleton(sp => new Modules.Capabilities.CapabilityProbes(sp, sp.GetServices<Modules.Capabilities.CapabilityRegistration>(),
                 sp.GetRequiredService<Modules.Capabilities.CapabilityProbeOptions>(), sp.GetRequiredService<TimeProvider>()));
             ComposeInternal(services, configuration, registry, new IntegrationsModule(), InternalConsoleManifests.Integrations);
             return services;

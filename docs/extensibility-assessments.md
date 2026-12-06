@@ -17,7 +17,13 @@ public void ConfigureServices(IModuleServicesBuilder module)
 
 You then ask for `IAssessmentWriter<ChangesProducer>` (scoped). The host binds that writer to your module, its producer name and its kind when it composes. There is no plain or keyed `IAssessmentWriter`, and a write whose `Producer` or `ProducerKind` differs from the binding is refused (`producer`), so a module can't write as another module.
 
-Analyzer **JOI0003** (shipped in the Extensibility package) fails your build when `IAssessmentWriter<T>` is named with a `T` that is not declared in your project. Reflection is left to review.
+Analyzer **JOI0003** (shipped in the Extensibility package) fails your build when `IAssessmentWriter<T>` is named with a `T` that is not declared in your project.
+
+What the analyzer and the binding do not prove:
+
+- **The binding is per assembly.** The host checks that the producer type is declared in the registering module's assembly, so two modules compiled into one assembly can use each other's writers.
+- **Outside the analyzer.** Reflection (`MakeGenericType` on another module's type), a descriptor lookup on `b.Services` followed by `GetService(Type)`, and `dynamic` are not seen by JOI0003. Modules are first-party and compiled in; these are left to review.
+- **Test projects.** A test that mocks `IAssessmentWriter<T>` for a producer type it does not declare fails JOI0003. Suppress it there with `#pragma warning disable JOI0003` or `<NoWarn>JOI0003</NoWarn>` in the test project.
 
 ## What a write is checked for
 
@@ -26,10 +32,10 @@ Refusals come in this order; nothing is stored on one. `AssessmentWriteResult.Re
 | Code | When |
 |---|---|
 | `producer` | `Producer` or `ProducerKind` differs from the binding |
-| `subject` | the subject is not in the tenant |
+| `subject` | the subject is not in the tenant, or the key already exists for another target or subject (a rewrite never moves an assessment) |
 | `text` | a control or bidirectional-control character, an empty or over-long field (512 per text field, 256 per verification line, 128 for the key), more than 20 claims, 10 actions or 10 verification lines, more than 20 refs on a claim, a bad confidence level or a confidence outside 0 to 1 |
 | `uncited` | a claim or action with no evidence ref |
-| `unresolvable-ref` | a ref that is not found, or was purged, in the tenant (`IEvidenceResolver`) |
+| `unresolvable-ref` | a ref that is not written canonically (lower-case GUID without spaces, a known kind), or is not found, or was purged, in the tenant (`IEvidenceResolver`) |
 | `claim-kind` | `Confirmed` from a producer; `Recommended` in `Claims`; an action that isn't `Recommended`; an `ai` producer claiming anything but Hypothesis or Correlated |
 
 Writing the same `(producer, key)` again rewrites the assessment in place and bumps its `version`. Text is stored and served as text, never as markup.

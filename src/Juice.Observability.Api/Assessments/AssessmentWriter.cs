@@ -30,6 +30,11 @@ namespace Juice.Observability.Api.Assessments
                 return Refuse("uncited");
             }
             var refs = claims.SelectMany(c => c.Evidence).Distinct().ToList();
+            // One spelling per record: what is stored is what the resolver answers for, so a ref can't be kept in a form that never matches.
+            if (refs.Any(r => !EvidenceRefs.TryCanonical(r.Kind, r.Id, out var canonical) || canonical != r))
+            {
+                return Refuse("unresolvable-ref");
+            }
             var resolved = await resolver.ResolveAsync(tenantId, refs, ct);
             if (refs.Any(r => !resolved.TryGetValue(r, out var found) || found.State != EvidenceResolution.Found))
             {
@@ -39,7 +44,10 @@ namespace Juice.Observability.Api.Assessments
             {
                 return Refuse("claim-kind");
             }
-            await store.SaveAsync(tenantId, assessment, ct);
+            if (!await store.SaveAsync(tenantId, assessment, ct))
+            {
+                return Refuse("subject");
+            }
             return new AssessmentWriteResult(AssessmentWriteStatus.Stored, null);
         }
 

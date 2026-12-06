@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Juice.Observability.Api.Assessments;
 using Juice.Observability.Extensibility;
 
 namespace Juice.Observability.Api.Modules.Capabilities
@@ -14,6 +15,8 @@ namespace Juice.Observability.Api.Modules.Capabilities
 
         public void AddCapability(IModuleServicesBuilder b, string key, Func<IServiceProvider, CancellationToken, ValueTask<CapabilityInfo>> probe)
         {
+            // Only the host's own builder: a stand-in could report another module's name.
+            CoreBuilders.Require(b);
             var module = b.Module.Name;
             ArgumentNullException.ThrowIfNull(probe);
             if (key is null || !key.StartsWith(module + ".", StringComparison.Ordinal) || !Name().IsMatch(key[(module.Length + 1)..]))
@@ -39,8 +42,7 @@ namespace Juice.Observability.Api.Modules.Capabilities
     /// What <c>/api/v1/modules</c> reports per module. A probe is cached for the TTL and runs once at a time; one that throws, times out or answers with an
     /// unknown state or reason reads <c>unavailable</c> / <c>provider</c>, so a hung probe never stalls the endpoint.
     /// </summary>
-    internal sealed class CapabilityProbes(IServiceProvider services, IEnumerable<CapabilityRegistration> registrations, IServiceCollection descriptors,
-        CapabilityProbeOptions options, TimeProvider clock)
+    internal sealed class CapabilityProbes(IServiceProvider services, IEnumerable<CapabilityRegistration> registrations, CapabilityProbeOptions options, TimeProvider clock)
     {
         public const string CoreAssessments = "core.assessments";
 
@@ -48,14 +50,10 @@ namespace Juice.Observability.Api.Modules.Capabilities
         private static readonly string[] Reasons = ["config", "licence", "policy", "provider", "dependency"];
 
         private readonly Dictionary<string, Slot> _slots = registrations.ToDictionary(r => r.Key, r => new Slot(r.Probe));
-        private readonly Slot _core = new((_, _) => ValueTask.FromResult(ProducersRegistered(descriptors)
+        private readonly Slot _core = new((sp, _) => ValueTask.FromResult(sp.GetServices<AssessmentProducerBinding>().Any()
             ? new CapabilityInfo(CoreAssessments, true, "available", null)
             : new CapabilityInfo(CoreAssessments, false, "unavailable", "config")));
         private readonly Dictionary<string, IReadOnlyList<string>> _byModule = registrations.GroupBy(r => r.Module).ToDictionary(g => g.Key, g => (IReadOnlyList<string>)g.Select(r => r.Key).ToList());
-
-        // A producer is registered as IAssessmentWriter<TProducer>, and only by AddAssessmentProducer.
-        private static bool ProducersRegistered(IServiceCollection d)
-            => d.Any(s => s.ServiceType.IsGenericType && s.ServiceType.GetGenericTypeDefinition() == typeof(IAssessmentWriter<>));
 
         public async Task<IReadOnlyList<CapabilityInfo>> OfAsync(string module, CancellationToken ct)
         {
