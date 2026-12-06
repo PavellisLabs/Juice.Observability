@@ -1,7 +1,29 @@
 # Pavellis Observability 2.1: release notes (draft)
 
-2.1 moves the Console onto juice-layout 3, the Juice UI platform. The API and the server are unchanged apart from the rename below; this page is about
-`@juice-js/observability`, the Console pages' library, and the apps that host it.
+2.1 moves the Console onto juice-layout 3, the Juice UI platform, and adds the shared contracts the analysis modules build on
+(evidence references, assessments, capability states and the release read). Everything in the API is additive against 2.0. Most of
+this page is about `@juice-js/observability`, the Console pages' library, and the apps that host it; [upgrade steps](#upgrade-steps)
+lists what a deployment does.
+
+**Draft.** Items that have not merged yet are listed under [pending](#pending), so the notes can be finished when they land.
+
+## New
+
+- **Evidence references** ([extensibility: evidence](extensibility-evidence.md)): a stable reference to an alert, resource, metric
+  window, change or release. `GET /api/v1/tenants/{tenant}/evidence/{kind}/{id}` resolves one, only within the route's tenant: 404
+  when it is unknown, 410 once past retention.
+- **Assessments** ([extensibility: assessments](extensibility-assessments.md)): one shape for what rules, statistics, correlation and
+  AI conclude, with the kinds of claim each producer may make. `GET /assessments`, `GET /assessments/{id}`, and
+  `POST /assessments/{id}/claims/{index}/confirm`. Confirming a claim is a separate, audited step that needs `If-Match`. The Free core
+  writes none; the Console's assessment section appears only when a module provides them.
+- **Capability states on `GET /api/v1/modules`:** each capability is installed, enabled, and available, degraded or unavailable,
+  with a reason. The Console reads `core.assessments` before it calls anything, so a Free install makes no assessment calls.
+- **The release read** ([releases](releases.md)): `GET /releases` and `GET /releases/{id}` give each release and its rollout
+  progress, derived from service versions and change events. They read oldest first under a cap, and say when the list is cut
+  (`truncated`).
+- **The rule editor shows a rule's threshold source**, and **"Use fixed thresholds"** switches a rule from a module's thresholds to
+  the numbers in the form. This is also the way out when the module that provided the thresholds is gone.
+- The 404 page links back home.
 
 ## Renamed
 
@@ -13,7 +35,7 @@
 ## Breaking for hosts
 
 - **juice-layout 3 required.** `@juice-js/observability` 2.1 peers `@juice-js/core`, `layout`, `ui` and `icons` at
-  `^3.0.0-alpha.32` and `lucide` at `^1.0.0`. A host on layout 2.5 stays on `@juice-js/observability` 2.0.x until it moves.
+  `^3.0.0-alpha.34` and `lucide` at `^1.0.0`. A host on layout 2.5 stays on `@juice-js/observability` 2.0.x until it moves.
 - **No Angular Material in the library.** The pages use the Juice UI parts (buttons, fields, selects, tables, tabs, paginators,
   progress, icons). The library no longer peers `@angular/material` or `@angular/cdk`.
 - **`colors($theme)` is removed.** The pages' `--jc-*` colours now follow layout's `--juice-color-*` tokens, so they take the
@@ -27,7 +49,7 @@
 
 ## Host steps
 
-1. **Packages:** `@juice-js/layout`, `core`, `ui`, `icons` and `design-tokens` (3.0.0-alpha.32 or later), `lucide`,
+1. **Packages:** `@juice-js/layout`, `core`, `ui`, `icons` and `design-tokens` (3.0.0-alpha.34 or later), `lucide`,
    `@angular/cdk` (a layout 3 peer), and the fonts layout's tokens name, `@fontsource-variable/inter` and
    `@fontsource-variable/jetbrains-mono`.
 2. **Global styles**, in place of `layout.theme()` and the Material theme:
@@ -56,12 +78,57 @@
 
 - **Trace view with more than five services:** the five busiest services keep a chart colour; the rest share a muted
   "Other" colour. Each service's name is always shown as text, so no service is told apart by colour alone.
+- **`PUT /rules/{key}` keeps a rule's threshold source when the body leaves it out.** A body without `thresholdSource`
+  keeps the stored one, so a save from an older Console no longer switches a rule to fixed thresholds. An explicit
+  `"thresholdSource": null` switches to fixed. No other field merges, and `If-Match` is checked as before.
+
+## Fixed
+
+- **A rule save from a stale read is refused under concurrency.** Two `PUT /rules/{key}` with the same `If-Match` racing each
+  other could both pass the check, and the second save silently overwrote the first. The check now runs again under the rule's
+  row lock, so the loser gets 412. An identical repeated save changes nothing.
+- **A failed platform command no longer leaves its transaction open.** When a command whose handler began the transaction failed,
+  the transaction stayed open, and the next command in the same scope never committed. It is now rolled back (Juice#147).
+
+## Upgrade steps
+
+1. **Database:** one migration, `Phase3aAssessments`, adds the `assessments` table. With `Database:Migrate` on (the default), the
+   API applies it on start. A site that migrates outside the app applies it before it starts 2.1. Nothing existing changes.
+2. **Settings:** none are added, renamed or removed.
+3. **The rename** changes visible text only (see [renamed](#renamed)). Nothing a deployment configures changes.
+4. **Hosts of the Console library:** follow [host steps](#host-steps). The Console image needs no step of its own.
 
 ## 2.1 adoption order
 
-1. **Juice UI:** the layout 3 alphas (3.0.0-alpha.32 or later).
+1. **Juice UI:** the layout 3 alphas (3.0.0-alpha.34 or later).
 2. **Notifications:** `@juice-js/notifications` 3.x and `@juice-js/notifications-admin` 0.3.0, whose peers accept layout and
    core `^2.5.0 || ^3.0.0-alpha.0`.
 3. **Core:** the Console and `@juice-js/observability` 2.1 (this release). The core Console pins notifications-admin 0.3.0.
 4. **The Pro and Agent hosts:** their consoles move to layout 3 and `@juice-js/observability` 2.1, and their pages to the Juice UI
    directives before 2.2. Neither includes `colors()`.
+
+## Pending
+
+Not merged yet. Each item moves to its section above when it lands, with its migration or setting in [upgrade steps](#upgrade-steps).
+
+- **Phase 2a, baselines** (#190, #194, #186): baseline learning and alerting, baseline reads, the rule list's state and the
+  alert's sentence, and the scale scenario. Expected to add a migration.
+- **Phase 2a, Console** (#198, #199, #231): the normal range, baseline rules, change markers as buttons, the releases view, and
+  their journeys.
+- **Phase 2b, release comparison** (#232, #234, #233): the comparison planner, the read and its endpoint, and the Console's
+  before/after view.
+- **Silence a rule from its row** (#202): silenced alerts are marked in the list with when the silence ends (`heldUntil` on
+  `GET /alerts`).
+- **Console UX fixes:**
+  - focus into inline confirms and back (#200);
+  - the trace waterfall and log table at 390 px, and tap targets (#201, #228);
+  - the Services and Resources filter as a Juice UI field (#220);
+  - counts with the right noun (#221);
+  - a bare 503 reads as unavailable, only a 429 as rate limiting (#222);
+  - a slow telemetry read says so after 5 s (#223);
+  - one log severity vocabulary whatever sent it (#224);
+  - the first-run Services empty state, and a `docker run` sample in the quickstart (#225);
+  - the scrape target alert explained (#226);
+  - the quickstart sample service sends logs (#227);
+  - the Logs filters on a phone (#229);
+  - "too many unhealthy instances" wording (#230).
