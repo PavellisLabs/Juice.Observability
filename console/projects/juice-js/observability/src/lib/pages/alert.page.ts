@@ -45,7 +45,7 @@ import { EvidenceSections } from '../shared/evidence-sections';
         @if (d.alert.subjectType === 'service' && d.alert.subjectId) {
           <a juiceButton variant="primary" [routerLink]="['services', d.alert.subjectId] | jcLink" [queryParams]="investigate(d.alert.environment)">Investigate</a>
           <!-- A failed scrape is the platform not reaching the target, not the service erring: its error traces say nothing about it (#215). -->
-          @if (d.evidence['template'] !== 'ScrapeTargetDown') {
+          @if (!scrape()) {
             <a juiceButton [routerLink]="['services', d.alert.subjectId] | jcLink" [queryParams]="investigate(d.alert.environment, { tab: 'traces', status: 'error' })">Error traces</a>
           }
         }
@@ -86,8 +86,8 @@ import { EvidenceSections } from '../shared/evidence-sections';
         </section>
         <section juiceCard class="jc-card">
           <h2>Subject health</h2>
-          @if (d.evidence['template'] === 'ScrapeTargetDown') {
-            <p class="jc-muted jc-small" data-testid="alert-health-scope">Health is read from the service's own telemetry. This alert is about its Prometheus scrape target, which the platform can't reach, so the service can be healthy while it fires.</p>
+          @if (scrape()) {
+            <p class="jc-muted jc-small" data-testid="alert-health-scope">Health is read from the service's own telemetry. This alert is about its Prometheus scrape target, which the Collector can't scrape, so the service can be healthy while it fires.</p>
           }
           @for (h of d.subjectHealth; track h.subjectId + h.environment) {
             <p><jc-health [state]="h.state" [stale]="h.stale" /> {{ h.environment }}</p>
@@ -164,6 +164,8 @@ export class AlertPage {
   protected readonly ackError = signal('');
 
   protected readonly detail = apiResource({ params: () => this.id(), stream: ({ params }) => this.api.alert(params) });
+  /** A scrape-target alert: its service's health and error traces aren't what it is about (#215). */
+  protected readonly scrape = computed(() => this.detail.value()?.evidence['template'] === 'ScrapeTargetDown');
   protected readonly error = computed(() => loadErrorText(this.detail.error()));
   /** The alert's rule, for its name; without the rules (a deleted rule, a failed read) the key stands in and there is no link. */
   private readonly rules = apiResource({ params: () => this.id(), stream: () => this.api.rules() });
