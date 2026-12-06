@@ -81,6 +81,23 @@ namespace Juice.Observability.Tests.Releases.Comparison
         }
 
         [Fact]
+        public async Task A_waiter_still_gets_a_result_when_the_first_caller_cancels()
+        {
+            var cache = new ComparisonCache(new Clock(DateTimeOffset.UnixEpoch));
+            var (tenant, release) = (Guid.NewGuid(), Guid.NewGuid());
+            using var first = new CancellationTokenSource();
+            var started = new TaskCompletionSource();
+
+            var a = cache.GetAsync(tenant, release, Window, async () => { started.SetResult(); await Task.Delay(Timeout.Infinite, first.Token); return null; }, first.Token);
+            await started.Task;
+            var b = cache.GetAsync(tenant, release, Window, () => Task.FromResult<ReleaseComparison?>(Of("open")), TestContext.Current.CancellationToken);
+            await first.CancelAsync();
+
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => a);
+            Assert.NotNull(await b);
+        }
+
+        [Fact]
         public async Task The_key_starts_with_the_tenant()
         {
             var cache = new ComparisonCache(new Clock(DateTimeOffset.UnixEpoch));

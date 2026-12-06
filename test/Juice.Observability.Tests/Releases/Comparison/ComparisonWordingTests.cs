@@ -10,7 +10,8 @@ namespace Juice.Observability.Tests.Releases.Comparison
     public sealed partial class ComparisonWordingTests
     {
         // Console note 5: the words the comparison never uses.
-        [GeneratedRegex(@"\b(caused|because of|due to|root cause|regression|broke|safe|good|bad|healthy|recommend|should roll back|significant)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+        // Stems, so caused, causes and causal all match; "safe" only as a word or safer/safety, and "good", "bad", "root" only as words.
+        [GeneratedRegex(@"\b(caus|regress|recommend|significan|unhealth|healthy|verdict|risk|broke\b|broken|because of|due to|should roll back|safe(r|ty)?\b|good\b|bad\b|root\b)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
         private static partial Regex Forbidden();
 
         [GeneratedRegex("\"\"\"[\\s\\S]*?\"\"\"|\"(?:[^\"\\\\\\r\\n]|\\\\.)*\"", RegexOptions.CultureInvariant)]
@@ -42,7 +43,14 @@ namespace Juice.Observability.Tests.Releases.Comparison
         [Fact]
         public void The_filter_finds_a_word_in_a_literal()
         {
-            Assert.Matches(Forbidden(), "this is a regression");
+            foreach (var word in new[] { "this is a regression", "it causes", "Caused by", "a verdict", "risky", "significantly", "unhealthy", "is safer", "root", "it broke" })
+            {
+                Assert.Matches(Forbidden(), word);
+            }
+            foreach (var word in new[] { "because", "safeguard", "broker", "rooted" })
+            {
+                Assert.DoesNotMatch(Forbidden(), word);
+            }
             Assert.Matches(Literal(), "var x = \"a bad one\";");
         }
 

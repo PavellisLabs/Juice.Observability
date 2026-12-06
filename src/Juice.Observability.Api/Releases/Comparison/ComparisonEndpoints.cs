@@ -23,7 +23,7 @@ namespace Juice.Observability.Api.Releases.Comparison
                 return NotFound();
             }
             var tenantKey = (string)http.Items[TelemetryEndpoints.TenantKeyItem]!;
-            return await cache.GetAsync(tenantId, release.Id, span, () => reader.ReadAsync(tenantKey, tenantId, release, span, ct)) is { } comparison
+            return await cache.GetAsync(tenantId, release.Id, span, () => reader.ReadAsync(tenantKey, tenantId, release, span, ct), ct) is { } comparison
                 ? Results.Ok(comparison)
                 : NotFound();
         }

@@ -9,6 +9,7 @@ namespace Juice.Observability.Tests.Releases.Comparison
 {
     /// <summary>Phase 2b B on the local stack (PostgreSQL, and ClickHouse for the reads that succeed): the route's tenancy, bounds and failures. To run when the stack is free.</summary>
     [Trait("Milestone", "P2b-B")]
+    [Collection("comparison-route")]
     public sealed class ComparisonEndpointTests
     {
         private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -124,6 +125,33 @@ namespace Juice.Observability.Tests.Releases.Comparison
             using var json = JsonDocument.Parse(body);
             Assert.Equal(("release", seed.Mine.ToString("D"), "15m"), (json.RootElement.GetProperty("release").GetProperty("kind").GetString(),
                 json.RootElement.GetProperty("release").GetProperty("id").GetString(), json.RootElement.GetProperty("window").GetString()));
+        }
+
+        [Fact]
+        public async Task Dependency_ref_of_other_tenant_404()
+        {
+            LocalStack.RequireAvailable();
+            await using var database = await LocalStack.CreateDatabaseAsync();
+            var seed = await SeedAsync(database);
+            Guid dependency;
+            await using (var db = database.Context())
+            {
+                var now = DateTimeOffset.UtcNow;
+                var environment = new DeploymentEnvironment { TenantId = seed.OtherTenant, Key = "production", Type = EnvironmentType.Production, FirstSeen = now, LastSeen = now };
+                var (source, target) = (new Service { TenantId = seed.OtherTenant, Namespace = "", Name = "a", FirstSeen = now, LastSeen = now }, new Service { TenantId = seed.OtherTenant, Namespace = "", Name = "b", FirstSeen = now, LastSeen = now });
+                var edge = new Dependency { TenantId = seed.OtherTenant, EnvironmentId = environment.Id, SourceServiceId = source.Id, TargetServiceId = target.Id, Relation = DependencyRelation.Calls, FirstSeen = now, LastSeen = now };
+                db.AddRange(environment, source, target, edge);
+                await db.SaveChangesAsync(Ct);
+                dependency = edge.Id;
+            }
+            var now2 = DateTimeOffset.UtcNow;
+            var reference = Juice.Observability.Extensibility.EvidenceRef.MetricWindow("comparison.errorRate.all", dependency, now2.AddHours(-1), now2, 1800);
+            await using var host = await HostAsync(database);
+            using var mine = host.As("viewer");
+            using var theirs = host.As("viewer", seed.OtherKey);
+
+            Assert.Equal(HttpStatusCode.NotFound, (await mine.GetAsync($"/api/v1/tenants/{seed.Tenant}/evidence/metric-window/{reference.Id}", Ct)).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await theirs.GetAsync($"/api/v1/tenants/{seed.OtherTenant}/evidence/metric-window/{reference.Id}", Ct)).StatusCode);
         }
 
         [Fact]

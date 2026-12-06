@@ -90,8 +90,7 @@ namespace Juice.Observability.Api.Releases.Comparison
 
         private static string Label(TimeSpan window) => window.TotalMinutes switch { 15 => "15m", 30 => "30m", 60 => "1h", _ => "6h" };
 
-        private static DateTimeOffset Floor(DateTimeOffset time)
-            => new(time.UtcDateTime.AddTicks(-time.UtcDateTime.Ticks % TimeSpan.TicksPerSecond), TimeSpan.Zero);
+        private static DateTimeOffset Floor(DateTimeOffset time) => ComparisonPlanner.FloorTo(time, TimeSpan.TicksPerSecond);
 
         /// <summary>Query 1: the service's entry spans, instances per minute and raw version, over the rollout range.</summary>
         private async Task<IReadOnlyList<VersionMinute>> RolloutAsync(string tenantKey, Service service, string environment, DateTimeOffset from, DateTimeOffset to, CancellationToken ct)
@@ -138,10 +137,12 @@ namespace Juice.Observability.Api.Releases.Comparison
             {
                 scope.Conditions.Add($"JuiceServiceVersion IN {scope.Add("Array(String)", versions.ToArray())}");
             }
+            // Each subject's condition is written once, as d0 (the entry spans), d1 ... (the edges).
             var flags = new[] { EntrySpans }.Concat(edges.Select(e => TelemetryEndpoints.DependencyCondition(scope, e.Source, e.Target, e.Resource))).ToList();
-            var columns = string.Join(", ", flags.Select(f => $"countIf({f}), countIf(StatusCode = 'Error' AND ({f})), quantileDeterministicIf(0.95)(Duration, cityHash64(SpanId), {f}), uniqExactIf(toStartOfMinute(Timestamp), {f})"));
+            var aliases = string.Join(", ", flags.Select((f, i) => $"({f}) AS d{i}"));
+            var columns = string.Join(", ", flags.Select((_, i) => $"countIf(d{i}), countIf(StatusCode = 'Error' AND d{i}), quantileDeterministicIf(0.95)(Duration, cityHash64(SpanId), d{i}), uniqExactIf(toStartOfMinute(Timestamp), d{i})"));
             var rows = await clickHouse.QueryAsync($"""
-                SELECT {columns} FROM otel.otel_traces WHERE {scope.Where("Timestamp")}
+                WITH {aliases} SELECT {columns} FROM otel.otel_traces WHERE {scope.Where("Timestamp")}
                 """, scope.Window, r => flags.Select((_, i) =>
                 {
                     var requests = Convert.ToInt64(r.GetValue(i * 4));
@@ -169,7 +170,23 @@ namespace Juice.Observability.Api.Releases.Comparison
         private readonly MemoryCache _cache = new(new MemoryCacheOptions { SizeLimit = 2000 });
         private readonly object _gate = new();
 
-        public async Task<ReleaseComparison?> GetAsync(Guid tenantId, Guid releaseId, TimeSpan window, Func<Task<ReleaseComparison?>> compute)
+        /// <summary>
+        /// The shared computation runs on its first caller's token. A waiter that sees it cancelled by that caller (not by itself) computes once on its own token,
+        /// as a fresh entry.
+        /// </summary>
+        public async Task<ReleaseComparison?> GetAsync(Guid tenantId, Guid releaseId, TimeSpan window, Func<Task<ReleaseComparison?>> compute, CancellationToken ct = default)
+        {
+            try
+            {
+                return await SharedAsync(tenantId, releaseId, window, compute);
+            }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+            {
+                return await SharedAsync(tenantId, releaseId, window, compute);
+            }
+        }
+
+        private async Task<ReleaseComparison?> SharedAsync(Guid tenantId, Guid releaseId, TimeSpan window, Func<Task<ReleaseComparison?>> compute)
         {
             var key = (tenantId, releaseId, window);
             Entry entry;
@@ -179,6 +196,7 @@ namespace Juice.Observability.Api.Releases.Comparison
                 if (!_cache.TryGetValue(key, out Entry? found) || found!.Expires <= now)
                 {
                     found = new Entry(new Lazy<Task<ReleaseComparison?>>(compute));
+                    // At SizeLimit the cache refuses the entry: only sharing is lost (a duplicate computation), and memory stays bounded.
                     _cache.Set(key, found, new MemoryCacheEntryOptions { Size = 1, AbsoluteExpirationRelativeToNow = ClosedFor });
                 }
                 entry = found;

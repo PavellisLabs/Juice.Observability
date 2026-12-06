@@ -10,6 +10,7 @@ namespace Juice.Observability.Tests.Releases.Comparison
     /// To run when the stack is free, one suite at a time.
     /// </summary>
     [Trait("Milestone", "P2b-B")]
+    [Collection("comparison-route")]
     public sealed class ComparisonStackTests
     {
         private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -19,7 +20,7 @@ namespace Juice.Observability.Tests.Releases.Comparison
         private sealed record Rollout(Guid Tenant, Guid Release, DateTimeOffset Start, string Service);
 
         /// <summary>A release of "2.0" that started 50 minutes ago, with the service's row; its telemetry is the test's.</summary>
-        private async Task<Rollout> SeedAsync(ScratchDatabase database)
+        private async Task<Rollout> SeedAsync(ScratchDatabase database, string toVersion = "2.0")
         {
             await using var db = database.Context();
             var tenant = db.Tenants.Single().Id;
@@ -29,7 +30,7 @@ namespace Juice.Observability.Tests.Releases.Comparison
             var change = new ChangeEvent
             {
                 TenantId = tenant, Kind = ChangeKind.Deployment, Source = "pipeline", Summary = "Deployed", ServiceId = service.Id, Environment = "production",
-                FromVersion = "1.0", ToVersion = "2.0", OccurredAt = start, RecordedAt = start,
+                FromVersion = "1.0", ToVersion = toVersion, OccurredAt = start, RecordedAt = start,
             };
             db.AddRange(service, change, new DeploymentEnvironment { TenantId = tenant, Key = "production", Type = EnvironmentType.Production, FirstSeen = now, LastSeen = now });
             await db.SaveChangesAsync(Ct);
@@ -119,16 +120,64 @@ namespace Juice.Observability.Tests.Releases.Comparison
             await SendAsync(rollout.Service, "i-0", null, 10, 0, rollout.Start.AddMinutes(1));
             await LocalStack.WaitForSpansAsync(rollout.Service, 10);
             await using var host = await HostAsync(database);
-            var started = DateTimeOffset.UtcNow.AddSeconds(-1);
             using var client = host.As("viewer");
 
-            var reads = await Task.WhenAll(Enumerable.Range(0, 20).Select(_ => ReadAsync(client, rollout)));
+            // The platform's own query metric, one measurement per query, tagged with the route: no wait for ClickHouse's log.
+            var one = await CountQueriesAsync(() => ReadAsync(client, rollout, "?window=30m"));
+            JsonElement[] reads = [];
+            var many = await CountQueriesAsync(async () => reads = await Task.WhenAll(Enumerable.Range(0, 20).Select(_ => ReadAsync(client, rollout, "?window=15m"))));
+            var again = await CountQueriesAsync(() => ReadAsync(client, rollout, "?window=15m"));
 
+            Assert.Equal(3, one);
+            Assert.Equal(3, many);
+            Assert.Equal(0, again);
             Assert.Single(reads.Select(r => r.GetRawText()).Distinct());
-            await LocalStack.ClickHouseAsync("SYSTEM FLUSH LOGS");
-            var queries = int.Parse(await LocalStack.ClickHouseAsync(
-                $"SELECT count() FROM system.query_log WHERE log_comment = 'juice:api:/releases/{{releaseId:guid}}/comparison' AND type = 'QueryFinish' AND event_time >= toDateTime({started.ToUnixTimeSeconds()})"));
-            Assert.InRange(queries, 1, 3);
+        }
+
+        private const string Caller = "api:/releases/{releaseId:guid}/comparison";
+
+        private static async Task<int> CountQueriesAsync(Func<Task> read)
+        {
+            var count = 0;
+            using var listener = new System.Diagnostics.Metrics.MeterListener();
+            listener.InstrumentPublished = (instrument, l) =>
+            {
+                if (instrument.Name == "juice.observability.clickhouse.query.duration") l.EnableMeasurementEvents(instrument);
+            };
+            listener.SetMeasurementEventCallback<double>((_, _, tags, _) =>
+            {
+                foreach (var tag in tags)
+                {
+                    if (tag.Key == "caller" && Equals(tag.Value, Caller)) Interlocked.Increment(ref count);
+                }
+            });
+            listener.Start();
+            await read();
+            return count;
+        }
+
+        [Fact]
+        public async Task A_raw_version_with_quote_backslash_and_padding_scopes_the_after_window()
+        {
+            LocalStack.RequireAvailable();
+            await using var database = await LocalStack.CreateDatabaseAsync();
+            // The release names the trimmed version; telemetry reports it padded with a tab and a no-break space.
+            var rollout = await SeedAsync(database, "2.0'\\");
+            const string raw = "\t2.0'\\ ";
+            for (var i = 0; i < 8; i++)
+            {
+                await SendAsync(rollout.Service, $"i-{i}", "1.0", 60, 0, rollout.Start.AddMinutes(-10));
+                await SendAsync(rollout.Service, $"i-{i}", i < 4 ? raw : "1.0", 100, i < 4 ? 10 : 0, rollout.Start.AddMinutes(1));
+            }
+            await LocalStack.WaitForSpansAsync(rollout.Service, 8 * 160);
+            await using var host = await HostAsync(database);
+            using var client = host.As("viewer");
+
+            var comparison = await ReadAsync(client, rollout);
+
+            Assert.Equal("new-version", comparison.GetProperty("afterScope").GetString());
+            var after = Row(comparison, "errorRate").GetProperty("after");
+            Assert.Equal((0.1, 400), (Math.Round(after.GetProperty("value").GetDouble(), 6), after.GetProperty("samples").GetInt64()));
         }
 
         [Fact]
