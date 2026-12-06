@@ -302,16 +302,16 @@ export class InstanceMetric {
       <!-- loading, the frames keep the charts' height: the content below doesn't move when the figures arrive -->
       <juice-grid min="18.75rem">
         <jc-chart [title]="rates().length > 1 ? 'Requests and messages per second' : rates()[0].title" [series]="rates()" [loading]="!stats.hasValue()"
-          [band]="bandFor('ThroughputAbsent')" [markers]="changes()" />
+          [band]="bandFor('ThroughputAbsent')" [markers]="changes()" [highlight]="lit()" />
         <jc-chart title="Error rate" [series]="[{ name: 'errors', points: pick('errorRate') }]" [format]="percent" [loading]="!stats.hasValue()"
-          [band]="bandFor('ErrorRate')" [markers]="changes()" />
+          [band]="bandFor('ErrorRate')" [markers]="changes()" [highlight]="lit()" />
         <jc-chart title="p95 latency" [series]="[{ name: 'p95', points: pick('p95Ms') }]" [format]="ms" [loading]="!stats.hasValue()"
-          [band]="bandFor('LatencyP95')" [markers]="changes()" />
+          [band]="bandFor('LatencyP95')" [markers]="changes()" [highlight]="lit()" />
       </juice-grid>
       @if (changes().length) {
         <details class="jc-changes" data-testid="chart-changes">
           <summary>Changes in this window ({{ changes().length }})</summary>
-          <ul>@for (c of changes(); track c.at + c.label) { <li><span aria-hidden="true">{{ glyph(c.kind) }}</span> {{ c.time }} · {{ c.kindText }}: {{ c.label }}</li> }</ul>
+          <ul>@for (c of changes(); track c.at + c.label) { <li (mouseenter)="lit.set(c.at)" (mouseleave)="lit.set(null)"><span aria-hidden="true">{{ glyph(c.kind) }}</span> {{ c.time }} · {{ c.kindText }}: {{ c.label }}</li> }</ul>
         </details>
       }
     }`,
@@ -351,6 +351,8 @@ export class ServiceStatsCharts {
     .map(e => ({ at: e.at, kind: e.state ?? 'Other', label: e.title, time: formatTime(e.at, 'minute'), kindText: humanise(e.state ?? 'Other') }) satisfies ChartMarker & Record<string, string>)
     .sort((a, b) => Date.parse(a.at) - Date.parse(b.at)));
   protected readonly glyph = markerGlyph;
+  /** The change whose row is under the pointer: its line thickens on every chart. */
+  protected readonly lit = signal<string | null>(null);
 
   /** A chart's band: the first baseline rule (by key) whose template watches its signal. */
   bandFor(template: string): BaselineBand | null {

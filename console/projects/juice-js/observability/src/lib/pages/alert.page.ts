@@ -15,6 +15,7 @@ import { LoadError } from '../shared/load-error';
 import { ContextBar, HealthBadge } from '../shared/ui';
 import { loadErrorText, problemText } from '../shared/telemetry';
 import { ModuleSlots } from '../modules/module-slots';
+import { AlertBaseline } from '../shared/alert-baseline';
 import { EvidenceSections } from '../shared/evidence-sections';
 
 /**
@@ -23,7 +24,7 @@ import { EvidenceSections } from '../shared/evidence-sections';
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [JuiceInput, JuiceField, JuiceButton, JuiceTable, JuiceGrid, JuiceCard, LinkPipe, RouterLink, SubjectPipe, PlainTextPipe, ReasonTextPipe, FormsModule, JuiceProgress, ContextBar, HealthBadge, SeverityBadge, TimePipe, TimeText, ReasonPipe, ModuleSlots, EvidenceSections, LoadError, NeedsRole],
+  imports: [AlertBaseline, JuiceInput, JuiceField, JuiceButton, JuiceTable, JuiceGrid, JuiceCard, LinkPipe, RouterLink, SubjectPipe, PlainTextPipe, ReasonTextPipe, FormsModule, JuiceProgress, ContextBar, HealthBadge, SeverityBadge, TimePipe, TimeText, ReasonPipe, ModuleSlots, EvidenceSections, LoadError, NeedsRole],
   template: `
     <jc-context-bar>
       <a [routerLink]="['alerts'] | jcLink" [queryParams]="ctx.keep()" class="jc-crumb">Alerts</a><span class="jc-crumb-sep">›</span>
@@ -95,6 +96,7 @@ import { EvidenceSections } from '../shared/evidence-sections';
           } @empty { <p class="jc-muted">No health for this subject.</p> }
         </section>
       </juice-grid>
+      <jc-alert-baseline [alert]="d.alert" [evidence]="d.evidence" />
       <section juiceCard class="jc-card" data-testid="alert-related">
         <h2>Around this alert</h2>
         @if (related.value(); as r) {
