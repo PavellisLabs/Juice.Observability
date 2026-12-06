@@ -141,6 +141,9 @@ describe('a baseline alert\'s evidence rows (2a)', () => {
 
 import { ReleaseList } from '../../projects/juice-js/observability/src/lib/shared/releases';
 import { ReleasePage } from '../../projects/juice-js/observability/src/lib/pages/release.page';
+import { ReleaseComparisonSection } from '../../projects/juice-js/observability/src/lib/shared/release-comparison';
+import { Router } from '@angular/router';
+import { By } from '@angular/platform-browser';
 import { OBSERVABILITY_OPTIONS, Release } from '@juice-js/observability';
 
 describe('releases and rollout (2a, the 3a release read)', () => {
@@ -181,6 +184,24 @@ describe('releases and rollout (2a, the 3a release read)', () => {
     expect(text(f.nativeElement.querySelector('[data-testid="release-title"]'))).toContain('1.4.2 → 1.5.0 Rolling');
     expect(text(f.nativeElement.querySelector('[data-testid="release-rollout"]'))).toContain('3 of 10 instances on 1.5.0 · 7 on 1.4.2');
     expect(f.nativeElement.querySelector('[data-testid="release-timeline"]').getAttribute('href')).toContain('service=s1');
+  });
+  it('?window= picks the comparison window, an unknown one falls back to 30m, and a choice navigates with the others kept', async () => {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: providers({ release: () => of(release({})), environments: () => of({ items: [] }), releaseComparison: () => NEVER }) });
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const f = TestBed.createComponent(ReleasePage);
+    f.componentRef.setInput('id', 'r1');
+    f.componentRef.setInput('window', '6h');
+    f.detectChanges();
+    await settle();
+    f.detectChanges();
+    const section = () => f.debugElement.query(By.directive(ReleaseComparisonSection)).componentInstance as ReleaseComparisonSection;
+    expect(section().window()).toBe('6h');
+    f.componentRef.setInput('window', '2d');
+    f.detectChanges();
+    expect(section().window()).toBe('30m');
+    section().windowChange.emit('1h');
+    expect(navigate).toHaveBeenCalledWith([], { queryParams: { window: '1h' }, queryParamsHandling: 'merge', replaceUrl: true });
   });
 });
 

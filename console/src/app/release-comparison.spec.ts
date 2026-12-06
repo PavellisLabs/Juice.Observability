@@ -4,6 +4,8 @@ import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { Observable, of } from 'rxjs';
 import { ApiService, BaselineBand, ComparisonRow, ContextService, OBSERVABILITY_OPTIONS, Release, ReleaseComparison } from '@juice-js/observability';
 import { ReleaseComparisonSection } from '../../projects/juice-js/observability/src/lib/shared/release-comparison';
+import { Chart } from '../../projects/juice-js/observability/src/lib/shared/ui';
+import { By } from '@angular/platform-browser';
 
 // Phase 2b (phase-2b-console-before-after §5, §11): the release's before/after comparison against the binding API shape
 // (phase-2b-api-comparison §3), with a typed fake until the endpoint lands. ECharts is stubbed: these check what the Console says.
@@ -43,11 +45,11 @@ const fake = (c: ReleaseComparison, bands: BaselineBand[] = [], next: Release[] 
   serviceStats: () => of({ stepSeconds: 60, points: [] }) as Observable<never>,
 });
 const text = (el: Element | null) => (el?.textContent ?? '').replace(/\s+/g, ' ').trim();
-const settle = () => new Promise(r => setTimeout(r, 20));
+const settle = async () => { if (vi.isFakeTimers()) await vi.advanceTimersByTimeAsync(20); else await new Promise(r => setTimeout(r, 20)); };
 
-async function render(c: ReleaseComparison, r: Release = release(), bands: BaselineBand[] = [], next: Release[] = []) {
+async function render(c: ReleaseComparison, r: Release = release(), bands: BaselineBand[] = [], next: Release[] = [], api: Fake = fake(c, bands, next)) {
   TestBed.resetTestingModule();
-  TestBed.configureTestingModule({ providers: [provideRouter([]), provideNoopAnimations(), { provide: ApiService, useValue: fake(c, bands, next) },
+  TestBed.configureTestingModule({ providers: [provideRouter([]), provideNoopAnimations(), { provide: ApiService, useValue: api },
     { provide: ContextService, useValue: { keep: (x = {}) => x } },
     { provide: OBSERVABILITY_OPTIONS, useValue: { apiBase: '', basePath: '/', notificationsLink: null } }] });
   const f = TestBed.createComponent(ReleaseComparisonSection);
@@ -71,7 +73,10 @@ describe('release before/after comparison (2b)', () => {
     expect(after).toContain('2.1 %');
     expect(change).toContain('▲');
     expect(change).toContain('+1.7 pp');
-    expect(samples).toBe('900 · 880');
+    const said = el.querySelector('[data-testid="comparison-samples-service-errorRate"]')!;
+    expect(samples).toContain('900 · 880');
+    expect(text(said.querySelector('[aria-hidden="true"]'))).toBe('900 · 880');
+    expect(text(said.querySelector(':not([aria-hidden])'))).toBe('900 before, 880 after');
     expect(text(el.querySelector('caption'))).toMatch(/^Before: .+–.+ · After: .+–.+, instances on 1\.5\.0 only$/);
     const link = el.querySelector('[data-testid="comparison-row-service-errorRate"] td:nth-of-type(2) a')!;
     expect(link.getAttribute('aria-label')).toMatch(/^Spans for error rate after 1\.5\.0, .+–.+$/);
@@ -93,11 +98,14 @@ describe('release before/after comparison (2b)', () => {
   });
 
   it('stalled: a version never reported reads differently from a rollout that stopped short', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(at(60));   // within 24 hours of the release: "stopped at", not "did not run within 24 hours"
     const stalled = comparison({ state: 'stalled', halfAt: null, after: null, finalAt: null, rows: [row('errorRate', 0.004, null, { state: 'pending' })] });
     expect((await render(stalled, release({ instancesOnNew: 0, state: 'stalled' }))).notice())
       .toContain('No instance has reported version 1.5.0 since this release started, so there is no after-window.');
     expect((await render(stalled, release({ state: 'stalled' }))).notice())
       .toBe('The rollout stopped at 3 of 10 instances on 1.5.0. The comparison starts when half run it.');
+    vi.useRealTimers();
   });
 
   it('rolled back and superseded: named, with no "Not enough data" for the missing after-window', async () => {
@@ -148,7 +156,7 @@ describe('release before/after comparison (2b)', () => {
 
 // §5: the section measures, never explains or judges. Every state's visible and spoken text is checked against the "Never" list.
 describe('comparison wording (2b §5)', () => {
-  const NEVER = /\b(caused?|causes|because|due to|root cause|regression|regressed|broke|broken|safe|good release|bad release|healthy release|recommend\w*|should roll back|verdict|significan\w*|risk)\b/i;
+  const NEVER = /\b(caused?|causes|because|due to|root cause|regression|regressed|broke|broken|safe|good|bad|healthy|recommend\w*|should roll back|verdict|significan\w*|risk)\b/i;
   const states: [string, ReleaseComparison, Release?][] = [
     ['closed', comparison()],
     ['open', comparison({ state: 'open', finalAt: at(75), rows: [row('errorRate', 0.004, 0.01, { state: 'pending' })] })],
@@ -167,6 +175,91 @@ describe('comparison wording (2b §5)', () => {
     const all = `${el.textContent} ${spoken}`;
     expect(all.match(NEVER)?.[0] ?? null).toBeNull();
     expect(text(el)).toContain('These numbers show what changed at the same time, not why.');
+  });
+});
+
+describe('reads and polling (#233 review)', () => {
+  afterEach(() => vi.useRealTimers());
+  const counting = (c: ReleaseComparison) => {
+    const api = fake(c);
+    const calls = { comparison: 0, baselines: 0, stats: 0, releases: 0 };
+    return { calls, api: { ...api,
+      releaseComparison: (...a: Parameters<Fake['releaseComparison']>) => { calls.comparison++; return api.releaseComparison(...a); },
+      baselines: (...a: Parameters<Fake['baselines']>) => { calls.baselines++; return api.baselines(...a); },
+      serviceStats: (...a: Parameters<Fake['serviceStats']>) => { calls.stats++; return api.serviceStats(...a); },
+      releases: (...a: Parameters<Fake['releases']>) => { calls.releases++; return api.releases(...a); } } as Fake };
+  };
+  const settled = (state: ReleaseComparison['state']) => state === 'closed' ? comparison()
+    : comparison({ state, halfAt: null, after: null, finalAt: null, rows: [row('errorRate', 0.004, null, { state: 'insufficient' })] });
+
+  it.each(['closed', 'rolled-back', 'superseded'] as const)('%s: the release read again (a new object) fetches nothing, and nothing polls', async state => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    vi.setSystemTime(at(80));
+    const { calls, api } = counting(settled(state));
+    const { f } = await render(settled(state), release(), [], [], api);
+    const before = { ...calls };
+    f.componentRef.setInput('release', release({ instancesOnNew: 4 }));   // the release page's 30 s read: same release, new object
+    f.detectChanges();
+    await vi.advanceTimersByTimeAsync(61_000);
+    f.detectChanges();
+    await settle();
+    expect(calls).toEqual(before);
+  });
+
+  it('stalled polls until 24 hours after the release, then stops', async () => {
+    const stalled = comparison({ state: 'stalled', halfAt: null, after: null, finalAt: null, rows: [row('errorRate', 0.004, null, { state: 'pending' })] });
+    for (const [now, polls] of [[at(60), 1], [new Date(Date.parse(at(10)) + 25 * 3_600_000).toISOString(), 0]] as const) {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+      vi.setSystemTime(now);
+      const { calls, api } = counting(stalled);
+      await render(stalled, release({ state: 'stalled' }), [], [], api);
+      const first = calls.comparison;
+      await vi.advanceTimersByTimeAsync(31_000);
+      expect(calls.comparison - first).toBe(polls);
+      vi.useRealTimers();
+    }
+  });
+
+  it('open: "to now" while the after-window runs, its span once it has ended; the live line repeats the caption outside the table', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    const open = comparison({ state: 'open', finalAt: null });
+    vi.setSystemTime(at(50));
+    const running = await render(open);
+    expect(text(running.el.querySelector('caption'))).toMatch(/After: .+ to now, until .+, instances/);
+    expect(text(running.el.querySelector('[data-testid="comparison-live"]'))).toBe(text(running.el.querySelector('caption')));
+    vi.setSystemTime(at(72));
+    const grace = await render(open);
+    expect(text(grace.el.querySelector('caption'))).not.toContain('to now');
+  });
+
+  it('the summary is words only: no glyph, learning on its own, and when the open after-window ends', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    vi.setSystemTime(at(50));
+    const { el } = await render(comparison({ state: 'open', finalAt: null }), release(), [band('ErrorRate', 0.003, 0.005), band('LatencyP95', 30, 60, 'Learning')]);
+    const said = text(el.querySelector('#jc-comparison-summary'));
+    expect(said).not.toMatch(/[▲▼]/);
+    expect(said).toContain('Error rate 0.4 % then 2.1 %, above its normal range.');
+    expect(said).toContain('p95 latency 41 ms then 44 ms. Its normal range is still learning (4 of 7 days).');
+    expect(said).toMatch(/The after-window ends at [^.]+\./);
+  });
+
+  it('a missing measure shows "—" in Samples and says "none"', async () => {
+    const { el } = await render(comparison({ rows: [row('errorRate', 0.004, null, { state: 'pending' })] }));
+    const cell = el.querySelector('[data-testid="comparison-samples-service-errorRate"]')!;
+    expect(text(cell.querySelector('[aria-hidden="true"]'))).toBe('900 · —');
+    expect(text(cell.querySelector(':not([aria-hidden])'))).toBe('900 before, none after');
+  });
+
+  it('the throughput chart is in requests/min, as the table, with the error and p95 charts\' normal ranges', async () => {
+    const api = { ...fake(comparison(), [band('ErrorRate', 0.003, 0.005)]),
+      serviceStats: () => of({ stepSeconds: 60, points: [{ at: at(45), errorRate: 0.01, p95Ms: 40, requestsPerSecond: 2, messagesPerSecond: 0 }] }) as Observable<never> } as Fake;
+    const { f } = await render(comparison(), release(), [band('ErrorRate', 0.003, 0.005)], [], api);
+    const charts = f.debugElement.queryAll(By.directive(Chart)).map(d => d.componentInstance as Chart);
+    const chart = (title: string) => charts.find(c => c.title() === title)!;
+    expect(chart('Throughput').series()[0].points.find(p => p.at === at(45))!.value).toBe(120);   // 2 requests/s
+    expect(chart('Throughput').format()(120)).toBe('120 requests/min');
+    expect(chart('Error rate').band()?.template).toBe('ErrorRate');
+    expect(chart('Throughput').band()).toBeNull();
   });
 });
 

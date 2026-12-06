@@ -134,6 +134,11 @@ export const markerGlyph = (kind: string) => MARKER_GLYPHS[kind] ?? '○';
  * The API returns no point for a bucket without data; give each missing bucket a null so the chart shows a gap
  * instead of drawing a line across it (no data is not zero).
  */
+/** A chart's band: the first baseline rule (by key) whose template watches its signal. */
+export function bandFor(bands: readonly BaselineBand[] | null | undefined, template: string): BaselineBand | null {
+  return (bands ?? []).filter(b => b.template === template).sort((a, b) => a.ruleKey.localeCompare(b.ruleKey))[0] ?? null;
+}
+
 export function withGaps(points: { at: string; value: number | null }[], from: string, to: string, stepSeconds: number) {
   const step = stepSeconds * 1000;
   const byTime = new Map(points.map(p => [new Date(p.at).getTime(), p.value]));

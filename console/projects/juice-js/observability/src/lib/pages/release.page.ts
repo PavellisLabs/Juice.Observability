@@ -7,7 +7,7 @@ import { ContextService } from '../core/context.service';
 import { TimeText } from '../shared/format';
 import { LoadError } from '../shared/load-error';
 import { ComparisonWindow } from '../core/models';
-import { COMPARISON_WINDOWS, ReleaseComparisonSection } from '../shared/release-comparison';
+import { COMPARISON_WINDOWS, ReleaseComparisonSection, stalledOut } from '../shared/release-comparison';
 import { ReleaseState, rolloutText } from '../shared/releases';
 import { apiResource } from '../shared/resource';
 import { loadErrorText } from '../shared/telemetry';
@@ -56,8 +56,8 @@ export class ReleasePage {
 
   constructor() {
     effect(onCleanup => {
-      const state = this.release.value()?.state;
-      if (state !== 'rolling' && state !== 'stalled') return;
+      const r = this.release.value();
+      if (!r || (r.state !== 'rolling' && r.state !== 'stalled') || stalledOut(r.state, r.startedAt)) return;
       const timer = setTimeout(() => this.release.reload(), 30_000);
       onCleanup(() => clearTimeout(timer));
     });
