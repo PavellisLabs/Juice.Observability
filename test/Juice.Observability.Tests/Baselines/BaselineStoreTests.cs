@@ -203,6 +203,34 @@ namespace Juice.Observability.Tests.Baselines
             Assert.Equal(1, await db.Rules.CountAsync(Ct));
         }
 
+        [Fact]
+        public async Task Summary_counts_subjects_ready_fewest_days_and_last_computed_Async()
+        {
+            LocalStack.RequireAvailable();
+            await using var database = await LocalStack.CreateDatabaseAsync();
+            var now = DateTimeOffset.UtcNow;
+            var definition = Baseline();
+            var (tenant, rule) = await AddRuleAsync(database, definition);
+            RuleBaseline Row(string subject, short bucket, int count, int days, DateTimeOffset at)
+                => new() { TenantId = tenant, RuleId = rule.Id, SubjectKey = subject, Bucket = bucket, Centre = 0.05, Mad = 0.01, Count = count, LearnedDays = days, ComputedAt = at };
+            await using (var db = database.Context())
+            {
+                db.RuleBaselineCursors.Add(new RuleBaselineCursor { TenantId = tenant, RuleId = rule.Id, SourceHash = BaselineSettings.SourceHash(definition), LearningFrom = now, SampledTo = now });
+                // a: one bucket ready, one too few samples; b: learning (3 days), computed later; c: stale.
+                db.RuleBaselines.AddRange(Row("a", 1, 4000, 14, now), Row("a", 2, 2, 14, now), Row("b", 1, 4000, 3, now.AddMinutes(1)),
+                    Row("c", 1, 4000, 14, now.AddDays(-1)));
+                await db.SaveChangesAsync(Ct);
+            }
+
+            await using var scope = PlatformServices.Build(database).CreateAsyncScope();
+            var reads = new BaselineReads(scope.ServiceProvider.GetRequiredService<PlatformDbContext>(), Options.Create(new PlatformOptions { TenantKey = LocalStack.TenantKey }),
+                Options.Create(new BaselineOptions()));
+            var summary = (await reads.SummaryAsync(tenant, rule, now, Ct))!;
+
+            Assert.Equal((3, 1, 3), (summary.Subjects, summary.Ready, summary.LearnedDays));
+            Assert.Equal(now.AddMinutes(1).ToUnixTimeMilliseconds(), summary.ComputedAt!.Value.ToUnixTimeMilliseconds());
+        }
+
         // ─── tenancy ───
 
         [Fact]
