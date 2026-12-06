@@ -185,7 +185,7 @@ export function withGaps(points: { at: string; value: number | null }[], from: s
     @if (table()) {
       <juice-table-scroll [label]="title() + ', as a table'" class="jc-chart-table">
         <table juiceTable data-testid="chart-table">
-          <thead><tr><th>Time</th><th juiceNum>{{ series()[0]?.name ?? 'Value' }}</th>@if (band()) { <th juiceNum>Normal range</th> }<th>Change</th></tr></thead>
+          <thead><tr><th scope="col">Time</th><th scope="col" juiceNum>{{ series()[0]?.name ?? 'Value' }}</th>@if (band()) { <th scope="col" juiceNum>Normal range</th> }<th scope="col">Change</th></tr></thead>
           <tbody>
             @for (r of rows(); track r.at) {
               <tr><td>{{ r.time }}</td><td juiceNum>{{ r.value }}</td>@if (band()) { <td juiceNum>{{ r.normal }}</td> }<td>{{ r.change }}</td></tr>
