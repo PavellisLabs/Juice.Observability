@@ -1188,8 +1188,8 @@ Where the knee moved with the export's cap raised (the pool, above), the full mi
 target, not a result, until a run puts a number beside it.
 
 **What it adds.** 100 baseline rules on top of the stock 50, the most a tenant may enable (`Baselines:MaxRules`); the stock rules and the load are unchanged. There are 20 each of
-ErrorRate, LatencyP95, ThroughputAbsent (a drop in traffic), HostCpu and HostDisk, over subjects the load emits: its 10 services (in `production`), each service template twice, without
-seasonality and with `weekly`, and its 20 hosts, each host template once. The settings are the defaults (3 deviations, 14 days of history, 7 days minimum, the template's floor). Each rule has one subject, so that is 100 learned subjects and, at the default
+ErrorRate, LatencyP95 and ThroughputAbsent (a drop in traffic) over the load's 10 services (in `production`), and 40 HostCpu over its 20 hosts: every rule twice, without
+seasonality and with `weekly`. HostDisk is not in the scenario, because the load emits no filesystem metrics. The settings are the defaults (3 deviations, 14 days of history, 7 days minimum, the template's floor). Each rule has one subject, so that is 100 learned subjects and, at the default
 hourly pass, 1,200 ClickHouse queries an hour from the baseline worker (12 five-minute windows per rule), on top of what the rules themselves read. With `Baselines__Interval=00:05:00` it
 is one window per rule per pass.
 

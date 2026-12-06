@@ -16,7 +16,8 @@ A rule opts in with the `baseline` threshold provider. In the rules API the body
   "settings": { "deviations": 3, "seasonality": "none", "floor": 0.01, "history": 14, "minimumHistory": 7 } }
 ```
 
-The API reads the property names of the rule without regard to case, so a rules file may write `ThresholdSource`, `Provider` and `Settings`. Inside `settings` the names are exact
+The API body must be camelCase: it looks up `template` and `threshold` by exact name, so `Template` and `Threshold` are refused as missing. PascalCase (`ThresholdSource`, `Provider`,
+`Settings`) is for the configuration file only. Inside `settings` the names are exact
 (`deviations`, `seasonality`, `floor`, `history`, `minimumHistory`), and so are the values `baseline`, `none` and `weekly`. A setting that is not one of these five is refused, and so
 is a value out of its range; the rule is not saved.
 
