@@ -102,7 +102,7 @@
   .jc-needs-role { font-size: var(--jc-font-sm); color: var(--jc-muted); }
   .jc-confirm { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
   // A filter field that belongs to a page's context bar: full width on a phone.
-  .jc-page-filter { width: 240px; max-width: 100%; font: inherit; font-size: var(--jc-font-md); }
+  .jc-page-filter { width: 240px; max-width: 100%; }
   @media (max-width: 600px) { .jc-page-filter { width: 100%; flex: 1 1 100%; } }
   .jc-stale { font-weight: 400; }
   .jc-observed { background: var(--jc-select); color: var(--jc-accent); }
