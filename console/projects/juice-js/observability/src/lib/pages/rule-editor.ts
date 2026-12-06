@@ -197,7 +197,7 @@ function stepText(step: string): string {
         <p class="jc-muted jc-small jc-form-actions">{{ hint() }}</p>
         @if (offPack(); as pack) { <p class="jc-muted jc-small jc-form-actions" data-testid="rule-pack-off">{{ f.template }} reads the {{ pack }} signal pack, which this deployment has switched off: the rule can only be saved disabled.</p> }
         @if (baselineable() && !provider()) {
-          <div class="jc-field jc-form-actions"><juice-segmented [value]="f.baseline ? 'baseline' : 'fixed'" (valueChange)="setBaseline($event === 'baseline')" [disabled]="ro()" aria-label="Threshold from" data-testid="rule-threshold-source">
+          <div class="jc-field jc-form-actions"><juice-segmented [value]="f.baseline ? 'baseline' : 'fixed'" (valueChange)="setBaseline($event === 'baseline')" [disabled]="ro()" aria-label="Threshold from" data-testid="rule-threshold-kind">
             <button juiceSegment value="fixed">Fixed</button><button juiceSegment value="baseline">{{ f.template === 'ThroughputAbsent' ? 'Drop below normal' : 'Baseline' }}</button></juice-segmented>
             @if (isBaseline()) { <p class="jc-muted jc-small" data-testid="rule-direction">Fires {{ firesBelow() ? 'below' : 'above' }} normal. Normal is learned from 5-minute values{{ f.seasonality === 'weekly' ? ', for each hour of the week in the deployment’s time zone' : '' }}.</p> }</div>
         }
@@ -222,6 +222,7 @@ function stepText(step: string): string {
               <jc-confirm #fixed label="Use fixed thresholds" question="Use the fixed thresholds above instead? The provider's settings for this rule are removed when you save." confirmLabel="Use fixed" [keepLabel]="'Keep ' + p" testid="rule-use-fixed" (confirmed)="setFixed(true)" /> }
             }
           </div>
+        }
         }
         <div class="jc-field"><juice-field class="jc-field-sm" label="Minimum samples"><input juiceInput type="number" name="minimumSamples" [(ngModel)]="f.minimumSamples" (ngModelChange)="touch('minimumSamples')" [disabled]="ro()" [attr.aria-invalid]="bad('minimumSamples')" [attr.aria-describedby]="bad('minimumSamples') ? 'err-minimumSamples' : null"></juice-field><jc-field-error field="minimumSamples" [messages]="msgs('minimumSamples')" /></div>
         <div class="jc-field"><jc-duration label="Every" name="schedule" testid="rule-duration-schedule" [units]="units" [(ngModel)]="f.scheduleSeconds" (ngModelChange)="touch('schedule')" [disabled]="ro()" [invalid]="!!bad('schedule')" [describedBy]="bad('schedule') ? 'err-schedule' : null" /><jc-field-error field="schedule" [messages]="msgs('schedule')" /><div class="jc-muted jc-small" data-testid="rule-readout-schedule">{{ readout(f.scheduleSeconds) }}</div></div>
