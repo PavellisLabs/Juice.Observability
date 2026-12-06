@@ -68,7 +68,7 @@ namespace Juice.Observability.Api.Endpoints
         {
             try
             {
-                if (body.ValueKind != JsonValueKind.Object || !body.TryGetProperty("template", out _) || !body.TryGetProperty("threshold", out _))
+                if (body.ValueKind != JsonValueKind.Object || !body.TryGetProperty("template", out _))
                 {
                     return (null, Invalid(["template and threshold are required."]), null, null);
                 }
@@ -77,6 +77,11 @@ namespace Juice.Observability.Api.Endpoints
                 if (stored is not null && !body.EnumerateObject().Any(p => p.Name.Equals(nameof(RuleDefinition.ThresholdSource), StringComparison.OrdinalIgnoreCase)))
                 {
                     definition.ThresholdSource = stored;
+                }
+                // A rule whose provider supplies the numbers may leave its threshold out.
+                if (!body.TryGetProperty("threshold", out _) && !definition.ProvidesThresholds)
+                {
+                    return (null, Invalid(["template and threshold are required."]), null, null);
                 }
                 if (key is not null)
                 {
