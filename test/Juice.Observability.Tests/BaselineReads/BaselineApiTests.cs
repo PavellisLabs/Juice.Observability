@@ -62,6 +62,23 @@ namespace Juice.Observability.Tests.BaselineReadsTests
         private static RuleBaseline Row(int learnedDays = 14, int count = 4000, short bucket = -1, string subject = Subject)
             => new() { SubjectKey = subject, Bucket = bucket, Centre = 0.004, Mad = 0.001, Count = count, LearnedDays = learnedDays, ComputedAt = default };
 
+        /// <summary>A fired alert, open (<paramref name="lasted"/> null) or resolved with its transition's <paramref name="reason"/>.</summary>
+        private static void AddAlert(PlatformDbContext db, Rule rule, DateTimeOffset firedAt, TimeSpan? lasted, DateTimeOffset now, int n, bool acked = false,
+            string reason = "recovered")
+        {
+            var alert = new Alert
+            {
+                TenantId = rule.TenantId, RuleId = rule.Id, DedupKey = $"{rule.Key}|{n}", SubjectKey = Subject, SubjectType = HealthSubject.Service, Severity = AlertSeverity.Warning,
+                State = lasted is null ? AlertState.Firing : AlertState.Resolved, BreachStartedAt = firedAt, FiredAt = firedAt, ResolvedAt = firedAt + lasted, LastEvaluatedAt = now,
+                AcknowledgedAt = acked ? firedAt.AddMinutes(1) : null, AcknowledgedBy = acked ? "erin" : null,
+            };
+            db.Alerts.Add(alert);
+            if (lasted is { } span)
+            {
+                db.AlertTransitions.Add(new AlertTransition { TenantId = rule.TenantId, AlertId = alert.Id, FromState = AlertState.Firing, ToState = AlertState.Resolved, At = firedAt + span, Reason = reason });
+            }
+        }
+
         // ─── GET /baselines ───
 
         [Fact]
@@ -173,22 +190,18 @@ namespace Juice.Observability.Tests.BaselineReadsTests
             await LearnAsync(database, noisy, Row(), Row(learnedDays: 3, subject: "service:shop/billing@production"));
             var now = DateTimeOffset.UtcNow;
             var n = 0;
-            async Task AlertAsync(Rule rule, TimeSpan agoFired, TimeSpan? lasted, bool acked = false)
+            async Task AlertAsync(Rule rule, TimeSpan agoFired, TimeSpan? lasted, bool acked = false, string reason = "recovered")
             {
                 await using var db = database.Context();
-                var firedAt = now - agoFired;
-                db.Alerts.Add(new Alert
-                {
-                    TenantId = rule.TenantId, RuleId = rule.Id, DedupKey = $"{rule.Key}|{n++}", SubjectKey = Subject, SubjectType = HealthSubject.Service, Severity = AlertSeverity.Warning,
-                    State = lasted is null ? AlertState.Firing : AlertState.Resolved, BreachStartedAt = firedAt, FiredAt = firedAt, ResolvedAt = firedAt + lasted, LastEvaluatedAt = now,
-                    AcknowledgedAt = acked ? firedAt.AddMinutes(1) : null, AcknowledgedBy = acked ? "erin" : null,
-                });
+                AddAlert(db, rule, now - agoFired, lasted, now, n++, acked, reason);
                 await db.SaveChangesAsync(Ct);
             }
-            // a-noisy: 10 fired in 7 days, 3 short and unacked, 1 short but acked, 1 open; not counted: one fired 8 days ago, other rules', tenant B's.
+            // a-noisy: 10 fired in 7 days, 3 short and unacked, 1 short but acked, 1 closed short by disabling the rule (no measured recovery), 1 open;
+            // not counted: one fired 8 days ago, other rules', tenant B's.
             for (var i = 0; i < 3; i++) await AlertAsync(noisy, TimeSpan.FromHours(i + 1), TimeSpan.FromMinutes(10));
             await AlertAsync(noisy, TimeSpan.FromHours(5), TimeSpan.FromMinutes(5), acked: true);
-            for (var i = 0; i < 5; i++) await AlertAsync(noisy, TimeSpan.FromDays(i + 1), TimeSpan.FromHours(1));
+            await AlertAsync(noisy, TimeSpan.FromHours(6), TimeSpan.FromMinutes(5), reason: RuleProvisioner.ClosedRuleDisabled);
+            for (var i = 0; i < 4; i++) await AlertAsync(noisy, TimeSpan.FromDays(i + 1), TimeSpan.FromHours(1));
             await AlertAsync(noisy, TimeSpan.FromMinutes(30), null);
             await AlertAsync(noisy, TimeSpan.FromDays(8), TimeSpan.FromMinutes(1));
             for (var i = 0; i < 4; i++) await AlertAsync(quiet, TimeSpan.FromHours(i + 1), TimeSpan.FromMinutes(1));
@@ -259,7 +272,81 @@ namespace Juice.Observability.Tests.BaselineReadsTests
             Assert.Equal(1, responses.Count(r => r.StatusCode == HttpStatusCode.Created));
             Assert.Equal(5, responses.Count(r => r.StatusCode == HttpStatusCode.Conflict));
             await using var db = database.Context();
-            Assert.Equal(100, await db.Rules.CountAsync(r => r.TenantId == tenant && r.Enabled, Ct));
+            var definitions = await db.Rules.Where(r => r.TenantId == tenant && r.Enabled).Select(r => r.Definition).ToListAsync(Ct);
+            Assert.Equal(100, definitions.Count(d => BaselineSettings.Names(RuleDefinition.FromJson(d))));
+        }
+
+        // ─── the edit path ───
+
+        [Fact]
+        public async Task Explicit_null_switches_to_fixed_and_closes_alerts_Async()
+        {
+            LocalStack.RequireAvailable();
+            await using var database = await LocalStack.CreateDatabaseAsync();
+            var (tenant, rule) = await BaselineStoreTests.AddRuleAsync(database, Baseline("orders-baseline"));
+            await using (var db = database.Context())
+            {
+                AddAlert(db, rule, DateTimeOffset.UtcNow.AddMinutes(-10), null, DateTimeOffset.UtcNow, 0);
+                await db.SaveChangesAsync(Ct);
+            }
+            await using var factory = new ApiTests.ApiFactory(database);
+            using var client = factory.CreateClient();
+            var (_, _, admin, _) = await Caller.AllAsync(client, database);
+            // The camelCase body with the property present and null (an omitted one is kept: #179).
+            var body = System.Text.Json.Nodes.JsonNode.Parse(Body(Baseline("orders-baseline", configure: r => r.ThresholdSource = null)).GetRawText())!.AsObject();
+            body["thresholdSource"] = null;
+            Assert.True(body.ContainsKey("thresholdSource"));
+
+            var saved = await Caller.JsonAsync(await admin.PutAsync($"/api/v1/tenants/{tenant}/rules/{rule.Key}", body));
+
+            Assert.False(saved.GetProperty("definition").TryGetProperty("thresholdSource", out _));
+            await using var check = database.Context();
+            Assert.Null(RuleDefinition.FromJson((await check.Rules.SingleAsync(r => r.Id == rule.Id, Ct)).Definition).ThresholdSource);
+            var alert = await check.Alerts.AsNoTracking().SingleAsync(a => a.RuleId == rule.Id, Ct);
+            var closed = await check.AlertTransitions.AsNoTracking().Where(t => t.AlertId == alert.Id).OrderByDescending(t => t.At).FirstAsync(Ct);
+            Assert.Equal((AlertState.Resolved, RuleProvisioner.ClosedRuleChanged), (alert.State, closed.Reason));
+        }
+
+        // ─── the rule list's cost ───
+
+        /// <summary>§3.8: the false-positive share is read on the list, through the alerts of one rule; on 50k alerts the list stays an API read (p95 ≤ 500 ms, docs/scale-tests.md).</summary>
+        [Fact]
+        public async Task Rule_list_stays_within_read_latency_on_50k_alerts_Async()
+        {
+            LocalStack.RequireAvailable();
+            await using var database = await LocalStack.CreateDatabaseAsync();
+            var (tenant, noisy) = await BaselineStoreTests.AddRuleAsync(database, Baseline("noisy"));
+            await LearnAsync(database, noisy, Row());
+            var now = DateTimeOffset.UtcNow;
+            for (var batch = 0; batch < 10; batch++)
+            {
+                await using var db = database.Context();
+                for (var i = 0; i < 5000; i++)
+                {
+                    var n = batch * 5000 + i;
+                    // Spread over 14 days, half inside the 7 days read; one in four short.
+                    AddAlert(db, noisy, now - TimeSpan.FromSeconds(n * 24), TimeSpan.FromMinutes(n % 4 == 0 ? 5 : 60), now, n);
+                }
+                await db.SaveChangesAsync(Ct);
+            }
+            await using var factory = new ApiTests.ApiFactory(database);
+            using var client = factory.CreateClient();
+            var (viewer, _, _, _) = await Caller.AllAsync(client, database);
+            var path = $"/api/v1/tenants/{tenant}/rules";
+            var baseline = (await Caller.JsonAsync(await viewer.GetAsync(path))).GetProperty("items")[0].GetProperty("baseline");
+            // 25,200 fired in the last 7 days, give or take the few at its edge while the test runs.
+            Assert.InRange(baseline.GetProperty("firedLast7Days").GetInt32(), 25_100, 25_200);
+            Assert.Equal(0.25, Math.Round(baseline.GetProperty("falsePositiveShare").GetDouble(), 2));
+
+            var took = new List<TimeSpan>();
+            for (var i = 0; i < 20; i++)
+            {
+                var watch = System.Diagnostics.Stopwatch.StartNew();
+                (await viewer.GetAsync(path)).EnsureSuccessStatusCode();
+                took.Add(watch.Elapsed);
+            }
+
+            Assert.True(took.Order().ElementAt(18) <= TimeSpan.FromMilliseconds(500), $"p95 {took.Order().ElementAt(18).TotalMilliseconds:0} ms");
         }
     }
 }
