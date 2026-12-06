@@ -152,7 +152,8 @@ namespace Juice.Observability.Tests.EvidenceContributors
             var encoded = await client.GetAsync($"{url}/metric-window/{window.Id.Replace("|", "%7C")}", Ct);
             Assert.Equal((HttpStatusCode.OK, HttpStatusCode.OK), (piped.StatusCode, encoded.StatusCode));
             Assert.Equal(await piped.Content.ReadAsStringAsync(Ct), await encoded.Content.ReadAsStringAsync(Ct));
-            foreach (var bad in new[] { window.Id.Replace("Z|", "+00:00|"), window.Id.Replace(":00Z", ":00.5Z"), window.Id + "/" })
+            // (A trailing slash is not here: routing normalises it for a read. The writer refuses it as a non-canonical ref, see AssessmentProducerTests.)
+            foreach (var bad in new[] { window.Id.Replace("Z|", "+00:00|"), window.Id.Replace(":00Z", ":00.5Z") })
             {
                 Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"{url}/metric-window/{bad}", Ct)).StatusCode);
             }
