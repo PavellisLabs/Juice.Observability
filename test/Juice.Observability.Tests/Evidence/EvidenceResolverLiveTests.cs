@@ -140,7 +140,8 @@ namespace Juice.Observability.Tests.EvidenceContributors
             {
                 Assert.Equal((id, "alert"), (body.RootElement.GetProperty("id").GetString(), body.RootElement.GetProperty("kind").GetString()));
             }
-            foreach (var bad in new[] { $"{url}/ALERT/{id}", $"{url}/alert/{id}/", $"{url}/alert/{id}%00", $"{url}/al%01ert/{id}" })
+            // A NUL never reaches the endpoint (the test server refuses it while decoding the path, Kestrel answers 400); the canonicalizer's refusal of it is in EvidenceRefTests.
+            foreach (var bad in new[] { $"{url}/ALERT/{id}", $"{url}/alert/{id}/", $"{url}/al%01ert/{id}" })
             {
                 Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(bad, Ct)).StatusCode);
             }

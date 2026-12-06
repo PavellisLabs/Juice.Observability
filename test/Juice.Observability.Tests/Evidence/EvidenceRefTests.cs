@@ -39,6 +39,8 @@ namespace Juice.Observability.Tests.EvidenceContributors
         [InlineData("alert", "{0193f0aa-0000-7000-8000-0000000000f1}")]
         [InlineData("al\u0001ert", "0193f0aa-0000-7000-8000-0000000000f1")]
         [InlineData("alert", "0193f0aa-0000-7000-8000-0000000000f\u0001")]
+        [InlineData("alert", "0193f0aa-0000-7000-8000-0000000000f\0")]
+        [InlineData("al\0ert", "0193f0aa-0000-7000-8000-0000000000f1")]
         [InlineData("other", "0193f0aa-0000-7000-8000-0000000000f1")]
         [InlineData("", "")]
         public void Anything_but_the_canonical_spelling_is_no_reference(string kind, string id)
