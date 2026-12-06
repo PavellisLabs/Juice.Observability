@@ -17,4 +17,20 @@ describe('#211: jc-loading', () => {
     f.detectChanges();
     expect(status()).toContain('Still working');
   });
+  it('a new request while the bar is up starts the 5 s again', () => {
+    vi.useFakeTimers();
+    const f = TestBed.createComponent(Loading);
+    f.componentRef.setInput('request', { q: 1 });
+    f.detectChanges();
+    const status = () => (f.nativeElement as HTMLElement).querySelector('[role="status"]')!.textContent!.trim();
+    vi.advanceTimersByTime(4000);
+    f.componentRef.setInput('request', { q: 2 });
+    f.detectChanges();
+    vi.advanceTimersByTime(4000);
+    f.detectChanges();
+    expect(status()).toBe('');
+    vi.advanceTimersByTime(1000);
+    f.detectChanges();
+    expect(status()).toContain('Still working');
+  });
 });

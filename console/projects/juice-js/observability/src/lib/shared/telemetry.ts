@@ -1,7 +1,7 @@
 import { LinkPipe } from '../core/options';
 import { JuiceOption, JuiceSelect, JuiceField, JuiceButton, JuiceProgress, JuiceTable } from '@juice-js/ui';
 import { JuiceGrid } from '@juice-js/layout';
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, input, linkedSignal, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, linkedSignal, signal } from '@angular/core';
 import { apiResource } from './resource';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -52,10 +52,16 @@ function bareStatusText(status: number | undefined): string {
     <p class="jc-muted jc-small jc-loading-status" role="status" data-testid="loading-status">@if (slow()) { Still working: the telemetry store is slow to answer. }</p>`,
 })
 export class Loading {
+  /** The request in flight: a new one, while the bar is still up, starts the 5 s again. */
+  readonly request = input<unknown>();
   protected readonly slow = signal(false);
   constructor() {
-    const timer = setTimeout(() => this.slow.set(true), 5000);
-    inject(DestroyRef).onDestroy(() => clearTimeout(timer));
+    effect(onCleanup => {
+      this.request();
+      this.slow.set(false);
+      const timer = setTimeout(() => this.slow.set(true), 5000);
+      onCleanup(() => clearTimeout(timer));
+    });
   }
 }
 
@@ -68,7 +74,7 @@ export class Loading {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [PluralPipe, JuiceButton, JuiceTable, LinkPipe, RouterLink, TimeText, DurationPipe, LoadError, Loading],
   template: `
-    @if (traces.first.isLoading()) { <jc-loading /> }
+    @if (traces.first.isLoading()) { <jc-loading [request]="request()" /> }
     @if (traces.first.error()) { <jc-load-error what="traces" [detail]="error()" (retry)="traces.first.reload()" /> }
     @if (traces.first.hasValue()) {
       @if (rows().length === 0) { <p class="jc-muted">No traces match in this window.</p> }
@@ -107,8 +113,9 @@ export class TraceTable {
   readonly limit = input(50);
 
   /** "Older traces" appends the next page of the same search, over the same window. */
+  protected readonly request = computed(() => ({ query: this.query(), env: this.ctx.environment(), range: this.ctx.range(), abs: this.ctx.absolute(), limit: this.limit() }));
   protected readonly traces = cursorList(
-    () => ({ query: this.query(), env: this.ctx.environment(), range: this.ctx.range(), abs: this.ctx.absolute(), limit: this.limit() }),
+    () => this.request(),
     p => ({ environment: p.env, ...this.ctx.window(MAX_SEARCH_MS), limit: p.limit, ...p.query }),
     q => this.api.traces(q));
   protected readonly rows = this.traces.items;
@@ -128,7 +135,7 @@ export class TraceTable {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [PluralPipe, JuiceButton, JuiceTable, LinkPipe, RouterLink, TimeText, LoadError, LogBody, Loading],
   template: `
-    @if (logs.first.isLoading()) { <jc-loading /> }
+    @if (logs.first.isLoading()) { <jc-loading [request]="request()" /> }
     @if (logs.first.error()) { <jc-load-error what="logs" [detail]="error()" (retry)="logs.first.reload()" /> }
     @if (logs.first.hasValue()) {
       @if (rows().length === 0) { <p class="jc-muted">No log records match in this window.</p> }
@@ -169,8 +176,9 @@ export class LogTable {
   readonly compact = input(false);
 
   /** "Older logs" appends the next page of the same search, over the same window. */
+  protected readonly request = computed(() => ({ query: this.query(), env: this.ctx.environment(), range: this.ctx.range(), abs: this.ctx.absolute() }));
   protected readonly logs = cursorList(
-    () => ({ query: this.query(), env: this.ctx.environment(), range: this.ctx.range(), abs: this.ctx.absolute() }),
+    () => this.request(),
     p => ({ environment: p.env, ...this.ctx.window(MAX_SEARCH_MS), limit: 200, ...p.query }),
     q => this.api.logs(q));
   protected readonly rows = this.logs.items;
@@ -190,7 +198,7 @@ export class LogTable {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [JuiceOption, JuiceSelect, JuiceField, FormsModule, Chart, LoadError, Loading],
   template: `
-    @if (metrics.isLoading()) { <jc-loading /> }
+    @if (metrics.isLoading()) { <jc-loading [request]="request()" /> }
     @if (metrics.error()) { <jc-load-error what="metrics" [detail]="metricsError()" (retry)="metrics.reload()" /> }
     @if (metrics.hasValue()) {
       @if (names().length === 0) { <p class="jc-muted">No metrics reported in this window.</p> }
@@ -212,8 +220,9 @@ export class MetricExplorer {
   readonly scope = input<Query>({});
   readonly initial = input<string | null>(null);
 
+  protected readonly request = computed(() => ({ scope: this.scope(), env: this.ctx.environment(), range: this.ctx.range(), abs: this.ctx.absolute() }));
   protected readonly metrics = apiResource({
-    params: () => ({ scope: this.scope(), env: this.ctx.environment(), range: this.ctx.range(), abs: this.ctx.absolute() }),
+    params: () => this.request(),
     stream: ({ params }) => this.api.metrics({ environment: params.env, ...this.ctx.window(), ...params.scope }),
   });
   protected readonly names = computed(() => this.metrics.value()?.items ?? []);
@@ -286,7 +295,7 @@ export class InstanceMetric {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [JuiceGrid, Chart, Loading],
   template: `
-    @if (stats.isLoading()) { <jc-loading /> }
+    @if (stats.isLoading()) { <jc-loading [request]="request()" /> }
     @if (!stats.error()) {
       <!-- loading, the frames keep the charts' height: the content below doesn't move when the figures arrive -->
       <juice-grid min="18.75rem">
@@ -304,8 +313,9 @@ export class ServiceStatsCharts {
   protected readonly percent = (v: number) => `${Math.round(v * 1000) / 10} %`;
   protected readonly ms = (v: number) => `${Math.round(v)} ms`;
 
+  protected readonly request = computed(() => ({ query: this.query(), env: this.ctx.environment(), range: this.ctx.range(), abs: this.ctx.absolute() }));
   protected readonly stats = apiResource({
-    params: () => ({ query: this.query(), env: this.ctx.environment(), range: this.ctx.range(), abs: this.ctx.absolute() }),
+    params: () => this.request(),
     stream: ({ params }) => {
       this.window = this.ctx.window();
       return this.api.serviceStats({ environment: params.env, ...this.window, ...params.query });
