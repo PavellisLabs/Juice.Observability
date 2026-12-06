@@ -174,7 +174,7 @@ namespace Juice.Observability.Rules
         /// <summary>The most a threshold source's settings may be, in UTF-8 bytes of the JSON as it is stored (non-ASCII text is escaped there, so it counts for more).</summary>
         public const int MaxThresholdSettingsLength = 4096;
 
-        [GeneratedRegex(@"^(fixed|[a-z][a-z0-9-]{0,30}[a-z0-9]\.[a-z0-9][a-z0-9-]{0,62})\z")]
+        [GeneratedRegex(@"^(fixed|baseline|[a-z][a-z0-9-]{0,30}[a-z0-9]\.[a-z0-9][a-z0-9-]{0,62})\z")]
         private static partial Regex ProviderPattern();
 
         private IEnumerable<string> ValidateThresholdSource(IRuleTemplateRegistry? registry)
@@ -182,7 +182,7 @@ namespace Juice.Observability.Rules
             if (ThresholdSource is not { } source) yield break;
             if (source.Provider is null || !ProviderPattern().IsMatch(source.Provider))
             {
-                yield return "ThresholdSource.Provider must be 'fixed' or '<module>.<name>'";
+                yield return "ThresholdSource.Provider must be 'fixed' or '<module>.<name>', or 'baseline'";
                 yield break;
             }
             if (source.Settings is { ValueKind: not JsonValueKind.Undefined } settings && JsonSerializer.SerializeToUtf8Bytes(settings, Json).Length > MaxThresholdSettingsLength)

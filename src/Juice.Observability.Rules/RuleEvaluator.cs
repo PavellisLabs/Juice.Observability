@@ -178,7 +178,7 @@ namespace Juice.Observability.Rules
                 alert.LastValue = observation?.Value;
                 alert.LastSamples = observation?.Samples ?? 0;
                 alert.NoData = condition == Condition.NoData;
-                alert.Evidence = Evidence(definition, from, at, observation, condition, threshold);
+                alert.Evidence = Evidence(definition, from, at, observation, condition, threshold, (provided as IThresholdDetail)?.Detail(key));
             }
             return new RuleEvaluation(rule.Key, at, keys.Count, opened, fired, resolved);
         }
@@ -205,9 +205,12 @@ namespace Juice.Observability.Rules
             return open.Count;
         }
 
-        /// <summary>The evidence reference (requirements §8): enough to repeat the query and see the same numbers.</summary>
+        /// <summary>
+        /// The evidence reference (requirements §8): enough to repeat the query and see the same numbers. <paramref name="thresholdDetail"/> (a baseline's
+        /// range) and then the template's detail are merged after the core keys, which they can't override.
+        /// </summary>
         internal static Dictionary<string, string> Evidence(RuleDefinition rule, DateTimeOffset from, DateTimeOffset to,
-            RuleObservation? observation, Condition condition, RuleThreshold? threshold)
+            RuleObservation? observation, Condition condition, RuleThreshold? threshold, IReadOnlyDictionary<string, string>? thresholdDetail = null)
         {
             var evidence = new Dictionary<string, string>
             {
@@ -234,8 +237,9 @@ namespace Juice.Observability.Rules
                     ? $"{f.Key}={string.Join(",", f.Values)}" : $"{f.Key} in [{string.Join(",", f.Values)}]"));
                 evidence["window"] = rule.Window.ToString("c", CultureInfo.InvariantCulture);
             }
-            if (observation?.Detail is { } detail)
+            foreach (var detail in new[] { thresholdDetail, observation?.Detail })
             {
+                if (detail is null) continue;
                 foreach (var (k, v) in detail) evidence.TryAdd(k, v);
             }
             return evidence;
