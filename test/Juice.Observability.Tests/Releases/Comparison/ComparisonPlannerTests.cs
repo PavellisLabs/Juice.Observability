@@ -77,15 +77,25 @@ namespace Juice.Observability.Tests.Releases.Comparison
         [Fact]
         public void Versions_not_reported_scope_all_halfAt_start()
         {
-            foreach (var rollout in new VersionMinute[][] { [], [M(0, "", 4), M(1, "  ", 4)] })
-            {
-                var plan = Plan(Rel(), rollout, Start.AddMinutes(10));
+            var plan = Plan(Rel(), [M(0, "", 4), M(1, "  ", 4)], Start.AddMinutes(10));
 
-                Assert.Equal("all-instances", plan.AfterScope);
-                Assert.Equal(Start, plan.HalfAt);
-                Assert.Equal("open", plan.State);
-                Assert.Empty(plan.NewVersionRaw);
-            }
+            Assert.Equal("all-instances", plan.AfterScope);
+            Assert.Equal(Start, plan.HalfAt);
+            Assert.Equal("open", plan.State);
+            Assert.Empty(plan.NewVersionRaw);
+        }
+
+        [Fact]
+        public void No_rollout_rows_waits_then_stalls_not_all_instances()
+        {
+            var window = TimeSpan.FromMinutes(15);
+
+            var waiting = Plan(Rel(), [], Start.AddMinutes(20), window: window);
+            Assert.Equal("waiting-half", waiting.State);
+            Assert.Null(waiting.HalfAt);
+            Assert.Equal("new-version", waiting.AfterScope);
+
+            Assert.Equal("stalled", Plan(Rel(), [], Start.AddHours(24), window: window).State);
         }
 
         [Fact]
@@ -151,6 +161,60 @@ namespace Juice.Observability.Tests.Releases.Comparison
             Assert.Equal(16, plan.NewVersionRaw.Count);
             Assert.Equal(16, plan.NewVersionRaw.Distinct().Count());
             Assert.Equal(Start, plan.HalfAt);
+        }
+
+        [Fact]
+        public void The_cap_keeps_the_variants_on_most_instances()
+        {
+            var rollout = Enumerable.Range(1, 17).Select(i => M(0, new string(' ', i) + "2.0", 1))
+                .Concat([M(0, "2.0", 100), M(0, "1.0", 5)]).ToArray();
+
+            var plan = Plan(Rel(), rollout, Start.AddMinutes(5));
+
+            Assert.Equal(16, plan.NewVersionRaw.Count);
+            Assert.Equal("2.0", plan.NewVersionRaw[0]);
+        }
+
+        [Fact]
+        public void Rolled_back_compares_versions_ordinally()
+        {
+            var release = Rel(from: "v1.0", to: "2.0");
+            var next = Rel(Start.AddMinutes(20), to: "V1.0", from: "2.0");
+
+            Assert.Equal("superseded", Plan(release, [M(0, "2.0", 3), M(0, "1.0", 7)], Start.AddHours(1), [release, next]).State);
+        }
+
+        [Fact]
+        public void A_next_release_wins_over_a_stalled_state()
+        {
+            var release = Rel(state: "stalled");
+            var rollout = new[] { M(0, "2.0", 3), M(0, "1.0", 7) };
+            var superseded = Rel(Start.AddMinutes(20), to: "3.0", from: "2.0");
+            var rollback = Rel(Start.AddMinutes(20), to: "1.0", from: "2.0");
+
+            Assert.Equal("superseded", Plan(release, rollout, Start.AddHours(1), [release, superseded]).State);
+            Assert.Equal("rolled-back", Plan(release, rollout, Start.AddHours(1), [release, rollback]).State);
+        }
+
+        [Fact]
+        public void Releases_starting_at_the_same_instant_see_each_other_by_id()
+        {
+            var first = new Release(Guid.Parse("00000000-0000-0000-0000-000000000001"), Service, "production", "1.0", "2.0", Start, null, 0, 0, "rolling");
+            var second = new Release(Guid.Parse("00000000-0000-0000-0000-000000000002"), Service, "production", "2.0", "1.0", Start, null, 0, 0, "rolling");
+            var rollout = new[] { M(0, "2.0", 3), M(0, "1.0", 7) };
+
+            Assert.Equal("rolled-back", Plan(first, rollout, Start.AddHours(1), [first, second]).State);
+            Assert.Equal("closed", Plan(second, rollout, Start.AddHours(1), [first, second]).State);
+        }
+
+        [Fact]
+        public void An_uncompleted_rollout_ends_at_the_next_releases_start()
+        {
+            var release = Rel();
+            var open = Rel(Start.AddMinutes(-120), to: "0.8", from: "0.7");
+            var next = Rel(Start.AddMinutes(-90), to: "0.9", from: "0.8", completed: Start.AddMinutes(-85));
+
+            Assert.Empty(Plan(release, Half(), Start.AddMinutes(5), [open, next, release]).Overlaps);
         }
 
         [Fact]

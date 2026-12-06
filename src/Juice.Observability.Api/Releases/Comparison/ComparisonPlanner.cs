@@ -51,12 +51,13 @@ namespace Juice.Observability.Api.Releases.Comparison
             // The Reconciler's normalisation, so a version matches here exactly when it matches there.
             var normalizer = new Normalizer([]);
             var versions = rollout.Select(r => (r.Minute, Raw: r.RawVersion, Normal: normalizer.Value(r.RawVersion), r.Instances)).ToList();
-            var matched = versions.Where(v => v.Normal == release.ToVersion).Select(v => v.Raw).Distinct(StringComparer.Ordinal)
-                .Order(StringComparer.Ordinal).Take(MaxRawVersions).ToList();
+            var matched = versions.Where(v => v.Normal == release.ToVersion).GroupBy(v => v.Raw, StringComparer.Ordinal)
+                .OrderByDescending(g => g.Sum(v => (long)v.Instances)).ThenBy(g => g.Key, StringComparer.Ordinal)
+                .Take(MaxRawVersions).Select(g => g.Key).ToList();
 
             DateTimeOffset? halfAt;
             string scope;
-            if (versions.All(v => v.Normal.Length == 0))
+            if (versions.Count > 0 && versions.All(v => v.Normal.Length == 0))
             {
                 scope = "all-instances";
                 halfAt = s;
@@ -74,10 +75,6 @@ namespace Juice.Observability.Api.Releases.Comparison
                 : next is not null ? (next.ToVersion == release.FromVersion ? "rolled-back" : "superseded")
                 : release.State == "stalled" || now >= s + MaxHorizon ? "stalled"
                 : "waiting-half";
-            if (halfAt is null)
-            {
-                afterFrom = afterTo = finalAt = null;
-            }
 
             var before = (From: s - window, To: s);
             (DateTimeOffset From, DateTimeOffset To)? after = afterFrom is { } f ? (f, afterTo!.Value) : null;
@@ -100,7 +97,8 @@ namespace Juice.Observability.Api.Releases.Comparison
             : "ready";
 
         private static Release? Next(Release release, IReadOnlyList<Release> neighbours)
-            => neighbours.Where(n => n.Id != release.Id && n.StartedAt > release.StartedAt).MinBy(n => n.StartedAt);
+            => neighbours.Where(n => n.Id != release.Id && (n.StartedAt, n.Id).CompareTo((release.StartedAt, release.Id)) > 0)
+                .OrderBy(n => n.StartedAt).ThenBy(n => n.Id).FirstOrDefault();
 
         // Another release's rollout runs from its start to its completion, else to the start of the release after it, else to now.
         private static List<ComparisonOverlap> Overlaps(Release release, IReadOnlyList<Release> neighbours,
