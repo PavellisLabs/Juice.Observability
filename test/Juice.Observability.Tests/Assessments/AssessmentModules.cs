@@ -98,10 +98,13 @@ namespace Juice.Observability.Tests.Assessments
 
         public Task<bool> SubjectExistsAsync(Guid tenantId, EvidenceTarget target, Guid subjectId, CancellationToken ct) => Task.FromResult(SubjectExists);
 
-        public Task SaveAsync(Guid tenantId, Assessment assessment, CancellationToken ct)
+        public bool Moved { get; set; }
+
+        public Task<bool> SaveAsync(Guid tenantId, Assessment assessment, CancellationToken ct)
         {
+            if (Moved) return Task.FromResult(false);
             Saved.Add((tenantId, assessment));
-            return Task.CompletedTask;
+            return Task.FromResult(true);
         }
     }
 

@@ -193,6 +193,32 @@ public sealed class CapabilityTests
         Assert.Contains("outsidefix.<name>", e.Message);
     }
 
+    private sealed class StandIn : IModuleServicesBuilder
+    {
+        public ModuleInfo Module { get; } = new("victim", "Victim", "1.0.0", "[2.0.0,3.0.0)");
+
+        public IServiceCollection Services { get; } = new ServiceCollection().AddSingleton<ICapabilityComposer>(new CapabilityComposerService());
+
+        public Microsoft.Extensions.Configuration.IConfiguration Configuration { get; } = new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build();
+
+        public IModuleServicesBuilder AddWorker<TWorker>() where TWorker : class, Microsoft.Extensions.Hosting.IHostedService => this;
+
+        public IModuleServicesBuilder AddMigrations<TContext>() where TContext : Microsoft.EntityFrameworkCore.DbContext => this;
+
+        public IModuleServicesBuilder AddPolicy(string name, params string[] roles) => this;
+
+        public IModuleServicesBuilder SetConsoleManifest(ConsoleManifest manifest) => this;
+    }
+
+    [Fact]
+    public void A_builder_that_is_not_the_hosts_cannot_register_a_capability_in_another_modules_name()
+    {
+        var fake = new StandIn();
+        var e = Assert.Throws<ModuleCompositionException>(() => fake.AddCapability("victim.thing", (_, _) => default));
+        Assert.Contains("not the host's module builder", e.Message);
+        Assert.DoesNotContain(fake.Services, d => d.ImplementationInstance is CapabilityRegistration);
+    }
+
     [Fact]
     public void More_than_20_refuses_start()
     {
