@@ -5,7 +5,7 @@ release candidate. A gate without a result has not passed; where a gate ran shor
 
 | Field | Value |
 |---|---|
-| Release candidate | `api-2.0.0-rc.3` and `console-2.0.0-rc.3`, commit `0efdf89` (the stable tag goes on this commit) |
+| Release candidate | `api-2.0.0-rc.3` and `console-2.0.0-rc.3`, commit `0efdf89` (the stable tags `api-2.0.0` and `console-2.0.0` are on this commit) |
 | Run date | 5 and 6 December 2026 |
 | Core image digest | `ghcr.io/pavellislabs/juice-observability:2.0.0-rc.3@sha256:04ac3400bbf113a5ed1f699529684b3c5803f7a2913f78d11f266e7cb8566794` (signed, SBOM and provenance attested) |
 | Distribution image digest | none built: the distribution is the core plus the private Pro and Agent modules, which are built and tested from their own repositories (see gates 2 to 4) |
@@ -35,9 +35,9 @@ row of [scale tests](scale-tests.md), which is not like for like (a fresh stack)
 | 3 | Gates 1 to 5 passed on the release candidate's commit, and this page is filled in | Yes, with the differences stated in the Result column (gates 2 to 4: no combined distribution image; gate 3: the module path not run) |
 | 4 | The milestone review is clean | Yes |
 | 5 | The UX audit is done | Yes |
-| 6 | Trusted publishing names `PavellisLabs` and the release candidate proved it | Yes (rc.3's `nuget` job published through it; the three new package IDs needed the one-time bootstrap key above) |
+| 6 | Trusted publishing names `PavellisLabs` and the release candidate proved it | Yes (rc.3's `nuget` job published through it; the three new package IDs needed the one-time bootstrap key above). The stable `api-2.0.0` nuget job pushed five packages and was refused (403) for those three IDs, which only the other organisation owns; it completes when `PavellisLabs` is added as co-owner and the failed jobs are rerun (owner) |
 | 7 | Licences are set (`TBD (owner)`) | Pro #30 and Agent #22 (proprietary, all rights reserved) |
-| 8 | The stable tag goes on the release candidate's commit, unchanged: any change is a new candidate and a rerun of the gates it touches | The tag goes on `0efdf89`; the changes merged since (gate tooling, tests, docs, this page) leave its product bytes unchanged |
+| 8 | The stable tag goes on the release candidate's commit, unchanged: any change is a new candidate and a rerun of the gates it touches | The tags are on `0efdf89`; the changes merged since (gate tooling, tests, docs, this page) leave its product bytes unchanged |
 
 ## Documentation checks
 
