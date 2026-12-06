@@ -7,7 +7,7 @@ import { Router, RouterLink } from '@angular/router';
 import { ApiService } from '../core/api.service';
 import { IntegrationInstanceDto, IntegrationPluginDto, IntegrationsApi } from '../core/integrations-api';
 import { LinkPipe, OBSERVABILITY_CAN_ADMIN, ObservabilityLinks } from '../core/options';
-import { TimeText } from '../shared/format';
+import { TimeText, plural } from '../shared/format';
 import { IntegrationForm, cap } from '../shared/integration-form';
 import { LoadError } from '../shared/load-error';
 import { apiResource } from '../shared/resource';
@@ -30,7 +30,7 @@ export function integrationStateClass(state: string): string {
 export function integrationHealthText(i: IntegrationInstanceDto): string {
   const h = i.health;
   const parts = [`collection ${h.collection}`, `data ${h.freshness === 'ok' ? 'fresh' : h.freshness}`];
-  if (h.consecutiveFailures > 0) parts.push(`${h.consecutiveFailures} failed run${h.consecutiveFailures === 1 ? '' : 's'} in a row`);
+  if (h.consecutiveFailures > 0) parts.push(`${h.consecutiveFailures} failed ${plural(h.consecutiveFailures, 'run')} in a row`);
   return parts.join(' · ');
 }
 

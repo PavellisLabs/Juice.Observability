@@ -9,7 +9,7 @@ import { OBSERVABILITY_CAN_ADMIN, OBSERVABILITY_CAN_OPERATE } from '../core/opti
 import { InlineConfirm } from '../shared/confirm';
 import { DurationInput, DurationUnit } from '../shared/duration-input';
 import { FieldError, ruleFieldErrors } from '../shared/form-errors';
-import { TimePipe, ValueUnit, formatDuration, formatValue, templateLabel, templateUnit } from '../shared/format';
+import { TimePipe, ValueUnit, formatDuration, formatValue, plural, templateLabel, templateUnit } from '../shared/format';
 
 /** What a rule can be made from, in the order the picker shows them, and what each does. SloBurn is the platform's own, made for SLOs. */
 export const TEMPLATES: Record<string, string> = {
@@ -102,7 +102,6 @@ function valuesOf(row: FilterRow): string[] {
   return row.op === 'In' ? row.values.split(',').map(v => v.trim()).filter(Boolean) : row.values.trim() ? [row.values.trim()] : [];
 }
 
-function plural(n: number, word: string): string { return `${n} ${word}${n === 1 ? '' : 's'}`; }
 
 /** A step as a person says it: 15 min, 1 h. */
 function stepText(step: string): string {
@@ -478,7 +477,7 @@ export class RuleEditor {
 
   private retry(e: { headers?: { get?: (name: string) => string | null } }): string {
     const n = Math.ceil(Number(e.headers?.get?.('Retry-After')));
-    return n > 0 ? `Try again in ${plural(n, 'second')}.` : 'Try again in a moment.';
+    return n > 0 ? `Try again in ${n} ${plural(n, 'second')}.` : 'Try again in a moment.';
   }
 
   /** A failed save or preview: one sentence for a refusal of the whole thing, a message under each field the API names. */
@@ -530,7 +529,7 @@ export class RuleEditor {
     const fired = r.subjects.reduce((n, s) => n + s.wouldFire, 0);
     const on = r.subjects.filter(s => s.wouldFire > 0).length;
     const step = `sampled every ${stepText(r.step)}`;
-    return (fired > 0 ? `Would have fired ${plural(fired, 'time')} on ${plural(on, 'subject')}, ${step}.` : `Would not have fired in the last 24 hours, ${step}.`);
+    return (fired > 0 ? `Would have fired ${fired} ${plural(fired, 'time')} on ${on} ${plural(on, 'subject')}, ${step}.` : `Would not have fired in the last 24 hours, ${step}.`);
   }
   protected detail(s: PreviewSubject): [string, string][] { return Object.entries(s.lastDetail ?? {}).filter(([k]) => k.toLowerCase() !== 'unit'); }
   /** A preview value with its unit once: a ratio as a percentage, bytes and durations humanised, other units after the number. */

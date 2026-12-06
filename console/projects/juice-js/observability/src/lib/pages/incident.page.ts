@@ -9,7 +9,7 @@ import { ContextService } from '../core/context.service';
 import { AssignedIncidentDetail, ASSIGN_TO_ME, UNASSIGNED, IncidentAssignmentApi, assignBody, assigneeChoices } from '../core/incident-assignment-api';
 import { IncidentDetail, IncidentEvent } from '../core/models';
 import { InlineConfirm, afterReload } from '../shared/confirm';
-import { PlainTextPipe, SubjectPipe, TimePipe } from '../shared/format';
+import { PlainTextPipe, PluralPipe, SubjectPipe, TimePipe } from '../shared/format';
 import { LoadError } from '../shared/load-error';
 import { apiResource } from '../shared/resource';
 import { ConsoleRoles, NeedsRole } from '../shared/roles';
@@ -31,7 +31,7 @@ const MOVES: Record<string, string[]> = {
 /** One incident: its state and the moves from it, its alerts, and who did what. Resolving it changes no alert, and says so if some are still open. */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [JuiceOption, JuiceSelect, JuiceInput, JuiceField, JuiceButton, JuiceTable, JuiceCard, LinkPipe, RouterLink, TimePipe, SubjectPipe, PlainTextPipe, FormsModule, JuiceProgress, ContextBar, ModuleSlots, LoadError, InlineConfirm, NeedsRole, SeverityBadge],
+  imports: [JuiceOption, JuiceSelect, JuiceInput, JuiceField, JuiceButton, JuiceTable, JuiceCard, LinkPipe, RouterLink, TimePipe, SubjectPipe, PlainTextPipe, PluralPipe, FormsModule, JuiceProgress, ContextBar, ModuleSlots, LoadError, InlineConfirm, NeedsRole, SeverityBadge],
   template: `
     <jc-context-bar>
       <a [routerLink]="['incidents'] | jcLink" [queryParams]="ctx.keep()" class="jc-crumb">Incidents</a><span class="jc-crumb-sep">›</span>
@@ -46,7 +46,7 @@ const MOVES: Record<string, string[]> = {
         <span class="jc-muted">Opened by {{ d.incident.createdBy }} {{ d.incident.createdAt | jcTime }}</span>
       </div>
       @if (d.incident.state !== 'Resolved' && d.openAlerts > 0) {
-        <p class="jc-notice" data-testid="incident-open-alerts">{{ d.openAlerts }} of its alerts {{ d.openAlerts === 1 ? 'is' : 'are' }} still open. Resolving the incident won't change them.</p>
+        <p class="jc-notice" data-testid="incident-open-alerts">{{ d.openAlerts }} of its alerts {{ d.openAlerts | jcPlural: 'is' : 'are' }} still open. Resolving the incident won't change them.</p>
       }
       <section juiceCard class="jc-card" data-testid="incident-assignee">
         <h2>Assignee</h2>
