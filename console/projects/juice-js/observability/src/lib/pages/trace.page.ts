@@ -132,7 +132,7 @@ export function deepestFailed(spans: Span[]): Span | null {
                 </tbody>
               </table>
               <div class="jc-more">
-                <span class="jc-muted" data-testid="trace-logs-count">{{ logs.value()?.nextCursor ? 'Showing the newest ' + logRows().length + ' of this trace; ' : logRows().length + ' record' + (logRows().length === 1 ? '' : 's') + '. ' }}</span>
+                <span class="jc-muted" data-testid="trace-logs-count">{{ logs.value()?.nextCursor ? 'Showing the newest ' + logRows().length + ' of this trace; ' : logRows().length + ' ' + (logRows().length | jcPlural: 'record') + '. ' }}</span>
                 <a data-testid="trace-logs-open-all" [routerLink]="['logs'] | jcLink" [queryParams]="logsLink()">{{ logs.value()?.nextCursor ? 'open all in Logs' : 'Open in Logs' }} ↗</a>
               </div>
             }

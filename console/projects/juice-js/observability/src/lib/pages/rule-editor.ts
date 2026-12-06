@@ -102,7 +102,6 @@ function valuesOf(row: FilterRow): string[] {
   return row.op === 'In' ? row.values.split(',').map(v => v.trim()).filter(Boolean) : row.values.trim() ? [row.values.trim()] : [];
 }
 
-
 /** A step as a person says it: 15 min, 1 h. */
 function stepText(step: string): string {
   const s = seconds(step);
