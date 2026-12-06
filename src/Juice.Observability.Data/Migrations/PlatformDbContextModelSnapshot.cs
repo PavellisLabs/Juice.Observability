@@ -1564,6 +1564,120 @@ namespace Juice.Observability.Data.Migrations
                     b.ToTable("rules", (string)null);
                 });
 
+            modelBuilder.Entity("Juice.Observability.Data.RuleBaseline", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("RuleId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("rule_id");
+
+                    b.Property<string>("SubjectKey")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)")
+                        .HasColumnName("subject_key");
+
+                    b.Property<short>("Bucket")
+                        .HasColumnType("smallint")
+                        .HasColumnName("bucket");
+
+                    b.Property<double>("Centre")
+                        .HasColumnType("double precision")
+                        .HasColumnName("centre");
+
+                    b.Property<DateTimeOffset>("ComputedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("computed_at");
+
+                    b.Property<int>("Count")
+                        .HasColumnType("integer")
+                        .HasColumnName("count");
+
+                    b.Property<int>("LearnedDays")
+                        .HasColumnType("integer")
+                        .HasColumnName("learned_days");
+
+                    b.Property<double>("Mad")
+                        .HasColumnType("double precision")
+                        .HasColumnName("mad");
+
+                    b.HasKey("TenantId", "RuleId", "SubjectKey", "Bucket")
+                        .HasName("pk_rule_baselines");
+
+                    b.HasIndex("RuleId")
+                        .HasDatabaseName("ix_rule_baselines_rule_id");
+
+                    b.ToTable("rule_baselines", (string)null);
+                });
+
+            modelBuilder.Entity("Juice.Observability.Data.RuleBaselineCursor", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("RuleId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("rule_id");
+
+                    b.Property<DateTimeOffset>("LearningFrom")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("learning_from");
+
+                    b.Property<DateTimeOffset>("SampledTo")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("sampled_to");
+
+                    b.Property<string>("SourceHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("source_hash");
+
+                    b.HasKey("TenantId", "RuleId")
+                        .HasName("pk_rule_baseline_cursors");
+
+                    b.HasIndex("RuleId")
+                        .HasDatabaseName("ix_rule_baseline_cursors_rule_id");
+
+                    b.ToTable("rule_baseline_cursors", (string)null);
+                });
+
+            modelBuilder.Entity("Juice.Observability.Data.RuleBaselineSample", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("RuleId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("rule_id");
+
+                    b.Property<string>("SubjectKey")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)")
+                        .HasColumnName("subject_key");
+
+                    b.Property<DateOnly>("Day")
+                        .HasColumnType("date")
+                        .HasColumnName("day");
+
+                    b.PrimitiveCollection<double[]>("Values")
+                        .IsRequired()
+                        .HasColumnType("double precision[]")
+                        .HasColumnName("values");
+
+                    b.HasKey("TenantId", "RuleId", "SubjectKey", "Day")
+                        .HasName("pk_rule_baseline_samples");
+
+                    b.HasIndex("RuleId")
+                        .HasDatabaseName("ix_rule_baseline_samples_rule_id");
+
+                    b.ToTable("rule_baseline_samples", (string)null);
+                });
+
             modelBuilder.Entity("Juice.Observability.Data.Service", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2223,6 +2337,57 @@ namespace Juice.Observability.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_rules_platform_tenants_tenant_id");
+                });
+
+            modelBuilder.Entity("Juice.Observability.Data.RuleBaseline", b =>
+                {
+                    b.HasOne("Juice.Observability.Data.Rule", null)
+                        .WithMany()
+                        .HasForeignKey("RuleId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_rule_baselines_rules_rule_id");
+
+                    b.HasOne("Juice.Observability.Data.PlatformTenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_rule_baselines_platform_tenants_tenant_id");
+                });
+
+            modelBuilder.Entity("Juice.Observability.Data.RuleBaselineCursor", b =>
+                {
+                    b.HasOne("Juice.Observability.Data.Rule", null)
+                        .WithMany()
+                        .HasForeignKey("RuleId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_rule_baseline_cursors_rules_rule_id");
+
+                    b.HasOne("Juice.Observability.Data.PlatformTenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_rule_baseline_cursors_platform_tenants_tenant_id");
+                });
+
+            modelBuilder.Entity("Juice.Observability.Data.RuleBaselineSample", b =>
+                {
+                    b.HasOne("Juice.Observability.Data.Rule", null)
+                        .WithMany()
+                        .HasForeignKey("RuleId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_rule_baseline_samples_rules_rule_id");
+
+                    b.HasOne("Juice.Observability.Data.PlatformTenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_rule_baseline_samples_platform_tenants_tenant_id");
                 });
 
             modelBuilder.Entity("Juice.Observability.Data.Service", b =>

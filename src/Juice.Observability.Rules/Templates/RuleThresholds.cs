@@ -19,6 +19,15 @@ namespace Juice.Observability.Rules
     }
 
     /// <summary>
+    /// What a core provider's result adds to each subject's evidence (the baseline's centre, spread, bucket). Internal, so the public seam is unchanged;
+    /// <see cref="RuleThresholds"/> passes it through, and the evidence's own keys win over it.
+    /// </summary>
+    internal interface IThresholdDetail
+    {
+        IReadOnlyDictionary<string, string>? Detail(string subjectKey);
+    }
+
+    /// <summary>
     /// The only place the evaluator reads thresholds from (core 2.0 M2, W-23). A rule without a <see cref="RuleDefinition.ThresholdSource"/> has its own
     /// numbers for every subject, and nothing is asked. With one, the named provider supplies numbers only: never the comparison, template or scope.
     /// A subject the provider leaves out, or gives a non-finite or inverted pair, has no threshold, which reads as no data: it neither fires nor resolves.
@@ -44,7 +53,7 @@ namespace Juice.Observability.Rules
             var provider = Provider(rule);
             var wanted = subjectKeys.ToHashSet(StringComparer.Ordinal);
             var supplied = await provider.ResolveAsync(rule.ToSpec(), rule.ThresholdSource?.Settings, wanted, at, cancellationToken);
-            var result = new Dictionary<string, RuleThreshold>(StringComparer.Ordinal);
+            var result = new Resolved(supplied as IThresholdDetail);
             if (supplied is null) return result;
             foreach (var (key, threshold) in supplied)
             {
@@ -68,5 +77,11 @@ namespace Juice.Observability.Rules
         private static bool Usable(RuleDefinition rule, RuleThreshold t)
             => double.IsFinite(t.Threshold) && double.IsFinite(t.Recovery)
                && (rule.FiresAbove ? t.Recovery <= t.Threshold : t.Recovery >= t.Threshold);
+
+        /// <summary>The usable thresholds, with the provider's detail for the subjects kept.</summary>
+        private sealed class Resolved(IThresholdDetail? detail) : Dictionary<string, RuleThreshold>(StringComparer.Ordinal), IThresholdDetail
+        {
+            public IReadOnlyDictionary<string, string>? Detail(string subjectKey) => ContainsKey(subjectKey) ? detail?.Detail(subjectKey) : null;
+        }
     }
 }
