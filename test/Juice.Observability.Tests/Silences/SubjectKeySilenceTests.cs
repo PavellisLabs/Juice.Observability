@@ -272,5 +272,24 @@ namespace Juice.Observability.Tests.Silences
             Assert.Equal(InstanceA, Assert.Single(forA.GetProperty("silences").EnumerateArray()).GetProperty("subjectKeys")[0].GetString());
             Assert.Equal(0, forB.GetProperty("silences").GetArrayLength());
         }
+
+        [Fact]
+        public async Task Alerts_list_marks_an_open_alert_held_by_a_silence_until_its_end()
+        {
+            LocalStack.RequireAvailable();
+            await using var database = await LocalStack.CreateDatabaseAsync();
+            await using var factory = Factory(database);
+            using var client = factory.CreateClient();
+            var (@operator, viewer, silences, tenant) = await CallersAsync(database, client);
+            var a = await FiredAndSentAsync(factory, database, InstanceA);
+            var b = await FiredAndSentAsync(factory, database, InstanceB);
+            var ends = DateTimeOffset.UtcNow.AddHours(1);
+            await @operator.PostAsync(silences, new { comment = "A only", subjectKeys = new[] { InstanceA }, endsAt = ends });
+
+            var items = (await Caller.JsonAsync(await viewer.GetAsync($"{tenant}/alerts"))).GetProperty("items").EnumerateArray().ToList();
+            var held = items.Single(i => i.GetProperty("id").GetGuid() == a).GetProperty("heldUntil");
+            Assert.InRange(held.GetDateTimeOffset(), ends.AddSeconds(-1), ends.AddSeconds(1));
+            Assert.Equal(System.Text.Json.JsonValueKind.Null, items.Single(i => i.GetProperty("id").GetGuid() == b).GetProperty("heldUntil").ValueKind);
+        }
     }
 }

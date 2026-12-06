@@ -43,6 +43,21 @@ namespace Juice.Observability.Rules.Notifications
             return intoWeek < silence.EndsAt - silence.StartsAt;
         }
 
+        /// <summary>When the silence's current hold ends (this week's window for a weekly one), or null when it holds nothing at that moment.</summary>
+        public static DateTimeOffset? HoldsUntil(Silence silence, DateTimeOffset at)
+        {
+            if (!IsActive(silence, at))
+            {
+                return null;
+            }
+            if (!silence.RepeatWeekly)
+            {
+                return silence.EndsAt;
+            }
+            var intoWeek = TimeSpan.FromTicks((at - silence.StartsAt).Ticks % Week.Ticks);
+            return at + (silence.EndsAt - silence.StartsAt - intoWeek);
+        }
+
         public static bool Matches(Silence silence, AlertContext alert)
         {
             if (silence.MaximumSeverity is { } maximum && alert.Severity > maximum)
