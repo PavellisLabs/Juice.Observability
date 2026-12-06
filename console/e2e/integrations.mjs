@@ -18,6 +18,11 @@ let lib;
 try { lib = await import('./lib.mjs'); } catch (e) { skip(`the local stack's deploy/local/.env can't be read (${e.code ?? e.message})`); }
 const { launch, signIn, tokenFor, steps, expect, finish, base, keycloak } = lib;
 const reachable = async url => { try { return (await fetch(url, { signal: AbortSignal.timeout(4000) })).status < 500; } catch { return false; } };
+// The plugin's enum field is a juice-select: open its combobox, then pick the option by its text.
+const chooseOutcome = async (page, outcome) => {
+  await page.locator('[data-testid="if-config.outcome"] [role="combobox"]').click();
+  await page.getByRole('option', { name: outcome, exact: true }).click();
+};
 if (!await reachable(`${keycloak}/realms/juice`) || !await reachable(base)) skip(`the local stack or the Console at ${base} isn't up`);
 
 const PLUGIN_KEY = process.env.PLUGIN_KEY ?? 'sample.jobs';
@@ -72,7 +77,7 @@ try {
     await alice.fill('[data-testid=if-name]', name, { force: true });
     // Required by the plugin's schema (sample.jobs: baseUrl, a string matching ^https?://).
     await alice.fill('[data-testid="if-config.baseUrl"]', 'https://jobs.example.test');
-    await alice.selectOption('[data-testid="if-config.outcome"]', 'Succeeded');
+    await chooseOutcome(alice, 'Succeeded');
     // The plugin's floor (60 s) instead of its 5-minute default: the runs that take the instance to Failed come minutes, not tens of minutes, apart.
     await alice.fill('[data-testid=if-interval]', '60');
     const secret = alice.locator('[data-testid^="if-secret."]').first();
@@ -104,7 +109,7 @@ try {
   await as('force-failure', async () => {
     await alice.click('[data-testid=integration-edit]');
     await alice.locator('[data-testid=integration-form]').waitFor();
-    await alice.selectOption('[data-testid="if-config.outcome"]', 'Failed');
+    await chooseOutcome(alice, 'Failed');
     await alice.click('[data-testid=integration-save]');
     await alice.locator('[data-testid=integration-state]').filter({ hasText: 'Configured' }).waitFor({ timeout: 20000 });
     await alice.click('[data-testid=integration-validate]');
