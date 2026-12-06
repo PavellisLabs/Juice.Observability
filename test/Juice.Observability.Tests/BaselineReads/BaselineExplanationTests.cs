@@ -74,6 +74,41 @@ namespace Juice.Observability.Tests.BaselineReadsTests
             Assert.DoesNotContain(AlertExplainer.Explain(Rule(c.Template), missing, c.State, "service:a\u0007\r\nb@p").Why, char.IsControl);
         }
 
+        private static Dictionary<string, string> MetricEvidence(string unit, string value, string centre, string spread, string bound) => new()
+        {
+            ["condition"] = "Breach", ["from"] = "2026-12-08T13:55:00Z", ["to"] = "2026-12-08T14:00:00Z", ["value"] = value, ["samples"] = "1",
+            ["threshold"] = bound, ["recoveryThreshold"] = bound, ["thresholdSource"] = "baseline", ["centre"] = centre, ["spread"] = spread, ["k"] = "3",
+            ["floor"] = bound, ["direction"] = "above", ["seasonality"] = "none", ["bucket"] = "all", ["timeZone"] = "UTC", ["history"] = "14", ["unit"] = unit,
+        };
+
+        private static RuleDefinition MetricRule() => Rule(RuleTemplate.MetricThreshold, r => r.Metric = new MetricSpec
+        {
+            Name = "queue.depth", Kind = MetricKind.Gauge, Aggregation = MetricAggregation.Last, Comparison = Comparison.Above,
+        });
+
+        [Fact]
+        public void A_cut_unit_keeps_a_surrogate_pair_whole()
+        {
+            // The pair straddles the 16-character cut: both halves go.
+            var unit = new string('a', 15) + "😀tail";
+            var why = AlertExplainer.Explain(MetricRule(), MetricEvidence(unit, "5", "1", "1", "2"), AlertState.Firing, Subject).Why;
+            Assert.Contains(new string('a', 15) + "…", why);
+            Assert.Equal(why, System.Text.Encoding.UTF8.GetString(System.Text.Encoding.UTF8.GetBytes(why)));
+        }
+
+        [Theory]
+        [InlineData("1e300", "1e299", "1e298", "1e300")]
+        [InlineData("-1e300", "1e299", "1e298", "1e300")]
+        [InlineData("1e-300", "1e-301", "1e-302", "1e-300")]
+        [InlineData("1e300", "0", "1", "1e300")]
+        public void Extreme_values_keep_the_sentence_within_600_characters(string value, string centre, string spread, string bound)
+        {
+            var explanation = AlertExplainer.Explain(MetricRule(), MetricEvidence("By", value, centre, spread, bound), AlertState.Firing, Subject);
+            var text = $"{explanation.Why} {explanation.Resolves}";
+            Assert.True(text.Length <= 600, $"{text.Length}: {text}");
+            Assert.StartsWith("queue.depth is ", text);
+        }
+
         /// <summary>The longest names a baseline metric rule can have, unicode units included: the email and inbox keep the whole sentence.</summary>
         [Theory]
         [InlineData(AlertState.Firing)]

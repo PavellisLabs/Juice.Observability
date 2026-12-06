@@ -45,6 +45,9 @@ namespace Juice.Observability.Api.Endpoints
     {
         public const int MaxHistory = 500;
 
+        /// <summary>The reason of a resolution the evaluator measured (RuleDefinition's lifecycle), not a closure.</summary>
+        private const string Recovered = "recovered";
+
         public static RouteGroupBuilder MapAlertEndpoints(this RouteGroupBuilder tenant)
         {
             tenant.MapGet("/rules", ListRulesAsync);
@@ -96,13 +99,16 @@ namespace Juice.Observability.Api.Endpoints
             var ids = learned.Keys.ToList();
             var since = now.AddDays(-7);
             var quick = TimeSpan.FromMinutes(15);
-            var fired = await db.Alerts.AsNoTracking().Where(a => a.TenantId == tenantId && ids.Contains(a.RuleId) && a.FiredAt >= since)
-                .GroupBy(a => a.RuleId)
-                .Select(g => new { g.Key, Fired = g.Count(), Short = g.Count(a => a.AcknowledgedAt == null && a.ResolvedAt <= a.FiredAt + quick) })
-                .ToDictionaryAsync(g => g.Key, g => (g.Fired, g.Short), ct);
+            var recent = db.Alerts.AsNoTracking().Where(a => a.TenantId == tenantId && ids.Contains(a.RuleId) && a.FiredAt >= since);
+            var fired = await recent.GroupBy(a => a.RuleId).Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(g => g.Key, g => g.Count, ct);
+            // Short and unacknowledged, and resolved by a measured recovery: a rule disabled or changed closes its alerts too.
+            var falsePositives = await recent
+                .Where(a => a.AcknowledgedAt == null && a.ResolvedAt <= a.FiredAt + quick && db.AlertTransitions.Any(t =>
+                    t.TenantId == tenantId && t.AlertId == a.Id && t.ToState == AlertState.Resolved && t.Reason == Recovered))
+                .GroupBy(a => a.RuleId).Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(g => g.Key, g => g.Count, ct);
             // The page is the rows', in order.
             return [.. page.Select((r, i) => learned.TryGetValue(rows[i].Id, out var s)
-                ? r with { Baseline = ToBaselineDto(s, fired.GetValueOrDefault(rows[i].Id), options, now) } : r)];
+                ? r with { Baseline = ToBaselineDto(s, (fired.GetValueOrDefault(rows[i].Id), falsePositives.GetValueOrDefault(rows[i].Id)), options, now) } : r)];
         }
 
         internal static RuleBaselineDto ToBaselineDto(BaselineSummary s, (int Count, int FalsePositives) fired, BaselineOptions options, DateTimeOffset now)
