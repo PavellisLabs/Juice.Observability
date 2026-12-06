@@ -475,13 +475,18 @@ describe('review lows', () => {
       expect(id(f, 'rule-use-fixed')).not.toBeNull();
     });
 
-    it('sends thresholdSource null once fixed thresholds are confirmed', async () => {
+    it('sends thresholdSource null once fixed thresholds are confirmed, with a threshold the person entered', async () => {
       const { f, calls } = await withSource();
+      expect((f.nativeElement.querySelector('input[name="threshold"]') as HTMLInputElement).value).toBe('');
       await click(f, 'rule-use-fixed');
       await click(f, 'rule-use-fixed-confirm');
       expect(id(f, 'rule-threshold-source')!.textContent).toContain('Fixed thresholds after you save.');
       await click(f, 'rule-save');
+      expect(calls['updateRule']).toBeUndefined();   // the stored numbers aren't the rule's: a fixed one needs its own
+      await type(f, 'threshold', '90');
+      await click(f, 'rule-save');
       expect(sent(calls)['thresholdSource']).toBeNull();
+      expect(sent(calls)['threshold']).toBe(90);
     });
 
     it('sends the source again after Keep', async () => {
@@ -491,6 +496,7 @@ describe('review lows', () => {
       await click(f, 'rule-keep-source');
       await click(f, 'rule-save');
       expect(sent(calls)['thresholdSource']).toEqual(thresholdSource);
+      expect('threshold' in sent(calls)).toBe(false);   // the provider gives the numbers
     });
 
     it('offers no action when the form is read-only, and only says where the thresholds come from', async () => {
@@ -537,6 +543,7 @@ describe('review lows', () => {
       const { f, calls } = await open({ rules: () => page([{ ...metricRule, definition: { ...metricRule.definition, thresholdSource } }]), previewRule: () => of(preview()) }, {}, 'rule-edit-m1');
       await click(f, 'rule-use-fixed');
       await click(f, 'rule-use-fixed-confirm');
+      await type(f, 'threshold', '90');
       await click(f, 'rule-preview');
       expect((calls['previewRule'][0][0] as Record<string, unknown>)['thresholdSource']).toBeNull();
     });
@@ -634,7 +641,7 @@ describe('baseline rules (2a)', () => {
     await click(f, 'rule-save');
     const body = calls['createRule'][0][0] as Record<string, unknown>;
     expect(body['window']).toBe('00:05:00');
-    expect(body['threshold']).toBe(0);   // the API reads a number; a null one is refused
+    expect('threshold' in body || 'recoveryThreshold' in body).toBe(false);   // the band gives the numbers
     expect(body['thresholdSource']).toEqual({ provider: 'baseline', settings: { deviations: 4, seasonality: 'none', history: 21, minimumHistory: 7 } });
   });
 
