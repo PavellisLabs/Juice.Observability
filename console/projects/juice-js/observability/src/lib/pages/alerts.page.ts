@@ -33,7 +33,7 @@ import { loadErrorText, problemText } from '../shared/telemetry';
             <td><jc-severity [severity]="a.severity" /></td>
             <td><a [routerLink]="['alerts', a.id] | jcLink" [queryParams]="ctx.keep()">{{ a.rule }}</a></td>
             <td [attr.title]="a.subjectKey">{{ a.subjectKey | jcSubject }}</td>
-            <td>{{ a.state }}@if (a.noData) { <span class="jc-muted" title="The last evaluation had too few samples; the state is kept"> · no data</span> }</td>
+            <td>{{ a.state }}@if (a.heldUntil) { <span class="jc-badge jc-health-none" [attr.data-testid]="'alert-held-' + a.id">Silenced until <jc-time [at]="a.heldUntil" /></span> }@if (a.noData) { <span class="jc-muted" title="The last evaluation had too few samples; the state is kept"> · no data</span> }</td>
             <td>{{ value(a) }}</td>
             <td><jc-time [at]="a.firedAt" mode="relative" /></td>
             <td>{{ a.acknowledgedBy ?? '—' }}</td>

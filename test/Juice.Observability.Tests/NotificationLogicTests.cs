@@ -56,6 +56,17 @@ namespace Juice.Observability.Tests
             Assert.False(SilenceMatcher.IsActive(window, Start.AddDays(-7).AddHours(1)));
         }
 
+        [Fact]
+        public void A_hold_ends_at_the_silence_s_end_or_this_week_s_window_end_and_holds_nothing_outside_it()
+        {
+            Assert.Equal(Start.AddHours(2), SilenceMatcher.HoldsUntil(Silence(), Start.AddMinutes(30)));
+            Assert.Null(SilenceMatcher.HoldsUntil(Silence(), Start.AddHours(2)));
+            Assert.Null(SilenceMatcher.HoldsUntil(Silence(cancelled: Start), Start.AddMinutes(30)));
+            var window = Silence(weekly: true);
+            Assert.Equal(Start.AddDays(14).AddHours(2), SilenceMatcher.HoldsUntil(window, Start.AddDays(14).AddMinutes(45)));
+            Assert.Null(SilenceMatcher.HoldsUntil(window, Start.AddDays(14).AddHours(3)));
+        }
+
         public static TheoryData<string, bool> Scopes => new()
         {
             { "rule", true }, { "other-rule", false }, { "full-service", true }, { "short-service", true }, { "other-service", false }, { "environment", true }, { "other-environment", false },
