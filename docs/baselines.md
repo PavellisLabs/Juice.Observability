@@ -1,6 +1,6 @@
 # Baselines
 
-> **Status: planned (Phase 2a).** Pavellis Observability does not have baselines yet. This page describes the design in `.claude/specs/phase-2a-core-baselines.md`
+> **Status: planned (Phase 2a).** Pavellis Observability does not have baselines yet. This page describes the planned design
 > (W-53), which the core builds after the 2.0 tag. Nothing here is shipped until the release notes say so; each section repeats what is planned.
 
 A baseline rule learns what is normal for each of its subjects (a service, an environment, a host) and alerts when the value leaves that range. It is statistics, not
