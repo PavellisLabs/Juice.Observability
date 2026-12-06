@@ -1,5 +1,4 @@
 using System.Security.Claims;
-using Claim = System.Security.Claims.Claim;
 using System.Text.Json;
 using Juice.Notifications;
 using Juice.Notifications.Api.Contracts;

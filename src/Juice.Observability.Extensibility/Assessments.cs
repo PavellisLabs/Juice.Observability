@@ -2,7 +2,7 @@ namespace Juice.Observability.Extensibility;
 
 public enum ClaimKind { Observed, Statistical, Correlated, Hypothesis, Confirmed, Recommended }
 
-public sealed record Claim(ClaimKind Kind, string Text, IReadOnlyList<EvidenceRef> Evidence, double? Confidence, string? Gap);
+public sealed record AssessmentClaim(ClaimKind Kind, string Text, IReadOnlyList<EvidenceRef> Evidence, double? Confidence, string? Gap);
 
 /// <summary>
 /// One finding about a subject, from one producer. <paramref name="ProducerKind"/> is <c>rule</c>, <c>statistical</c>, <c>correlation</c> or <c>ai</c>;
@@ -10,7 +10,7 @@ public sealed record Claim(ClaimKind Kind, string Text, IReadOnlyList<EvidenceRe
 /// </summary>
 public sealed record Assessment(string Key, string Producer, string ProducerKind, string ProducerVersion,
     EvidenceTarget Target, Guid SubjectId, DateTimeOffset At, string Finding, string? Impact, string ConfidenceLevel,
-    string ConfidenceBasis, IReadOnlyList<Claim> Claims, IReadOnlyList<Claim> Actions, IReadOnlyList<string> Verification);
+    string ConfidenceBasis, IReadOnlyList<AssessmentClaim> Claims, IReadOnlyList<AssessmentClaim> Actions, IReadOnlyList<string> Verification);
 
 public enum AssessmentWriteStatus { Stored, Refused }
 
