@@ -85,14 +85,15 @@ namespace Juice.Observability.Rules
 
         /// <summary>
         /// The windows each rule samples this pass. A rule no further behind than one interval accrues takes all it has; the rest share what is left of
-        /// <c>max(windowsPerPass, Σ accrued)</c> evenly, which is never less than one interval's each.
+        /// <c>max(windowsPerPass, Σ accrued)</c> evenly, and at least one window more than they accrue, so a rule behind always catches up (when the
+        /// accrued windows alone fill the budget, the pass exceeds it by one window per rule behind).
         /// </summary>
         internal static int[] Budget(IReadOnlyList<int> pending, int accrued, int windowsPerPass)
         {
             var takes = pending.Select(p => p <= accrued ? p : 0).ToArray();
             var behind = pending.Count(p => p > accrued);
             if (behind == 0) return takes;
-            var share = (Math.Max(windowsPerPass, accrued * pending.Count) - takes.Sum()) / behind;
+            var share = Math.Max(accrued + 1, (Math.Max(windowsPerPass, accrued * pending.Count) - takes.Sum()) / behind);
             for (var i = 0; i < pending.Count; i++)
             {
                 if (pending[i] > accrued) takes[i] = Math.Min(pending[i], share);
@@ -179,15 +180,20 @@ namespace Juice.Observability.Rules
             return take;
         }
 
-        /// <summary>Each subject's buckets from <c>[sampledTo − history, sampledTo)</c> less its fired alerts' windows, replacing the rule's; then old samples go.</summary>
+        /// <summary>
+        /// Each subject's buckets from <c>[sampledTo − history, sampledTo)</c> less its fired alerts' windows, replacing the rule's; then old samples go. The
+        /// cursor's row is locked first, so passes that meet (across a failover) replace the rows one after the other.
+        /// </summary>
         private static async Task ComputeAsync(PlatformDbContext db, Guid tenantId, Work w, TimeZoneInfo zone, DateTimeOffset now, CancellationToken ct)
         {
-            var cursor = await db.RuleBaselineCursors.AsNoTracking().SingleOrDefaultAsync(c => c.TenantId == tenantId && c.RuleId == w.RuleId && c.SourceHash == w.Hash, ct);
+            await using var transaction = await db.Database.BeginTransactionAsync(ct);
+            var cursor = (await db.RuleBaselineCursors.FromSql(
+                    $"SELECT * FROM rule_baseline_cursors WHERE tenant_id = {tenantId} AND rule_id = {w.RuleId} AND source_hash = {w.Hash} FOR UPDATE")
+                .AsNoTracking().ToListAsync(ct)).SingleOrDefault();
             if (cursor is null) return;
             var to = cursor.SampledTo;
             var from = to - TimeSpan.FromDays(w.Settings.History);
-            var firstDay = DateOnly.FromDateTime(from.UtcDateTime);
-            var samples = await db.RuleBaselineSamples.AsNoTracking().Where(s => s.TenantId == tenantId && s.RuleId == w.RuleId && s.Day >= firstDay).ToListAsync(ct);
+            var samples = await db.RuleBaselineSamples.AsNoTracking().Where(s => s.TenantId == tenantId && s.RuleId == w.RuleId).ToListAsync(ct);
             var fired = await db.Alerts.AsNoTracking()
                 .Where(a => a.TenantId == tenantId && a.RuleId == w.RuleId && a.FiredAt != null && a.BreachStartedAt < to && (a.ResolvedAt == null || a.ResolvedAt > from))
                 .Select(a => new { a.SubjectKey, a.BreachStartedAt, a.ResolvedAt }).ToListAsync(ct);
@@ -203,7 +209,6 @@ namespace Juice.Observability.Rules
                 }));
             }
             var oldest = DateOnly.FromDateTime((to - TimeSpan.FromDays(w.Settings.History + 1)).UtcDateTime);
-            await using var transaction = await db.Database.BeginTransactionAsync(ct);
             await db.RuleBaselines.Where(b => b.TenantId == tenantId && b.RuleId == w.RuleId).ExecuteDeleteAsync(ct);
             db.RuleBaselines.AddRange(rows);
             await db.SaveChangesAsync(ct);

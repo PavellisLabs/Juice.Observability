@@ -471,7 +471,9 @@ namespace Juice.Observability.Rules
             {
                 throw new InvalidOperationException("Invalid rule configuration:\n" + string.Join("\n", reserved));
             }
-            // The enabled baseline rules once the file is loaded: its own, and the API's it leaves alone (the file's others are disabled below).
+            // The enabled baseline rules once the file is loaded: its own, and the API's it leaves alone (the file's others are disabled below). Under
+            // the cap lock the API's saves take too, so neither passes the cap beside the other.
+            await BaselineCap.LockAsync(db, tenantId, cancellationToken);
             var listed = definitions.Select(d => d.Key).ToHashSet();
             var baselineRules = definitions.Count(d => d.Enabled && BaselineSettings.Names(d))
                 + existing.Values.Count(r => !listed.Contains(r.Key) && r.ManagedBy == ManagedBy.Api && r.Enabled && BaselineSettings.Names(RuleDefinition.FromJson(r.Definition)));
