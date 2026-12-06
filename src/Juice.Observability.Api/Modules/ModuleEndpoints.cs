@@ -14,7 +14,7 @@ namespace Juice.Observability.Api.Modules
         public static void Map(RouteGroupBuilder api, RouteGroupBuilder tenant)
         {
             var registry = ((IEndpointRouteBuilder)api).ServiceProvider.GetRequiredService<ModuleRegistry>();
-            api.MapGet("/modules", (ModuleRegistry modules) => Results.Ok(Describe(modules)));
+            api.MapGet("/modules", async (ModuleRegistry modules, Capabilities.CapabilityProbes probes, CancellationToken ct) => Results.Ok(await DescribeAsync(modules, probes, ct)));
             foreach (var entry in registry.Entries)
             {
                 if (entry.IsInternal)
@@ -82,8 +82,13 @@ namespace Juice.Observability.Api.Modules
             }
         }
 
-        private static ModulesDto Describe(ModuleRegistry registry) => new(CoreVersion.Current.ToString(), registry.Entries.Select(e =>
-            new ModuleDto(e.Info.Name, e.Info.DisplayName, e.Info.Version, e.Info.Name == "core" ? "core" : "module", e.Info.SupportedCore, e.Manifest)).ToList(), registry.Unclaimed);
+        private static async Task<ModulesDto> DescribeAsync(ModuleRegistry registry, Capabilities.CapabilityProbes probes, CancellationToken ct)
+        {
+            var items = await Task.WhenAll(registry.Entries.Select(async e =>
+                new ModuleDto(e.Info.Name, e.Info.DisplayName, e.Info.Version, e.Info.Name == "core" ? "core" : "module", e.Info.SupportedCore, e.Manifest,
+                    await probes.OfAsync(e.Info.Name, ct))));
+            return new ModulesDto(CoreVersion.Current.ToString(), items, registry.Unclaimed);
+        }
 
         private sealed class ExternalEndpoints(ModuleInfo module, RouteGroupBuilder tenant) : IModuleEndpointsBuilder
         {

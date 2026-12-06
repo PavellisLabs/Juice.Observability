@@ -102,6 +102,23 @@ is in [extensibility-console.md](extensibility-console.md) (Console slots, route
 - Module code enters the Console only at build time (W-11), and the manifest is data that shows, hides, labels and orders entries of compiled libraries.
   Hiding an entry is cosmetic: the API enforces access.
 
+## Capabilities (core 2.1)
+
+A module reports what it can do right now with `AddCapability(key, probe)`. The key is `<module>.<name>` (the name is 1-30 characters of `a-z`, `0-9`, `-`),
+a module has at most 20, and a breach refuses the start. The probe returns a `CapabilityInfo(key, enabled, state, reason)`:
+
+- `state` is `available`, `degraded` or `unavailable`; `reason` is none or one of `config`, `licence`, `policy`, `provider`, `dependency`.
+- `GET /api/v1/modules` lists them per module as `capabilities` (`[]` for a module that declares none, so a module built against 2.0 is unchanged).
+- A probe's answer is cached for 30 s and probed once at a time, with a 2 s limit. A probe that throws, times out or answers with an unknown state or reason
+  reads `unavailable` with reason `provider` (`enabled` keeps its last good value, else false). The registered key replaces the one the probe returns.
+- `core.assessments` is the core's own: enabled and available only while a module has registered an assessment producer. The Console's assessment
+  sections (alert, service and incident pages) need it, so a deployment with no producer makes no assessment request and shows nothing.
+
+A Console slot may name a capability (`ConsoleSlot.capability`): it shows when that capability is enabled and available, shows one quiet line when it is
+enabled but degraded or unavailable, and shows nothing when it is off or the server doesn't report it.
+
+Public API changes are checked on `dotnet pack` against the 2.0 package (package validation), and the contract assembly carries no AI names (`NeutralContractTests`).
+
 ## Breaking change for package consumers
 
 `Page<T>` moved from `Juice.Observability.Api.Endpoints` to `Juice.Observability.Extensibility` (one type for the core and its modules, the same
