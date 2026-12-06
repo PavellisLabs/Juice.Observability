@@ -17,6 +17,8 @@ namespace Juice.Observability.Rules
         public bool Enabled { get; set; } = true;
         /// <summary>How often the worker samples and recomputes. A baseline not recomputed for 3 intervals is no data.</summary>
         public TimeSpan Interval { get; set; } = TimeSpan.FromHours(1);
+        /// <summary>A baseline computed longer ago than this is stale: no data (W-53 §3.13).</summary>
+        public TimeSpan StaleAfter => 3 * Interval;
         /// <summary>The 5-minute windows one pass reads, shared between the rules that are behind.</summary>
         public int WindowsPerPass { get; set; } = 2000;
         /// <summary>Enabled baseline rules a tenant may have.</summary>
@@ -72,7 +74,7 @@ namespace Juice.Observability.Rules
             await using var scope = scopes.CreateAsyncScope();
             var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
             var platform = scope.ServiceProvider.GetRequiredService<IOptions<PlatformOptions>>().Value;
-            var interval = scope.ServiceProvider.GetService<IOptions<BaselineOptions>>()?.Value.Interval ?? new BaselineOptions().Interval;
+            var staleAfter = (scope.ServiceProvider.GetService<IOptions<BaselineOptions>>()?.Value ?? new BaselineOptions()).StaleAfter;
             var tenantId = PlatformOptions.TenantId(platform.TenantKey);
             var zone = TimeZoneInfo.FindSystemTimeZoneById(platform.TimeZone);
             var cursor = await (from r in db.Rules
@@ -84,7 +86,7 @@ namespace Juice.Observability.Rules
             var keys = subjectKeys.ToList();
             var rows = await db.RuleBaselines.AsNoTracking()
                 .Where(b => b.TenantId == tenantId && b.RuleId == cursor.RuleId && b.Bucket == bucket && keys.Contains(b.SubjectKey)).ToListAsync(ct);
-            return Resolve(definition, read, rows, at, 3 * interval, platform.TimeZone);
+            return Resolve(definition, read, rows, at, staleAfter, platform.TimeZone);
         }
 
         /// <summary>The thresholds of the rows that are ready at <paramref name="at"/>; the rows are the bucket of that time.</summary>

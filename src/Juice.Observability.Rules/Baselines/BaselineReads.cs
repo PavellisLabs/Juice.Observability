@@ -59,7 +59,7 @@ namespace Juice.Observability.Rules
             var definition = RuleDefinition.FromJson(rule.Definition);
             if (!BaselineSettings.Names(definition) || BaselineSettings.Read(definition).Settings is not { } settings) return null;
             // Aggregated in the database: one row per subject, never every bucket (a weekly rule holds 168 per subject). Ready as Ready() has it.
-            var fresh = now - 3 * options.Value.Interval;
+            var fresh = now - options.Value.StaleAfter;
             var readyAt = BaselineMath.ReadyAt(settings.Weekly);
             var subjects = await Learned(tenantId, rule.Id, definition, null).GroupBy(r => r.SubjectKey)
                 .Select(g => new
@@ -73,7 +73,7 @@ namespace Juice.Observability.Rules
         }
 
         private bool Ready(RuleBaseline row, BaselineSettings settings, DateTimeOffset now)
-            => row.ComputedAt >= now - 3 * options.Value.Interval && row.LearnedDays >= settings.MinimumHistory && row.Count >= BaselineMath.ReadyAt(settings.Weekly);
+            => row.ComputedAt >= now - options.Value.StaleAfter && row.LearnedDays >= settings.MinimumHistory && row.Count >= BaselineMath.ReadyAt(settings.Weekly);
 
         private static BaselinePoint Point(DateTimeOffset at, bool firesAbove, double centre, double spread, BaselineSettings settings)
         {
