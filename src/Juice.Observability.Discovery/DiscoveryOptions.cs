@@ -90,6 +90,12 @@ namespace Juice.Observability.Discovery
         public string TenantDisplayName { get; set; } = "";
 
         /// <summary>
+        /// The zone of baseline rules' hour-of-week buckets: an IANA id, validated at start. Samples are stored in UTC and bucketed when the baselines
+        /// are computed, so changing it relearns nothing.
+        /// </summary>
+        public string TimeZone { get; set; } = "UTC";
+
+        /// <summary>
         /// <see cref="TenantKey"/> as the tenant's Id (the tenant pattern, juice-docs decision record): a GUID in its standard form, never a name.
         /// Throws when it isn't one; the tenant provisioner and the embedded notification pipeline refuse it the same way.
         /// </summary>

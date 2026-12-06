@@ -2,6 +2,8 @@ using Juice.MediatR;
 using Juice.MediatR.Behaviors;
 using Juice.Messaging;
 using Juice.Messaging.Outbox;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace Juice.Observability.Data
@@ -26,11 +28,34 @@ namespace Juice.Observability.Data
     {
         public int Order => int.MaxValue - 20;
 
-        public ValueTask<TResponse> Handle(TRequest request, RequestHandlerDelegate<TRequest, TResponse> next, CancellationToken cancellationToken)
-            => embedded.Any(e => e.Owns(typeof(TRequest)))
-                ? next.Invoke(request, cancellationToken)
-                : Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions
-                    .GetRequiredService<PlatformTransactionBehavior<TRequest, TResponse>>(services).Handle(request, next, cancellationToken);
+        public async ValueTask<TResponse> Handle(TRequest request, RequestHandlerDelegate<TRequest, TResponse> next, CancellationToken cancellationToken)
+        {
+            if (embedded.Any(e => e.Owns(typeof(TRequest))))
+            {
+                return await next.Invoke(request, cancellationToken);
+            }
+            var db = services.GetRequiredService<PlatformDbContext>();
+            var outermost = db.Database.CurrentTransaction is null;
+            try
+            {
+                return await services.GetRequiredService<PlatformTransactionBehavior<TRequest, TResponse>>().Handle(request, next, cancellationToken);
+            }
+            catch when (outermost && db.Database.CurrentTransaction is not null)
+            {
+                // Juice's behavior doesn't roll back a transaction its handler began (PavellisLabs/Juice#147): left open, the scope's next command never commits.
+                var transaction = db.Database.CurrentTransaction!;
+                try
+                {
+                    await transaction.RollbackAsync(CancellationToken.None);
+                }
+                catch (Exception e)
+                {
+                    services.GetService<ILogger<PlatformCommandsTransaction<TRequest, TResponse>>>()?.LogWarning(e, "Rolling back {Request}'s transaction failed", typeof(TRequest).Name);
+                }
+                await transaction.DisposeAsync();
+                throw;
+            }
+        }
     }
 
     /// <summary>

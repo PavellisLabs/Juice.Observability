@@ -377,10 +377,15 @@ namespace Juice.Observability.Rules
         public const string ClosedRuleDisabled = "rule_disabled";
         public const string ClosedRuleChanged = "rule_changed";
 
-        /// <summary>A change after which an open alert's subject may never be observed again, so nothing could resolve it.</summary>
+        /// <summary>
+        /// A change after which an open alert's subject may never be observed again, so nothing could resolve it; or after which its thresholds come from
+        /// elsewhere: another provider (fixed, baseline, a module's), or a baseline rule that relearns (its window or MinimumSamples).
+        /// </summary>
         public static bool ChangesWhatItWatches(RuleDefinition before, RuleDefinition after)
             => before.Template != after.Template || before.Service != after.Service || before.Environment != after.Environment || before.Host != after.Host
-               || System.Text.Json.JsonSerializer.Serialize(before.Metric) != System.Text.Json.JsonSerializer.Serialize(after.Metric);
+               || System.Text.Json.JsonSerializer.Serialize(before.Metric) != System.Text.Json.JsonSerializer.Serialize(after.Metric)
+               || (before.ThresholdSource?.Provider ?? FixedThresholdProvider.Key) != (after.ThresholdSource?.Provider ?? FixedThresholdProvider.Key)
+               || BaselineSettings.Names(after) && BaselineSettings.SourceHash(before) != BaselineSettings.SourceHash(after);
 
         public async Task StartAsync(CancellationToken cancellationToken)
         {
@@ -428,7 +433,8 @@ namespace Juice.Observability.Rules
     /// Creates, updates and hands over rules as the file says, with an audit record and change event for each, and resolves the open alerts of a rule
     /// that no longer watches them. Only changes entities: the TransactionBehavior saves them, and the notifications those alerts raise, together.
     /// </summary>
-    public sealed class ProvisionRulesHandler(PlatformDbContext db, IOptions<PlatformOptions> platform, TimeProvider clock) : IRequestHandler<ProvisionRules, int>
+    public sealed class ProvisionRulesHandler(PlatformDbContext db, IOptions<PlatformOptions> platform, TimeProvider clock, IOptions<BaselineOptions>? baselines = null)
+        : IRequestHandler<ProvisionRules, int>
     {
         private const string Actor = RuleProvisioner.Actor;
         private const string ClosedRuleDisabled = RuleProvisioner.ClosedRuleDisabled;
@@ -440,6 +446,10 @@ namespace Juice.Observability.Rules
         {
             var definitions = request.Definitions;
             var tenantId = await db.Tenants.Where(t => t.Key == platform.Value.TenantKey).Select(t => t.Id).SingleAsync(cancellationToken);
+            // The cap lock the API's saves take too, before reading the rules, so the count below sees every save it waited for. The transaction
+            // behavior runs this handler before it opens its transaction (then reuses and commits this one), so the lock needs one of its own to last.
+            if (db.Database.CurrentTransaction is null) await db.Database.BeginTransactionAsync(cancellationToken);
+            await BaselineCap.LockAsync(db, tenantId, cancellationToken);
             var existing = await db.Rules.Where(r => r.TenantId == tenantId).ToDictionaryAsync(r => r.Key, cancellationToken);
             var now = clock.GetUtcNow();
             var changes = 0;
@@ -464,6 +474,15 @@ namespace Juice.Observability.Rules
             if (reserved.Count > 0)
             {
                 throw new InvalidOperationException("Invalid rule configuration:\n" + string.Join("\n", reserved));
+            }
+            // The enabled baseline rules once the file is loaded: its own, and the API's it leaves alone (the file's others are disabled below).
+            var listed = definitions.Select(d => d.Key).ToHashSet();
+            var baselineRules = definitions.Count(d => d.Enabled && BaselineSettings.Names(d))
+                + existing.Values.Count(r => !listed.Contains(r.Key) && r.ManagedBy == ManagedBy.Api && r.Enabled && BaselineSettings.Names(RuleDefinition.FromJson(r.Definition)));
+            var maxRules = baselines?.Value.MaxRules ?? new BaselineOptions().MaxRules;
+            if (baselineRules > maxRules)
+            {
+                throw new InvalidOperationException($"Invalid rule configuration:\n{BaselineCap.Refusal(maxRules)} (the file would make {baselineRules})");
             }
             foreach (var definition in definitions)
             {
@@ -533,10 +552,24 @@ namespace Juice.Observability.Rules
             services.AddSingleton<RuleThresholds>();
             services.AddSingleton<RuleEvaluator>();
             services.AddHostedService<RuleProvisioner>();
+            services.AddOptions<PlatformOptions>()
+                .Validate(o => TimeZoneInfo.TryFindSystemTimeZoneById(o.TimeZone ?? "", out _), "Platform:TimeZone must be an IANA time zone id, such as Europe/Berlin")
+                .ValidateOnStart();
+            services.AddOptions<BaselineOptions>().Bind(configuration.GetSection(BaselineOptions.Section))
+                .Validate(o => !o.Validate().Any(), "Baselines: Interval 00:01:00 to 01:00:00, WindowsPerPass at least 100, MaxRules 1 to 200")
+                .ValidateOnStart();
+            services.AddScoped<BaselineReads>();
             if (configuration.GetSection(RulesOptions.Section).GetValue(nameof(RulesOptions.Enabled), true))
             {
                 services.AddSingleton<RuleScheduler>();
                 services.AddHostedService(sp => sp.GetRequiredService<RuleScheduler>());
+                if (configuration.GetSection(BaselineOptions.Section).GetValue(nameof(BaselineOptions.Enabled), true))
+                {
+                    // Before the worker: with migrations left to the operator, it never runs on a schema without its tables.
+                    var migrates = configuration.GetValue("Database:Migrate", false);
+                    services.AddHostedService(sp => new BaselineSchemaGuard(sp.GetRequiredService<IServiceScopeFactory>(), migrates));
+                    services.AddHostedService<BaselineWorker>();
+                }
             }
             return services;
         }
