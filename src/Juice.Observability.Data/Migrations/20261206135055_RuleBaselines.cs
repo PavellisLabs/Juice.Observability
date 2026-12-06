@@ -110,11 +110,20 @@ namespace Juice.Observability.Data.Migrations
                 name: "ix_rule_baselines_rule_id",
                 table: "rule_baselines",
                 column: "rule_id");
+
+            migrationBuilder.CreateIndex(
+                name: "ix_alerts_tenant_id_rule_id_fired_at",
+                table: "alerts",
+                columns: new[] { "tenant_id", "rule_id", "fired_at" });
         }
 
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
+            migrationBuilder.DropIndex(
+                name: "ix_alerts_tenant_id_rule_id_fired_at",
+                table: "alerts");
+
             migrationBuilder.DropTable(
                 name: "rule_baseline_cursors");
 

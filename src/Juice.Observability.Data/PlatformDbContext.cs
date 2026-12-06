@@ -438,6 +438,8 @@ namespace Juice.Observability.Data
                     .HasDatabaseName("ux_alerts_open_dedup_key");
                 e.HasIndex(x => new { x.TenantId, x.State });
                 e.HasIndex(x => new { x.TenantId, x.DedupKey, x.ResolvedAt });
+                // A rule's recent alerts (its false-positive rate).
+                e.HasIndex(x => new { x.TenantId, x.RuleId, x.FiredAt });
                 e.HasOne<Rule>().WithMany().HasForeignKey(x => x.RuleId).OnDelete(DeleteBehavior.Restrict);
             });
 

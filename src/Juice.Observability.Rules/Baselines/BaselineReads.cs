@@ -34,7 +34,7 @@ namespace Juice.Observability.Rules
             var bands = new List<BaselineBand>();
             foreach (var (rule, definition, settings) in await RulesAsync(tenantId, ruleKey, ct))
             {
-                var rows = (await LearnedAsync(tenantId, rule.Id, definition, subjectKey, ct)).ToDictionary(r => r.Bucket);
+                var rows = await Learned(tenantId, rule.Id, definition, subjectKey).ToDictionaryAsync(r => r.Bucket, ct);
                 if (rows.Count == 0) continue;
                 var defaults = BaselineSettings.DefaultsOf(definition.Template)!;
                 var learnedDays = rows.Values.Max(r => r.LearnedDays);
@@ -58,10 +58,18 @@ namespace Juice.Observability.Rules
         {
             var definition = RuleDefinition.FromJson(rule.Definition);
             if (!BaselineSettings.Names(definition) || BaselineSettings.Read(definition).Settings is not { } settings) return null;
-            var subjects = (await LearnedAsync(tenantId, rule.Id, definition, null, ct)).GroupBy(r => r.SubjectKey).ToList();
-            return new BaselineSummary(subjects.Count, subjects.Count(s => s.Any(r => Ready(r, settings, now))),
-                subjects.Count == 0 ? 0 : subjects.Min(s => s.First().LearnedDays), settings.MinimumHistory,
-                subjects.Count == 0 ? null : subjects.Max(s => s.Max(r => r.ComputedAt)));
+            // Aggregated in the database: one row per subject, never every bucket (a weekly rule holds 168 per subject). Ready as Ready() has it.
+            var fresh = now - 3 * options.Value.Interval;
+            var readyAt = BaselineMath.ReadyAt(settings.Weekly);
+            var subjects = await Learned(tenantId, rule.Id, definition, null).GroupBy(r => r.SubjectKey)
+                .Select(g => new
+                {
+                    Ready = g.Any(r => r.ComputedAt >= fresh && r.LearnedDays >= settings.MinimumHistory && r.Count >= readyAt),
+                    LearnedDays = g.Min(r => r.LearnedDays),
+                    ComputedAt = g.Max(r => r.ComputedAt),
+                }).ToListAsync(ct);
+            return new BaselineSummary(subjects.Count, subjects.Count(s => s.Ready), subjects.Count == 0 ? 0 : subjects.Min(s => s.LearnedDays),
+                settings.MinimumHistory, subjects.Count == 0 ? null : subjects.Max(s => s.ComputedAt));
         }
 
         private bool Ready(RuleBaseline row, BaselineSettings settings, DateTimeOffset now)
@@ -86,13 +94,13 @@ namespace Juice.Observability.Rules
         }
 
         /// <summary>The rule's learned rows (of one subject, or all), when they rest on its current definition.</summary>
-        private async Task<List<RuleBaseline>> LearnedAsync(Guid tenantId, Guid ruleId, RuleDefinition definition, string? subjectKey, CancellationToken ct)
+        private IQueryable<RuleBaseline> Learned(Guid tenantId, Guid ruleId, RuleDefinition definition, string? subjectKey)
         {
             var hash = BaselineSettings.SourceHash(definition);
-            return await (from b in db.RuleBaselines.AsNoTracking()
-                          join c in db.RuleBaselineCursors on new { b.TenantId, b.RuleId } equals new { c.TenantId, c.RuleId }
-                          where b.TenantId == tenantId && b.RuleId == ruleId && c.SourceHash == hash && (subjectKey == null || b.SubjectKey == subjectKey)
-                          select b).ToListAsync(ct);
+            return from b in db.RuleBaselines.AsNoTracking()
+                   join c in db.RuleBaselineCursors on new { b.TenantId, b.RuleId } equals new { c.TenantId, c.RuleId }
+                   where b.TenantId == tenantId && b.RuleId == ruleId && c.SourceHash == hash && (subjectKey == null || b.SubjectKey == subjectKey)
+                   select b;
         }
     }
 }
