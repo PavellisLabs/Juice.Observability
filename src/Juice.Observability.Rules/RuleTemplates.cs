@@ -34,7 +34,8 @@ namespace Juice.Observability.Rules
         /// The templates and threshold providers this host knows: the core's, whose queries are in this class, and the modules' (core 2.0 M2).
         /// </summary>
         public RuleTemplateRegistry Registry => LazyInitializer.EnsureInitialized(ref _registry, () =>
-            new RuleTemplateRegistry(BuiltInTemplates.Create(this), moduleTemplates, thresholdProviders, contributions, alertSources))!;
+            new RuleTemplateRegistry(BuiltInTemplates.Create(this), moduleTemplates, thresholdProviders, contributions, alertSources,
+                scopes is null ? null : new BaselineThresholdProvider(scopes)))!;
 
         private const string Svc = "{svc:String}", Ns = "{ns:String}", EnvParam = "{env:String}", HostParam = "{host:String}";
 
