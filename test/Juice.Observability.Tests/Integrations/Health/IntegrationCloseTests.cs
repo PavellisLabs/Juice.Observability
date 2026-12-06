@@ -8,7 +8,6 @@ using Juice.Observability.Extensibility;
 using Juice.Observability.Tests.Integrations.Sample;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 using Npgsql;
 
 namespace Juice.Observability.Tests.Integrations.Health
@@ -133,12 +132,14 @@ namespace Juice.Observability.Tests.Integrations.Health
         [Fact]
         public async Task Repeated_pass_times_its_own_work_and_a_failing_one_is_a_failure()
         {
-            var logs = new LogCapture();
-            await using var host = await IntegrationHealthHost.StartAsync(Poll("00:00:00.3"), logs: logs);
+            await using var host = await IntegrationHealthHost.StartAsync(Poll("00:00:00.3"));
             var id = await host.AddAsync();
             host.Control.CollectDelay = TimeSpan.FromSeconds(60);
             var durations = new List<double>();
             var failures = 0;
+            // The meter is the process's, and other tests' integrations workers (a failing repetition in IntegrationRunTests) record under the same tags:
+            // only what this test's pass records counts. The flag flows into the pass started below and into no other test's.
+            var mine = new AsyncLocal<bool> { Value = true };
             using var listener = new MeterListener
             {
                 InstrumentPublished = (instrument, l) =>
@@ -146,8 +147,9 @@ namespace Juice.Observability.Tests.Integrations.Health
                     if (instrument.Name is "juice.observability.worker.pass.duration" or "juice.observability.worker.passes") l.EnableMeasurementEvents(instrument);
                 },
             };
-            static bool Mine(ReadOnlySpan<KeyValuePair<string, object?>> tags)
+            bool Mine(ReadOnlySpan<KeyValuePair<string, object?>> tags)
             {
+                if (!mine.Value) return false;
                 foreach (var t in tags) if (t.Key == "worker" && (string?)t.Value == "integrations") return true;
                 return false;
             }
@@ -182,16 +184,13 @@ namespace Juice.Observability.Tests.Integrations.Health
             {
                 await db.Database.ExecuteSqlRawAsync("ALTER TABLE integrations.integration_instances RENAME TO integration_instances_away", Ct);
             }
-            // The 0.3 s poll can fail more than one repetition inside the rename window, so count the failed repetitions (each logs an error).
-            // The pass itself ends (Idle) and is not counted as a failure, so the failures are exactly those repetitions.
+            // The repetition that fails is the one failure: it ends the pass, which ends Idle and is not counted again.
             await pass.WaitAsync(TimeSpan.FromSeconds(10), Ct);
             await using (var db = host.Platform())
             {
                 await db.Database.ExecuteSqlRawAsync("ALTER TABLE integrations.integration_instances_away RENAME TO integration_instances", Ct);
             }
-            var failedRepetitions = logs.At(LogLevel.Error).Count(e => e.Message.StartsWith("A repeated pass of the integrations worker failed"));
-            Assert.True(failedRepetitions >= 1);
-            Assert.Equal(failedRepetitions, Volatile.Read(ref failures));
+            Assert.Equal(1, Volatile.Read(ref failures));
             await host.State.WhenRunsDoneAsync().WaitAsync(TimeSpan.FromSeconds(10), Ct);
             Assert.False(host.State.HasRuns);
         }
