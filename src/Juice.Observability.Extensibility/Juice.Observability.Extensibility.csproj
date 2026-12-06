@@ -6,6 +6,12 @@
     <Description>Module contract for Pavellis Observability: module info, services and endpoints builders, mutation audit, paging and the Console manifest.</Description>
   </PropertyGroup>
 
+  <!-- Additive within 2.x: packing fails on any public API break against the 2.0 package. 2.0.0 is not on nuget.org yet (only 2.0.0-rc.3): move the baseline to 2.0.0 once it is. -->
+  <PropertyGroup>
+    <EnablePackageValidation>true</EnablePackageValidation>
+    <PackageValidationBaselineVersion>2.0.0-rc.3</PackageValidationBaselineVersion>
+  </PropertyGroup>
+
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>

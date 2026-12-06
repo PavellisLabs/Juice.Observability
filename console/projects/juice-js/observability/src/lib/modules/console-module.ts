@@ -44,6 +44,11 @@ export interface ConsoleSlot {
   readonly component: () => Promise<Type<unknown>>;
   /** Where on the page it shows. Alert pages know 'related' (right after "Around this alert"); an absent or unknown value means the end of the page. Optional: an older module has none. */
   readonly placement?: string;
+  /**
+   * A capability key (`/modules`, core 2.1). The slot is created only while that capability is enabled: when it is also available the component shows, when it
+   * is degraded or unavailable one quiet line does, and when it is off or the server doesn't report it, nothing (no request of the component is made). Optional: an older module has none.
+   */
+  readonly capability?: string;
 }
 
 /** The slot kinds a page hosts. */
