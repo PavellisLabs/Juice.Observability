@@ -164,7 +164,7 @@ namespace Juice.Observability.Rules
             // Above, the threshold is max(centre + k·spread, floor): equal to the floor, the floor decided it.
             var floor = f.Rule.FiresAbove && f.Num("floor") is { } at && f.Num("threshold") == at ? $" It fires only above {f.Show(at)}, the rule's floor." : "";
             return $"{noun} is {now}. Normal{when} is {normal}, learned over {Count(days)} day{(days == 1 ? "" : "s")}. That is "
-                + $"{(spreads > 10 ? Count(Math.Round(spreads)) : Math.Round(spreads, 1).ToString("0.#", Invariant))} spreads {(value >= centre ? "above" : "below")} normal; "
+                + $"{(spreads >= 1e15 ? Significant(spreads) : Math.Round(spreads, spreads > 10 ? 0 : 1).ToString("0.#", Invariant))} spreads {(value >= centre ? "above" : "below")} normal; "
                 + $"the rule fires at {Count(k)}.{floor}";
         }
 
