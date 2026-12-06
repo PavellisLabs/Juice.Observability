@@ -54,7 +54,7 @@ echo "scale step ×$MULTIPLIER: ${WARMUP} s warm-up, then ${SECONDS_RUN} s measu
 echo "time,metric,value" > "$out/collector-before.csv"; collector "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$out/collector-before.csv"
 # Its restarts so far: compose starts a crashed platform-api again, so a crash during the step shows as a restart, not as an exit.
 restarts_before=$(docker inspect "$SCALE_PROJECT-platform-api-1" --format '{{.RestartCount}}' 2>/dev/null || echo 0)
-node scale/generate.mjs --multiplier "$LOAD" --duration $((WARMUP + SECONDS_RUN + BREACH_MAX)) --out "$out" --stop-file "$out/stop" > "$out/generator.log" 2>&1 &
+node scale/generate.mjs --multiplier "$LOAD" --duration $((WARMUP + SECONDS_RUN + BREACH_MAX)) --out "$out" --stop-file "$out/stop" --endpoint "$OTLP_URL" > "$out/generator.log" 2>&1 &
 gen=$!
 sleep "$WARMUP" & wait $!   # in the background, so a TERM stops the step at once (the trap waits for a foreground command)
 start_epoch=$(date +%s); end_epoch=$((start_epoch + SECONDS_RUN))
@@ -78,13 +78,13 @@ breach=$!
 # Ingestion freshness: every 10 s one log record through the main Collector, timed until ClickHouse answers for it (over HTTP: a
 # docker exec per poll would add a second of its own). 60 s without it counts as 60 s.
 echo "time,ms" > "$out/freshness.csv"
-chq() { curl -s -m 5 --user "admin:$CLICKHOUSE_ADMIN_PASSWORD" --data-binary "$1" http://localhost:8123/; }
+chq() { curl -s -m 5 --user "admin:$CLICKHOUSE_ADMIN_PASSWORD" --data-binary "$1" "$CLICKHOUSE_URL/"; }
 probe() {
   local id=$1 now sent deadline
   now=$(date +%s)000000000; sent=$(date +%s%3N); deadline=$((sent + 60000))
   curl -s -m 10 -o /dev/null --ssl-no-revoke --cacert secrets/tls/ca.crt -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
     -d '{"resourceLogs":[{"resource":{"attributes":[{"key":"service.name","value":{"stringValue":"probe-'$run'"}}]},"scopeLogs":[{"logRecords":[{"timeUnixNano":"'$now'","body":{"stringValue":"'$id'"}}]}]}]}' \
-    https://localhost:4318/v1/logs
+    "$OTLP_URL/v1/logs"
   while (( $(date +%s%3N) < deadline )); do
     [[ "$(chq "SELECT count() FROM otel.otel_logs WHERE ServiceName = 'probe-$run' AND Body = '$id' AND Timestamp > now() - INTERVAL 10 MINUTE")" == 1 ]] \
       && { echo $(( $(date +%s%3N) - sent )); return; }
