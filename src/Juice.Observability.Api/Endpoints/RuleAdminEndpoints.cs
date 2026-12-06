@@ -258,12 +258,10 @@ namespace Juice.Observability.Api.Endpoints
         {
             var definition = request.Definition;
             // The TransactionBehavior begins its transaction only after the handler, and then saves and commits in this one: the cap's lock and the row
-            // lock last until the commit. The cap lock first, as every baseline save takes it before any rule row.
+            // lock last until the commit. The cap lock first, as every baseline save takes it before any rule row; the cap is counted only after the
+            // owner and If-Match checks, so a stale change gets 412, not 409.
             if (db.Database.CurrentTransaction is null) await db.Database.BeginTransactionAsync(cancellationToken);
-            if (await BaselineCap.RefusalAsync(db, request.PlatformTenantId, definition, baselines.Value.MaxRules, cancellationToken) is { } refusal)
-            {
-                return new(null, ManagedBy.Api, refusal);
-            }
+            if (definition.Enabled && BaselineSettings.Names(definition)) await BaselineCap.LockAsync(db, request.PlatformTenantId, cancellationToken);
             var id = (await db.Database.SqlQuery<Guid>($"SELECT id AS \"Value\" FROM rules WHERE tenant_id = {request.PlatformTenantId} AND id = {request.RuleId} FOR UPDATE")
                 .ToListAsync(cancellationToken)).Single();
             var rule = (await db.Rules.FindAsync([id], cancellationToken))!;
@@ -276,6 +274,10 @@ namespace Juice.Observability.Api.Endpoints
             if (definition.Hash() == rule.DefinitionHash)
             {
                 return new(RuleAdminEndpoints.ToDto(rule), rule.ManagedBy);
+            }
+            if (await BaselineCap.RefusalAsync(db, request.PlatformTenantId, definition, baselines.Value.MaxRules, cancellationToken) is { } refusal)
+            {
+                return new(null, ManagedBy.Api, refusal);
             }
             var now = clock.GetUtcNow();
             var closed = 0;

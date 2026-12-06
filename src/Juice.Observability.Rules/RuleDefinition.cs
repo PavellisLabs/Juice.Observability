@@ -75,6 +75,10 @@ namespace Juice.Observability.Rules
         [JsonIgnore]
         public double Recovery => RecoveryThreshold ?? Threshold;
 
+        /// <summary>A provider other than <c>fixed</c> supplies the numbers: <see cref="Threshold"/> and <see cref="RecoveryThreshold"/> are unused, and unchecked.</summary>
+        [JsonIgnore]
+        public bool ProvidesThresholds => ThresholdSource is { } source && source.Provider != FixedThresholdProvider.Key;
+
         [JsonIgnore]
         public bool UsesSamples => Template is RuleTemplate.ErrorRate or RuleTemplate.LatencyP95 or RuleTemplate.DeliveryFailureRate
             || Template == RuleTemplate.MetricThreshold
@@ -106,7 +110,7 @@ namespace Juice.Observability.Rules
             if (RecoveryDuration < TimeSpan.Zero || RecoveryDuration > TimeSpan.FromDays(1)) yield return $"{at}: RecoveryDuration must be 0 to 24 h";
             if (Cooldown < TimeSpan.Zero || Cooldown > TimeSpan.FromDays(1)) yield return $"{at}: Cooldown must be 0 to 24 h";
             if (MinimumSamples is < 1 or > 1_000_000) yield return $"{at}: MinimumSamples must be 1 to 1,000,000";
-            if (FiresAbove && Recovery > Threshold) yield return $"{at}: RecoveryThreshold must not be above Threshold";
+            if (!ProvidesThresholds && FiresAbove && Recovery > Threshold) yield return $"{at}: RecoveryThreshold must not be above Threshold";
             if (IsHostRule && (Service.Length > 0|| Environment.Length > 0)) yield return $"{at}: host rules take Host, not Service or Environment";
             if (!IsHostRule && Host.Length > 0) yield return $"{at}: only host rules take Host";
             if (Service.Length > 256 || Host.Length > 256 || Environment.Length > 256) yield return $"{at}: scope values are at most 256 characters";
