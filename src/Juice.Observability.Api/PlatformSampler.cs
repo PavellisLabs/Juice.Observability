@@ -332,14 +332,8 @@ namespace Juice.Observability.Api
                 await using var connection = new ClickHouseConnection(clickHouse.Value.MonitorConnectionString);
                 await connection.OpenAsync(cancellationToken);
 
-                // CPU: ClickHouse's own threads' CPU time (a cumulative profile event), over the wall time since the previous sample.
-                var micros = Convert.ToInt64(await ScalarAsync(connection, "SELECT value FROM system.events WHERE event = 'OSCPUVirtualTimeMicroseconds'", cancellationToken) ?? 0L);
-                var now = Stopwatch.GetTimestamp();
-                double? cores = _cpu is { } previous && micros >= previous.Micros
-                    ? (micros - previous.Micros) / Math.Max(1, Stopwatch.GetElapsedTime(previous.At, now).TotalMicroseconds)
-                    : null;
-                _cpu = (micros, now);
-
+                var cores = CpuSince(Convert.ToInt64(await ScalarAsync(connection,
+                    "SELECT value FROM system.events WHERE event = 'OSCPUVirtualTimeMicroseconds'", cancellationToken) ?? 0L), Stopwatch.GetTimestamp());
                 var memory = Convert.ToDouble(await ScalarAsync(connection, "SELECT value FROM system.asynchronous_metrics WHERE metric = 'MemoryResident'", cancellationToken) ?? 0d);
 
                 var running = new Dictionary<string, long>(StringComparer.Ordinal);
@@ -452,10 +446,24 @@ namespace Juice.Observability.Api
             catch (Exception ex) when (ex is not OperationCanceledException || !StoppingNow(cancellationToken))
             {
                 logger.LogWarning(ex, "ClickHouse didn't answer the platform sample");
-                _cpu = null;
                 _callers = null;   // read afresh once it answers, never the minute before it went down
                 return new ClickHouseSample(false, null, 0, new Dictionary<string, long>(), [], [], []);
             }
+        }
+
+        /// <summary>
+        /// ClickHouse's CPU in cores: its threads' CPU time (<paramref name="micros"/>, a cumulative profile event) over the wall time since the
+        /// previous reading; null for the first, or when the counter went down (ClickHouse restarted). Exposed for tests.
+        /// </summary>
+        // The previous reading is kept when a sample fails: the next rate spans the gap. Dropping it left no rate whenever ClickHouse failed
+        // every other sample (#235).
+        internal double? CpuSince(long micros, long at)
+        {
+            double? cores = _cpu is { } previous && micros >= previous.Micros
+                ? (micros - previous.Micros) / Math.Max(1, Stopwatch.GetElapsedTime(previous.At, at).TotalMicroseconds)
+                : null;
+            _cpu = (micros, at);
+            return cores;
         }
 
         private static string User(string user) => KnownUsers.Contains(user) ? user : "other";
