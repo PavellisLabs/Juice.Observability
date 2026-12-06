@@ -1,7 +1,7 @@
 import { LinkPipe } from '../core/options';
 import { JuiceOption, JuiceSelect, JuiceField, JuiceButton, JuiceProgress, JuiceTable } from '@juice-js/ui';
 import { JuiceGrid } from '@juice-js/layout';
-import { ChangeDetectionStrategy, Component, computed, inject, input, linkedSignal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, input, linkedSignal, signal } from '@angular/core';
 import { apiResource } from './resource';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -41,15 +41,34 @@ function bareStatusText(status: number | undefined): string {
 }
 
 /**
+ * A telemetry read in flight: the bar, and after 5 s a status line, so a slow or unreachable store isn't a silent bar for the
+ * query's whole time limit (#211). Nothing is said before then, so a quick read doesn't flash text.
+ */
+@Component({
+  selector: 'jc-loading',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [JuiceProgress],
+  template: `<juice-progress class="jc-loading-bar" label="Loading" />
+    <p class="jc-muted jc-small jc-loading-status" role="status" data-testid="loading-status">@if (slow()) { Still working: the telemetry store is slow to answer. }</p>`,
+})
+export class Loading {
+  protected readonly slow = signal(false);
+  constructor() {
+    const timer = setTimeout(() => this.slow.set(true), 5000);
+    inject(DestroyRef).onDestroy(() => clearTimeout(timer));
+  }
+}
+
+/**
  * Traces matching a query in the current context, newest first (Console requirements §5): enough per row to pick a
  * useful one, and one click to its waterfall.
  */
 @Component({
   selector: 'jc-trace-table',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PluralPipe, JuiceButton, JuiceTable, LinkPipe, RouterLink, TimeText, DurationPipe, JuiceProgress, LoadError],
+  imports: [PluralPipe, JuiceButton, JuiceTable, LinkPipe, RouterLink, TimeText, DurationPipe, LoadError, Loading],
   template: `
-    @if (traces.first.isLoading()) { <juice-progress class="jc-loading-bar" label="Loading" /> }
+    @if (traces.first.isLoading()) { <jc-loading /> }
     @if (traces.first.error()) { <jc-load-error what="traces" [detail]="error()" (retry)="traces.first.reload()" /> }
     @if (traces.first.hasValue()) {
       @if (rows().length === 0) { <p class="jc-muted">No traces match in this window.</p> }
@@ -107,9 +126,9 @@ export class TraceTable {
 @Component({
   selector: 'jc-log-table',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PluralPipe, JuiceButton, JuiceTable, LinkPipe, RouterLink, TimeText, JuiceProgress, LoadError, LogBody],
+  imports: [PluralPipe, JuiceButton, JuiceTable, LinkPipe, RouterLink, TimeText, LoadError, LogBody, Loading],
   template: `
-    @if (logs.first.isLoading()) { <juice-progress class="jc-loading-bar" label="Loading" /> }
+    @if (logs.first.isLoading()) { <jc-loading /> }
     @if (logs.first.error()) { <jc-load-error what="logs" [detail]="error()" (retry)="logs.first.reload()" /> }
     @if (logs.first.hasValue()) {
       @if (rows().length === 0) { <p class="jc-muted">No log records match in this window.</p> }
@@ -169,9 +188,9 @@ export class LogTable {
 @Component({
   selector: 'jc-metric-explorer',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [JuiceOption, JuiceSelect, JuiceField, FormsModule, JuiceProgress, Chart, LoadError],
+  imports: [JuiceOption, JuiceSelect, JuiceField, FormsModule, Chart, LoadError, Loading],
   template: `
-    @if (metrics.isLoading()) { <juice-progress class="jc-loading-bar" label="Loading" /> }
+    @if (metrics.isLoading()) { <jc-loading /> }
     @if (metrics.error()) { <jc-load-error what="metrics" [detail]="metricsError()" (retry)="metrics.reload()" /> }
     @if (metrics.hasValue()) {
       @if (names().length === 0) { <p class="jc-muted">No metrics reported in this window.</p> }
@@ -265,9 +284,9 @@ export class InstanceMetric {
 @Component({
   selector: 'jc-service-stats',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [JuiceGrid, Chart, JuiceProgress],
+  imports: [JuiceGrid, Chart, Loading],
   template: `
-    @if (stats.isLoading()) { <juice-progress class="jc-loading-bar" label="Loading" /> }
+    @if (stats.isLoading()) { <jc-loading /> }
     @if (!stats.error()) {
       <!-- loading, the frames keep the charts' height: the content below doesn't move when the figures arrive -->
       <juice-grid min="18.75rem">
