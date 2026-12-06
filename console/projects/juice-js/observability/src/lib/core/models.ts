@@ -53,6 +53,8 @@ export interface Alert {
   id: string; rule: string; subjectKey: string; subjectType: string; subjectId: string | null; environment: string | null;
   severity: string; state: string; breachStartedAt: string | null; firedAt: string | null; resolvedAt: string | null;
   lastEvaluatedAt: string; lastValue: number | null; noData: boolean; acknowledgedAt: string | null; acknowledgedBy: string | null;
+  /** An open alert whose notifications a silence holds: when that hold ends (the list only). Absent from an older API. */
+  heldUntil?: string | null;
 }
 export interface AlertTransition { from: string | null; to: string; at: string; value: number | null; reason: string; }
 export interface AlertDetail {

@@ -595,3 +595,17 @@ describe('focus returns to the row that opened the editor (#166)', () => {
     f.nativeElement.remove();
   });
 });
+
+describe('#163: silence a rule from its row', () => {
+  it('an operator\'s "Silence…" opens the silence form with the rule filled in; a viewer\'s is disabled with the reason', async () => {
+    setup({ ...base, rules: () => page([metricRule]) }, { admin: false, operate: true });
+    const f = TestBed.createComponent(RulesPage);
+    await flush(f);
+    expect(id(f, 'rule-silence-m1')!.getAttribute('href')).toContain('/silences?rule=m1');
+    setup({ ...base, rules: () => page([metricRule]) }, { admin: false, operate: false });
+    const v = TestBed.createComponent(RulesPage);
+    await flush(v);
+    expect((id(v, 'rule-silence-m1') as HTMLButtonElement).disabled).toBe(true);
+    expect(id(v, 'rule-silence-m1')!.getAttribute('aria-describedby')).toBe('rule-silence-needs');
+  });
+});
