@@ -440,6 +440,11 @@ Teams, and agents. Both keep every row of the platform database.
 read [Upgrading and rolling back](#upgrading-and-rolling-back). The API applies its migrations on start (`Database:Migrate`), and a database that belongs to another
 tenant is refused.
 
+**Before the modules, carry two settings over.** 1.x's compose file gave the core `Slos__File` (with `slos.json` mounted at `/config/slos.json`) and
+`Capacity__CalibrationFile`; 2.0's does not, because the slos and capacity modules read them now. Put both in the settings and mounts of the host that runs the
+modules. Without `Slos:File` the slos module **retires every SLO** the file no longer lists, which is all of them (the rows and their history stay, marked
+retired); `Capacity:CalibrationFile` is where the capacity module reads its calibration.
+
 ### With the modules
 
 Run a **distribution image** from the edition you license, or your own host that adds the modules' packages (`builder.AddObservabilityModule<T>()`,
