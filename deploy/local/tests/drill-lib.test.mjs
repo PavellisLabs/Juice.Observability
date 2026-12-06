@@ -121,6 +121,22 @@ test('The_moves_table_changes_are_allowed_only_with_the_move', () => {
   assert.equal(r.code, 0, r.lines.join('|'));
   assert.deepEqual(r.lines.map(l => l.split('\t').slice(0, 3).join(' ')), ['OK ALLOWED public.platform_tenants']);
 });
+// ── the start: FROM=api-2.* takes the 2.0 list ──
+test('A_2_0_start_allows_only_the_workers_changes', () => {
+  const drill = readFileSync(join(here, 'upgrade-drill.sh'), 'utf8');
+  const pick = drill.match(/^case \$from in .*esac$/m);
+  assert.ok(pick, 'the drill picks the allow file by FROM');
+  const list = from => bash(`here=H; from=${from}; ${pick[0]}; echo "$changes_file"`).stdout.trim();
+  assert.equal(list('api-2.0.0'), 'H/tests/upgrade-changed-tables-2.0.txt');
+  assert.equal(list('api-1.3.1'), 'H/tests/upgrade-changed-tables.txt');
+  // 2.0 to 2.1 provisions no rules: a changed rules table, allowed from 1.x, fails from 2.0; a worker's table and a new table pass.
+  const before = tsv([['public.rules', '6', 'r'], ['public.alerts', '3', 'a']]);
+  const after = tsv([['public.rules', '6', 'r2'], ['public.alerts', '3', 'a2'], ['public.assessments', '0', 'n']]);
+  const r = diff(before, after, readFileSync(join(here, 'upgrade-changed-tables-2.0.txt'), 'utf8'));
+  assert.equal(r.code, 1);
+  assert.deepEqual(r.lines.map(l => l.split('\t').slice(0, 3).join(' ')),
+    ['FAIL CHANGED public.rules', 'OK ALLOWED public.alerts', 'OK NEW public.assessments']);
+});
 test('Old_reads_one_verdict_per_read_against_the_rows_before', async () => {
   const { createServer } = await import('node:http');
   const { spawn } = await import('node:child_process');

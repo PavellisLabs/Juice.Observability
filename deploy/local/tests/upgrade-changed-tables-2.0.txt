@@ -1,0 +1,16 @@
+# The platform tables whose rows may differ in an upgrade from a 2.0 release (FROM=api-2.*), taken with the API stopped (tests/upgrade-drill.sh).
+# The format and rules are those of upgrade-changed-tables.txt (the 1.x start). 2.1's migrations (Phase3aAssessments; RuleBaselines with 2a)
+# only add tables and an index, and the drill reports added tables as NEW. So only the workers' own passes, between the start and the stop,
+# may change a row. Written from the 1.x list's worker lines, before a run from 2.0: a table that fails on the first run is added with its reason,
+# never a table whose rows moved.
+public.services  discovery's first metrics read since the load (Discovery:MetricsInterval, 5 min) moves last_seen
+public.applications  last_seen moved by that metrics read, as services
+public.service_instances  last_seen moved by that metrics read, as services
+public.service_environments  last_seen moved by that metrics read, as services
+public.resources  that metrics read moves the hosts' last_seen
+public.alerts  the rules worker evaluates as it starts: each pass rewrites last_evaluated_at, last_value and last_samples on the open alerts, and the 5-min window, sliding past the load's end, can open one
+public.alert_transitions  the history of the same alert changes: one transition for each open, resolve and close as the window slides past the load
+public.reconciliation_checkpoints  discovery moves its two watermarks (spans and logs, metrics) on every pass
+public.health_snapshots  the health worker rewrites every snapshot on every pass (30 s): evaluated_at, the evidence window and the newest evidence
+public.health_transitions  the health worker appends a transition for each state change as the load's window ages out
+public.agents  an enrolled agent reconnects to the upgraded platform and the agents module sets its last_seen_at on its heartbeats; its identity, certificate and every other column stay (checked by the drill's seed hook)
