@@ -584,3 +584,14 @@ describe('safety', () => {
     expect((f.nativeElement.querySelector('input[name="filterValues-0"]') as HTMLInputElement).value).toBe(evil);
   });
 });
+
+describe('focus returns to the row that opened the editor (#166)', () => {
+  it('closing the editor opened from a second row\'s View focuses that View, not another row\'s', async () => {
+    const { f } = await open({ rules: () => page([metricRule, configRule]) }, { admin: true, operate: true }, 'rule-view-c1');
+    document.body.appendChild(f.nativeElement);
+    await click(f, 'rule-cancel');
+    await flush(f);
+    expect(document.activeElement?.getAttribute('data-testid')).toBe('rule-view-c1');
+    f.nativeElement.remove();
+  });
+});
