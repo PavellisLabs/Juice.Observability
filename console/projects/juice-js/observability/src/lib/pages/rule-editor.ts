@@ -515,6 +515,7 @@ export class RuleEditor {
     if (this.isBaseline()) {
       // A baseline rule compares 5-minute values; its settings carry no floor when it is left to the template's default.
       body['window'] = span(300);
+      body['threshold'] = f.threshold ?? 0;   // the band decides; the API still reads a number, and a new rule's field is hidden
       body['thresholdSource'] = { provider: 'baseline', settings: { deviations: f.deviations, seasonality: f.seasonality, history: f.history, minimumHistory: f.minimumHistory,
         ...(f.floor === null ? {} : { floor: f.floor }) } };
     }

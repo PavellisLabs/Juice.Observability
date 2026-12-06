@@ -238,7 +238,7 @@ const alice = await signIn(browser, 'alice', problems, onError('alice'));
     const live = await form(alice).locator('input:not([disabled]):not([type=hidden])').count();
     expect(live === 0, `${live} inputs are enabled on a config rule`);
     expect(await alice.getByTestId('rule-edit-host-cpu').count() === 0, 'a config rule has a Change button');
-    const live2 = await form(alice).locator(`${lib.shell.enabledSelect}, button:not([disabled])`)
+    const live2 = await form(alice).locator(`${lib.shell.enabledSelect}, button:not([disabled]):not([aria-disabled="true"])`)
       .evaluateAll(els => els.map(e => (e.textContent ?? '').trim()).filter(t => !/^(Cancel|Close|Preview last 24 h)$/.test(t)));
     expect(live2.length === 0, `enabled controls on a config rule: ${live2.join(', ')}`);
   });

@@ -634,6 +634,7 @@ describe('baseline rules (2a)', () => {
     await click(f, 'rule-save');
     const body = calls['createRule'][0][0] as Record<string, unknown>;
     expect(body['window']).toBe('00:05:00');
+    expect(body['threshold']).toBe(0);   // the API reads a number; a null one is refused
     expect(body['thresholdSource']).toEqual({ provider: 'baseline', settings: { deviations: 4, seasonality: 'none', history: 21, minimumHistory: 7 } });
   });
 
