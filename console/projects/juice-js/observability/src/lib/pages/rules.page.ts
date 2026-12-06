@@ -39,6 +39,7 @@ const CONDITION_WORDS: Record<string, { threshold: string; recoveryThreshold: st
       <span class="jc-spacer"></span>
       <button juiceButton variant="primary" type="button" data-testid="rule-new" [disabled]="!admin()" [attr.aria-describedby]="admin() ? null : 'rule-new-needs'" (click)="startNew()">New rule</button>
       <jc-needs-role role="admin" id="rule-new-needs" />
+      <jc-needs-role role="operator" id="rule-silence-needs" />
     </jc-context-bar>
     @if (data.isLoading()) { <juice-progress class="jc-loading-bar" label="Loading" /> }
     @if (data.error()) { <jc-load-error what="rules" [detail]="error()" (retry)="data.reload()" /> }
@@ -70,6 +71,9 @@ const CONDITION_WORDS: Record<string, { threshold: string; recoveryThreshold: st
             <td class="jc-row-actions">
               @if (r.managedBy === 'api' && admin()) { <button juiceButton variant="ghost" type="button" [attr.data-testid]="'rule-edit-' + r.key" [disabled]="data.isLoading()" (click)="edit(r)">Change</button> }
               @else { <button juiceButton variant="ghost" type="button" [attr.data-testid]="'rule-view-' + r.key" [disabled]="data.isLoading()" (click)="edit(r)">View</button> }
+              <!-- The silence form, filled in with this rule (#163): no key to remember. -->
+              @if (operate()) { <a juiceButton variant="ghost" [routerLink]="['silences'] | jcLink" [queryParams]="ctx.keep({ rule: r.key })" [attr.data-testid]="'rule-silence-' + r.key">Silence…</a> }
+              @else { <button juiceButton variant="ghost" type="button" disabled [attr.data-testid]="'rule-silence-' + r.key" aria-describedby="rule-silence-needs">Silence…</button> }
               @if (r.managedBy === 'api') {
                 @if (r.enabled) {
                   <jc-confirm label="Disable" [question]="'Stop evaluating ' + r.name + '?'" [testid]="'rule-disable-' + r.key" [busy]="toggling().includes(r.key)"
@@ -98,6 +102,7 @@ export class RulesPage {
   private readonly destroyRef = inject(DestroyRef);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   protected readonly admin = () => this.roles.has('admin');
+  protected readonly operate = () => this.roles.has('operator');
   /** The rules whose enable or disable is in flight: one row's doesn't block another's. */
   protected readonly toggling = signal<readonly string[]>([]);
   protected readonly actionError = signal('');

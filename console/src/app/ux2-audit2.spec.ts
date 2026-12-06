@@ -786,3 +786,13 @@ describe('axe scrollable-region-focusable: a box that scrolls is a tab stop with
     vi.unstubAllGlobals();
   });
 });
+
+describe('#163: a silenced alert is marked in the list', () => {
+  it('an open alert a silence holds shows "Silenced until"; one it doesn\'t hold shows nothing', async () => {
+    setup({ alerts: () => page([alertRow({ heldUntil: '2026-12-07T12:00:00Z' }), alertRow({ id: 'a2' })]) });
+    const f = TestBed.createComponent(AlertsPage);
+    await flush(f);
+    expect(text(q(f, 'alert-held-a1'))).toContain('Silenced until');
+    expect(q(f, 'alert-held-a2')).toBeNull();
+  });
+});

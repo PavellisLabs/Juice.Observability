@@ -6,6 +6,7 @@ using Juice.MediatR;
 using Juice.Observability.Data;
 using Juice.Observability.Health;
 using Juice.Observability.Rules;
+using Juice.Observability.Rules.Notifications;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
@@ -22,7 +23,8 @@ namespace Juice.Observability.Api.Endpoints
 
     public sealed record AlertDto(Guid Id, string Rule, string SubjectKey, string SubjectType, Guid? SubjectId, string? Environment,
         string Severity, string State, DateTimeOffset BreachStartedAt, DateTimeOffset? FiredAt, DateTimeOffset? ResolvedAt,
-        DateTimeOffset LastEvaluatedAt, double? LastValue, bool NoData, DateTimeOffset? AcknowledgedAt, string? AcknowledgedBy);
+        DateTimeOffset LastEvaluatedAt, double? LastValue, bool NoData, DateTimeOffset? AcknowledgedAt, string? AcknowledgedBy,
+        DateTimeOffset? HeldUntil = null);
 
     public sealed record AlertTransitionDto(string? From, string To, DateTimeOffset At, double? Value, string Reason);
 
@@ -116,7 +118,7 @@ namespace Juice.Observability.Api.Endpoints
         /// has no environment, so an environment filter leaves it out.
         /// </summary>
         private static async Task<IResult> ListAlertsAsync(Guid tenantId, string? state, string? rule, string? environment, int? limit, string? cursor,
-            PlatformDbContext db, CancellationToken ct)
+            PlatformDbContext db, TimeProvider clock, CancellationToken ct)
         {
             if (Cursor.Validate(limit, cursor, out var take, out var after) is { } invalid)
             {
@@ -144,7 +146,7 @@ namespace Juice.Observability.Api.Endpoints
             if (after is not null) query = query.Where(a => a.Id < after.After);
             var rows = await query.OrderByDescending(a => a.Id).Take(take + 1).ToListAsync(ct);
             var page = rows.Take(take).ToList();
-            var items = await ToDtosAsync(db, tenantId, page, ct);
+            var items = await HeldAsync(db, tenantId, page, await ToDtosAsync(db, tenantId, page, ct), clock.GetUtcNow(), ct);
             return Results.Ok(new Page<AlertDto>(items, rows.Count > take ? new Cursor("al", page[^1].Id).Encode() : null));
         }
 
@@ -261,6 +263,35 @@ namespace Juice.Observability.Api.Endpoints
                 metadata["via"] = via;
             }
             return metadata;
+        }
+
+        /// <summary>
+        /// Each open alert's HeldUntil: when the last silence holding its notifications now ends (#163), so the list can mark it. The tenant's
+        /// active silences are read once per page and matched with the notification pipeline's own SilenceMatcher.
+        /// </summary>
+        private static async Task<List<AlertDto>> HeldAsync(PlatformDbContext db, Guid tenantId, IReadOnlyList<Alert> alerts, List<AlertDto> dtos, DateTimeOffset now,
+            CancellationToken ct)
+        {
+            if (!alerts.Any(a => a.State != AlertState.Resolved))
+            {
+                return dtos;
+            }
+            var silences = await db.Silences.AsNoTracking()
+                .Where(s => s.TenantId == tenantId && s.CancelledAt == null && s.StartsAt <= now && (s.RepeatWeekly || s.EndsAt > now)).ToListAsync(ct);
+            if (silences.Count == 0)
+            {
+                return dtos;
+            }
+            return [.. dtos.Select((d, i) =>
+            {
+                if (alerts[i].State == AlertState.Resolved)
+                {
+                    return d;
+                }
+                var context = new AlertContext(d.Rule, alerts[i].SubjectKey, alerts[i].Severity);
+                var until = silences.Where(s => SilenceMatcher.Matches(s, context)).Select(s => SilenceMatcher.HoldsUntil(s, now)).Max();
+                return until is null ? d : d with { HeldUntil = until };
+            })];
         }
 
         internal static async Task<List<AlertDto>> ToDtosAsync(PlatformDbContext db, Guid tenantId, IReadOnlyList<Alert> alerts, CancellationToken ct)
