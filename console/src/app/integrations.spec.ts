@@ -287,4 +287,13 @@ describe('focus moves into the new instance form and back (#166)', () => {
     expect(document.activeElement?.getAttribute('data-testid')).toBe('integration-new');
     fixture.nativeElement.remove();
   });
+
+  it('with several plugins, New instance focuses the Plugin choice first', async () => {
+    const { fixture } = await openList([PLUGIN, { ...PLUGIN, key: 'other', displayName: 'Other' }], [], true);
+    document.body.appendChild(fixture.nativeElement);
+    q(fixture, 'integration-new')!.click();
+    await flush(fixture);
+    expect(document.activeElement?.getAttribute('data-testid')).toBe('integration-plugin');
+    fixture.nativeElement.remove();
+  });
 });

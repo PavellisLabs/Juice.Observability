@@ -67,7 +67,7 @@ export function integrationHealthText(i: IntegrationInstanceDto): string {
         </label>
       }
       @for (p of [plugin]; track p.key) {
-        <jc-integration-form [plugin]="p" (saved)="created($event)" (cancelled)="stopCreating()" (reload)="creating.set(false)" />
+        <jc-integration-form [plugin]="p" (saved)="created($event)" (cancelled)="stopCreating()" (reload)="stopCreating()" />
       }
     }
 
@@ -105,12 +105,12 @@ export class IntegrationsPage {
   protected readonly creating = signal(false);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly injector = inject(Injector);
-  /** Opens the form with focus on its first field, so a keyboard user doesn't start again from the top. */
+  /** Opens the form with focus on its first field (the Plugin choice when there are several), so a keyboard user doesn't start again from the top. */
   protected startCreating() {
     this.creating.set(true);
-    this.focusOn('jc-integration-form :is(input, select, textarea, [role="combobox"]):not([disabled])');
+    this.focusOn(this.plugins().length > 1 ? '[data-testid="integration-plugin"]' : 'jc-integration-form :is(input, select, textarea, [role="combobox"]):not([disabled])');
   }
-  /** Closes the form and hands focus back to the button that opened it. */
+  /** Closes the form (cancelled, or a reload asked for) and hands focus back to the button that opened it. A saved one opens its page instead. */
   protected stopCreating() {
     this.creating.set(false);
     this.focusOn('[data-testid="integration-new"]');
