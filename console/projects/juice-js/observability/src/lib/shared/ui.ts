@@ -9,12 +9,12 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { catchError, map, of, tap } from 'rxjs';
-import type { ECharts, EChartsOption } from 'echarts';
+import type { ECharts, EChartsOption, SeriesOption } from 'echarts';
 import { ApiService } from '../core/api.service';
 import { ContextService, RANGES } from '../core/context.service';
-import { HealthState } from '../core/models';
+import { BaselineBand, HealthState } from '../core/models';
 import { formatTime, isIsoTimestamp } from './format';
-import { JuiceChartFrame, chartTheme } from '@juice-js/ui';
+import { JuiceBadge, JuiceButton, JuiceChartFrame, JuiceTable, JuiceTableScroll, chartTheme } from '@juice-js/ui';
 import { ThemeService } from '@juice-js/ui/theme';
 
 /** A health state, with "no data" for a missing one (Console requirements §10: missing data is not zero). */
@@ -141,6 +141,14 @@ export function consoleFont(el: Element): string {
 }
 
 export interface ChartSeries { name: string; points: { at: string; value: number | null }[]; unit?: string; }
+/** A change on a chart's time axis: its glyph names the kind (with the label beside it, never the shape alone). */
+export interface ChartMarker { at: string; kind: string; label: string; }
+
+/** One glyph per change kind (phase-2a-console-design §5): a second cue beside the label, never the only one. */
+export const MARKER_GLYPHS: Record<string, string> = {
+  Deployment: '◆', Version: '◆', Configuration: '●', Migration: '■', FeatureFlag: '▲', Infrastructure: '✚', DependencyUpgrade: '⬡',
+};
+export const markerGlyph = (kind: string) => MARKER_GLYPHS[kind] ?? '○';
 
 /**
  * The API returns no point for a bucket without data; give each missing bucket a null so the chart shows a gap
@@ -164,8 +172,29 @@ export function withGaps(points: { at: string; value: number | null }[], from: s
   selector: 'jc-chart',
   host: { '[attr.title]': 'null' },   // see PageHeader: the title is drawn by the component, not a native tooltip
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [JuiceChartFrame],
-  template: `<juice-chart-frame [label]="title()" [state]="state()" [summary]="summary()"><div #host class="jc-chart"></div></juice-chart-frame>`,
+  imports: [JuiceChartFrame, JuiceBadge, JuiceButton, JuiceTable, JuiceTableScroll],
+  template: `
+    <juice-chart-frame [label]="title()" [state]="state()" [summary]="summary()">
+      @if (bandNote(); as note) { <juice-badge juiceChartMeta tone="neutral" data-testid="chart-band-state">{{ note }}</juice-badge> }
+      @if (band() || markers().length) {
+        <button juiceButton juiceChartActions variant="ghost" size="sm" [attr.aria-expanded]="table()" (click)="table.set(!table())" data-testid="chart-table-toggle">
+          {{ table() ? 'Hide table' : 'Show as table' }}</button>
+      }
+      <div #host class="jc-chart"></div>
+    </juice-chart-frame>
+    @if (table()) {
+      <juice-table-scroll [label]="title() + ', as a table'" class="jc-chart-table">
+        <table juiceTable data-testid="chart-table">
+          <thead><tr><th>Time</th><th juiceNum>{{ series()[0]?.name ?? 'Value' }}</th>@if (band()) { <th juiceNum>Normal range</th> }<th>Change</th></tr></thead>
+          <tbody>
+            @for (r of rows(); track r.at) {
+              <tr><td>{{ r.time }}</td><td juiceNum>{{ r.value }}</td>@if (band()) { <td juiceNum>{{ r.normal }}</td> }<td>{{ r.change }}</td></tr>
+            }
+          </tbody>
+        </table>
+      </juice-table-scroll>
+    }
+  `,
 })
 export class Chart implements OnDestroy {
   readonly title = input('');
@@ -173,15 +202,51 @@ export class Chart implements OnDestroy {
   readonly format = input<(v: number) => string>(v => String(Math.round(v * 100) / 100));
   /** Moments to mark with a vertical line. */
   readonly marks = input<string[]>([]);
+  /** The normal range a baseline rule learned for this signal (W-53): drawn under the first series. */
+  readonly band = input<BaselineBand | null>(null);
+  /** Changes in the window, each a labelled line; ones too close to tell apart on the axis merge into a count. */
+  readonly markers = input<ChartMarker[]>([]);
+  protected readonly table = signal(false);
   /** The figures are on their way: the frame keeps its height. */
   readonly loading = input(false);
   private readonly host = viewChild.required<ElementRef<HTMLDivElement>>('host');
   protected readonly state = computed(() => this.loading() ? 'loading' : this.series().every(s => s.points.every(p => p.value === null)) ? 'empty' : 'ready');
-  /** Each line's latest value, for screen readers. */
-  protected readonly summary = computed(() => this.series().map(s => {
-    const last = [...s.points].reverse().find(p => p.value !== null);
-    return last ? `${s.name}: ${this.format()(last.value!)} at the end of the window` : '';
-  }).filter(Boolean).join('; '));
+  /** Each line's latest value, for screen readers, with the normal range and the changes when there are any. */
+  protected readonly summary = computed(() => {
+    const format = this.format();
+    const lines = this.series().map(s => {
+      const last = [...s.points].reverse().find(p => p.value !== null);
+      return last ? `${s.name}: ${format(last.value!)} at the end of the window` : '';
+    });
+    const first = this.series()[0];
+    const last = first ? [...first.points].reverse().find(p => p.value !== null) : undefined;
+    const normal = last ? this.normalAt(last.at) : null;
+    if (last && normal) {
+      const side = last.value! > normal.upper ? 'above the normal range' : last.value! < normal.lower ? 'below the normal range' : 'within the normal range';
+      lines.push(`normal ${format(normal.lower)} to ${format(normal.upper)}, ${side}`);
+    }
+    if (this.markers().length) lines.push(`${this.markers().length} change${this.markers().length === 1 ? '' : 's'} in this window`);
+    return lines.filter(Boolean).join('; ');
+  });
+  /** The band's state, when it isn't a drawn range. */
+  protected readonly bandNote = computed(() => {
+    const band = this.band();
+    if (!band || band.state === 'Ready') return '';
+    return band.state === 'Learning' ? `Learning · ${band.learnedDays} of ${band.minimumDays} days` : 'Not enough history';
+  });
+  /** The table view: the first series' points, the normal range at each, and the changes in its minute. */
+  protected readonly rows = computed(() => {
+    const format = this.format();
+    return (this.series()[0]?.points ?? []).filter(p => p.value !== null).map(p => {
+      const normal = this.normalAt(p.at);
+      const minute = Math.floor(Date.parse(p.at) / 60_000);
+      return {
+        at: p.at, time: formatTime(p.at, 'minute'), value: format(p.value!),
+        normal: normal ? `${format(normal.lower)} to ${format(normal.upper)}` : '—',
+        change: this.markers().filter(m => Math.floor(Date.parse(m.at) / 60_000) === minute).map(m => m.label).join('; '),
+      };
+    });
+  });
   private readonly theme = inject(ThemeService);
   private chart?: ECharts;
   private observer?: ResizeObserver;
@@ -194,18 +259,72 @@ export class Chart implements OnDestroy {
       void this.init();
     });
     // A theme or accent switch repaints: ECharts cannot read CSS, chartTheme() resolves the tokens for it.
-    effect(() => { this.series(); this.marks(); this.theme.resolved(); this.theme.accent(); this.render(); });
+    effect(() => { this.series(); this.marks(); this.band(); this.markers(); this.theme.resolved(); this.theme.accent(); this.render(); });
   }
 
   private async init() {
     // Only what a line chart needs: the full library is three times the size.
     const [echarts, charts, components, renderers] = await Promise.all([
       import('echarts/core'), import('echarts/charts'), import('echarts/components'), import('echarts/renderers')]);
-    echarts.use([charts.LineChart, components.GridComponent, components.TooltipComponent, components.LegendComponent, components.MarkLineComponent, renderers.SVGRenderer]);
+    echarts.use([charts.LineChart, charts.ScatterChart, components.GridComponent, components.TooltipComponent, components.LegendComponent,
+      components.MarkLineComponent, renderers.SVGRenderer]);
     this.chart = echarts.init(this.host().nativeElement, undefined, { renderer: 'svg' });
     this.observer = new ResizeObserver(() => this.chart?.resize());
     this.observer.observe(this.host().nativeElement);
     this.render();
+  }
+
+  /** The band's range at a moment: the 5-minute point it falls in. */
+  private normalAt(at: string): { lower: number; upper: number } | null {
+    const band = this.band();
+    if (!band || band.state !== 'Ready') return null;
+    const bucket = Math.floor(Date.parse(at) / 300_000);
+    const p = band.points.find(b => Math.floor(Date.parse(b.at) / 300_000) === bucket);
+    return p && p.lower !== null && p.upper !== null ? { lower: p.lower, upper: p.upper } : null;
+  }
+
+  /** The band's series: the lower edge, the range stacked on it (filled), the centre dashed, and the first series' points outside it. */
+  private bandSeries(theme: ReturnType<typeof chartTheme>): SeriesOption[] {
+    const band = this.band();
+    if (!band || band.state !== 'Ready') return [];
+    const edge = { color: theme.bandEdge, width: 1 };
+    const quiet = { silent: true, showSymbol: false, connectNulls: false, tooltip: { show: false } } as const;
+    const zone = band.seasonality === 'weekly' ? ` (each hour of the week, ${band.timeZone})` : '';
+    const outside = (above: boolean) => (this.series()[0]?.points ?? []).flatMap(p => {
+      const normal = p.value === null ? null : this.normalAt(p.at);
+      return normal && (above ? p.value! > normal.upper : p.value! < normal.lower) ? [[p.at, p.value]] : [];
+    });
+    const mark = (above: boolean) => ({
+      name: above ? 'Above normal' : 'Below normal', type: 'scatter' as const, symbol: 'triangle', symbolRotate: above ? 0 : 180, symbolSize: 9,
+      itemStyle: { color: theme.series[0], borderColor: theme.band, borderWidth: 1 }, data: outside(above), z: 5, tooltip: { show: false },
+    });
+    return [
+      { ...quiet, name: 'band-lower', type: 'line', stack: 'band', lineStyle: edge, data: band.points.map(p => [p.at, p.lower]) },
+      { ...quiet, name: `Normal range${zone}`, type: 'line', stack: 'band', lineStyle: edge, areaStyle: { color: theme.band, opacity: 1 },
+        data: band.points.map(p => [p.at, p.lower === null || p.upper === null ? null : p.upper - p.lower]) },
+      { ...quiet, name: 'Normal', type: 'line', lineStyle: { color: theme.reference, width: 1, type: 'dashed' }, data: band.points.map(p => [p.at, p.centre]) },
+      mark(true), mark(false),
+    ];
+  }
+
+  /** The change lines: markers closer than 12px on the axis merge into one line with a count. */
+  private markerLines(theme: ReturnType<typeof chartTheme>, width: number) {
+    const all = [...this.markers()].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+    if (!all.length) return [];
+    const times = this.series().flatMap(s => s.points.map(p => Date.parse(p.at)));
+    const span = times.length ? Math.max(...times) - Math.min(...times) : 0;
+    const near = span > 0 ? span * 12 / Math.max(1, width - 72) : 0;
+    const groups: ChartMarker[][] = [];
+    for (const m of all) {
+      const last = groups.at(-1);
+      if (last && Date.parse(m.at) - Date.parse(last[0].at) <= near) last.push(m);
+      else groups.push([m]);
+    }
+    return groups.map(g => ({
+      xAxis: g[0].at,
+      lineStyle: { color: theme.marker, type: 'solid' as const, width: 1 },
+      label: { show: true, position: 'end' as const, color: theme.marker, formatter: g.length > 1 ? `${new Set(g.map(m => m.kind)).size > 1 ? '○' : markerGlyph(g[0].kind)} ${g.length}` : markerGlyph(g[0].kind) },
+    }));
   }
 
   private render() {
@@ -213,25 +332,31 @@ export class Chart implements OnDestroy {
     const format = this.format();
     const host = this.host().nativeElement;
     const theme = chartTheme(host);
+    const band = this.bandSeries(theme);
+    const changes = this.markerLines(theme, host.clientWidth);
+    const lines = [
+      ...this.marks().map(at => ({ xAxis: at, lineStyle: { color: theme.text, type: 'dashed' as const }, label: { show: false } })),
+      ...changes,
+    ];
     const option: EChartsOption = {
       animation: false,
       textStyle: { fontFamily: consoleFont(host) },
       color: theme.series,
-      grid: { left: 56, right: 16, top: 16, bottom: 28 },
+      grid: { left: 56, right: 16, top: band.length || changes.length ? 28 : 16, bottom: 28 },
       tooltip: { trigger: 'axis', valueFormatter: v => (typeof v === 'number' ? format(v) : '—') },
-      legend: this.series().length > 1 ? { top: 0, textStyle: { color: theme.text } } : undefined,
+      legend: this.series().length > 1 || band.length
+        ? { top: 0, textStyle: { color: theme.text }, data: [...this.series().map(s => s.name), ...(band.length ? [band[1].name as string, 'Normal'] : [])] }
+        : undefined,
       xAxis: { type: 'time', axisLabel: { color: theme.text, hideOverlap: true }, axisLine: { lineStyle: { color: theme.grid } } },
       yAxis: { type: 'value', axisLabel: { color: theme.text, formatter: (v: number) => format(v) },
         splitLine: { lineStyle: { color: theme.grid } } },
       series: this.series().map((s, i) => ({
         name: s.name, type: 'line', showSymbol: false, connectNulls: false,
         data: s.points.map(p => [p.at, p.value]),
-        ...(i === 0 && this.marks().length ? { markLine: {
-          silent: true, symbol: 'none', label: { show: false }, lineStyle: { color: theme.text, type: 'dashed' as const },
-          data: this.marks().map(at => ({ xAxis: at })),
-        } } : {}),
+        ...(i === 0 && lines.length ? { markLine: { silent: true, symbol: 'none', data: lines } } : {}),
       })),
     };
+    (option.series as unknown[]).unshift(...band);
     this.chart.setOption(option, true);
   }
 

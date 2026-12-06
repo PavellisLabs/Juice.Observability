@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, ChangeDetectorRef, Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, inject, input, output, signal, viewChild } from '@angular/core';
-import { JuiceCheckbox, JuiceOption, JuiceSelect, JuiceInput, JuiceField, JuiceFieldError, JuiceButton, JuiceCard } from '@juice-js/ui';
+import { JuiceCheckbox, JuiceOption, JuiceSelect, JuiceInput, JuiceField, JuiceFieldError, JuiceButton, JuiceCard, JuiceSegment, JuiceSegmented } from '@juice-js/ui';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { Observable } from 'rxjs';
@@ -54,7 +54,7 @@ export function span(total: number): string {
 }
 
 const FIELD_ORDER = ['key', 'name', 'template', 'severity', 'host', 'service', 'environment', 'metricName', 'metricKind', 'aggregation', 'subject', 'comparison', 'filters', 'threshold', 'recoveryThreshold',
-  'minimumSamples', 'schedule', 'window', 'forDuration', 'recoveryDuration', 'cooldown', 'enabled'];
+  'deviations', 'floor', 'history', 'minimumHistory', 'minimumSamples', 'schedule', 'window', 'forDuration', 'recoveryDuration', 'cooldown', 'enabled'];
 /** The form's input name where it differs from the API's field name. */
 const INPUT_NAME: Record<string, string> = { forDuration: 'for', recoveryDuration: 'recovery', filters: 'filterKey-0' };
 
@@ -63,12 +63,18 @@ interface RuleForm {
   key: string; name: string; template: string; severity: string; service: string; environment: string; host: string; threshold: number | null; recoveryThreshold: number | null;
   minimumSamples: number; scheduleSeconds: number | null; windowSeconds: number | null; forSeconds: number | null; recoverySeconds: number | null; cooldownSeconds: number | null; enabled: boolean;
   metricName: string; metricKind: string; aggregation: string; subject: string; comparison: string; filters: FilterRow[];
+  /** A baseline rule (W-53): the threshold comes from its learned normal, not from threshold and recoveryThreshold. Floor null: the template's default. */
+  baseline: boolean; deviations: number | null; seasonality: string; floor: number | null; history: number | null; minimumHistory: number | null;
 }
+
+/** The templates a baseline rule may use (core baselines §3.2). */
+export const BASELINE_TEMPLATES = ['ErrorRate', 'LatencyP95', 'ThroughputAbsent', 'HostCpu', 'HostDisk', 'MetricThreshold'];
 
 const NEW_RULE: RuleForm = {
   key: '', name: '', template: 'ErrorRate', severity: 'Warning', service: '', environment: '', host: '', threshold: null, recoveryThreshold: null,
   minimumSamples: 10, scheduleSeconds: 60, windowSeconds: 300, forSeconds: 120, recoverySeconds: 120, cooldownSeconds: 600, enabled: true,
   metricName: '', metricKind: '', aggregation: '', subject: 'Service', comparison: 'Above', filters: [],
+  baseline: false, deviations: 3, seasonality: 'none', floor: null, history: 14, minimumHistory: 7,
 };
 
 /** The kind of a catalog metric: a gauge, a histogram, or a sum that says whether it only grows. A sum that doesn't say is left for the person to name. */
@@ -85,6 +91,8 @@ function formFrom(rule: Rule | null): RuleForm {
   if (!rule) return { ...NEW_RULE, filters: [] };
   const d = rule.definition;
   const m = (d['metric'] ?? {}) as Record<string, unknown>;
+  const source = (d['thresholdSource'] ?? null) as { provider?: string; settings?: Record<string, unknown> } | null;
+  const b = source?.provider === 'baseline' ? source.settings ?? {} : null;
   const filters = ((m['filters'] as { key?: string; op?: string; values?: string[] }[] | undefined) ?? []).map(x => {
     const op: 'Equals' | 'In' = x.op === 'In' ? 'In' : 'Equals';
     return { key: String(x.key ?? ''), op, values: op === 'In' ? (x.values ?? []).join(', ') : String(x.values?.[0] ?? '') };
@@ -94,6 +102,8 @@ function formFrom(rule: Rule | null): RuleForm {
     threshold: d['threshold'] as number, recoveryThreshold: (d['recoveryThreshold'] as number | null) ?? null, minimumSamples: d['minimumSamples'] as number, scheduleSeconds: seconds(d['schedule']), windowSeconds: seconds(d['window']),
     forSeconds: seconds(d['forDuration']), recoverySeconds: seconds(d['recoveryDuration']), cooldownSeconds: seconds(d['cooldown']), enabled: rule.enabled,
     metricName: String(m['name'] ?? ''), metricKind: String(m['kind'] ?? ''), aggregation: String(m['aggregation'] ?? ''), subject: String(m['subject'] ?? 'Service'), comparison: String(m['comparison'] ?? 'Above'), filters,
+    baseline: !!b, deviations: (b?.['deviations'] as number) ?? 3, seasonality: String(b?.['seasonality'] ?? 'none'), floor: (b?.['floor'] as number | undefined) ?? null,
+    history: (b?.['history'] as number) ?? 14, minimumHistory: (b?.['minimumHistory'] as number) ?? 7,
   };
 }
 
@@ -120,7 +130,7 @@ function stepText(step: string): string {
 @Component({
   selector: 'jc-rule-editor',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [JuiceCheckbox, JuiceOption, JuiceSelect, JuiceInput, JuiceField, JuiceFieldError, JuiceButton, JuiceCard, FormsModule, FieldError, TimePipe, DurationInput, InlineConfirm],
+  imports: [JuiceCheckbox, JuiceOption, JuiceSelect, JuiceInput, JuiceField, JuiceFieldError, JuiceButton, JuiceCard, JuiceSegmented, JuiceSegment, FormsModule, FieldError, TimePipe, DurationInput, InlineConfirm],
   host: { '(keydown.escape)': 'escape($event)' },
   template: `
     <section juiceCard class="jc-card" data-testid="rule-form">
@@ -188,12 +198,30 @@ function stepText(step: string): string {
         }
         <p class="jc-muted jc-small jc-form-actions">{{ hint() }}</p>
         @if (offPack(); as pack) { <p class="jc-muted jc-small jc-form-actions" data-testid="rule-pack-off">{{ f.template }} reads the {{ pack }} signal pack, which this deployment has switched off: the rule can only be saved disabled.</p> }
+        @if (baselineable()) {
+          <div class="jc-field jc-form-actions"><juice-segmented [value]="f.baseline ? 'baseline' : 'fixed'" (valueChange)="setBaseline($event === 'baseline')" [disabled]="ro()" aria-label="Threshold from" data-testid="rule-threshold-source">
+            <button juiceSegment value="fixed">Fixed</button><button juiceSegment value="baseline">{{ f.template === 'ThroughputAbsent' ? 'Drop below normal' : 'Baseline' }}</button></juice-segmented>
+            @if (isBaseline()) { <p class="jc-muted jc-small" data-testid="rule-direction">Fires {{ firesBelow() ? 'below' : 'above' }} normal. Normal is learned from 5-minute values{{ f.seasonality === 'weekly' ? ', for each hour of the week in the deployment’s time zone' : '' }}.</p> }</div>
+        }
+        @if (isBaseline()) {
+          <div class="jc-field"><juice-field class="jc-field-sm" label="Deviations" hint="How far from normal, in spreads, before the rule fires. Higher fires less often."><input juiceInput type="number" step="0.5" min="1" max="10" name="deviations" [(ngModel)]="f.deviations" (ngModelChange)="touch('deviations')" [disabled]="ro()" data-testid="rule-deviations"></juice-field><jc-field-error field="deviations" [messages]="msgs('deviations')" /></div>
+          <div class="jc-field"><juice-field class="jc-field-sm" label="Seasonality"><juice-select name="seasonality" [(ngModel)]="f.seasonality" (ngModelChange)="touch('seasonality')" [disabled]="ro()" data-testid="rule-seasonality"><juice-option value="none">None</juice-option><juice-option value="weekly">Weekly</juice-option></juice-select></juice-field></div>
+          <div class="jc-field"><juice-field class="jc-field-sm" [label]="f.template === 'ThroughputAbsent' ? 'Minimum normal traffic' : 'Floor'" [hint]="f.template === 'MetricThreshold' ? 'Required: the metric’s unit is unknown.' : 'Never fires at or below this. Blank: the template’s default.'"><input juiceInput type="number" step="any" min="0" name="floor" [(ngModel)]="f.floor" (ngModelChange)="touch('floor')" [disabled]="ro()" data-testid="rule-floor"></juice-field><jc-field-error field="floor" [messages]="msgs('floor')" /></div>
+          <div class="jc-field"><juice-field class="jc-field-sm" label="History (days)" hint="Normal is learned from this many days; windows in which the rule fired are left out."><input juiceInput type="number" step="1" min="7" max="28" name="history" [(ngModel)]="f.history" (ngModelChange)="touch('history')" [disabled]="ro()" data-testid="rule-history"></juice-field><jc-field-error field="history" [messages]="msgs('history')" /></div>
+          <div class="jc-field"><juice-field class="jc-field-sm" label="Minimum history (days)" hint="The rule stays silent until it has this much history."><input juiceInput type="number" step="1" min="1" name="minimumHistory" [(ngModel)]="f.minimumHistory" (ngModelChange)="touch('minimumHistory')" [disabled]="ro()" data-testid="rule-minimum-history"></juice-field><jc-field-error field="minimumHistory" [messages]="msgs('minimumHistory')" /></div>
+          @if (!rule()) { <p class="jc-muted jc-small jc-form-actions" data-testid="rule-baseline-draft">Learning starts when the rule is saved.</p> }
+        } @else {
         <div class="jc-field"><juice-field class="jc-field-sm" label="Threshold"><input juiceInput type="number" step="any" name="threshold" [(ngModel)]="f.threshold" (ngModelChange)="touch('threshold')" [disabled]="ro()" required [attr.aria-invalid]="bad('threshold')" [attr.aria-describedby]="bad('threshold') ? 'err-threshold' : null"></juice-field><jc-field-error field="threshold" [messages]="msgs('threshold')" />
           @if (unit()) { <div class="jc-muted jc-small" data-testid="rule-unit">Unit: {{ unit() }}</div> }</div>
         <div class="jc-field"><juice-field class="jc-field-sm" label="Recovery threshold"><input juiceInput type="number" step="any" name="recoveryThreshold" [(ngModel)]="f.recoveryThreshold" (ngModelChange)="touch('recoveryThreshold')" [disabled]="ro()" [attr.aria-invalid]="bad('recoveryThreshold')" [attr.aria-describedby]="bad('recoveryThreshold') ? 'err-recoveryThreshold' : null"></juice-field><jc-field-error field="recoveryThreshold" [messages]="msgs('recoveryThreshold')" /></div>
+        }
         <div class="jc-field"><juice-field class="jc-field-sm" label="Minimum samples"><input juiceInput type="number" name="minimumSamples" [(ngModel)]="f.minimumSamples" (ngModelChange)="touch('minimumSamples')" [disabled]="ro()" [attr.aria-invalid]="bad('minimumSamples')" [attr.aria-describedby]="bad('minimumSamples') ? 'err-minimumSamples' : null"></juice-field><jc-field-error field="minimumSamples" [messages]="msgs('minimumSamples')" /></div>
         <div class="jc-field"><jc-duration label="Every" name="schedule" testid="rule-duration-schedule" [units]="units" [(ngModel)]="f.scheduleSeconds" (ngModelChange)="touch('schedule')" [disabled]="ro()" [invalid]="!!bad('schedule')" [describedBy]="bad('schedule') ? 'err-schedule' : null" /><jc-field-error field="schedule" [messages]="msgs('schedule')" /><div class="jc-muted jc-small" data-testid="rule-readout-schedule">{{ readout(f.scheduleSeconds) }}</div></div>
+        @if (isBaseline()) {
+          <div class="jc-field" data-testid="rule-window-fixed"><span class="jc-small">Window</span><p class="jc-small">5 min <span class="jc-muted">(baselines compare 5-minute values)</span></p></div>
+        } @else {
         <div class="jc-field"><jc-duration label="Window" name="window" testid="rule-duration-window" [units]="units" [(ngModel)]="f.windowSeconds" (ngModelChange)="touch('window')" [disabled]="ro()" [invalid]="!!bad('window')" [describedBy]="bad('window') ? 'err-window' : null" /><jc-field-error field="window" [messages]="msgs('window')" /><div class="jc-muted jc-small" data-testid="rule-readout-window">{{ readout(f.windowSeconds) }}</div></div>
+        }
         <div class="jc-field"><jc-duration label="Fire after" name="for" testid="rule-duration-for" [units]="units" [(ngModel)]="f.forSeconds" (ngModelChange)="touch('forDuration')" [disabled]="ro()" [invalid]="!!bad('forDuration')" [describedBy]="bad('forDuration') ? 'err-forDuration' : null" /><jc-field-error field="forDuration" [messages]="msgs('forDuration')" /><div class="jc-muted jc-small" data-testid="rule-readout-for">{{ readout(f.forSeconds) }}</div></div>
         <div class="jc-field"><jc-duration label="Recover after" name="recovery" testid="rule-duration-recovery" [units]="units" [(ngModel)]="f.recoverySeconds" (ngModelChange)="touch('recoveryDuration')" [disabled]="ro()" [invalid]="!!bad('recoveryDuration')" [describedBy]="bad('recoveryDuration') ? 'err-recoveryDuration' : null" /><jc-field-error field="recoveryDuration" [messages]="msgs('recoveryDuration')" /><div class="jc-muted jc-small" data-testid="rule-readout-recovery">{{ readout(f.recoverySeconds) }}</div></div>
         <div class="jc-field"><jc-duration label="Cooldown" name="cooldown" testid="rule-duration-cooldown" [units]="units" [(ngModel)]="f.cooldownSeconds" (ngModelChange)="touch('cooldown')" [disabled]="ro()" [invalid]="!!bad('cooldown')" [describedBy]="bad('cooldown') ? 'err-cooldown' : null" /><jc-field-error field="cooldown" [messages]="msgs('cooldown')" /><div class="jc-muted jc-small" data-testid="rule-readout-cooldown">{{ readout(f.cooldownSeconds) }}</div></div>
@@ -298,6 +326,12 @@ export class RuleEditor {
 
   protected label(template: string): string { return templateLabel(template); }
   protected hint(): string { this.edits(); return TEMPLATES[this.f.template] ?? ''; }
+  /** Whether the template may take its threshold from a learned baseline. */
+  protected baselineable(): boolean { this.edits(); return BASELINE_TEMPLATES.includes(this.f.template); }
+  /** A baseline rule's direction is its template's (W-23): a drop for ThroughputAbsent, the comparison for MetricThreshold, else above. */
+  protected firesBelow(): boolean { this.edits(); return this.f.template === 'ThroughputAbsent' || (this.f.template === 'MetricThreshold' && this.f.comparison === 'Below'); }
+  protected isBaseline(): boolean { return this.f.baseline && this.baselineable(); }
+  protected setBaseline(on: boolean) { this.f.baseline = on; this.touch('threshold'); }
   protected hostScoped(): boolean { this.edits(); return HOST_TEMPLATES.includes(this.f.template) || (this.f.template === 'MetricThreshold' && this.f.subject === 'Host'); }
   protected offPack(): string | null { this.edits(); return this.packs().find(p => !p.enabled && p.ruleTemplates.includes(this.f.template))?.name ?? null; }
 
@@ -376,6 +410,7 @@ export class RuleEditor {
     for (const k of this.hostScoped() ? ['host'] : ['service', 'environment']) s.add(k);
     if (this.f.template === 'MetricThreshold') for (const k of ['metricName', 'aggregation', 'subject', 'comparison', 'filters']) s.add(k);
     if (this.needsKind()) s.add('metricKind');
+    if (this.isBaseline()) for (const k of ['deviations', 'floor', 'history', 'minimumHistory']) s.add(k);
     return s;
   }
   private mark(fields: Record<string, string[]>, summary: string) {
@@ -400,7 +435,15 @@ export class RuleEditor {
     const out: Record<string, string[]> = {};
     if (!forPreview && !this.rule() && !f.key?.trim()) out['key'] = ['Key: enter a key.'];
     if (!forPreview && !f.name?.trim()) out['name'] = ['Name: enter a name.'];
-    if (f.threshold === null || f.threshold === undefined || !Number.isFinite(Number(f.threshold))) out['threshold'] = ['Threshold: enter a number.'];
+    if (!this.isBaseline() && (f.threshold === null || f.threshold === undefined || !Number.isFinite(Number(f.threshold)))) out['threshold'] = ['Threshold: enter a number.'];
+    if (this.isBaseline()) {
+      const whole = (v: number | null, lo: number, hi: number) => v !== null && Number.isInteger(Number(v)) && Number(v) >= lo && Number(v) <= hi;
+      if (f.deviations === null || !(Number(f.deviations) >= 1 && Number(f.deviations) <= 10)) out['deviations'] = ['Deviations: from 1 to 10.'];
+      if (!whole(f.history, 7, 28)) out['history'] = ['History: 7 to 28 days.'];
+      if (!whole(f.minimumHistory, 1, Number(f.history ?? 28))) out['minimumHistory'] = ['Minimum history: 1 day up to the history.'];
+      if (f.floor !== null && !(Number(f.floor) >= 0)) out['floor'] = ['Floor: 0 or more, or blank for the template’s default.'];
+      if (f.floor === null && f.template === 'MetricThreshold') out['floor'] = ['Floor: a metric’s unit is unknown, so its baseline rule needs one.'];
+    }
     // A duration field that is empty or not a number sends nothing (it would read as 0 s): the person says how long.
     for (const [field, label, v] of [['schedule', 'Every', f.scheduleSeconds], ['window', 'Window', f.windowSeconds], ['forDuration', 'Fire after', f.forSeconds],
       ['recoveryDuration', 'Recover after', f.recoverySeconds], ['cooldown', 'Cooldown', f.cooldownSeconds]] as const) {
@@ -437,6 +480,12 @@ export class RuleEditor {
       threshold: f.threshold, recoveryThreshold: f.recoveryThreshold, minimumSamples: f.minimumSamples, schedule: span(f.scheduleSeconds ?? 0), window: span(f.windowSeconds ?? 0), forDuration: span(f.forSeconds ?? 0),
       recoveryDuration: span(f.recoverySeconds ?? 0), cooldown: span(f.cooldownSeconds ?? 0), enabled: f.enabled,
     };
+    if (this.isBaseline()) {
+      // A baseline rule compares 5-minute values; its settings carry no floor when it is left to the template's default.
+      body['window'] = span(300);
+      body['thresholdSource'] = { provider: 'baseline', settings: { deviations: f.deviations, seasonality: f.seasonality, history: f.history, minimumHistory: f.minimumHistory,
+        ...(f.floor === null ? {} : { floor: f.floor }) } };
+    }
     if (f.template === 'MetricThreshold') {
       body['metric'] = {
         name: f.metricName.trim(), kind: this.kind(), aggregation: f.aggregation, filters: f.filters.map(r => ({ key: r.key.trim(), op: r.op, values: valuesOf(r) })),

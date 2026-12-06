@@ -1,5 +1,5 @@
 import { LinkPipe } from '../core/options';
-import { JuiceButton, JuiceProgress, JuiceTable } from '@juice-js/ui';
+import { JuiceBadge, JuiceButton, JuiceProgress, JuiceTable } from '@juice-js/ui';
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { apiResource } from '../shared/resource';
@@ -32,7 +32,7 @@ const CONDITION_WORDS: Record<string, { threshold: string; recoveryThreshold: st
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [JuiceButton, JuiceTable, LinkPipe, RouterLink, JuiceProgress, ContextBar, TimeText, NeedsRole, RuleEditor, LoadError, SeverityBadge, InlineConfirm, SubjectPipe],
+  imports: [JuiceBadge, JuiceButton, JuiceTable, LinkPipe, RouterLink, JuiceProgress, ContextBar, TimeText, NeedsRole, RuleEditor, LoadError, SeverityBadge, InlineConfirm, SubjectPipe],
   template: `
     <jc-context-bar>
       <h1>Rules</h1>
@@ -55,11 +55,21 @@ const CONDITION_WORDS: Record<string, { threshold: string; recoveryThreshold: st
           <tr [class.jc-muted]="!r.enabled">
             <td><strong>{{ r.name }}</strong><div class="jc-muted jc-small">{{ r.key }}@if (!r.enabled) { · disabled }@if (r.managedBy === 'config') { · from the rules file }@if (r.managedBy === 'platform') { · the platform's, for SLOs }</div>
               @if (r.condition) { <div class="jc-muted jc-small" [attr.data-testid]="'rule-condition-' + r.key">{{ r.condition.why }}</div> }
-              @if (r.quiet) { <div class="jc-error jc-small" [attr.data-testid]="'rule-quiet-' + r.key">Never observes: {{ r.quiet }}.</div> }</td>
+              @if (r.quiet) { <div class="jc-error jc-small" [attr.data-testid]="'rule-quiet-' + r.key">Never observes: {{ r.quiet }}.</div> }
+              @if (r.baseline; as b) {
+                <div class="jc-muted jc-small" [attr.data-testid]="'rule-baseline-' + r.key">
+                  @if (!b.computedAt) { Not computed yet }
+                  @else if (b.stale) { <juice-badge tone="warn">Stale</juice-badge> Normal last computed <jc-time [at]="b.computedAt" mode="relative" /> }
+                  @else if (b.ready === 0) { Learning · {{ b.learnedDays }} of {{ b.minimumDays }} days }
+                  @else { Ready on {{ b.ready }} of {{ b.subjects }} {{ b.subjects === 1 ? 'subject' : 'subjects' }} }
+                  · fired {{ b.firedLast7Days }} {{ b.firedLast7Days === 1 ? 'time' : 'times' }} in 7 days
+                  @if (b.falsePositiveShare !== null) { · {{ percent(b.falsePositiveShare) }} resolved within 15 min unacknowledged }
+                </div>
+              }</td>
             <td [attr.title]="r.template">{{ label(r.template) }}</td>
             <td><jc-severity [severity]="r.severity" /></td>
-            <td>{{ number(r, 'threshold') }}</td>
-            <td>{{ number(r, 'recoveryThreshold') }}</td>
+            @if (r.baseline) { <td [attr.data-testid]="'rule-threshold-' + r.key">Baseline · k {{ deviations(r) }}</td><td>—</td> }
+            @else { <td>{{ number(r, 'threshold') }}</td><td>{{ number(r, 'recoveryThreshold') }}</td> }
             <td>{{ span(r.definition['forDuration']) }}</td>
             <td>
               @for (a of r.open; track a.id) {
@@ -181,6 +191,11 @@ export class RulesPage {
     return formatValue(typeof v === 'number' ? v : null, templateUnit(r.template, unit));
   }
   protected span(value: unknown): string { return formatSpan(value); }
+  /** A baseline rule's k (its settings), 3 when not given. */
+  protected deviations(r: Rule): number {
+    return Number((r.definition['thresholdSource'] as { settings?: { deviations?: number } } | undefined)?.settings?.deviations ?? 3);
+  }
+  protected percent(share: number): string { return `${Math.round(share * 100)} %`; }
   protected label(template: string): string { return templateLabel(template); }
   /** The signal pack a rule's template reads that this deployment has switched off, if any: such a rule can only be disabled, so Enable is not offered. */
   protected packOff(r: Rule): string | null { return this.data.value()?.packs.find(p => !p.enabled && p.ruleTemplates.includes(r.template))?.name ?? null; }

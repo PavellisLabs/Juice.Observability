@@ -3,13 +3,13 @@ import { JuiceProgress, JuiceTable } from '@juice-js/ui';
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { LoadError } from '../shared/load-error';
-import { TimeText } from '../shared/format';
+import { TimeText, humanise } from '../shared/format';
 import { ApiService } from '../core/api.service';
 import { ContextService } from '../core/context.service';
 import { isIncidentEntry } from '../core/incident-assignment-api';
 import { apiResource } from '../shared/resource';
 import { ServiceStatsCharts, loadErrorText } from '../shared/telemetry';
-import { ContextBar } from '../shared/ui';
+import { ContextBar, markerGlyph } from '../shared/ui';
 
 /**
  * Changes, health, alerts and incidents in one order, with a service's telemetry above them over the same window. Things sharing a timeline
@@ -34,7 +34,7 @@ import { ContextBar } from '../shared/ui';
           @for (e of t.entries; track e.at + e.type + e.title) {
             <tr [class.jc-timeline-change]="e.type === 'change'">
               <td class="jc-nowrap"><jc-time [at]="e.at" precision="second" /></td>
-              <td>{{ label(e.type) }}</td>
+              <td>@if (e.type === 'change') { <span aria-hidden="true">{{ glyph(e.state ?? '') }}</span> {{ kind(e.state) }} } @else { {{ label(e.type) }} }</td>
               <td>
                 @if (e.type === 'alert' && e.id) { <a [routerLink]="['alerts', e.id] | jcLink" [queryParams]="ctx.keep()">{{ e.title }}</a> }
                 @else if (incident(e) && e.id) { <a [routerLink]="['incidents', e.id] | jcLink" [queryParams]="ctx.keep()" data-testid="timeline-incident">{{ e.title }}</a> }
@@ -62,5 +62,8 @@ export class TimelinePage {
 
   protected incident(e: { type: string }): boolean { return isIncidentEntry(e); }
   protected label(type: string): string { return ({ change: 'Change', health: 'Health', alert: 'Alert', incident: 'Incident' } as Record<string, string>)[type] ?? type; }
+  protected readonly glyph = markerGlyph;
+  /** A change's kind in words (Deployment, Configuration, …); "Change" when the API gives none. */
+  protected kind(kind: string | null): string { return kind ? humanise(kind) : 'Change'; }
   protected bad(state: string | null): boolean { return !!state && ['Unhealthy', 'Critical', 'Offline', 'Firing'].includes(state); }
 }

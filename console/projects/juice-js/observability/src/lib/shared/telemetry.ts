@@ -7,11 +7,13 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { ApiService, Query } from '../core/api.service';
 import { ContextService, MAX_SEARCH_MS } from '../core/context.service';
-import { DurationPipe, TimeText, formatUnit } from './format';
+import { DurationPipe, TimeText, formatTime, formatUnit, humanise } from './format';
 import { cursorList } from './paging';
 import { LoadError } from './load-error';
 import { LogBody } from './log-body';
-import { Chart, withGaps } from './ui';
+import { Chart, ChartMarker, markerGlyph, withGaps } from './ui';
+import { BaselineBand } from '../core/models';
+import { map } from 'rxjs';
 
 /** Shows a request's failure as a short line instead of a broken page. */
 export function problemText(error: unknown): string {
@@ -266,10 +268,19 @@ export class InstanceMetric {
     @if (!stats.error()) {
       <!-- loading, the frames keep the charts' height: the content below doesn't move when the figures arrive -->
       <juice-grid min="18.75rem">
-        <jc-chart [title]="rates().length > 1 ? 'Requests and messages per second' : rates()[0].title" [series]="rates()" [loading]="!stats.hasValue()" />
-        <jc-chart title="Error rate" [series]="[{ name: 'errors', points: pick('errorRate') }]" [format]="percent" [loading]="!stats.hasValue()" />
-        <jc-chart title="p95 latency" [series]="[{ name: 'p95', points: pick('p95Ms') }]" [format]="ms" [loading]="!stats.hasValue()" />
+        <jc-chart [title]="rates().length > 1 ? 'Requests and messages per second' : rates()[0].title" [series]="rates()" [loading]="!stats.hasValue()"
+          [band]="bandFor('ThroughputAbsent')" [markers]="changes()" />
+        <jc-chart title="Error rate" [series]="[{ name: 'errors', points: pick('errorRate') }]" [format]="percent" [loading]="!stats.hasValue()"
+          [band]="bandFor('ErrorRate')" [markers]="changes()" />
+        <jc-chart title="p95 latency" [series]="[{ name: 'p95', points: pick('p95Ms') }]" [format]="ms" [loading]="!stats.hasValue()"
+          [band]="bandFor('LatencyP95')" [markers]="changes()" />
       </juice-grid>
+      @if (changes().length) {
+        <details class="jc-changes" data-testid="chart-changes">
+          <summary>Changes in this window ({{ changes().length }})</summary>
+          <ul>@for (c of changes(); track c.at + c.label) { <li><span aria-hidden="true">{{ glyph(c.kind) }}</span> {{ c.time }} · {{ c.kindText }}: {{ c.label }}</li> }</ul>
+        </details>
+      }
     }`,
 })
 export class ServiceStatsCharts {
@@ -287,6 +298,30 @@ export class ServiceStatsCharts {
       return this.api.serviceStats({ environment: params.env, ...this.window, ...params.query });
     },
   });
+  /** The normal ranges baseline rules learned for the whole service in the chosen environment (none for one operation, or all environments). */
+  private readonly baselines = apiResource({
+    params: () => {
+      const q = this.query();
+      return q['serviceId'] && !q['operation'] && this.ctx.environment()
+        ? { serviceId: q['serviceId'], environment: this.ctx.environment(), range: this.ctx.range(), abs: this.ctx.absolute() } : undefined;
+    },
+    stream: ({ params }) => this.api.baselines({ serviceId: params.serviceId, environment: params.environment, ...this.ctx.window() }).pipe(map(r => r.items)),
+  });
+  /** The service's changes in the window, newest last, for the charts' markers and the list under them. */
+  private readonly timeline = apiResource({
+    params: () => (this.query()['serviceId'] ? { serviceId: this.query()['serviceId'], env: this.ctx.environment(), range: this.ctx.range(), abs: this.ctx.absolute() } : undefined),
+    stream: ({ params }) => this.api.timeline({ serviceId: params.serviceId, environment: params.env, ...this.ctx.window() }),
+  });
+  protected readonly changes = computed(() => (this.timeline.value()?.entries ?? [])
+    .filter(e => e.type === 'change')
+    .map(e => ({ at: e.at, kind: e.state ?? 'Other', label: e.title, time: formatTime(e.at, 'minute'), kindText: humanise(e.state ?? 'Other') }) satisfies ChartMarker & Record<string, string>)
+    .sort((a, b) => Date.parse(a.at) - Date.parse(b.at)));
+  protected readonly glyph = markerGlyph;
+
+  /** A chart's band: the first baseline rule (by key) whose template watches its signal. */
+  bandFor(template: string): BaselineBand | null {
+    return (this.baselines.value() ?? []).filter(b => b.template === template).sort((a, b) => a.ruleKey.localeCompare(b.ruleKey))[0] ?? null;
+  }
 
   /** Requests and messages are separate lines; a service with only one of them shows only that one. */
   rates() {
