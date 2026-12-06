@@ -1,7 +1,7 @@
 using Juice.Observability.Api;
 using Juice.Observability.Api.Modules.Listeners;
 
-// The reference host: the platform packages plus Juice Console served from wwwroot on the same origin. A customer's own
+// The reference host: the platform packages plus the Console served from wwwroot on the same origin. A customer's own
 // host makes the same three calls.
 // `notifications migrate` was removed in 2.0 (the legacy webhooks it migrated are gone): it says so and exits 2.
 if (RemovedCommands.IsRemoved(args))
@@ -21,7 +21,7 @@ app.UseObservabilityModuleListeners();
 app.UseCorrelationId();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
-// Juice Console (wwwroot, when the image includes it): static files on the API's own origin, never framed.
+// The Console (wwwroot, when the image includes it): static files on the API's own origin, never framed.
 app.Use((context, next) =>
 {
     context.Response.Headers.XContentTypeOptions = "nosniff";

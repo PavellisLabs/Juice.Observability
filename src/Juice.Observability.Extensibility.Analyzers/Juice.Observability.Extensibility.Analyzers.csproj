@@ -9,7 +9,7 @@
     <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
     <!-- One rule: no release-tracking files. -->
     <NoWarn>$(NoWarn);RS2008</NoWarn>
-    <Description>Roslyn analyzer for Juice Observability integration plugins.</Description>
+    <Description>Roslyn analyzer for Pavellis Observability integration plugins.</Description>
   </PropertyGroup>
 
   <ItemGroup>

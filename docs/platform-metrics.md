@@ -1,6 +1,6 @@
 # Platform metrics
 
-What Juice Observability measures about itself (Phase 11 milestone 1, [plan](phase-11-plan.md) R1–R5).
+What Pavellis Observability measures about itself (Phase 11 milestone 1, [plan](phase-11-plan.md) R1–R5).
 
 ## Where the metrics go
 

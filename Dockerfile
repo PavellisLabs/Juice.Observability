@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1.10
-# Juice Observability: Platform API (and its workers) serving Juice Console. Build from the repository root, with no secrets:
+# Pavellis Observability: Platform API (and its workers) serving the Console. Build from the repository root, with no secrets:
 #   docker build -t juice-observability .
 # The release image (ghcr.io/pavellislabs/juice-observability, W-34) is built exactly so, by release.yml's image job.
 # The two optional github_package_* secret mounts below are unused now (every pin is stable, nuget.config lists nuget.org only) and can be deleted.
@@ -26,7 +26,7 @@ ENV DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=true \
 RUN apk add --no-cache krb5-libs
 WORKDIR /app
 COPY --from=build /app .
-# Juice Console, served by the API on the same origin. A deployment mounts its own wwwroot/config.json.
+# The Console, served by the API on the same origin. A deployment mounts its own wwwroot/config.json.
 COPY --from=console /console/dist/juice-console/browser wwwroot/
 USER $APP_UID
 EXPOSE 8080

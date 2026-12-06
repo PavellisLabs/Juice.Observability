@@ -1,4 +1,4 @@
-# Extending Juice Observability with modules
+# Extending Pavellis Observability with modules
 
 A module is in-process compiled code that adds services, workers, migrations, tenant endpoints and (as data) Console routes to the host. It
 implements `IObservabilityModule` from the `Juice.Observability.Extensibility` package and the host composes it in code:
@@ -82,7 +82,7 @@ domain events are in [extensibility-workers-events.md](extensibility-workers-eve
 - A template is declared once per host and is never a registry template. The core's moved key `SloBurn` is claimed by whichever module took SLOs over. Storing a rule of a module's own
   template (and `IAlertSource.EnsureRules`) comes with the first module that moves a feature, so until then a module's source has no rules to act on.
 - A module's alert source key follows the same rules as a module's rule template key (`RuleTemplateKeys`): `<module>.<name>`, at most 40 characters in all, and the name part is lower case letters, digits and `-`. Uppercase, `.` and `_` in the name part, which earlier builds accepted, are now refused. The built-in names, such as `SloBurn`, keep their casing. A key a rule template of the registry has (a module's too) is refused, whichever is declared first and however the template is built: at composition when it can be read, and when the registry is built at startup when it needs the container.
-- The composition calls (`AddModuleData`, `AddAlertSource`) reach the host's implementation through internal interfaces that only the host registers, so they work only in a Juice Observability host and no module assembly can name them.
+- The composition calls (`AddModuleData`, `AddAlertSource`) reach the host's implementation through internal interfaces that only the host registers, so they work only in a Pavellis Observability host and no module assembly can name them.
 
 ## Limits in 2.0 M3
 

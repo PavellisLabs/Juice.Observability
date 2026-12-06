@@ -1,4 +1,4 @@
-// Shared by the notification pages' journeys (phase 5, M48): Juice Console's Alerts › Notifications against a host that embeds the
+// Shared by the notification pages' journeys (phase 5, M48): the Console's Alerts › Notifications against a host that embeds the
 // notification pipeline. They are the Notifications Console's 4c journeys (deliveries, configure, secrets, no-access) run as the
 // platform's own roles: alice (admin) configures, erin (operator) reads and retries, victor (viewer) sees nothing.
 //

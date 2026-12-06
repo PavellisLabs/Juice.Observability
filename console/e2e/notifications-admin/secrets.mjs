@@ -1,4 +1,4 @@
-// M48 (phase 5; the Notifications Console's 4c secrets journey, phase-4c-plan proof point 6, in Juice Console): no secret appears under
+// M48 (phase 5; the Notifications Console's 4c secrets journey, phase-4c-plan proof point 6, in the Console): no secret appears under
 // Alerts › Notifications, on a page or in an answer it reads. The secrets are the stack's own values (deploy/local/.env: passwords, client
 // secrets, keys) and the webhook's signing secret, which a webhook integration names by reference and has signed an alert's delivery with.
 // alice (admin) and erin (operator) walk every page the embedded host has, detail pages by real ids; each page's text, its fields' values and

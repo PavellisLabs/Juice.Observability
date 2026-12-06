@@ -3,7 +3,7 @@ import { provideJuiceIcons } from '@juice-js/icons';
 import { MATERIAL_ICON_ALIASES } from '@juice-js/layout';
 import { watchScrollRegions } from '../shared/scroll-regions';
 
-/** How the host app mounts Juice Observability. */
+/** How the host app mounts Pavellis Observability. */
 export interface ObservabilityOptions {
   /** The Juice API origin; empty when the API serves the app (same origin). */
   apiBase: string;

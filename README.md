@@ -1,10 +1,10 @@
-# Juice Observability Platform
+# Pavellis Observability Platform
 
 Turns OpenTelemetry from any app into a resource model, health, rules, alerts and investigation workflows.
 **OpenTelemetry-native: full investigation with OpenTelemetry (zero-code for most stacks); bring your existing Prometheus metrics alongside.**
 Why this and when to pick another tool: [docs/why.md](docs/why.md).
 
-This repository is the **public core** (MIT) of Juice Observability 2.0: what one site needs to collect telemetry, see health, be alerted and stay
+This repository is the **public core** (MIT) of Pavellis Observability 2.0: what one site needs to collect telemetry, see health, be alerted and stay
 secure, offline, plus the extension points that private modules plug into. See [what's in the public core](docs/public-core.md) and the
 [2.0 release notes](docs/release-notes-2.0.md). Releases up to the last 1.x stay MIT and include the features that 2.0 moved out.
 
@@ -121,7 +121,7 @@ site runs.
 | Path | Contents |
 |---|---|
 | [`docs/`](docs) | [Architecture diagram](docs/architecture.md), [what's in the public core](docs/public-core.md), [2.0 release notes](docs/release-notes-2.0.md), [2.0 acceptance](docs/core-2.0-acceptance.md), [requirements and architecture](docs/observability-platform-requirements.md), [phased roadmap](docs/observability-platform-roadmap.md), [Phase 0 decisions](docs/phase-0-decisions.md), [deployment guide](docs/deployment.md), [runbook](docs/runbook.md), [MVP acceptance](docs/mvp-acceptance.md), [Juice 10.8 telemetry baseline](docs/juice-opentelemetry-10.8-current-state.md), [telemetry requirements for any OpenTelemetry service](docs/telemetry-requirements.md), [signal packs](docs/signal-packs.md), [extending with modules](docs/extensibility.md) |
-| [`console/`](console) | **Juice Console**, the product UI (Angular 22, `juice-layout`): services, operations, traces, logs, metrics, topology, resources, alerts, rules. The pages are the `@juice-js/observability` library (`console/projects`); served by the API image; reads only the Juice API |
+| [`console/`](console) | **The Console**, the product UI (Angular 22, `juice-layout`): services, operations, traces, logs, metrics, topology, resources, alerts, rules. The pages are the `@juice-js/observability` library (`console/projects`); served by the API image; reads only the Juice API |
 | [`deploy/local/`](deploy/local/README.md) | Local single-tenant stack: OpenTelemetry Collector, ClickHouse, PostgreSQL, Keycloak, optional Grafana, with integration and load tests |
 | `src/Juice.Observability.Data` | PostgreSQL domain model (EF Core) and migrations |
 | `src/Juice.Observability.Discovery` | Discovery: reads Collector-stamped telemetry from ClickHouse and reconciles services, instances, environments, resources and dependencies |

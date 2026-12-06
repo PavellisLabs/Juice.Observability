@@ -10,7 +10,7 @@ reference configuration. A production install uses the same files with real cert
 | OpenTelemetry Collector contrib | 0.163.1 | the only ingestion point: OTLP over TLS with bearer tokens |
 | ClickHouse | 26.8.36.3 | telemetry storage (traces 30 d, logs 30 d, metrics 90 d) |
 | PostgreSQL | 17.10 | platform state: inventory, health, rules, alerts, audit |
-| Platform API and Juice Console | this repository (`Dockerfile`) | `/api/v1`, the discovery, health, rule and notification workers, and the Console (the product UI) on the same origin |
+| Platform API and the Console | this repository (`Dockerfile`) | `/api/v1`, the discovery, health, rule and notification workers, and the Console (the product UI) on the same origin |
 | Keycloak | 26.7.5 | OIDC for the Console, the API and Grafana (replace with the customer's IdP) |
 | Grafana + ClickHouse plugin (optional) | 13.2.5 + 4.22.1 | only for customers who use Grafana: `docker compose --profile grafana` |
 

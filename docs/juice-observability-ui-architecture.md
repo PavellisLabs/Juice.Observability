@@ -1,38 +1,38 @@
-# Juice Observability — Product & UI Architecture
+# Pavellis Observability — Product & UI Architecture
 
 **Status:** Approved 2026-11-01 (Phase 0 decision D8). Console: Angular with `juice-layout`, part of the MVP.  
-**Purpose:** This document is the authoritative UI/product architecture context for implementation work, especially Track B. It clarifies the role of Juice Console versus Grafana.
+**Purpose:** This document is the authoritative UI/product architecture context for implementation work, especially Track B. It clarifies the role of the Console versus Grafana.
 
 ---
 
 ## 1. Core Product Decision
 
-**Juice Console is the primary and default user interface of Juice Observability.**
+**The Console is the primary and default user interface of Pavellis Observability.**
 
 Grafana is **optional**. It is an integration surface for customers who already operate Grafana or explicitly want to use it.
 
 This means:
 
-- A standard Juice Observability deployment does **not** require Grafana.
-- Users must be able to operate Juice Observability entirely through Juice Console.
+- A standard Pavellis Observability deployment does **not** require Grafana.
+- Users must be able to operate Pavellis Observability entirely through the Console.
 - Juice domain models, APIs, health, discovery, rules, services, resources, traces, logs and metrics must be designed independently of Grafana.
 - Grafana must never become the product's primary UX or a mandatory runtime dependency.
 - Existing customer Grafana installations should be supported without forcing the customer to replace them.
 
 ### Product principle
 
-> **Juice Console is the product UI. Grafana is an optional visualization integration.**
+> **The Console is the product UI. Grafana is an optional visualization integration.**
 
 ---
 
 ## 2. High-Level Architecture
 
 ```text
-                         Juice Observability
+                         Pavellis Observability
                                 |
              +------------------+------------------+
              |                                     |
-       Juice Console                         Juice API
+       the Console                         Juice API
        Primary UI                        Domain / Control API
              |                                     |
              +------------------+------------------+
@@ -54,7 +54,7 @@ Optional external visualization:
                            |
               +------------+------------+
               |                         |
-        Juice Console             Existing Grafana
+        the Console             Existing Grafana
           (primary)                  (optional)
               |                         |
               +------------+------------+
@@ -117,7 +117,7 @@ Responsibilities include:
 - Platform metadata
 - Access control / user-facing configuration
 
-This layer represents the **Juice Observability domain**, not a Grafana-specific abstraction.
+This layer represents the **Pavellis Observability domain**, not a Grafana-specific abstraction.
 
 ---
 
@@ -126,7 +126,7 @@ This layer represents the **Juice Observability domain**, not a Grafana-specific
 Juice API is the boundary between the product UI and the observability platform.
 
 ```text
-Juice Console
+The Console
       |
       v
   Juice API
@@ -157,14 +157,14 @@ This allows ClickHouse schemas and storage implementation to evolve without coup
 
 ---
 
-## 4. Juice Console
+## 4. The Console
 
-Juice Console is the **first-class product experience**.
+The Console is the **first-class product experience**.
 
 Initial product areas should include:
 
 ```text
-Juice Console
+The Console
 ├── Overview
 ├── Applications
 ├── Services
@@ -184,7 +184,7 @@ The exact navigation can evolve, but these capabilities belong to Juice rather t
 
 ### Important UX principle
 
-A customer installing Juice Observability for the first time should be able to:
+A customer installing Pavellis Observability for the first time should be able to:
 
 1. discover services/resources;
 2. understand health;
@@ -205,12 +205,12 @@ Grafana is an **optional external integration**.
 Recommended deployment:
 
 ```text
-Juice Observability
+Pavellis Observability
 ├── Collector
 ├── ClickHouse
 ├── PostgreSQL
 ├── Juice API
-└── Juice Console
+└── the Console
 ```
 
 No Grafana is required.
@@ -225,15 +225,15 @@ Customer
 │       |
 │       +---- Juice integration
 │
-└── Juice Observability
+└── Pavellis Observability
         ├── Collector
         ├── ClickHouse
         ├── PostgreSQL
         ├── Juice API
-        └── Juice Console
+        └── the Console
 ```
 
-The customer can continue using their existing Grafana while also using Juice Console.
+The customer can continue using their existing Grafana while also using the Console.
 
 ---
 
@@ -274,13 +274,13 @@ The integration should be designed around stable interfaces.
 Conceptually:
 
 ```text
-                    Juice Observability
+                    Pavellis Observability
                            |
                       Juice API
                            |
              +-------------+-------------+
              |                           |
-      Juice Console                 Integration API
+      the Console                 Integration API
        first-party                       |
                                          v
                                       Grafana
@@ -290,7 +290,7 @@ Possible integration mechanisms can be decided during implementation, but the ar
 
 - Grafana access is read-oriented by default.
 - Grafana integration must not make Grafana a runtime dependency of Juice.
-- Removing Grafana must not break Juice Console.
+- Removing Grafana must not break the Console.
 - Adding Grafana later must not require redesigning Juice domain models.
 - Customer-owned Grafana should remain customer-owned.
 
@@ -302,7 +302,7 @@ There are two distinct concepts:
 
 ### Juice-native dashboards
 
-These are part of Juice Console and should be designed around Juice's domain model.
+These are part of the Console and should be designed around Juice's domain model.
 
 Examples:
 
@@ -328,7 +328,7 @@ Juice should not assume that every dashboard must be represented as a Grafana da
 
 ## 9. Authentication and Authorization
 
-Juice Console authenticates against the Juice platform's identity/access model.
+The Console authenticates against the Juice platform's identity/access model.
 
 Grafana may have its own authentication mechanism or customer IdP integration.
 
@@ -339,7 +339,7 @@ The direction is:
 ```text
 Juice identity / permissions
           |
-          +--> Juice Console
+          +--> the Console
 
 Customer Grafana identity
           |
@@ -360,7 +360,7 @@ Keep the existing direction:
 - telemetry values are natural keys;
 - service is environment-independent.
 
-This is especially important because Juice Console needs a stable domain identity independent of telemetry storage or Grafana.
+This is especially important because the Console needs a stable domain identity independent of telemetry storage or Grafana.
 
 ### D2 — Application tenant
 
@@ -415,7 +415,7 @@ D8 should be:
 
 Recommendation:
 
-> Juice Console is the primary and default UI. Grafana is optional and supported as an external visualization/integration surface for customers who already operate Grafana.
+> The Console is the primary and default UI. Grafana is optional and supported as an external visualization/integration surface for customers who already operate Grafana.
 
 The previous concept of “dedicated Grafana per deployment” must no longer be treated as a required product architecture.
 
@@ -433,7 +433,7 @@ For the MVP, do **not**:
 
 - make Grafana mandatory;
 - embed Grafana as the primary Juice UI;
-- make Juice Console depend on Grafana;
+- make the Console depend on Grafana;
 - make ClickHouse schema directly visible to the Console;
 - make Grafana dashboard definitions the source of truth for Juice services/health/rules;
 - build a complete Grafana replacement on day one.
@@ -455,7 +455,7 @@ Track B should therefore build toward:
        |                          |
        +------------+-------------+
                     |
-              Juice Console
+              the Console
 ```
 
 The API should be designed first around Juice domain capabilities.
@@ -466,7 +466,7 @@ Do not start by asking:
 
 Instead ask:
 
-> “What does Juice Observability need to expose as a product?”
+> “What does Pavellis Observability need to expose as a product?”
 
 Then add Grafana integration as a consumer of the appropriate data/interfaces.
 
@@ -476,4 +476,4 @@ Then add Grafana integration as a consumer of the appropriate data/interfaces.
 
 The most important rule for future implementation decisions is:
 
-> **Juice Observability must be a standalone observability product with its own Console, API, domain model and user experience. Grafana is an optional integration for customers who already have Grafana; it is never the product foundation or a mandatory dependency.**
+> **Pavellis Observability must be a standalone observability product with its own Console, API, domain model and user experience. Grafana is an optional integration for customers who already have Grafana; it is never the product foundation or a mandatory dependency.**

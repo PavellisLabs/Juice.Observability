@@ -1,7 +1,14 @@
 # Pavellis Observability 2.1: release notes (draft)
 
-2.1 moves the Console onto juice-layout 3, the Juice UI platform. The API and the server are unchanged; this page is about
+2.1 moves the Console onto juice-layout 3, the Juice UI platform. The API and the server are unchanged apart from the rename below; this page is about
 `@juice-js/observability`, the Console pages' library, and the apps that host it.
+
+## Renamed
+
+- **Juice Observability is now Pavellis Observability.** The name changes in the visible text only: the page titles, the shell
+  brand, the core module's display name, the embedded notification application's name (renamed in place on start, by its key),
+  the quickstart realm's names, and the docs. Package ids, namespaces, image names, environment variables, metric and log names,
+  and every setting a deployment configures are unchanged.
 
 ## Breaking for hosts
 

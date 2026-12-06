@@ -1,6 +1,6 @@
 {
   "realm": "juice",
-  "displayName": "Juice Observability QUICKSTART - DEMO ONLY",
+  "displayName": "Pavellis Observability QUICKSTART - DEMO ONLY",
   "enabled": true,
   "sslRequired": "external",
   "registrationAllowed": false,
@@ -28,14 +28,14 @@
   "clients": [
     {
       "clientId": "juice-platform",
-      "name": "Juice Observability Platform API",
+      "name": "Pavellis Observability Platform API",
       "enabled": true,
       "protocol": "openid-connect",
       "bearerOnly": true
     },
     {
       "clientId": "juice-console",
-      "name": "Juice Console",
+      "name": "Pavellis Observability Console",
       "enabled": true,
       "protocol": "openid-connect",
       "publicClient": true,

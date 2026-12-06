@@ -3,7 +3,7 @@ import { Routes } from '@angular/router';
 import { OBSERVABILITY_OPTIONS, normalizeBasePath } from '../core/options';
 
 function page(path: string, title: string, load: Routes[number]['loadComponent']): Routes[number] {
-  return { path, title: `${title} · Juice Observability`, loadComponent: load };
+  return { path, title: `${title} · Pavellis Observability`, loadComponent: load };
 }
 
 /** The library module a page belongs to: it is shown only when that module is installed (`core` always is). */

@@ -12,7 +12,7 @@ using static Juice.Observability.Tests.ApiTests;
 namespace Juice.Observability.Tests
 {
     /// <summary>
-    /// Telemetry exploration for Juice Console (Console requirements §5–§13, §21): the investigation journey through the
+    /// Telemetry exploration for the Console (Console requirements §5–§13, §21): the investigation journey through the
     /// Juice API alone, on real telemetry sent through the Collector; tenant isolation; and input bounds.
     /// </summary>
     public class TelemetryApiTests

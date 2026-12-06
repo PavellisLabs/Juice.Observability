@@ -1,4 +1,4 @@
-"""A non-.NET sample service for Juice Observability (Phase 12 R8).
+"""A non-.NET sample service for Pavellis Observability (Phase 12 R8).
 
 Plain Flask and the stock OpenTelemetry SDK, started under `opentelemetry-instrument`: traces for each request, and four metrics of
 its own, one of each type the platform can alert on. It generates its own orders, so there is data without anyone calling it.

@@ -36,7 +36,7 @@ once: docs/deployment.md, "Moving to a tenant Id".
 | Endpoint | Address |
 |---|---|
 | OTLP gRPC / HTTP | `https://localhost:4317` / `https://localhost:4318` (CA `secrets/tls/ca.crt`, token in `secrets/otlp-tokens`) |
-| Juice Console | http://localhost:5180 with `--profile platform` (or `npm start` in `console/` on :4200); sign in with a demo user below |
+| The Console | http://localhost:5180 with `--profile platform` (or `npm start` in `console/` on :4200); sign in with a demo user below |
 | Grafana (optional, `--profile grafana`) | http://localhost:3000, **Sign in with Keycloak** (demo users below); dashboard **Juice › Juice overview** |
 | Keycloak | http://localhost:8080 (the shared one, dev-infra), admin console user `admin`, `KEYCLOAK_ADMIN_PASSWORD` from dev-infra's `.env` |
 | ClickHouse HTTP | http://127.0.0.1:8123 (admin user `admin`, `CLICKHOUSE_ADMIN_PASSWORD`) |

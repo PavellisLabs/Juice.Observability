@@ -4,7 +4,7 @@
        PostgreSQL and tenant, the platform's transaction as the pipeline's, and (with the adapter) alert transitions, acknowledgements and
        action requests as notification requests. -->
   <PropertyGroup>
-    <Description>Juice Observability on the Juice Notifications pipeline: the embedded registration and the platform's transaction for it.</Description>
+    <Description>Pavellis Observability on the Juice Notifications pipeline: the embedded registration and the platform's transaction for it.</Description>
   </PropertyGroup>
 
   <ItemGroup>

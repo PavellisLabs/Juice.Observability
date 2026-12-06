@@ -4,7 +4,7 @@ using static Juice.Observability.Tests.ApiTests;
 namespace Juice.Observability.Tests
 {
     /// <summary>
-    /// The API serves Juice Console from its web root (UI architecture §3.3): files as files, any other path outside the
+    /// The API serves the Console from its web root (UI architecture §3.3): files as files, any other path outside the
     /// API as the Console's index page, and API paths never as the Console.
     /// </summary>
     public class ConsoleHostingTests
