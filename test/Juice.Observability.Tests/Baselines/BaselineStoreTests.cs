@@ -184,6 +184,25 @@ namespace Juice.Observability.Tests.Baselines
             Assert.Null(await BaselineCap.RefusalAsync(db, tenant, Baseline("b-000"), 100, Ct));   // a save of one already counted
         }
 
+        [Fact]
+        public async Task A_refused_provisioning_leaves_no_transaction_for_the_next_command_in_its_scope_Async()
+        {
+            LocalStack.RequireAvailable();
+            await using var database = await LocalStack.CreateDatabaseAsync();
+            await using var services = PlatformServices.Build(database);
+            using var context = PlatformMessageContext.Begin("rule-provisioning");
+            await using var scope = services.CreateAsyncScope();
+            var mediator = scope.ServiceProvider.GetRequiredService<IMediator>();
+
+            // The handler begins its own transaction for the cap lock, then refuses the file.
+            await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+                await mediator.Send(new ProvisionRules([.. Enumerable.Range(0, 101).Select(i => Baseline($"b-{i:000}"))]), Ct));
+            Assert.Equal(1, await mediator.Send(new ProvisionRules([Baseline("b-000")]), Ct));
+
+            await using var db = database.Context();
+            Assert.Equal(1, await db.Rules.CountAsync(Ct));
+        }
+
         // ─── tenancy ───
 
         [Fact]
