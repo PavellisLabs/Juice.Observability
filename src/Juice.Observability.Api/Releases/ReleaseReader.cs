@@ -20,9 +20,6 @@ namespace Juice.Observability.Api.Releases
         {
             var floor = from - Lookback;
             var query = Changes(tenantId).Where(c => c.OccurredAt >= floor);
-            // The next run decides a run's end state, so changes are read up to a margin past the window; a window that reaches the present needs no bound.
-            var ceiling = to + Lookback;
-            if (ceiling < clock.GetUtcNow()) query = query.Where(c => c.OccurredAt <= ceiling);
             if (serviceId is { } service) query = query.Where(c => c.ServiceId == service);
             if (!string.IsNullOrEmpty(environment))
             {
@@ -45,13 +42,18 @@ namespace Juice.Observability.Api.Releases
             return (await BuildAsync(tenantId, query, ct)).SingleOrDefault(r => r.Id == releaseId);
         }
 
-        /// <summary>Most changes one read groups: the newest of them, so a very busy tenant costs a bounded read and the newest runs stay whole.</summary>
+        /// <summary>Most changes one read groups. They are read oldest first, so the window and the run after it come before the cap cuts anything.</summary>
         public const int MaxChanges = 20_000;
+
+        /// <summary>True when the last <see cref="ListAsync"/> met the cap: the newest changes were left out, so the newest releases may be missing or judged early.</summary>
+        public bool Truncated { get; private set; }
 
         private async Task<List<Release>> BuildAsync(Guid tenantId, IQueryable<ChangeEvent> query, CancellationToken ct)
         {
-            var changes = (await query.OrderByDescending(c => c.OccurredAt).Take(maxChanges).Select(c => new { c.Id, c.ServiceId, c.Environment, c.FromVersion, c.ToVersion, c.OccurredAt }).ToListAsync(ct))
-                .Select(c => new ReleaseChange(c.Id, c.ServiceId!.Value, c.Environment!, c.FromVersion, c.ToVersion!, c.OccurredAt)).ToList();
+            var rows = await query.OrderBy(c => c.OccurredAt).ThenBy(c => c.Id).Take(maxChanges + 1)
+                .Select(c => new { c.Id, c.ServiceId, c.Environment, c.FromVersion, c.ToVersion, c.OccurredAt }).ToListAsync(ct);
+            Truncated = rows.Count > maxChanges;
+            var changes = rows.Take(maxChanges).Select(c => new ReleaseChange(c.Id, c.ServiceId!.Value, c.Environment!, c.FromVersion, c.ToVersion!, c.OccurredAt)).ToList();
             var services = changes.Select(c => c.ServiceId).Distinct().ToList();
             var instances = await db.Instances.AsNoTracking().Where(i => i.TenantId == tenantId && i.State == InstanceState.Active && services.Contains(i.ServiceId))
                 .Join(db.Environments.Where(e => e.TenantId == tenantId), i => i.EnvironmentId, e => e.Id, (i, e) => new ReleaseInstance(i.ServiceId, e.Key, i.ServiceVersion, i.FirstSeen))

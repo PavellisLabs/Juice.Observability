@@ -29,6 +29,18 @@ namespace Juice.Observability.Tests.Releases
         }
 
         [Fact]
+        public void A_run_far_in_the_past_is_judged_by_the_next_run_not_by_todays_instances()
+        {
+            var now = Start.AddDays(100);
+            var changes = new[] { Change(0, "1.0", "2.0"), Change(90 * 24 * 60, "2.0", "1.0") };
+
+            var releases = ReleaseGrouping.Build(changes, [Instance("1.0")], now).OrderBy(r => r.StartedAt).ToList();
+            Assert.Equal(["rolled-back", "complete"], releases.Select(r => r.State));
+            // Without the later change the old run would read stalled against today's instance.
+            Assert.Equal("stalled", Assert.Single(ReleaseGrouping.Build([changes[0]], [Instance("1.0")], now)).State);
+        }
+
+        [Fact]
         public void Env_key_matches_case_insensitively()
         {
             var releases = ReleaseGrouping.Build([Change(0, "1.0", "2.0", "Production"), Change(1, "1.0", "2.0", "production")], [Instance("2.0", environment: "PRODUCTION")], Start.AddMinutes(5));
