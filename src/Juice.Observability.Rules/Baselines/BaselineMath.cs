@@ -60,7 +60,8 @@ namespace Juice.Observability.Rules
 
         /// <summary>
         /// The buckets of one subject from its day rows, over the windows that start in [<paramref name="from"/>, <paramref name="to"/>), leaving out
-        /// NaN and the windows that start in an exclusion. Learned days count from the first value learned.
+        /// NaN and the windows that overlap an exclusion. Learned days count from the subject's first stored value (the rows reach a day past the
+        /// range), at most the range's whole days, so a quiet first window doesn't keep a subject a day short.
         /// </summary>
         public static BaselineLearned Learn(IEnumerable<(DateOnly Day, double[] Values)> rows, IReadOnlyList<(DateTimeOffset From, DateTimeOffset To)> excluded,
             DateTimeOffset from, DateTimeOffset to, bool weekly, TimeZoneInfo zone)
@@ -74,11 +75,12 @@ namespace Juice.Observability.Rules
                 {
                     var at = start + slot * BaselineSettings.Window;
                     var value = values[slot];
-                    if (double.IsNaN(value) || at < from || at >= to || excluded.Any(e => at >= e.From && at < e.To)) continue;
+                    if (double.IsNaN(value) || at >= to) continue;
+                    if (first is null || at < first) first = at;
+                    if (at < from || excluded.Any(e => at + BaselineSettings.Window > e.From && at < e.To)) continue;
                     var bucket = (short)(weekly ? HourOfWeek(at, zone) : -1);
                     if (!buckets.TryGetValue(bucket, out var list)) buckets[bucket] = list = [];
                     list.Add(value);
-                    if (first is null || at < first) first = at;
                 }
             }
             var learned = buckets.OrderBy(b => b.Key).Select(b =>
@@ -86,7 +88,8 @@ namespace Juice.Observability.Rules
                 var centre = Median(b.Value);
                 return new BaselineBucket(b.Key, centre, Mad(b.Value, centre), b.Value.Count);
             }).ToList();
-            return new BaselineLearned(learned, first is { } f ? (int)((to - f) / TimeSpan.FromDays(1)) : 0);
+            var days = first is { } f ? (to - f < to - from ? to - f : to - from) : TimeSpan.Zero;
+            return new BaselineLearned(learned, (int)(days / TimeSpan.FromDays(1)));
         }
 
         /// <summary>The effective spread: the MAD scaled, or the template's least spread, absolute or relative to the centre, whichever is larger.</summary>
