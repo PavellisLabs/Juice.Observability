@@ -50,8 +50,9 @@ const SEVERITY: HealthState[] = ['Critical', 'Unhealthy', 'Degraded', 'Offline',
             <td><jc-time [at]="s.lastSeen" mode="relative" /></td>
           </tr>
         } @empty { @if (data.hasValue()) { <tr><td colspan="4" class="jc-muted" data-testid="services-empty">
-          <!-- #213: with nothing filtered, the first run: say what to do next, not just "No services." -->
+          <!-- #213: with nothing filtered and no service in any environment, the first run: say what to do next, not just "No services." -->
           @if (filter() || state()) { No services{{ filter() ? ' match "' + filter() + '"' : '' }}. }
+          @else if (data.value()!.services.length) { No services seen in {{ ctx.environment() }}. }
           @else { No services yet. <a href="https://github.com/PavellisLabs/Juice.Observability#send-your-own-apps-telemetry" target="_blank" rel="noopener">Send your first telemetry</a>: a service appears here about two minutes after its first span. }
         </td></tr> } }
       </tbody>
