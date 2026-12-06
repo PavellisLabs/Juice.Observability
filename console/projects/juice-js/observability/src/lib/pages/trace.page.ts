@@ -8,7 +8,7 @@ import { Router, RouterLink } from '@angular/router';
 import { ApiService } from '../core/api.service';
 import { ContextService } from '../core/context.service';
 import { Span } from '../core/models';
-import { DurationPipe, TimeText, formatDuration, plainTraceId, preciseTime } from '../shared/format';
+import { DurationPipe, TimeText, formatDuration, plainTraceId, preciseTime, PluralPipe } from '../shared/format';
 import { LoadError } from '../shared/load-error';
 import { ContextBar, KeyValueTable } from '../shared/ui';
 import { InstanceMetric, LogTable, loadErrorText, logSeverityClass, logSeverityName } from '../shared/telemetry';
@@ -74,7 +74,7 @@ export function deepestFailed(spans: Span[]): Span | null {
   // Fills the window; the waterfall and the span scroll on their own (styles.scss).
   host: { class: 'jc-fill-page' },
   providers: OBSERVABILITY_ICON_PROVIDERS,
-  imports: [JuiceIcon, JuiceIconButton, JuiceButton, JuiceTable, JuiceCard, LinkPipe, RouterLink, TimeText, JuiceProgress, ContextBar, KeyValueTable, LogTable, LogBody, DurationPipe, InstanceMetric, LoadError],
+  imports: [PluralPipe, JuiceIcon, JuiceIconButton, JuiceButton, JuiceTable, JuiceCard, LinkPipe, RouterLink, TimeText, JuiceProgress, ContextBar, KeyValueTable, LogTable, LogBody, DurationPipe, InstanceMetric, LoadError],
   template: `
     <jc-context-bar>
       <a [routerLink]="['traces'] | jcLink" [queryParams]="ctx.keep()" class="jc-crumb">Traces</a>
@@ -90,7 +90,7 @@ export function deepestFailed(spans: Span[]): Span | null {
         <span><strong>{{ root()?.service }}</strong> · {{ root()?.name }}</span>
         <span><jc-time [at]="startIso()" precision="second" /></span>
         <span>{{ total() | duration }}</span>
-        <span>{{ t.spans.length }} spans · {{ services().length }} services</span>
+        <span>{{ t.spans.length }} {{ t.spans.length | jcPlural: 'span' }} · {{ services().length }} {{ services().length | jcPlural: 'service' }}</span>
         @if (errors() > 0) {
           <button type="button" class="jc-badge jc-health-unhealthy" data-testid="trace-failed" [attr.aria-label]="errors() + ' failed: go to the deepest failure'" (click)="jumpToFailure()">{{ errors() }} failed</button>
         }

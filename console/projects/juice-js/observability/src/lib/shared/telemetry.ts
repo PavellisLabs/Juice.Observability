@@ -7,7 +7,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { ApiService, Query } from '../core/api.service';
 import { ContextService, MAX_SEARCH_MS } from '../core/context.service';
-import { DurationPipe, TimeText, formatUnit } from './format';
+import { DurationPipe, TimeText, formatUnit, PluralPipe } from './format';
 import { cursorList } from './paging';
 import { LoadError } from './load-error';
 import { LogBody } from './log-body';
@@ -47,7 +47,7 @@ function bareStatusText(status: number | undefined): string {
 @Component({
   selector: 'jc-trace-table',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [JuiceButton, JuiceTable, LinkPipe, RouterLink, TimeText, DurationPipe, JuiceProgress, LoadError],
+  imports: [PluralPipe, JuiceButton, JuiceTable, LinkPipe, RouterLink, TimeText, DurationPipe, JuiceProgress, LoadError],
   template: `
     @if (traces.first.isLoading()) { <juice-progress class="jc-loading-bar" label="Loading" /> }
     @if (traces.first.error()) { <jc-load-error what="traces" [detail]="error()" (retry)="traces.first.reload()" /> }
@@ -64,7 +64,7 @@ function bareStatusText(status: number | undefined): string {
                   @if (t.services.length > 1) { <div class="jc-muted jc-small">{{ t.services.join(' → ') }}</div> }</td>
                 <td class="jc-nowrap"><span class="jc-bar" [style.width.px]="barWidth(t.durationMs)"></span>{{ t.durationMs | duration }}</td>
                 <td juiceNum>{{ t.spanCount }}</td>
-                <td>@if (t.errorCount > 0) { <span class="jc-badge jc-health-unhealthy">{{ t.errorCount }} error{{ t.errorCount > 1 ? 's' : '' }}</span> }
+                <td>@if (t.errorCount > 0) { <span class="jc-badge jc-health-unhealthy">{{ t.errorCount }} {{ t.errorCount | jcPlural: 'error' }}</span> }
                     @else { <span class="jc-badge jc-health-healthy">ok</span> }</td>
                 <td class="jc-muted jc-small">{{ t.rootInstance ?? t.rootHost ?? '—' }}</td>
               </tr>
@@ -72,7 +72,7 @@ function bareStatusText(status: number | undefined): string {
           </tbody>
         </table>
         <div class="jc-more">
-          <span class="jc-muted">{{ rows().length }} trace{{ rows().length === 1 ? '' : 's' }}{{ traces.hasMore() ? ', newest first' : '' }}</span>
+          <span class="jc-muted">{{ rows().length }} {{ rows().length | jcPlural: 'trace' }}{{ traces.hasMore() ? ', newest first' : '' }}</span>
           @if (traces.hasMore()) {
             <button juiceButton variant="ghost" (click)="traces.more()" [disabled]="traces.loadingMore()">{{ traces.loadingMore() ? 'Loading…' : 'Older traces' }}</button>
           }
@@ -107,7 +107,7 @@ export class TraceTable {
 @Component({
   selector: 'jc-log-table',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [JuiceButton, JuiceTable, LinkPipe, RouterLink, TimeText, JuiceProgress, LoadError, LogBody],
+  imports: [PluralPipe, JuiceButton, JuiceTable, LinkPipe, RouterLink, TimeText, JuiceProgress, LoadError, LogBody],
   template: `
     @if (logs.first.isLoading()) { <juice-progress class="jc-loading-bar" label="Loading" /> }
     @if (logs.first.error()) { <jc-load-error what="logs" [detail]="error()" (retry)="logs.first.reload()" /> }
@@ -133,7 +133,7 @@ export class TraceTable {
           </tbody>
         </table></div>
         <div class="jc-more">
-          <span class="jc-muted">{{ rows().length }} record{{ rows().length === 1 ? '' : 's' }}{{ logs.hasMore() ? ', newest first' : '' }}</span>
+          <span class="jc-muted">{{ rows().length }} {{ rows().length | jcPlural: 'record' }}{{ logs.hasMore() ? ', newest first' : '' }}</span>
           @if (logs.hasMore()) {
             <button juiceButton variant="ghost" (click)="logs.more()" [disabled]="logs.loadingMore()">{{ logs.loadingMore() ? 'Loading…' : 'Older logs' }}</button>
           }

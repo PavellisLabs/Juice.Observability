@@ -8,7 +8,7 @@ import { map } from 'rxjs';
 import { ApiService } from '../core/api.service';
 import { ContextService } from '../core/context.service';
 import { HealthState } from '../core/models';
-import { ReasonPipe, SubjectPipe, TimeText } from '../shared/format';
+import { ReasonPipe, SubjectPipe, TimeText, PluralPipe } from '../shared/format';
 import { ContextBar, HealthBadge } from '../shared/ui';
 import { SeverityBadge } from '../shared/severity';
 import { loadErrorText } from '../shared/telemetry';
@@ -27,7 +27,7 @@ const SHOWN = 10;
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [JuiceGrid, JuiceCard, LinkPipe, RouterLink, JuiceProgress, ContextBar, HealthBadge, SeverityBadge, TimeText, PlatformPanel, ModuleSlots, LoadError, SubjectPipe],
+  imports: [PluralPipe, JuiceGrid, JuiceCard, LinkPipe, RouterLink, JuiceProgress, ContextBar, HealthBadge, SeverityBadge, TimeText, PlatformPanel, ModuleSlots, LoadError, SubjectPipe],
   template: `
     <jc-context-bar><h1>Overview</h1></jc-context-bar>
     @if (health.isLoading() || alerts.isLoading()) { <juice-progress class="jc-loading-bar" label="Loading" /> }
@@ -45,7 +45,7 @@ const SHOWN = 10;
         <juice-grid min="8rem" class="jc-tiles" [class.jc-tiles-stale]="!!staleSince()">
           @for (s of order; track s) {
             <a juiceCard class="jc-card jc-tile" [routerLink]="['services'] | jcLink" [queryParams]="ctx.keep({ state: s })">
-              <jc-health [state]="s" /><strong>{{ health.hasValue() ? (counts()[s] ?? 0) : '–' }}</strong><span class="jc-muted">services</span>
+              <jc-health [state]="s" /><strong>{{ health.hasValue() ? (counts()[s] ?? 0) : '–' }}</strong><span class="jc-muted">{{ (counts()[s] ?? 0) | jcPlural: 'service' }}</span>
             </a>
           }
         </juice-grid>

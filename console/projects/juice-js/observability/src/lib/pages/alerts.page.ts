@@ -6,7 +6,7 @@ import { LoadError } from '../shared/load-error';
 import { ApiService } from '../core/api.service';
 import { Alert } from '../core/models';
 import { ContextService } from '../core/context.service';
-import { SubjectPipe, TimeText, formatValue, templateUnit } from '../shared/format';
+import { SubjectPipe, TimeText, formatValue, templateUnit, PluralPipe } from '../shared/format';
 import { apiResource } from '../shared/resource';
 import { SeverityBadge } from '../shared/severity';
 import { ContextBar } from '../shared/ui';
@@ -16,7 +16,7 @@ import { loadErrorText, problemText } from '../shared/telemetry';
 /** Alerts, newest first (Console requirements §14), filtered by state; 100 at a time, with the next on request. */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [JuiceButton, JuiceTable, LinkPipe, RouterLink, JuiceProgress, ContextBar, TimeText, LoadError, SeverityBadge, SubjectPipe],
+  imports: [PluralPipe, JuiceButton, JuiceTable, LinkPipe, RouterLink, JuiceProgress, ContextBar, TimeText, LoadError, SeverityBadge, SubjectPipe],
   template: `
     <jc-context-bar><h1>Alerts</h1>
       @for (s of states; track s) {
@@ -43,7 +43,7 @@ import { loadErrorText, problemText } from '../shared/telemetry';
     </table>
     @if (alerts.items().length > 0) {
       <div class="jc-more">
-        <span class="jc-muted">{{ alerts.items().length }} {{ state() ?? 'firing' }} alert{{ alerts.items().length === 1 ? '' : 's' }}{{ alerts.hasMore() ? ', newest first' : '' }}</span>
+        <span class="jc-muted">{{ alerts.items().length }} {{ state() ?? 'firing' }} {{ alerts.items().length | jcPlural: 'alert' }}{{ alerts.hasMore() ? ', newest first' : '' }}</span>
         @if (alerts.hasMore()) {
           <button juiceButton variant="ghost" (click)="alerts.more()" [disabled]="alerts.loadingMore()">{{ alerts.loadingMore() ? 'Loading…' : 'Load more' }}</button>
         }
