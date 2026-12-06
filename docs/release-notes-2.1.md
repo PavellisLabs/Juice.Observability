@@ -1,7 +1,8 @@
 # Pavellis Observability 2.1: release notes (draft)
 
-2.1 moves the Console onto juice-layout 3, the Juice UI platform. The API and the server are unchanged apart from the rename below; this page is about
-`@juice-js/observability`, the Console pages' library, and the apps that host it.
+2.1 moves the Console onto juice-layout 3, the Juice UI platform, and adds baseline rules to the core (see Changed). Apart from those
+and the rename below, the API and the server are unchanged; this page is about `@juice-js/observability`, the Console pages' library, and the apps
+that host it.
 
 ## Renamed
 
@@ -54,6 +55,8 @@
 
 ## Changed
 
+- **Baseline rules:** a rule can alert when a value leaves what is normal for its service or host, learned in the platform (median and MAD, optional weekly
+  seasonality). New `baselines` worker, `GET .../baselines` and a `baseline` summary on the rule list; see [baselines](baselines.md).
 - **Trace view with more than five services:** the five busiest services keep a chart colour; the rest share a muted
   "Other" colour. Each service's name is always shown as text, so no service is told apart by colour alone.
 
