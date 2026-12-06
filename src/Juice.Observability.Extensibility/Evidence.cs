@@ -1,7 +1,7 @@
 namespace Juice.Observability.Extensibility;
 
 /// <summary>What a contributor is asked about. It grows additively. <c>Resource</c> is any resource that isn't a service (a host, a database, a destination).</summary>
-public enum EvidenceTarget { Alert, Service, Resource }
+public enum EvidenceTarget { Alert, Service, Resource, Incident, Change }
 
 /// <summary>
 /// A read-only, tenant-scoped contributor of evidence to an alert or service page (core 2.0 M3, E9). Scoped. It runs on a database connection of its own with a
@@ -34,7 +34,11 @@ public sealed record EvidenceContext(Guid TenantId, EvidenceTarget Target, Guid 
 public sealed record EvidenceSection(string Title, IReadOnlyList<EvidenceItem> Items, string? Note = null);
 
 /// <summary><paramref name="Severity"/> is <c>info</c>, <c>warning</c> or <c>critical</c>.</summary>
-public sealed record EvidenceItem(string Label, string? Value, DateTimeOffset? At = null, EvidenceLink? Link = null, string? Severity = null);
+public sealed record EvidenceItem(string Label, string? Value, DateTimeOffset? At = null, EvidenceLink? Link = null, string? Severity = null)
+{
+    /// <summary>A stable reference to the record behind the item, when there is one. A malformed reference is dropped and the item kept.</summary>
+    public EvidenceRef? Ref { get; init; }
+}
 
 /// <summary>A route of the Console, relative, that matches a route pattern of the contributor's own module's manifest (<c>slos/:id</c> matches <c>slos/abc</c>). Any other link is dropped and its item kept.</summary>
 public sealed record EvidenceLink(string Route, IReadOnlyDictionary<string, string>? Query = null);
