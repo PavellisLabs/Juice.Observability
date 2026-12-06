@@ -446,7 +446,9 @@ namespace Juice.Observability.Rules
         {
             var definitions = request.Definitions;
             var tenantId = await db.Tenants.Where(t => t.Key == platform.Value.TenantKey).Select(t => t.Id).SingleAsync(cancellationToken);
-            // The cap lock the API's saves take too, before reading the rules, so the count below sees every save it waited for.
+            // The cap lock the API's saves take too, before reading the rules, so the count below sees every save it waited for. The transaction
+            // behavior runs this handler before it opens its transaction (then reuses and commits this one), so the lock needs one of its own to last.
+            if (db.Database.CurrentTransaction is null) await db.Database.BeginTransactionAsync(cancellationToken);
             await BaselineCap.LockAsync(db, tenantId, cancellationToken);
             var existing = await db.Rules.Where(r => r.TenantId == tenantId).ToDictionaryAsync(r => r.Key, cancellationToken);
             var now = clock.GetUtcNow();

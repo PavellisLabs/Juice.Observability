@@ -154,10 +154,8 @@ namespace Juice.Observability.Tests.Baselines
             await using var factory = new ApiTests.ApiFactory(database);
             using var client = factory.CreateClient();
             var (_, _, admin, _) = await Caller.AllAsync(client, database);
-            // The whole definition, with the source named either way (an explicit null switches to fixed).
-            var body = JsonDocument.Parse(after.ToJson()).RootElement.Clone();
-            var sent = after.ThresholdSource is null ? JsonSerializer.SerializeToElement(new Dictionary<string, object?>(
-                body.EnumerateObject().Select(p => KeyValuePair.Create(p.Name, (object?)p.Value))) { ["ThresholdSource"] = null }) : body;
+            // The whole definition in the API's camelCase, with the source named either way (an explicit null switches to fixed).
+            var sent = JsonSerializer.SerializeToElement(after, JsonSerializerOptions.Web);
 
             await Caller.JsonAsync(await admin.PutAsync($"/api/v1/tenants/{tenant}/rules/{rule.Key}", sent));
 
