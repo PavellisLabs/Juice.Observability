@@ -1184,27 +1184,36 @@ Where the knee moved with the export's cap raised (the pool, above), the full mi
 
 ## Baseline rules scenario (Phase 2a)
 
-**Status: planned.** Nothing here has been run. The `baseline` rule kind, its worker and its reads are built by Phase 2a slices A and B ([baselines](baselines.md)); the
-files below only prepare the run, and they will be refused by a stack until those slices have landed. The figures are targets, not results.
+**Status: not run yet.** The `baseline` rule kind, its worker and its reads are in core 2.1 ([baselines](baselines.md)); the scripts below prepare the run. Every figure here is a
+target, not a result, until a run puts a number beside it.
 
-**What it adds.** 50 baseline rules on top of the stock 50 (the stock rules and the load are unchanged): 10 each of ErrorRate, LatencyP95, ThroughputAbsent (a drop in
-traffic), HostCpu and HostDisk, one per service or host of the load's shop, with the default settings (3 deviations, no seasonality, 14 days of history, 7 days minimum).
-That is up to 1,000 subjects and 600 ClickHouse queries an hour from the baseline worker at 1×, on top of what the rules themselves read.
+**What it adds.** 100 baseline rules on top of the stock 50, the most a tenant may enable (`Baselines:MaxRules`); the stock rules and the load are unchanged. There are 20 each of
+ErrorRate, LatencyP95, ThroughputAbsent (a drop in traffic), HostCpu and HostDisk, over subjects the load emits: its 10 services (in `production`), each service template twice, without
+seasonality and with `weekly`, and its 20 hosts, each host template once. The settings are the defaults (3 deviations, 14 days of history, 7 days minimum, the template's floor). Each rule has one subject, so that is 100 learned subjects and, at the default
+hourly pass, 1,200 ClickHouse queries an hour from the baseline worker (12 five-minute windows per rule), on top of what the rules themselves read. With `Baselines__Interval=00:05:00` it
+is one window per rule per pass.
 
 | Part | What it does |
 |---|---|
-| `config.mjs --baselines --out <dir>` | Writes `<dir>/rules.json`: the stock 50 and the 50 baseline rules. Not committed |
-| `seed-baselines.mjs [<dir>]` | Creates the 50 through the rules API on a running scale stack (a rule that exists is left alone). A stack can load the same file as its rules instead |
+| `config.mjs --baselines --out <dir>` | Writes `<dir>/rules.json`: the stock 50 and the 100 baseline rules, and prints their count (150). Not committed |
+| `seed-baselines.mjs [<dir>]` | Creates the 100 through the rules API on a running scale stack (a rule that exists is left alone), then checks the cap: a 101st enabled baseline rule must be refused with `409` "Too many baseline rules". If it is accepted, the script disables it and fails |
+
+The stack's own rules file is the stock one; the baseline rules reach it through the API, not through the file.
 
 **How the lead runs it.** Serially, never beside another suite or run: `node scale/config.mjs --baselines --out ../../build/scale/baselines-config`, a stack start with
-`Baselines__Interval=00:05:00`, `node scale/seed-baselines.mjs`, then `scale/run.sh 1` and `scale/run.sh 5`. The backfill probe resets the rules' cursors 30 minutes back
-(the worker's `rule_baseline_cursors.sampled_to`), times the catch-up, and extrapolates it to the 2,000 windows of one pass.
+`Baselines__Interval=00:05:00`, `node scale/seed-baselines.mjs`, then `scale/run.sh 1` and `scale/run.sh 5`. The backfill probe is by hand: set `rule_baseline_cursors.sampled_to`
+30 minutes back for the rules, time the catch-up, and extrapolate it to the 2,000 windows of one pass.
 
-**Targets (planned).** Every existing line of the report holds at 1× and 5×, and the new lines:
+**What is measured.** The report's existing lines at 1× and 5×, and, by hand, from `worker_heartbeats` for the `baselines` worker (`running_since` while a pass runs, `last_ended_at`
+after): the pass time and its lag past its interval. `SCALE_EXTRA_LAGS` can add the worker's lag to the report as a line (`[{ "label": "Baselines", "worker": "baselines", "lineSeconds": 60 }]`).
+ClickHouse's CPU and the size of the three baseline tables in PostgreSQL are recorded.
+
+**Targets (not measured).** Every existing line of the report holds at 1× and 5×, and:
 
 - the rules stay on time (the rules' queue lag line);
 - the steady baseline pass takes at most 60 s at 5×;
-- the backfill probe, extrapolated to 2,000 windows, takes at most 15 min at 5×, with ClickHouse vCPU and the PostgreSQL size recorded;
+- the backfill probe, extrapolated to 2,000 windows, takes at most 15 min at 5×;
+- the cap holds: the 101st baseline rule is refused;
 - baseline rules fire on the failure cycle (payments errors, shipping latency) and resolve.
 
 The roadmap's "20 concurrent releases" check is not in this run.
