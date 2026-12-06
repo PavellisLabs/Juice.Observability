@@ -73,7 +73,8 @@ namespace Juice.Observability.Rules
             var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
             var platform = scope.ServiceProvider.GetRequiredService<IOptions<PlatformOptions>>().Value;
             var interval = scope.ServiceProvider.GetService<IOptions<BaselineOptions>>()?.Value.Interval ?? new BaselineOptions().Interval;
-            var tenantId = PlatformOptions.TenantId(platform.TenantKey);
+            // By key, as the rules' own tenant: a deployment renamed to its Id keeps its old tenant row (Hosting's rename).
+            var tenantId = await db.Tenants.AsNoTracking().Where(t => t.Key == platform.TenantKey).Select(t => t.Id).SingleAsync(ct);
             var zone = TimeZoneInfo.FindSystemTimeZoneById(platform.TimeZone);
             var cursor = await (from r in db.Rules
                                 join c in db.RuleBaselineCursors on new { r.TenantId, RuleId = r.Id } equals new { c.TenantId, c.RuleId }
