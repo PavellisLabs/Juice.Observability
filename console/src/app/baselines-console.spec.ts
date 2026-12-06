@@ -115,3 +115,23 @@ describe('service charts take their bands and changes (2a)', () => {
     expect((await open('production', { serviceId: 's1', operation: 'GET /' })).calls).toEqual([]);
   });
 });
+
+import { evidenceRows } from '../../projects/juice-js/observability/src/lib/shared/evidence';
+
+describe('a baseline alert\'s evidence rows (2a)', () => {
+  it('the normal and how far from it come after the threshold, in the template\'s unit, then how it was learned', () => {
+    const rows = evidenceRows({
+      template: 'ErrorRate', thresholdSource: 'baseline', value: '0.021', samples: '51003', threshold: '0.0076', centre: '0.004', spread: '0.001', k: '3',
+      floor: '0.01', direction: 'above', bucket: 'Tue 14:00', timeZone: 'Europe/Berlin', seasonality: 'weekly', history: '14', baselineSamples: '2880',
+    });
+    expect(rows.map(r => r.key)).toEqual(['template', 'value', 'threshold', 'centre', 'spread', 'k', 'floor', 'direction', 'bucket', 'timeZone', 'seasonality',
+      'history', 'baselineSamples', 'samples', 'thresholdSource']);
+    const by = Object.fromEntries(rows.map(r => [r.key, r]));
+    expect(by['centre'].label).toBe('Normal');
+    expect(by['centre'].value).toBe(by['value'].value.replace('2.1', '0.4'));
+    expect(by['k'].label).toBe('Deviations');
+    expect(by['baselineSamples'].value).toBe('2,880');
+    expect(by['bucket'].value).toBe('Tue 14:00');
+    expect(by['direction'].value).toBe('Above');
+  });
+});
