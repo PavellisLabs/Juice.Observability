@@ -15,6 +15,7 @@
 #                           and DRILL_OUT in its environment. It must exit 0, or the drill stops before the upgrade.
 #   EXPECT_MODULES="a b"    after the upgrade /api/v1/modules lists exactly these external modules (set and empty: core only).
 #   EXPECT_UNCLAIMED="x y"  after the upgrade its unclaimed list is exactly these (the core-only path).
+#   EXPECT_WORKERS=N        the workers passing after the upgrade: 8 (the core's), or more with modules that run their own.
 # The tenant: 2.0 refuses a tenant name, so FROM is installed with the tenant's Id: the one the shared Keycloak's tokens name (the upgraded stack
 # signs in there). DRILL_MOVE_TENANT=1 installs FROM with the name upgrade-drill instead and moves it to that Id as docs/deployment.md "Moving to
 # a tenant Id" says, as the new code starts.
@@ -133,7 +134,7 @@ snapshot() {
 if [[ -n "$seed_hook" ]]; then
   # The seed (what the 1.x APIs at FROM are given before the upgrade: SLOs, agents...) goes in before anything is counted, so the counts and sums include it.
   printf '#!/usr/bin/env bash\ncd "%s" && COMPOSE_PROJECT_NAME=juice-upgrade docker compose --profile platform exec -T postgres psql -U juice -d juice_observability "$@"\n' "$tree/deploy/local" > "$out/psql.sh"
-  seed_token=$(admin_token "$(env_of KEYCLOAK_DEMO_PASSWORD)")
+  seed_token=$(admin_token "$(env_of KEYCLOAK_DEMO_PASSWORD)" $((8080 + off)))
   seed_tenant=$(tenant_id "$seed_token" "$from_tenant")
   say "seed hook: $seed_hook"
   run_seed_hook "$seed_hook" "$seed_token" "$seed_tenant" || { say "the seed hook failed (exit $?): the drill stops before the upgrade"; exit 1; }
@@ -241,7 +242,8 @@ live="enabled AND seen_at > now() - interval '1 minute' AND (held OR NOT leased)
 workers=$(pg "SELECT count(DISTINCT worker) FROM worker_heartbeats WHERE $live")
 failing=$(pg "SELECT count(*) FROM worker_heartbeats WHERE $live AND NOT (coalesce(last_outcome IN ('success', 'partial'), false)
   AND coalesce(last_ended_at > now() - greatest(interval_seconds * 3, 60) * interval '1 second', false))")
-check "every worker running and passing since the upgrade ($workers of 8, $failing rows failing)" '[[ "$workers" == 8 && "$failing" == 0 ]]'
+expect_workers=${EXPECT_WORKERS:-8}
+check "every worker running and passing since the upgrade ($workers of $expect_workers, $failing rows failing)" '[[ "$workers" == "$expect_workers" && "$failing" == 0 ]]'
 status=""
 for _ in $(seq 1 24); do
   status=$(curl -s -o /dev/null -w '%{http_code}' "$drill_api/health/platform"); [[ "$status" == 200 ]] && break; sleep 5
