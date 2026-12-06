@@ -13,7 +13,7 @@ The types are created once, as singletons, with the host's services.
 ## Keys
 
 - A template's `Info.Key` and a provider's `Key` are `<module>.<name>`: your module name, a dot, then lower case letters, digits and `-` (at
-  most 40 characters in all). An alert source's template follows the same rules, and is never a rule template's key. The core's templates use their `RuleTemplate` names (`ErrorRate`, `HostCpu`, ...) and the core's providers are `fixed` and `baseline` (planned), so
+  most 40 characters in all). An alert source's template follows the same rules, and is never a rule template's key. The core's templates use their `RuleTemplate` names (`ErrorRate`, `HostCpu`, ...) and the core's providers are `fixed` and `baseline`, so
   neither can clash with yours.
 - A key outside your prefix, a key held twice, an abstract type, or the same type registered twice throws `ModuleCompositionException`
   and the host does not start.
@@ -60,10 +60,11 @@ A provider supplies numbers only: a threshold and a recovery threshold per subje
 - An alert's evidence records `threshold` and `recoveryThreshold` as used, and `thresholdSource` when the provider is not `fixed`. When the
   provider gave none for a subject, the two numbers are left out and the condition is `NoData`.
 
-**The core has two providers, `fixed` and `baseline`** (planned, Phase 2a; W-53). `baseline` is the core's own statistical baseline: median and MAD per
+**The core has two providers, `fixed` and `baseline`** (core 2.1; W-53). `baseline` is the core's own statistical baseline: median and MAD per
 subject, learned from the rule's telemetry ([baselines](baselines.md)). It uses this same seam and nothing else: the public interfaces, `RuleThreshold` and the
 rules above do not change, so a module's provider is treated exactly as before. A module keeps what it adds on top: interpretation, such as model-based
-forecasting, anomaly detection and verdicts. Provider keys then read `fixed`, `baseline` or `<module>.<name>`; `baseline` is reserved to the core like `fixed`.
+forecasting, anomaly detection and verdicts. Provider keys read `fixed`, `baseline` or `<module>.<name>`; `baseline` is reserved to the core like `fixed` (a module's key needs
+the dot). The core's provider answers like any other: a subject it has nothing ready for is left out, so it is no data, and its evidence adds the learned range ([baselines](baselines.md#alerts-and-notifications)).
 
 `IRuleThresholdProvider.Validate(RuleSpec, JsonElement?)` runs when the rule is validated (configuration at startup, and the rules API).
 

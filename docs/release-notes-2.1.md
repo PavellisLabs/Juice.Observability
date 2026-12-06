@@ -1,7 +1,7 @@
 # Pavellis Observability 2.1: release notes (draft)
 
-2.1 moves the Console onto juice-layout 3, the Juice UI platform, and adds the shared contracts the analysis modules build on
-(evidence references, assessments, capability states and the release read). Everything in the API is additive against 2.0. Most of
+2.1 moves the Console onto juice-layout 3, the Juice UI platform, adds baseline rules to the core (see Changed), and adds the shared
+contracts the analysis modules build on (evidence references, assessments, capability states and the release read). Everything in the API is additive against 2.0. Most of
 this page is about `@juice-js/observability`, the Console pages' library, and the apps that host it; [upgrade steps](#upgrade-steps)
 lists what a deployment does.
 
@@ -76,6 +76,8 @@ lists what a deployment does.
 
 ## Changed
 
+- **Baseline rules:** a rule can alert when a value leaves what is normal for its service or host, learned in the platform (median and MAD, optional weekly
+  seasonality). New `baselines` worker, `GET .../baselines` and a `baseline` summary on the rule list; see [baselines](baselines.md).
 - **Trace view with more than five services:** the five busiest services keep a chart colour; the rest share a muted
   "Other" colour. Each service's name is always shown as text, so no service is told apart by colour alone.
 - **`PUT /rules/{key}` keeps a rule's threshold source when the body leaves it out.** A body without `thresholdSource`
