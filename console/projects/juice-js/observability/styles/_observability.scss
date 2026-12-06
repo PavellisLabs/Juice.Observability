@@ -185,7 +185,20 @@
   .jc-trace-logs .jc-log-msg { max-width: 60ch; min-width: 12rem; }
   .jc-trace-logs tr.jc-clickable { cursor: pointer; }
   // A real button that reads as a link: Enter and Space work natively.
-  .jc-link-button { background: none; border: 0; padding: 0; font: inherit; color: var(--jc-accent); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+  .jc-link-button { background: none; border: 0; padding: 0; font: inherit; color: var(--jc-accent); text-decoration: underline; text-underline-offset: 2px; cursor: pointer;
+    min-block-size: var(--juice-target-size); }
+  // A link that is a control in a dense row gets the pointer's target size (24px mouse, 44px touch).
+  .jc-target { display: inline-flex; align-items: center; min-block-size: var(--juice-target-size); }
+  // A narrow log table (a phone): each record is a small grid, time and severity first, the message under them at full width,
+  // then the service and the trace; the table keeps its markup (#165).
+  .jc-logs-wrap { container-type: inline-size; }
+  @container (width < 40rem) {
+    table.jc-logs thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    table.jc-logs tbody tr { display: grid; grid-template-columns: auto 1fr; inline-size: 100%; gap: 2px 8px; padding: 8px 0; border-bottom: 1px solid var(--jc-border); }
+    table.jc-logs tbody { display: block; }
+    table.jc-logs tbody td { display: block; padding: 0; border: 0; }
+    table.jc-logs tbody td:nth-child(n + 3) { grid-column: 1 / -1; }
+  }
   .jc-trace-logs tr.jc-selected { background: var(--jc-select); }
   .jc-platform-head { justify-content: flex-start; flex-wrap: wrap; gap: 8px 12px; }
   .jc-platform.jc-platform-loading { min-height: 360px; }
@@ -198,7 +211,8 @@
   // minmax(0, …), not a bare 1fr: a 1fr column grows to fit its longest unbreakable line (a span name in a button label) instead of letting it clip.
   .jc-trace { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .jc-trace.jc-with-detail { grid-template-columns: minmax(0, 1.6fr) minmax(340px, 1fr); }
-  .jc-waterfall { background: var(--jc-surface); border: 1px solid var(--jc-border); border-radius: var(--jc-radius); font-size: var(--jc-font-sm); overflow: hidden; }
+  .jc-waterfall { background: var(--jc-surface); border: 1px solid var(--jc-border); border-radius: var(--jc-radius); font-size: var(--jc-font-sm); overflow: hidden;
+    container-type: inline-size; }
   .jc-wf-head, .jc-wf-row { display: grid; grid-template-columns: minmax(260px, 40%) 1fr; align-items: center; }
   .jc-wf-head { color: var(--jc-muted); border-bottom: 1px solid var(--jc-border); padding: 4px 8px; }
   .jc-wf-scale { position: relative; height: 16px; span { position: absolute; transform: translateX(-2px); } }
@@ -209,9 +223,16 @@
   .jc-wf-name { display: flex; align-items: center; gap: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .jc-wf-row.jc-wf-path { box-shadow: inset 2px 0 0 var(--jc-bad); }
   .jc-wf-target { overflow: hidden; text-overflow: ellipsis; }
-  button.jc-badge { border: 0; font: inherit; font-size: var(--jc-font-sm); cursor: pointer; }
+  button.jc-badge { border: 0; font: inherit; font-size: var(--jc-font-sm); cursor: pointer; min-block-size: var(--juice-target-size); }
   .jc-wf-service { color: var(--jc-muted); }
-  .jc-wf-toggle { width: 16px; border: 0; background: transparent; color: inherit; cursor: pointer; padding: 0; font-size: var(--jc-font-xs); }
+  .jc-wf-toggle { min-inline-size: var(--juice-target-size); min-block-size: var(--juice-target-size); border: 0; background: transparent; color: inherit;
+    cursor: pointer; padding: 0; font-size: var(--jc-font-xs); }
+  // A narrow waterfall (a phone, or beside the span panel): each span's name sits above its bar, and the axis has the full width,
+  // so its labels don't overprint (#165).
+  @container (width < 36rem) {
+    .jc-wf-head, .jc-wf-row { grid-template-columns: minmax(0, 1fr); }
+    .jc-wf-head > span:first-child { display: none; }
+  }
   .jc-wf-icon { font-size: var(--jc-font-lg); height: 14px; width: 14px; }
   .jc-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; }
   .jc-wf-track { position: relative; height: 18px; }
