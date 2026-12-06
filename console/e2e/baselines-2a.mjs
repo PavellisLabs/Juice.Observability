@@ -127,7 +127,7 @@ try {
     await chart(alice, 'p95 latency').getByTestId('chart-band-state').filter({ hasText: 'Learning · 1 of 7 days' }).waitFor({ timeout: 15000 });
     const toggle = chart(alice, 'Error rate').getByTestId('chart-table-toggle');
     await toggle.click();
-    expect(await toggle.getAttribute('aria-expanded') === 'true', 'Show as table is not expanded');
+    await chart(alice, 'Error rate').locator('[data-testid="chart-table-toggle"][aria-expanded="true"]').waitFor({ timeout: 5000 });   // Show as table is expanded
     const table = alice.locator('jc-chart').filter({ hasText: 'Error rate' }).getByTestId('chart-table');
     await table.getByRole('columnheader', { name: 'Normal range' }).waitFor({ timeout: 5000 });
   });
