@@ -84,5 +84,34 @@ namespace Juice.Observability.Tests
             Assert.Equal("demo.p95", saved.ThresholdSource?.Provider);
             Assert.Null(saved.ThresholdSource?.Settings);
         }
+
+        /// <summary>Through the real PUT: UpdateAsync hands the stored source to ReadAsync. Needs the local stack (skipped in CI).</summary>
+        [Fact]
+        public async Task Put_without_threshold_source_keeps_it_and_null_switches_to_fixed_Async()
+        {
+            LocalStack.RequireAvailable();
+            await using var database = await LocalStack.CreateDatabaseAsync();
+            await using var factory = new ApiTests.ApiFactory(database, services: s =>
+                s.AddSingleton<IRuleThresholdProvider>(new BaselineProvider()).AddSingleton(new ModuleRuleContribution("baseline", typeof(BaselineProvider))));
+            using var client = factory.CreateClient();
+            var (_, _, admin, tenant) = await Caller.AllAsync(client, database);
+            var url = $"/api/v1/tenants/{tenant}/rules";
+            var withSource = JsonSerializer.Deserialize<Dictionary<string, object>>(EditorBody)!;
+            withSource["thresholdSource"] = new { provider = "baseline.band", settings = new { percentile = 95 } };
+            var created = await Caller.JsonAsync(await admin.PostAsync(url, withSource));
+            var etag = created.GetProperty("etag").GetString()!;
+
+            var kept = await admin.PutAsync($"{url}/err-rule", JsonSerializer.Deserialize<Dictionary<string, object>>(EditorBody)!, etag);
+
+            Assert.Equal(System.Net.HttpStatusCode.OK, kept.StatusCode);
+            var keptRule = await Caller.JsonAsync(kept);
+            Assert.Equal("baseline.band", keptRule.GetProperty("definition").GetProperty("thresholdSource").GetProperty("provider").GetString());
+            Assert.Equal(etag, keptRule.GetProperty("etag").GetString());
+
+            var nulled = withSource.ToDictionary(p => p.Key, p => p.Value);
+            nulled["thresholdSource"] = null!;
+            var fixedRule = await Caller.JsonAsync(await admin.PutAsync($"{url}/err-rule", nulled, etag));
+            Assert.False(fixedRule.GetProperty("definition").TryGetProperty("thresholdSource", out _));
+        }
     }
 }
