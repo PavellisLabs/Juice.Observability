@@ -329,6 +329,11 @@ namespace Juice.Observability.Tests.BaselineReadsTests
                 }
                 await db.SaveChangesAsync(Ct);
             }
+            // The planner's statistics, as autovacuum would have them on a site that grew this many alerts.
+            await using (var db = database.Context())
+            {
+                await db.Database.ExecuteSqlRawAsync("ANALYZE alerts, alert_transitions", Ct);
+            }
             await using var factory = new ApiTests.ApiFactory(database);
             using var client = factory.CreateClient();
             var (viewer, _, _, _) = await Caller.AllAsync(client, database);

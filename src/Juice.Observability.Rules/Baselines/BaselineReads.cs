@@ -59,7 +59,7 @@ namespace Juice.Observability.Rules
             var definition = RuleDefinition.FromJson(rule.Definition);
             if (!BaselineSettings.Names(definition) || BaselineSettings.Read(definition).Settings is not { } settings) return null;
             // Aggregated in the database: one row per subject, never every bucket (a weekly rule holds 168 per subject). Ready as Ready() has it.
-            var fresh = now - 3 * options.Value.Interval;
+            var fresh = now - options.Value.StaleAfter;
             var readyAt = BaselineMath.ReadyAt(settings.Weekly);
             var subjects = await Learned(tenantId, rule.Id, definition, null).GroupBy(r => r.SubjectKey)
                 .Select(g => new
