@@ -134,7 +134,8 @@ public sealed class CapabilityTests
         await using var host = await HostAsync();
         var clock = Stopwatch.StartNew();
         var cap = One(await ModuleAsync(host, "capfix"));
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(3), clock.Elapsed.ToString());
+        // The probe would take 30 s: the 2 s timeout answers. The bound leaves room for a loaded runner (it took 7 s once beside the whole suite).
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(15), clock.Elapsed.ToString());
         Assert.Equal("unavailable", cap.GetProperty("state").GetString());
         Assert.Equal("provider", cap.GetProperty("reason").GetString());
     }
