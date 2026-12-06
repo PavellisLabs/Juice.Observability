@@ -2,7 +2,7 @@
   "items": [
     {
       "name": "core",
-      "displayName": "Juice Observability",
+      "displayName": "Pavellis Observability",
       "kind": "core",
       "console": {
         "package": "@juice-js/observability",

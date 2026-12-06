@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
 
-  <!-- The reference host (the Docker image): the platform packages and Juice Console on one origin. Not packed. -->
+  <!-- The reference host (the Docker image): the platform packages and the Console on one origin. Not packed. -->
   <PropertyGroup>
     <IsPackable>false</IsPackable>
   </PropertyGroup>

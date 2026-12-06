@@ -1,4 +1,4 @@
-// M48 (phase 5; the Notifications Console's 4c no-access journey, phase-4c-plan proof point 2, in Juice Console): victor, a viewer, sees
+// M48 (phase 5; the Notifications Console's 4c no-access journey, phase-4c-plan proof point 2, in the Console): victor, a viewer, sees
 // nothing of notifications (p5-d6). Alerts › Notifications and each of its pages, by link or deep link, is the no-access page saying why, with
 // no tenant shown; the API refuses every read those pages start from, which alice (admin) is answered. The walked pages are the ones an
 // embedded host has (NOTIFICATIONS_ADMIN_PAGES.embedded, read from the Console's own access answer), detail pages included.

@@ -1,4 +1,4 @@
-# Juice Observability Platform — Requirements and Architecture
+# Pavellis Observability Platform — Requirements and Architecture
 
 **Status:** implementation specification  
 **Initial deployment:** single-tenant, customer-managed deployment  
@@ -7,7 +7,7 @@
 
 ## 1. Product scope and decisions
 
-Juice Observability Platform turns telemetry into a resource model, health, actionable rules, alerts, and safe investigation workflows. It adopts commodity telemetry components and builds Juice-specific domain behavior.
+Pavellis Observability Platform turns telemetry into a resource model, health, actionable rules, alerts, and safe investigation workflows. It adopts commodity telemetry components and builds Juice-specific domain behavior.
 
 | Capability | Decision | Responsibility |
 |---|---|---|

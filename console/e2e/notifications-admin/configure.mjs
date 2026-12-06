@@ -1,4 +1,4 @@
-// M48 (phase 5; the Notifications Console's 4c configure journey, phase-4c-plan proof point 5, in Juice Console): delivery set up entirely
+// M48 (phase 5; the Notifications Console's 4c configure journey, phase-4c-plan proof point 5, in the Console): delivery set up entirely
 // under Alerts › Notifications works end to end. alice (admin) allows the receiver's private address, creates a signed webhook integration
 // with a target, and a route from her rule's firing alerts to it, with a digest window the page checks; an alert of the rule then arrives,
 // signed, at the receiver. On the way the API's field errors show on their fields, and a mute is made and cancelled; the setup is taken down

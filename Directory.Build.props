@@ -1,7 +1,7 @@
 <Project>
   <PropertyGroup Label="Product Information">
     <Company>Creatorflow.io</Company>
-    <Product>Juice Observability</Product>
+    <Product>Pavellis Observability</Product>
     <Copyright>© $(Company)</Copyright>
     <Authors>$(Company)</Authors>
     <Description>$(Product): discovery, health, rules and alerts over OpenTelemetry for Juice services.</Description>

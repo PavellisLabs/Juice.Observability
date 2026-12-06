@@ -1,4 +1,4 @@
-# Juice Observability Platform — Phased Roadmap
+# Pavellis Observability Platform — Phased Roadmap
 
 **Companion specification:** [Requirements and Architecture](observability-platform-requirements.md)  
 **Juice baseline:** [10.8.0 Current State and Gap Analysis](juice-opentelemetry-10.8-current-state.md)  

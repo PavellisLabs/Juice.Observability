@@ -4,7 +4,7 @@
 @use '@fontsource-variable/inter';
 @use '@fontsource-variable/jetbrains-mono';
 @use '@juice-js/design-tokens' as tokens;
-// The Juice Observability pages (a host app uses '@juice-js/observability'): their layout; their colours follow the layout's palette.
+// The Pavellis Observability pages (a host app uses '@juice-js/observability'): their layout; their colours follow the layout's palette.
 @use '../projects/juice-js/observability/styles/observability';
 // The notification pages (@juice-js/notifications-admin, Alerts › Notifications): their layout; their colours follow the layout's palette too.
 @use '@juice-js/notifications-admin';

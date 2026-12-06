@@ -80,7 +80,7 @@ namespace Juice.Observability.Api
 
     /// <summary>
     /// The embedded inbox in the platform's host (M54), opt-in (<c>Notifications:Inbox:Enabled</c>): the notifications' inbox API and hub under
-    /// <c>/notifications</c> (as the admin API), for the people of the platform's own sign-in. Juice Console's bell reads them with
+    /// <c>/notifications</c> (as the admin API), for the people of the platform's own sign-in. The Console's bell reads them with
     /// <c>apiUrl: apiBase + '/notifications'</c>. Interactions are mapped (M56): an approval's Approve and Reject and an alert's
     /// Acknowledge are decided in-process by <see cref="ObservabilityInboxInteractions"/>, through the same methods as the Approvals and Alert pages.
     /// </summary>

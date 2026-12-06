@@ -29,14 +29,14 @@ import { NOTIFICATIONS_BASE_PATH, NOTIFICATIONS_PAGES } from './app-routing.modu
 export class AppComponent { }
 
 /**
- * Juice Console: the juice-layout shell (toolbar, menu, theme, user profile) with sign-in through the deployment's
+ * The Console: the juice-layout shell (toolbar, menu, theme, user profile) with sign-in through the deployment's
  * identity provider. No tenant segment in URLs: one deployment serves one tenant (requirements §2.1).
  */
 @NgModule({
   imports: [
     BrowserModule,
     BrowserAnimationsModule,
-    LayoutModule.forRoot(true, { brand: 'Juice Observability', brandLogo: 'logo.svg', defaultMenuOpen: true }),
+    LayoutModule.forRoot(true, { brand: 'Pavellis Observability', brandLogo: 'logo.svg', defaultMenuOpen: true }),
     AuthModule.forRoot(authOptions as never),
     UserProfileDialogModule,
     OAuthModule.forRoot(),

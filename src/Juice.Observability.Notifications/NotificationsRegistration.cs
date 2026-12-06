@@ -18,7 +18,7 @@ namespace Juice.Observability.Notifications
         /// <summary>The platform's application in the pipeline: its types are <c>observability.*</c>.</summary>
         public const string ApplicationKey = "observability";
 
-        public const string ApplicationName = "Juice Observability";
+        public const string ApplicationName = "Pavellis Observability";
 
         /// <summary>
         /// The notification pipeline in the platform's host (phase-5-plan I57), on the platform's PostgreSQL (its <c>notifications</c> schema) and

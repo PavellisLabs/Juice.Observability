@@ -53,10 +53,10 @@ internal interface IModuleDataComposer
     void AddModuleData<TContext>(IModuleServicesBuilder b, Action<ModuleDataOptions>? configure) where TContext : ModuleDbContext;
 }
 
-/// <summary>Finds the host's internal composer among the registered services; refused when this isn't a Juice Observability host.</summary>
+/// <summary>Finds the host's internal composer among the registered services; refused when this isn't a Pavellis Observability host.</summary>
 internal static class HostComposers
 {
     public static T Find<T>(IModuleServicesBuilder b) where T : class
         => b.Services.LastOrDefault(d => d.ServiceType == typeof(T))?.ImplementationInstance as T
-            ?? throw new ModuleCompositionException($"{typeof(T).Name} is not registered: modules compose only in a Juice Observability host, after AddJuiceObservability.");
+            ?? throw new ModuleCompositionException($"{typeof(T).Name} is not registered: modules compose only in a Pavellis Observability host, after AddJuiceObservability.");
 }

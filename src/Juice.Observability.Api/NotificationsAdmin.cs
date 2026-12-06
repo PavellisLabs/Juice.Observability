@@ -33,7 +33,7 @@ namespace Juice.Observability.Api
 
     /// <summary>
     /// The notifications admin API in the platform's host (phase-5 M48, m44-architecture §3.4): Juice.Notifications.Admin under
-    /// <c>/notifications</c> (the prefix form, M44 Q5), behind the platform's own authentication and roles. Juice Console mounts its pages with
+    /// <c>/notifications</c> (the prefix form, M44 Q5), behind the platform's own authentication and roles. The Console mounts its pages with
     /// <c>apiBase: '/notifications'</c>.
     /// </summary>
     public static class NotificationsAdminExtensions

@@ -58,7 +58,7 @@ the [README](../README.md), the [requirements](observability-platform-requiremen
                         │ Bearer JWT (aud juice-platform,   │
                         │ role viewer/operator/admin)       ▼
          ┌──────────────┴──────────────┐          ┌─────────────────────┐
-         │ Juice Console (Angular 22)  │          │ External receivers  │
+         │ the Console (Angular 22)  │          │ External receivers  │
          │ served by the API image     │          │ (signed webhooks)   │
          │ :5180, dev :4200            │          └─────────────────────┘
          └──────────────┬──────────────┘

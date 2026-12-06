@@ -1,4 +1,4 @@
-# Juice Observability — local single-tenant stack (roadmap Phase 1, Track A). Run scripts/init.sh once first.
+# Pavellis Observability — local single-tenant stack (roadmap Phase 1, Track A). Run scripts/init.sh once first.
 #
 #   OTLP (TLS + bearer token)  localhost:4317 gRPC, localhost:4318 HTTP
 #   Integration OTLP (TLS)     localhost:4320 HTTP, one token per integration instance (scripts/integration-token.sh)
@@ -200,7 +200,7 @@ services:
       start_period: 200s
     restart: "no"
 
-  # Optional (UI architecture §5): only with --profile grafana. Juice Console is the product UI.
+  # Optional (UI architecture §5): only with --profile grafana. The Console is the product UI.
   grafana:
     image: grafana/grafana:13.2.5
     profiles: [grafana]
@@ -354,7 +354,7 @@ volumes:
   postgres-data:
 
 configs:
-  # Juice Console sign-in, replacing the image's wwwroot/config.json: the issuer must be Keycloak's public address.
+  # The Console sign-in, replacing the image's wwwroot/config.json: the issuer must be Keycloak's public address.
   # Local stack only: Keycloak is plain HTTP, also when reached by a machine address (requireHttps false).
   console-config:
     content: |

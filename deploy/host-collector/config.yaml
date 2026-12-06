@@ -1,4 +1,4 @@
-# Juice Observability — host Collector (Phase 12 R7). Run one on every machine whose CPU, memory and disks should be watched:
+# Pavellis Observability — host Collector (Phase 12 R7). Run one on every machine whose CPU, memory and disks should be watched:
 # it scrapes the host's own metrics and forwards them over OTLP to the platform Collector, which stamps the tenant (requirements §4).
 # Pinned: otel/opentelemetry-collector-contrib:0.163.1. deploy/host-collector/README.md says how to run it.
 #

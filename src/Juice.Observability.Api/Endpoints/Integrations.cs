@@ -1,7 +1,7 @@
 namespace Juice.Observability.Api.Endpoints
 {
     /// <summary>
-    /// A link into an optional external tool for the same subject. Juice Console never needs one: it links to its own
+    /// A link into an optional external tool for the same subject. The Console never needs one: it links to its own
     /// pages. A deployment without integrations returns an empty list.
     /// </summary>
     public sealed record IntegrationLinkDto(string Integration, string Title, string Url);

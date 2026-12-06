@@ -19,7 +19,7 @@ export const NOTIFICATIONS_BASE_PATH = '/alerts/notifications';
 export const NOTIFICATIONS_PAGES: readonly string[] = NOTIFICATIONS_ADMIN_PAGES.embedded.filter(page => page !== 'escalation-policies');
 
 /**
- * Juice Console is the observability pages (`@juice-js/observability`) mounted at the root of a juice-layout shell,
+ * The Console is the observability pages (`@juice-js/observability`) mounted at the root of a juice-layout shell,
  * each behind sign-in. An app of the customer's own mounts the same routes and menus under a path of its choosing.
  * The notification pages sit under Alerts, before the observability routes (whose `alerts/:id` would take them), with the pages an
  * embedded pipeline has.

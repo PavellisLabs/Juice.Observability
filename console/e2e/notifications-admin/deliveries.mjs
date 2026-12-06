@@ -1,4 +1,4 @@
-// M48 (phase 5; the Notifications Console's 4c deliveries journey, phase-4c-plan proof point 4, in Juice Console): erin, an operator, finds
+// M48 (phase 5; the Notifications Console's 4c deliveries journey, phase-4c-plan proof point 4, in the Console): erin, an operator, finds
 // a failed alert notification under Alerts › Notifications, inspects it and retries it with the same id; a bulk replay from a filter
 // replays exactly what the filter shows. She reads and operates, but configures nothing: the setup pages offer her no change, and the API
 // refuses one. alice (admin) makes the webhook setup through the API; alerts come from failing telemetry.

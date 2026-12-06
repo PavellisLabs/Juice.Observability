@@ -1,14 +1,14 @@
-# Juice Observability Console --- UI Requirements
+# Pavellis Observability Console --- UI Requirements
 
 **Status:** MVP requirement\
 **Audience:** Claude / implementation agent\
-**Product:** Juice Observability
+**Product:** Pavellis Observability
 
 ------------------------------------------------------------------------
 
 ## 1. Product Decision
 
-Juice Observability must have its own native **Juice Console** as the
+Pavellis Observability must have its own native **Console** as the
 primary product UI.
 
 Grafana is **optional** and exists only as an external
@@ -17,14 +17,14 @@ Grafana.
 
 Therefore:
 
--   Juice Observability must work without Grafana.
+-   Pavellis Observability must work without Grafana.
 -   Grafana must not be a mandatory runtime dependency.
 -   The Juice domain model and API must not depend on Grafana.
 -   The Console is part of the MVP.
 -   MVP is not complete until the core observability investigation
-    workflow can be completed entirely through Juice Console.
--   Do not build Juice Console as a generic Grafana replacement. Build a
-    native Juice Observability investigation experience.
+    workflow can be completed entirely through the Console.
+-   Do not build the Console as a generic Grafana replacement. Build a
+    native Pavellis Observability investigation experience.
 
 ------------------------------------------------------------------------
 
@@ -69,7 +69,7 @@ ClickHouse
 Juice API
     ^
     |
-Angular Juice Console
+Angular Console
 ```
 
 Control/domain data is stored in PostgreSQL where appropriate.
@@ -632,7 +632,7 @@ Grafana remains an optional integration.
 
 Required principles:
 
--   Juice Console must work without Grafana.
+-   The Console must work without Grafana.
 -   Grafana must not own the Juice domain model.
 -   Juice API must remain the integration boundary.
 -   Existing customer Grafana installations should be able to consume
@@ -672,12 +672,12 @@ OTLP
   → Collector
   → ClickHouse
   → Juice API
-  → Juice Console
+  → the Console
 ```
 
 with **no Grafana dependency**.
 
-If this workflow cannot be completed, the Juice Observability MVP should
+If this workflow cannot be completed, the Pavellis Observability MVP should
 not be considered complete.
 
 ------------------------------------------------------------------------

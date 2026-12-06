@@ -28,7 +28,7 @@ namespace Juice.Observability.Api.Modules
     /// <summary>The core as a descriptor: <c>AddJuiceObservability</c> registers its services and routes as it always did.</summary>
     internal sealed class CoreModule : IInternalModule
     {
-        public ModuleInfo Info { get; } = InternalModuleInfo.Of("core", "Juice Observability");
+        public ModuleInfo Info { get; } = InternalModuleInfo.Of("core", "Pavellis Observability");
 
         public void ConfigureServices(IModuleServicesBuilder module)
         {

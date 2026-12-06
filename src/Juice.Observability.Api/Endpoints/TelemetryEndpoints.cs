@@ -61,7 +61,7 @@ namespace Juice.Observability.Api.Endpoints
     public sealed record TelemetryPage<T>(IReadOnlyList<T> Items, bool Truncated, string? NextCursor = null);
 
     /// <summary>
-    /// Telemetry exploration for Juice Console (UI architecture §3.3, Console requirements §5–§13): traces, logs, metrics,
+    /// Telemetry exploration for the Console (UI architecture §3.3, Console requirements §5–§13): traces, logs, metrics,
     /// operations and dependency evidence through the Juice API, never ClickHouse directly. Platform-owned query templates
     /// only: every query filters on the Collector-stamped tenant, is bounded in time and rows, takes values only as
     /// parameters, and runs as <c>platform_reader</c> with its caps. Services, instances, resources and dependencies are

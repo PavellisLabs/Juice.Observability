@@ -1,6 +1,6 @@
-# Juice Console
+# The Console
 
-The product UI of Juice Observability (docs/juice-observability-ui-architecture.md,
+The product UI of Pavellis Observability (docs/juice-observability-ui-architecture.md,
 docs/juice-observability-console-ui-requirements.md): Angular 22 on `juice-layout`. It reads everything through the
 Juice API, never ClickHouse or PostgreSQL.
 

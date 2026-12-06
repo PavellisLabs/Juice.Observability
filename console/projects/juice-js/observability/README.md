@@ -1,7 +1,7 @@
 # @juice-js/observability
 
 The Pavellis Observability pages for an Angular app built on `@juice-js/layout`: services, traces, dependencies, logs, metrics,
-resources, alerts and rules. The pages read only the Juice Observability API (the `Juice.Observability.Api` NuGet
+resources, alerts and rules. The pages read only the Pavellis Observability API (the `Juice.Observability.Api` NuGet
 package, or the platform image).
 
 ## Use

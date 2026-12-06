@@ -1,4 +1,4 @@
-# Juice Observability — OpenTelemetry Collector, local single-tenant stack.
+# Pavellis Observability — OpenTelemetry Collector, local single-tenant stack.
 # Pinned: otel/opentelemetry-collector-contrib:0.163.1 (component names below are the 0.163 spellings:
 # host_metrics, resource_detection, health_check). Requirements §4 is the contract this file implements.
 #

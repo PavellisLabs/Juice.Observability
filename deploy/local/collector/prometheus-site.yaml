@@ -1,4 +1,4 @@
-# Juice Observability: the site's Prometheus targets through the platform Collector (core 2.0 M6 D, docs/prometheus.md). OPTIONAL: the
+# Pavellis Observability: the site's Prometheus targets through the platform Collector (core 2.0 M6 D, docs/prometheus.md). OPTIONAL: the
 # Collector runs without this file, and nothing here is read unless it is given as a second --config (the Collector merges the files; this one
 # adds a receiver, a processor and a pipeline, and uses the processors config.yaml already defines).
 #   command: ["--config=/etc/otelcol-contrib/config.yaml", "--config=/etc/otelcol-contrib/prometheus-site.yaml"]

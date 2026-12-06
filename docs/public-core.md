@@ -1,6 +1,6 @@
 # What's in the public core
 
-Juice Observability 2.0 is split in two. This repository, the **public core** (MIT), holds what one site needs to collect telemetry, see health, be
+Pavellis Observability 2.0 is split in two. This repository, the **public core** (MIT), holds what one site needs to collect telemetry, see health, be
 alerted and stay secure, offline, plus the points where a private module plugs in. Everything that adds analysis, automation, scale or convenience is a
 **module**, built in a private repository and compiled into a distribution's image (ADR-018). The core
 loads no code at run time: the host lists its modules in code, so no assembly is scanned or fetched from a path or a download.

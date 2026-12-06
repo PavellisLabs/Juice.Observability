@@ -1,5 +1,5 @@
 /*
- * @juice-js/observability: the Juice Console pages (services, traces, topology, logs, metrics, resources, alerts,
+ * @juice-js/observability: the Console pages (services, traces, topology, logs, metrics, resources, alerts,
  * rules) for an Angular app built on juice-layout.
  */
 export * from './lib/core/options';
