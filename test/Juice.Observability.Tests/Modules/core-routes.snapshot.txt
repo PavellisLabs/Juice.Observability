@@ -21,6 +21,8 @@ GET /api/v1/tenants/{tenantId:guid}/alerts/{alertId:guid}/evidence-sections | pl
 GET /api/v1/tenants/{tenantId:guid}/alerts/{alertId:guid}/notifications | platform.read | -
 GET /api/v1/tenants/{tenantId:guid}/alerts/{alertId:guid}/related | platform.read | -
 GET /api/v1/tenants/{tenantId:guid}/applications | platform.read | -
+GET /api/v1/tenants/{tenantId:guid}/assessments | platform.read | -
+GET /api/v1/tenants/{tenantId:guid}/assessments/{assessmentId:guid} | platform.read | -
 GET /api/v1/tenants/{tenantId:guid}/changes | platform.read | -
 GET /api/v1/tenants/{tenantId:guid}/environments | platform.read | -
 GET /api/v1/tenants/{tenantId:guid}/evidence/{kind}/{**id} | platform.read | -
@@ -74,6 +76,7 @@ GET /notifications/api/v1/tenants/{tenantId:guid}/types | (authenticated) | -
 GET /notifications/api/v1/tenants/{tenantId:guid}/types/{key} | (authenticated) | -
 GET /notifications/api/v1/tenants/{tenantId:guid}/types/{key}/templates/{channel} | (authenticated) | -
 POST /api/v1/tenants/{tenantId:guid}/alerts/{alertId:guid}/acknowledgement | platform.read | -
+POST /api/v1/tenants/{tenantId:guid}/assessments/{assessmentId:guid}/claims/{index:int}/confirm | platform.read | -
 POST /api/v1/tenants/{tenantId:guid}/changes | platform.read | -
 POST /api/v1/tenants/{tenantId:guid}/incidents | platform.read | -
 POST /api/v1/tenants/{tenantId:guid}/incidents/{incidentId:guid}/alerts | platform.read | -
