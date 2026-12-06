@@ -437,6 +437,9 @@ export class RuleEditor {
       threshold: f.threshold, recoveryThreshold: f.recoveryThreshold, minimumSamples: f.minimumSamples, schedule: span(f.scheduleSeconds ?? 0), window: span(f.windowSeconds ?? 0), forDuration: span(f.forSeconds ?? 0),
       recoveryDuration: span(f.recoverySeconds ?? 0), cooldown: span(f.cooldownSeconds ?? 0), enabled: f.enabled,
     };
+    // The editor has no Fixed choice, so a threshold source round-trips as loaded (a PUT without one keeps the stored one all the same).
+    const source = this.rule()?.definition['thresholdSource'];
+    if (source) body['thresholdSource'] = source;
     if (f.template === 'MetricThreshold') {
       body['metric'] = {
         name: f.metricName.trim(), kind: this.kind(), aggregation: f.aggregation, filters: f.filters.map(r => ({ key: r.key.trim(), op: r.op, values: valuesOf(r) })),
