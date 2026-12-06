@@ -85,9 +85,16 @@ try {
     const bar = rollout.getByRole('progressbar');
     expect(await bar.getAttribute('aria-valuenow') === '3' && await bar.getAttribute('aria-valuemax') === '10',
       `the rollout bar is ${await bar.getAttribute('aria-valuenow')} of ${await bar.getAttribute('aria-valuemax')}`);
+    // Loaded at 390, as a phone opens it: a resize of the rendered desktop page can be measured before the shell has adapted.
     await alice.setViewportSize({ width: 390, height: 844 });
-    const over = await alice.evaluate(() => document.documentElement.scrollWidth - innerWidth);
-    expect(over <= 1, `the release page is ${over} px wider than a 390 px screen`);
+    await alice.reload();
+    await rollout.filter({ hasText: '3 of 10 instances on 1.5.0' }).waitFor({ timeout: 15000 });
+    const { over, wide } = await alice.evaluate(() => ({
+      over: document.documentElement.scrollWidth - innerWidth,
+      wide: [...document.querySelectorAll('body *')].filter(e => e.getBoundingClientRect().right > innerWidth + 1).slice(0, 5)
+        .map(e => `${e.tagName.toLowerCase()}${e.className && typeof e.className === 'string' ? '.' + e.className.trim().split(/s+/).join('.') : ''}`),
+    }));
+    expect(over <= 1, `the release page is ${over} px wider than a 390 px screen: ${wide.join(', ')}`);
   });
 } finally {
   await browser.close();
