@@ -16,6 +16,8 @@
 #   EXPECT_MODULES="a b"    after the upgrade /api/v1/modules lists exactly these external modules (set and empty: core only).
 #   EXPECT_UNCLAIMED="x y"  after the upgrade its unclaimed list is exactly these (the core-only path).
 #   EXPECT_WORKERS=N        the workers passing after the upgrade: 8 (the core's), or more with modules that run their own.
+# From 2.0 (gate 5 of docs/acceptance-2.1.md): FROM=api-2.0.0. The table sums then allow only tests/upgrade-changed-tables-2.0.txt, and every
+# migration 2.1 adds must be applied (Phase3aAssessments, and RuleBaselines with Phase 2a, which also adds the baselines worker: EXPECT_WORKERS=9).
 # The tenant: 2.0 refuses a tenant name, so FROM is installed with the tenant's Id: the one the shared Keycloak's tokens name (the upgraded stack
 # signs in there). DRILL_MOVE_TENANT=1 installs FROM with the name upgrade-drill instead and moves it to that Id as docs/deployment.md "Moving to
 # a tenant Id" says, as the new code starts.
@@ -192,7 +194,8 @@ fi
 dc stop platform-api >> "$log" 2>&1 || { say "could not stop platform-api to take the table sums"; exit 1; }
 table_sums "$out/sums-after.tsv" || { say "the table sums after the upgrade could not be taken"; exit 1; }
 dc up -d --no-deps --wait platform-api >> "$log" 2>&1 || { say "platform-api didn't start again after the sums: see $log"; exit 1; }
-changes_file="$here/tests/upgrade-changed-tables.txt"
+# The changes a release may make depend on where it starts: 1.x (the default list) or 2.0 (its own, stricter one).
+case $from in api-2.*) changes_file="$here/tests/upgrade-changed-tables-2.0.txt" ;; *) changes_file="$here/tests/upgrade-changed-tables.txt" ;; esac
 # The move's own changes ("move:" lines) count only with the move.
 if $move; then sed 's/^move://' "$changes_file" > "$out/changed-tables.txt"; changes_file=$out/changed-tables.txt; fi
 sums_diff "$out/sums-before.tsv" "$out/sums-after.tsv" "$changes_file" > "$out/sums-diff.tsv"
