@@ -108,8 +108,11 @@ async function journeys(until) {
 }
 
 const started = Date.now(), until = args.until ? Number(args.until) * 1000 : started + duration * 1000;
+// The scale stack serves the API alone: with no Console at BASE/ (its index.html has <app-root>) the journey is skipped, not failed.
+const consoleServed = await fetch(`${base}/`).then(async r => (await r.text()).includes('<app-root'), () => false);
+if (!consoleServed) console.log('Console journey: skipped (no Console on this stack)');
 // A browser that can't start or sign in is a failed journey, not a crashed run.
-const browsing = journeys(until).catch(e => { console.error(`journey: ${e.message}`); errors.page++; results.page.push(Infinity); });
+const browsing = consoleServed && journeys(until).catch(e => { console.error(`journey: ${e.message}`); errors.page++; results.page.push(Infinity); });
 const pending = [];
 let searched = 0;
 for (let i = 0; Date.now() < until; i++) {
@@ -127,5 +130,6 @@ flush();
 // A percentile that falls on a read with no answer says so (JSON has no Infinity).
 const q = (list, p) => { const s = [...list].sort((a, b) => a - b); if (!s.length) return null; const v = s[Math.min(s.length - 1, Math.ceil(s.length * p) - 1)]; return Number.isFinite(v) ? Number(v.toFixed(1)) : 'no answer'; };
 const summary = Object.fromEntries(Object.entries(results).map(([k, v]) => [k, { count: v.length, errors: errors[k], p50: q(v, 0.5), p95: q(v, 0.95), max: q(v, 1) }]));
+if (!consoleServed) summary.page = { skipped: 'no Console on this stack' };
 writeFileSync(`${out}/queries.json`, JSON.stringify(summary, null, 2));
-for (const [k, s] of Object.entries(summary)) console.log(`${k}: ${s.count} (${s.errors} errors), p50 ${s.p50} ms, p95 ${s.p95} ms, max ${s.max} ms`);
+for (const [k, s] of Object.entries(summary)) console.log(s.skipped ? `${k}: skipped (${s.skipped})` : `${k}: ${s.count} (${s.errors} errors), p50 ${s.p50} ms, p95 ${s.p95} ms, max ${s.max} ms`);
