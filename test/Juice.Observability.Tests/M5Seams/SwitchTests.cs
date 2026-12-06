@@ -23,7 +23,8 @@ namespace Juice.Observability.Tests.M5Seams
             using var app = CoreHost.Build();
             var registry = app.Services.GetRequiredService<ModuleRegistry>();
             Assert.Equal(CoreRouteSegments.All.Order(), registry.CoreSegments.Order());
-            Assert.Equal(CoreHost.TenantRootSegments(app).Order(), registry.CoreSegments.Order());
+            // Phase 3a assessments and Phase 2a baselines are reserved ahead of their routes.
+            Assert.Equal(CoreHost.TenantRootSegments(app).Union(["assessments", "baselines"]).Order(), registry.CoreSegments.Order());
             Assert.DoesNotContain("agents", registry.CoreSegments);
             Assert.DoesNotContain("action-requests", registry.CoreSegments);
             Assert.DoesNotContain("escalation-policies", registry.CoreSegments);

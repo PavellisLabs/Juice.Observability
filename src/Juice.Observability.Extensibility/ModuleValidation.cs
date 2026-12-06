@@ -18,8 +18,8 @@ internal static partial class ModuleValidation
     private static readonly HashSet<string> Reserved = new(StringComparer.Ordinal)
     {
         "core", "platform", "integrations", "modules", "tenants", "notifications", "inbox",
-        "agent", "alerts", "api", "applications", "auth", "changes", "environments", "health", "incidents",
-        "resources", "rules", "search", "silences", "telemetry", "timeline", "topology",
+        "agent", "alerts", "api", "applications", "assessments", "auth", "baselines", "changes", "environments", "evidence", "health", "incidents",
+        "releases", "resources", "rules", "search", "silences", "telemetry", "timeline", "topology",
     };
 
     [GeneratedRegex(@"^[a-z0-9][a-z0-9/_:-]{0,127}\z", RegexOptions.CultureInvariant)]

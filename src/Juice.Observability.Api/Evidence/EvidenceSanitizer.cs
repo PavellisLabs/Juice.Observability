@@ -44,7 +44,11 @@ namespace Juice.Observability.Api.Evidence
                 {
                     return new SanitizedSection(null, false);
                 }
-                items.Add(new EvidenceItem(label!, value, item.At, Link(item.Link, routeMatches), item.Severity));
+                // A reference that isn't canonical is dropped and the item kept.
+                items.Add(new EvidenceItem(label!, value, item.At, Link(item.Link, routeMatches), item.Severity)
+                {
+                    Ref = item.Ref is { } r && EvidenceRefs.TryCanonical(r.Kind, r.Id, out var canonical) ? canonical : null,
+                });
             }
             return new SanitizedSection(new EvidenceSection(title!, items, note), truncated);
         }
