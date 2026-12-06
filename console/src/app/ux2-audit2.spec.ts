@@ -786,3 +786,21 @@ describe('axe scrollable-region-focusable: a box that scrolls is a tab stop with
     vi.unstubAllGlobals();
   });
 });
+
+describe('#217: on a phone the Logs filters past "Message contains" sit behind "Filters (n)"', () => {
+  it('the toggle counts the set filters behind it and opens them; the four fields carry the class the narrow layout hides', async () => {
+    setup({ logs: () => of({ items: [], truncated: false, nextCursor: null }), resources: () => of({ items: [], nextCursor: null }) });
+    const f = TestBed.createComponent(LogsPage);
+    f.componentRef.setInput('severity', '17');
+    f.componentRef.setInput('trace', 'abc');
+    await flush(f);
+    const toggle = q(f, 'logs-filters-toggle') as HTMLButtonElement;
+    expect(toggle.textContent!.trim()).toBe('Filters (2)');
+    expect(all(f, '.jc-more-filter').map(e => e.getAttribute('label'))).toEqual(['Service', 'Severity at least', 'Trace ID', 'Span ID']);
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    toggle.click();
+    await flush(f);
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(f.nativeElement.querySelector('form.jc-filter-form')!.classList).toContain('jc-filters-open');
+  });
+});

@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { JuiceOption, JuiceSelect, JuiceInput, JuiceField, JuiceButton } from '@juice-js/ui';
 import { apiResource } from '../shared/resource';
 import { FormsModule } from '@angular/forms';
@@ -15,22 +15,25 @@ import { LogTable } from '../shared/telemetry';
   imports: [JuiceOption, JuiceSelect, JuiceInput, JuiceField, JuiceButton, FormsModule, ContextBar, LogTable],
   template: `
     <jc-context-bar><h1>Logs</h1></jc-context-bar>
-    <form class="jc-filter-form" (ngSubmit)="apply(f.value)" #f="ngForm">
-      <juice-field label="Service">
+    <!-- On a phone the fields past "Message contains" sit behind "Filters (n)", so the records start on the first screen (#217). -->
+    <form class="jc-filter-form" [class.jc-filters-open]="filtersOpen()" (ngSubmit)="apply(f.value)" #f="ngForm">
+      <juice-field class="jc-more-filter" label="Service">
         <juice-select name="service" [ngModel]="service() ?? ''">
           <juice-option value="">Any</juice-option>
           @for (s of services.value() ?? []; track s.id) { <juice-option [value]="s.id">{{ s.key }}</juice-option> }
         </juice-select>
       </juice-field>
-      <juice-field class="jc-field-sm" label="Severity at least">
+      <juice-field class="jc-field-sm jc-more-filter" label="Severity at least">
         <juice-select name="severity" [ngModel]="severity() ?? ''">
           <juice-option value="">Any</juice-option><juice-option value="5">Debug</juice-option><juice-option value="9">Info</juice-option>
           <juice-option value="13">Warn</juice-option><juice-option value="17">Error</juice-option><juice-option value="21">Fatal</juice-option>
         </juice-select>
       </juice-field>
       <juice-field class="jc-field-wide" label="Message contains"><input juiceInput name="q" [ngModel]="q() ?? ''"></juice-field>
-      <juice-field label="Trace ID"><input juiceInput name="trace" [ngModel]="trace() ?? ''"></juice-field>
-      <juice-field label="Span ID"><input juiceInput name="spanId" [ngModel]="spanId() ?? ''"></juice-field>
+      <juice-field class="jc-more-filter" label="Trace ID"><input juiceInput name="trace" [ngModel]="trace() ?? ''"></juice-field>
+      <juice-field class="jc-more-filter" label="Span ID"><input juiceInput name="spanId" [ngModel]="spanId() ?? ''"></juice-field>
+      <button juiceButton variant="ghost" type="button" class="jc-filters-toggle" data-testid="logs-filters-toggle" [attr.aria-expanded]="filtersOpen()"
+        (click)="filtersOpen.set(!filtersOpen())">Filters ({{ moreFilters() }})</button>
       <button juiceButton variant="primary" type="submit">Search</button>
       <button juiceButton variant="ghost" type="button" (click)="clear()">Clear</button>
     </form>
@@ -42,10 +45,14 @@ export class LogsPage {
   private readonly router = inject(Router);
 
   readonly service = input<string>();
+  /** Whether the narrow layout shows the fields behind "Filters (n)"; wide layouts always show them. */
+  protected readonly filtersOpen = signal(false);
   readonly severity = input<string>();
   readonly q = input<string>();
   readonly trace = input<string>();
   readonly spanId = input<string>();
+  /** How many of the fields behind "Filters" are set, so a hidden filter is never a surprise. */
+  protected readonly moreFilters = computed(() => [this.service(), this.severity(), this.trace(), this.spanId()].filter(Boolean).length);
   readonly instance = input<string>();
   readonly resource = input<string>();
 
