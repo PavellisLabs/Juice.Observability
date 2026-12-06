@@ -77,6 +77,24 @@ export interface Rule {
   templateInstalled?: boolean;
   /** When the rule fires and resolves, in a sentence. Absent from an older API. */
   condition?: Explanation | null;
+  /** What a baseline rule learned (W-53); null for a fixed rule, absent from an older API. */
+  baseline?: RuleBaseline | null;
+}
+/** A baseline rule's learning: subjects and those ready, the fewest days learned of those it needs, when it last computed (stale past the provider's cut-off). */
+export interface RuleBaseline {
+  subjects: number; ready: number; learnedDays: number; minimumDays: number; computedAt: string | null; stale: boolean;
+  firedLast7Days: number; falsePositiveShare: number | null;
+}
+/** A baseline rule's normal range over a subject (`GET /baselines`): a point every 5 minutes, null where there is too little history. */
+export interface BaselineBand {
+  ruleKey: string; template: string; subjectKey: string; state: 'Ready' | 'Learning' | 'Insufficient'; seasonality: string; timeZone: string;
+  deviations: number; floor: number; firesAbove: boolean; learnedDays: number; minimumDays: number;
+  points: { at: string; centre: number | null; lower: number | null; upper: number | null }[];
+}
+/** A run of deployments of one service to one environment's version (`GET /releases`, Phase 3a). */
+export interface Release {
+  id: string; serviceId: string; environment: string; fromVersion: string | null; toVersion: string; startedAt: string; completedAt: string | null;
+  instancesOnNew: number; instancesTotal: number; state: 'rolling' | 'complete' | 'rolled-back' | 'stalled';
 }
 
 export interface Silence {
