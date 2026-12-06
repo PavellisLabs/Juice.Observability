@@ -99,7 +99,7 @@ try {
     await alice.getByRole('option').filter({ hasText: /^\s*Error rate\s*$/ }).first().click();
     await form(alice).locator('input[name=service]').fill(SERVICE);
     await form(alice).locator('input[name=environment]').fill(ENV);
-    await form(alice).getByTestId('rule-threshold-source').getByText('Baseline', { exact: true }).click();
+    await form(alice).getByTestId('rule-threshold-kind').getByText('Baseline', { exact: true }).click();
     await form(alice).getByTestId('rule-direction').waitFor();
     await form(alice).locator('input[name=minimumHistory]').fill('1');
     await form(alice).locator('.jc-duration-field:has(input[name=for]) select').selectOption('s');
