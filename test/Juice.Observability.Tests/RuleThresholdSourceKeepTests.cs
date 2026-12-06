@@ -39,15 +39,34 @@ namespace Juice.Observability.Tests
             return rule;
         }
 
-        private static async Task<RuleDefinition> SaveAsync(string body, RuleDefinition stored)
+        private static async Task<RuleDefinition> SaveAsync(string body, RuleDefinition? stored)
+        {
+            var (definition, problem) = await ReadAsync(body, stored);
+            Assert.Null(problem);
+            return definition!;
+        }
+
+        private static async Task<(RuleDefinition? Definition, IResult? Problem)> ReadAsync(string body, RuleDefinition? stored)
         {
             var registry = new RuleTemplateRegistry(BuiltInTemplates.Create(null), null, [new BaselineProvider(), new DemoProvider()],
                 [new ModuleRuleContribution("baseline", typeof(BaselineProvider)), new ModuleRuleContribution("demo", typeof(DemoProvider))]);
             var services = new ServiceCollection().AddSingleton(SignalPacks.All).AddSingleton<IRuleTemplateRegistry>(registry).BuildServiceProvider();
             var http = new DefaultHttpContext { RequestServices = services };
-            var (definition, problem, _, _) = await RuleAdminEndpoints.ReadAsync(JsonDocument.Parse(body).RootElement, "err-rule", http, TimeProvider.System, Ct, stored: stored.ThresholdSource);
-            Assert.Null(problem);
-            return definition!;
+            var (definition, problem, _, _) = await RuleAdminEndpoints.ReadAsync(JsonDocument.Parse(body).RootElement, "err-rule", http, TimeProvider.System, Ct, stored: stored?.ThresholdSource);
+            return (definition, problem);
+        }
+
+        [Fact]
+        public async Task Threshold_may_be_left_out_only_when_a_provider_supplies_it_Async()
+        {
+            var noThreshold = EditorBody.Replace("\"threshold\":0.05,\"recoveryThreshold\":0.02,", "");
+            const string Source = ",\"thresholdSource\":{\"provider\":\"demo.p95\"}}";
+
+            Assert.Equal(0, (await SaveAsync(noThreshold.Replace("\"enabled\":true}", "\"enabled\":true" + Source), null)).Threshold);
+            // A PUT that keeps the stored source (omitted) also may.
+            Assert.Equal("demo.p95", (await SaveAsync(noThreshold, Stored("demo.p95"))).ThresholdSource?.Provider);
+            Assert.NotNull((await ReadAsync(noThreshold, null)).Problem);
+            Assert.NotNull((await ReadAsync(noThreshold.Replace("\"enabled\":true}", "\"enabled\":true,\"thresholdSource\":{\"provider\":\"fixed\"}}"), null)).Problem);
         }
 
         [Fact]
