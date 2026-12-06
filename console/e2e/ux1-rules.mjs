@@ -94,7 +94,7 @@ const victor = await signIn(browser, 'victor', problems);
     const b = victor.getByTestId('rule-new');
     await b.waitFor({ timeout: 15000 });
     expect(await b.isDisabled(), 'a viewer has New rule enabled');
-    const why = victor.getByTestId('needs-role');
+    const why = victor.locator('[data-testid="needs-role"]#rule-new-needs');   // the row's Silence… has its own (#163)
     expect((await why.textContent()).includes('Needs the admin role.'), 'the reason does not name the admin role');
     expect((await b.getAttribute('aria-describedby')) === (await why.getAttribute('id')), 'aria-describedby does not point at the reason');
     await b.click({ force: true, timeout: 3000 }).catch(() => undefined);
