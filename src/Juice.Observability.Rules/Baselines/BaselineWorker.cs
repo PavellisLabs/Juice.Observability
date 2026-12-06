@@ -106,6 +106,8 @@ namespace Juice.Observability.Rules
         private static async Task<RuleBaselineCursor> ResetAsync(PlatformDbContext db, Guid tenantId, Guid ruleId, string hash, DateTimeOffset from, CancellationToken ct)
         {
             await using var transaction = await db.Database.BeginTransactionAsync(ct);
+            // The cursor first, as sampling and computing lock it, so a reset and a compute never deadlock.
+            await db.Database.ExecuteSqlAsync($"SELECT 1 FROM rule_baseline_cursors WHERE tenant_id = {tenantId} AND rule_id = {ruleId} FOR UPDATE", ct);
             await db.RuleBaselines.Where(b => b.TenantId == tenantId && b.RuleId == ruleId).ExecuteDeleteAsync(ct);
             await db.RuleBaselineSamples.Where(s => s.TenantId == tenantId && s.RuleId == ruleId).ExecuteDeleteAsync(ct);
             await db.RuleBaselineCursors.Where(c => c.TenantId == tenantId && c.RuleId == ruleId).ExecuteDeleteAsync(ct);
