@@ -22,10 +22,11 @@ namespace Juice.Observability.Api.Endpoints
 
     /// <summary>
     /// What a baseline rule learned (W-53): its subjects, those ready, the fewest days learned of the <c>MinimumDays</c> it needs, and when it last computed
-    /// (an old one is stale: its subjects are no data). Of its alerts fired in the last 7 days, the share that resolved within 15 minutes unacknowledged;
-    /// null below 5 fired.
+    /// (<c>Stale</c> past the provider's cut-off: its subjects are no data). Of its alerts fired in the last 7 days, the share that resolved within 15 minutes
+    /// unacknowledged; null below 5 fired.
     /// </summary>
-    public sealed record RuleBaselineDto(int Subjects, int Ready, int LearnedDays, int MinimumDays, DateTimeOffset? ComputedAt, int FiredLast7Days, double? FalsePositiveShare);
+    public sealed record RuleBaselineDto(int Subjects, int Ready, int LearnedDays, int MinimumDays, DateTimeOffset? ComputedAt, bool Stale, int FiredLast7Days,
+        double? FalsePositiveShare);
 
     public sealed record AlertDto(Guid Id, string Rule, string SubjectKey, string SubjectType, Guid? SubjectId, string? Environment,
         string Severity, string State, DateTimeOffset BreachStartedAt, DateTimeOffset? FiredAt, DateTimeOffset? ResolvedAt,
@@ -54,7 +55,7 @@ namespace Juice.Observability.Api.Endpoints
         }
 
         private static async Task<IResult> ListRulesAsync(Guid tenantId, int? limit, string? cursor, HttpContext http, PlatformDbContext db,
-            Discovery.ClickHouseTelemetrySource clickHouse, TimeProvider clock, Microsoft.Extensions.Logging.ILoggerFactory loggers, BaselineReads baselines, CancellationToken ct)
+            Discovery.ClickHouseTelemetrySource clickHouse, TimeProvider clock, Microsoft.Extensions.Logging.ILoggerFactory loggers, BaselineReads baselines, IOptions<BaselineOptions> baselineOptions, CancellationToken ct)
         {
             if (Cursor.Validate(limit, cursor, out var take, out var after) is { } invalid)
             {
@@ -74,7 +75,7 @@ namespace Juice.Observability.Api.Endpoints
             page = [.. page.Select(r => quiet.TryGetValue(r.Key, out var reason) ? r with { Quiet = reason } : r)];
 
             var now = clock.GetUtcNow();
-            page = await WithBaselinesAsync(page, rows.Take(take).ToList(), tenantId, db, baselines, now, ct);
+            page = await WithBaselinesAsync(page, rows.Take(take).ToList(), tenantId, db, baselines, baselineOptions.Value, now, ct);
             page = await MarkNeverObservedAsync(page, now, (names, lookback) => MetricCatalog.LastSeenAsync(clickHouse,
                 (string)http.Items[TelemetryEndpoints.TenantKeyItem]!, names, now, ct, lookback),
                 loggers.CreateLogger("Juice.Observability.Api.RuleList"), ct,
@@ -84,7 +85,7 @@ namespace Juice.Observability.Api.Endpoints
 
         /// <summary>The page's baseline rules with what they learned and how often they fired (one alerts query for the page).</summary>
         private static async Task<List<RuleDto>> WithBaselinesAsync(List<RuleDto> page, List<Rule> rows, Guid tenantId, PlatformDbContext db, BaselineReads baselines,
-            DateTimeOffset now, CancellationToken ct)
+            BaselineOptions options, DateTimeOffset now, CancellationToken ct)
         {
             var learned = new Dictionary<Guid, BaselineSummary>();
             foreach (var rule in rows)
@@ -100,13 +101,13 @@ namespace Juice.Observability.Api.Endpoints
                 .Select(g => new { g.Key, Fired = g.Count(), Short = g.Count(a => a.AcknowledgedAt == null && a.ResolvedAt <= a.FiredAt + quick) })
                 .ToDictionaryAsync(g => g.Key, g => (g.Fired, g.Short), ct);
             // The page is the rows', in order.
-            return [.. page.Select((r, i) =>
-            {
-                if (!learned.TryGetValue(rows[i].Id, out var s)) return r;
-                var (count, falsePositives) = fired.GetValueOrDefault(rows[i].Id);
-                return r with { Baseline = new(s.Subjects, s.Ready, s.LearnedDays, s.MinimumDays, s.ComputedAt, count, count < 5 ? null : (double)falsePositives / count) };
-            })];
+            return [.. page.Select((r, i) => learned.TryGetValue(rows[i].Id, out var s)
+                ? r with { Baseline = ToBaselineDto(s, fired.GetValueOrDefault(rows[i].Id), options, now) } : r)];
         }
+
+        internal static RuleBaselineDto ToBaselineDto(BaselineSummary s, (int Count, int FalsePositives) fired, BaselineOptions options, DateTimeOffset now)
+            => new(s.Subjects, s.Ready, s.LearnedDays, s.MinimumDays, s.ComputedAt, s.ComputedAt < now - options.StaleAfter, fired.Count,
+                fired.Count < 5 ? null : (double)fired.FalsePositives / fired.Count);
 
         /// <summary>
         /// An enabled metric rule whose metric the tenant hasn't reported over what a preview of it would read (24 h and its window): one catalog
