@@ -169,3 +169,42 @@ describe('comparison wording (2b §5)', () => {
     expect(text(el)).toContain('These numbers show what changed at the same time, not why.');
   });
 });
+
+// #234's own JSON-shape test (ComparisonWordingTests.Response_has_no_verdict_delta_or_significance_fields) serialised with the API's Web options:
+// its object, as the API writes it. A field renamed or added on either side fails here.
+const FROM_API = `{"release":{"kind":"release","id":"00000000-0000-0000-0000-000000000000"},"window":"30m","state":"closed",
+  "halfAt":"1970-01-01T00:00:00+00:00","afterScope":"new-version","before":{"from":"1970-01-01T00:00:00+00:00","to":"1970-01-01T00:00:00+00:00"},
+  "after":{"from":"1970-01-01T00:00:00+00:00","to":"1970-01-01T00:00:00+00:00"},"finalAt":"1970-01-01T00:00:00+00:00",
+  "overlaps":[{"window":"before","releaseId":"00000000-0000-0000-0000-000000000000","toVersion":"1.0","startedAt":"1970-01-01T00:00:00+00:00","completedAt":"1970-01-01T00:00:00+00:00"}],
+  "rows":[{"signal":"errorRate","subject":{"kind":"service","id":"00000000-0000-0000-0000-000000000000","name":"orders"},"unit":"ratio",
+    "before":{"value":1,"samples":2,"ref":{"kind":"release","id":"00000000-0000-0000-0000-000000000000"}},
+    "after":{"value":1,"samples":2,"ref":{"kind":"release","id":"00000000-0000-0000-0000-000000000000"}},"minimumSamples":500,"state":"ready"}],
+  "dependenciesTruncated":false}`;
+/** The property names that test asserts, in its order. */
+const API_NAMES = ['after', 'afterScope', 'before', 'completedAt', 'dependenciesTruncated', 'finalAt', 'from', 'halfAt', 'id', 'kind', 'minimumSamples', 'name', 'overlaps', 'ref',
+  'release', 'releaseId', 'rows', 'samples', 'signal', 'startedAt', 'state', 'subject', 'to', 'toVersion', 'unit', 'value', 'window'];
+
+describe('#233 against #234: the comparison as the API writes it', () => {
+  const names = (v: unknown, into = new Set<string>()): Set<string> => {
+    if (Array.isArray(v)) v.forEach(x => names(x, into));
+    else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) { into.add(k); names(x, into); }
+    return into;
+  };
+  // Typed: a literal of every field the model has, with the API's values, so a field the model gains or renames stops compiling.
+  const typed: ReleaseComparison = {
+    release: { kind: 'release', id: '0' }, window: '30m', state: 'closed', halfAt: null, afterScope: 'new-version', before: { from: '', to: '' }, after: null, finalAt: null,
+    overlaps: [{ window: 'before', releaseId: '0', toVersion: '1.0', startedAt: '', completedAt: null }],
+    rows: [{ signal: 'errorRate', subject: { kind: 'service', id: '0', name: 'orders' }, unit: 'ratio', before: { value: 1, samples: 2, ref: { kind: 'release', id: '0' } },
+      after: null, minimumSamples: 500, state: 'ready' }], dependenciesTruncated: false,
+  };
+
+  it('the model has exactly the fields the API writes', () => {
+    expect([...names(JSON.parse(FROM_API))].sort()).toEqual(API_NAMES);
+    expect([...names(typed)].sort()).toEqual(API_NAMES);
+  });
+
+  it('the section renders the API\'s JSON as it comes', async () => {
+    const { el } = await render(JSON.parse(FROM_API) as ReleaseComparison);
+    expect(el.querySelectorAll('[data-testid^="comparison-row-"]').length).toBe(1);
+  });
+});
