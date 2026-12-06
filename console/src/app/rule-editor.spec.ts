@@ -447,6 +447,17 @@ describe('review lows', () => {
     expect((calls['updateRule'][0][1] as Record<string, unknown>)['enabled']).toBe(false);
   });
 
+  it('a save sends back the threshold source the rule was loaded with, and none for a rule loaded without one', async () => {
+    const thresholdSource = { provider: 'baseline.band', settings: { percentile: 95 } };
+    const loaded = await open({ rules: () => page([{ ...metricRule, definition: { ...metricRule.definition, thresholdSource } }]), updateRule: () => of({}) }, {}, 'rule-edit-m1');
+    await click(loaded.f, 'rule-save');
+    expect((loaded.calls['updateRule'][0][1] as Record<string, unknown>)['thresholdSource']).toEqual(thresholdSource);
+
+    const plain = await open({ rules: () => page([metricRule]), updateRule: () => of({}) }, {}, 'rule-edit-m1');
+    await click(plain.f, 'rule-save');
+    expect('thresholdSource' in (plain.calls['updateRule'][0][1] as Record<string, unknown>)).toBe(false);
+  });
+
   it('a message led by an Object.prototype name is not a field', () => {
     const r = ruleFieldErrors(problem(400, 'Invalid request', 'x', { errors: ['constructor is odd', 'toString too'] }));
     expect(r.fields).toEqual({});
