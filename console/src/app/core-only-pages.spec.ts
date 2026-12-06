@@ -70,7 +70,7 @@ describe('alert_incident_service_pages_without_module_sections', () => {
     fixture.componentRef.setInput('tab', 'capacity');
     await flush(fixture);
     const tabs = Array.from(fixture.nativeElement.querySelectorAll('[role="tab"]')).map(t => (t as HTMLElement).textContent!.trim());
-    expect(tabs).toEqual(['Overview', 'Operations', 'Dependencies', 'Traces', 'Logs', 'Metrics']);
+    expect(tabs).toEqual(['Overview', 'Operations', 'Dependencies', 'Traces', 'Logs', 'Metrics', 'Releases']);
     expect(fixture.nativeElement.querySelector('jc-service-capacity')).toBeNull();
     expect(fixture.nativeElement.querySelector('[aria-selected="true"]')?.textContent?.trim()).toBe('Overview');
   });

@@ -11,12 +11,13 @@ import { DurationPipe, PercentPipe, ReasonPipe, TimeText } from '../shared/forma
 import { LoadError } from '../shared/load-error';
 import { ConfidenceBadge, ContextBar, HealthBadge } from '../shared/ui';
 import { LogTable, MetricExplorer, ServiceStatsCharts, TraceTable, loadErrorText, problemText } from '../shared/telemetry';
+import { ReleaseList } from '../shared/releases';
 import { ModuleSlots } from '../modules/module-slots';
 import { EvidenceSections } from '../shared/evidence-sections';
 import { SeverityBadge } from '../shared/severity';
 import { relationText } from './topology.page';
 
-const TABS = ['overview', 'operations', 'dependencies', 'traces', 'logs', 'metrics'] as const;
+const TABS = ['overview', 'operations', 'dependencies', 'traces', 'logs', 'metrics', 'releases'] as const;
 
 /**
  * One service across its environments (Console requirements §8): health with reasons, instances, operations,
@@ -25,7 +26,7 @@ const TABS = ['overview', 'operations', 'dependencies', 'traces', 'logs', 'metri
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [JuiceButton, JuiceTable, JuiceCard, LinkPipe, RouterLink, JuiceTabs, JuiceTab, JuiceProgress, ContextBar, HealthBadge, ConfidenceBadge, TraceTable, LogTable, MetricExplorer, ServiceStatsCharts, TimeText, DurationPipe, PercentPipe, ReasonPipe, ModuleSlots, EvidenceSections, LoadError, SeverityBadge],
+  imports: [JuiceButton, JuiceTable, JuiceCard, LinkPipe, RouterLink, JuiceTabs, JuiceTab, JuiceProgress, ContextBar, ReleaseList, HealthBadge, ConfidenceBadge, TraceTable, LogTable, MetricExplorer, ServiceStatsCharts, TimeText, DurationPipe, PercentPipe, ReasonPipe, ModuleSlots, EvidenceSections, LoadError, SeverityBadge],
   template: `
     <jc-context-bar>
       <a [routerLink]="['services'] | jcLink" [queryParams]="ctx.keep()" class="jc-crumb">Services</a>
@@ -197,6 +198,10 @@ const TABS = ['overview', 'operations', 'dependencies', 'traces', 'logs', 'metri
 
         <juice-tab value="metrics" label="Metrics">
           @if (current() === 'metrics') { <jc-metric-explorer [scope]="{ serviceId: id(), instanceId: instanceFilter() }" /> }
+        </juice-tab>
+
+        <juice-tab value="releases" label="Releases">
+          @if (current() === 'releases') { <jc-release-list [serviceId]="id()" /> }
         </juice-tab>
       </juice-tabs>
     }

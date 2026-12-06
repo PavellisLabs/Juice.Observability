@@ -135,3 +135,48 @@ describe('a baseline alert\'s evidence rows (2a)', () => {
     expect(by['direction'].value).toBe('Above');
   });
 });
+
+import { ReleaseList } from '../../projects/juice-js/observability/src/lib/shared/releases';
+import { ReleasePage } from '../../projects/juice-js/observability/src/lib/pages/release.page';
+import { OBSERVABILITY_OPTIONS, Release } from '@juice-js/observability';
+
+describe('releases and rollout (2a, the 3a release read)', () => {
+  const release = (over: Partial<Release>): Release => ({ id: 'r1', serviceId: 's1', environment: 'production', fromVersion: '1.4.2', toVersion: '1.5.0',
+    startedAt: at(0), completedAt: null, instancesOnNew: 3, instancesTotal: 10, state: 'rolling', ...over });
+  const providers = (api: unknown) => [provideRouter([]), provideNoopAnimations(), { provide: ApiService, useValue: api },
+    { provide: ContextService, useValue: { environment: () => 'production', range: () => '1h', absolute: () => null, window: () => ({ from: at(0), to: at(60) }), keep: (x = {}) => x } },
+    { provide: OBSERVABILITY_OPTIONS, useValue: { apiBase: '', basePath: '/', notificationsLink: null } }];
+
+  it('the list: versions, the state in words, the rollout as "3 of 10", how long it took, and the truncation notice', async () => {
+    const items = [release({}), release({ id: 'r2', state: 'rolled-back', fromVersion: null, completedAt: at(45) }), release({ id: 'r3', state: 'stalled' })];
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: providers({ releases: () => of({ items, truncated: true }) }) });
+    const f = TestBed.createComponent(ReleaseList);
+    f.componentRef.setInput('serviceId', 's1');
+    f.detectChanges();
+    await settle();
+    f.detectChanges();
+    const rows = Array.from(f.nativeElement.querySelectorAll('[data-testid="releases"] tbody tr') as NodeListOf<Element>).map(r => text(r));
+    expect(rows[0]).toContain('1.4.2 → 1.5.0');
+    expect(rows[0]).toContain('Rolling');
+    expect(rows[0]).toContain('3 of 10');
+    expect(rows[1]).toContain('Rolled back');
+    expect(rows[1]).toContain('45 min');
+    expect(rows[1]).not.toContain('→');
+    expect(rows[2]).toContain('Stalled');
+    expect(f.nativeElement.querySelector('[data-testid="releases-truncated"]')).not.toBeNull();
+  });
+
+  it('the page: the rollout, the instances still on the old version, and the ways on', async () => {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: providers({ release: () => of(release({})), environments: () => of({ items: [] }) }) });
+    const f = TestBed.createComponent(ReleasePage);
+    f.componentRef.setInput('id', 'r1');
+    f.detectChanges();
+    await settle();
+    f.detectChanges();
+    expect(text(f.nativeElement.querySelector('[data-testid="release-title"]'))).toContain('1.4.2 → 1.5.0 Rolling');
+    expect(text(f.nativeElement.querySelector('[data-testid="release-rollout"]'))).toContain('3 of 10 instances on 1.5.0 · 7 on 1.4.2');
+    expect(f.nativeElement.querySelector('[data-testid="release-timeline"]').getAttribute('href')).toContain('service=s1');
+  });
+});
