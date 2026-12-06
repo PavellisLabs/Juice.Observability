@@ -238,6 +238,14 @@ index (above).
 runs every `console/e2e/*.mjs` journey and the `HostCollector_*` and `SampleService_*` tests against it, writes a summary and tears it down with
 `down -v`. The shared stack is never touched. See [e2e/README.md](e2e/README.md).
 
+### The scale steps, in a fresh checkout
+
+`scale/steps.sh` (and `scale/run.sh`) sign in to the **shared** Keycloak as `victor` and `erin` with `KEYCLOAK_DEMO_PASSWORD` from `.env`. A checkout's own
+`scripts/init.sh` writes a new random one, which the shared Keycloak does not know: every token then fails and the report says "no data" for the API reads and
+the breach-to-alert runs. Put dev-infra's value in this checkout's `.env` (`KEYCLOAK_DEMO_PASSWORD=` in `../../../dev-infra/.env`), and run `npm ci` in `console/`
+once, for the query mix (it needs `playwright-core`). `SCALE_PORT_OFFSET=<n>` runs the scale stack beside the working stack (every port n higher; the shared
+Keycloak stays on 8080).
+
 ### Measured (2026-10-30)
 
 Hardware: Windows 11 developer workstation, Docker Desktop 29.9.1.
