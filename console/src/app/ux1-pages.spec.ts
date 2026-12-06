@@ -262,7 +262,7 @@ describe('ux1 read failures show the load error with Retry', () => {
       make: () => { const f = TestBed.createComponent(TracePage); f.componentRef.setInput('traceId', 'abc'); return f; },
       fail: { trace: problem },
       ok: { trace: () => of({ traceId: 'abc', truncated: false, spans: [{ spanId: 's', parentSpanId: null, service: 'shop', name: 'GET', status: 'Ok', kind: 'Server', startedAt: '2026-11-30T10:00:00.1234567+00:00', durationMs: 5, events: [], links: [], attributes: {}, environment: null }] }) },
-      after: f => expect(text(f)).toContain('1 spans'),
+      after: f => expect(text(f)).toContain('1 span ·'),
     },
     {
       name: 'topology', what: "Couldn't load the dependency graph",
