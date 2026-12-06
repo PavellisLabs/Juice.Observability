@@ -164,7 +164,7 @@ namespace Juice.Observability.Rules
             // Above, the threshold is max(centre + k·spread, floor): equal to the floor, the floor decided it.
             var floor = f.Rule.FiresAbove && f.Num("floor") is { } at && f.Num("threshold") == at ? $" It fires only above {f.Show(at)}, the rule's floor." : "";
             return $"{noun} is {now}. Normal{when} is {normal}, learned over {Count(days)} day{(days == 1 ? "" : "s")}. That is "
-                + $"{(spreads > 10 ? Math.Round(spreads) : Math.Round(spreads, 1)).ToString("0.#", Invariant)} spreads {(value >= centre ? "above" : "below")} normal; "
+                + $"{(spreads > 10 ? Count(Math.Round(spreads)) : Math.Round(spreads, 1).ToString("0.#", Invariant))} spreads {(value >= centre ? "above" : "below")} normal; "
                 + $"the rule fires at {Count(k)}.{floor}";
         }
 
@@ -213,13 +213,15 @@ namespace Juice.Observability.Rules
         private static string Significant(double v)
         {
             if (v == 0 || !double.IsFinite(v)) return v == 0 ? "0" : "?";
+            // Spelled out, 1e300 would be some 400 characters.
+            if (Math.Abs(v) >= 1e15) return v.ToString("0.##E+0", Invariant);
             var digits = 2 - (int)Math.Floor(Math.Log10(Math.Abs(v)));
             return (digits >= 0 ? Math.Round(v, Math.Min(digits, 15)) : Math.Round(v / Math.Pow(10, -digits)) * Math.Pow(10, -digits)).ToString("#,0.###############", Invariant);
         }
 
         private static string Ratio(double v) => $"{Significant(v * 100)} %";
 
-        private static string Count(double v) => v == Math.Floor(v) ? v.ToString("N0", Invariant) : Significant(v);
+        private static string Count(double v) => v == Math.Floor(v) && Math.Abs(v) < 1e15 ? v.ToString("N0", Invariant) : Significant(v);
 
         private static string Millis(double v) => v < 1000 ? $"{Math.Round(v, 1).ToString(Invariant)} ms"
             : v < 60_000 ? $"{(v / 1000).ToString("0.00", Invariant)} s" : $"{(int)(v / 60_000)} m {Math.Round(v % 60_000 / 1000):00} s";
