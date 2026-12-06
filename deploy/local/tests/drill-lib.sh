@@ -73,9 +73,9 @@ tenant_id() {
 }
 # How many items an API page holds (0 when it isn't one).
 page_items() { local n; n=$(json 'p => p.items.length'); echo "${n:-0}"; }
-# An admin's token (the demo user alice), for a seed hook that writes.
+# An admin's token (the demo user alice), for a seed hook that writes: from the Keycloak on <port> (8080, or the stack's own when DRILL_API_PORT moved it).
 admin_token() {
-  curl -s http://localhost:8080/realms/juice/protocol/openid-connect/token -d grant_type=password -d client_id=juice-platform-cli \
+  curl -s http://localhost:${2:-8080}/realms/juice/protocol/openid-connect/token -d grant_type=password -d client_id=juice-platform-cli \
     -d username=alice --data-urlencode "password=$1" | json 'r => r.access_token'
 }
 
