@@ -274,3 +274,17 @@ describe('integrations page (I1)', () => {
     expect((q(fixture, 'integration-edit') as HTMLButtonElement).disabled).toBe(true);
   });
 });
+
+describe('focus moves into the new instance form and back (#166)', () => {
+  it('New instance focuses the form\'s first field; Cancel hands focus back to New instance', async () => {
+    const { fixture } = await openList([PLUGIN], [], true);
+    document.body.appendChild(fixture.nativeElement);
+    q(fixture, 'integration-new')!.click();
+    await flush(fixture);
+    expect(q(fixture, 'integration-form')!.contains(document.activeElement)).toBe(true);
+    q(fixture, 'integration-cancel')!.click();
+    await flush(fixture);
+    expect(document.activeElement?.getAttribute('data-testid')).toBe('integration-new');
+    fixture.nativeElement.remove();
+  });
+});

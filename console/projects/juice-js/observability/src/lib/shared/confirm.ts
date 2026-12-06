@@ -82,20 +82,21 @@ export class InlineConfirm {
   /** Whether the question is showing. */
   isOpen(): boolean { return this.open(); }
 
-  /** Opens the question from the parent (a shortcut such as Esc); focus goes to Keep, the safe answer. */
+  /** Opens the question from the parent (a shortcut such as Esc). */
   ask(): void {
-    if (this.disabled() || this.busy() || this.open()) return;
+    if (this.open()) return;
     this.start();
-    afterNextRender(() => (document.querySelector(`[data-testid="${this.testid()}-keep"]`) as HTMLElement | null)?.focus(), { injector: this.injector });
   }
 
   /** Closes the question without asking anything (Keep). */
   dismiss(): void { this.keep(); }
 
+  /** Opens the question with focus on Keep, the safe answer: the button that was clicked is gone, and focus must not fall to the page. */
   protected start() {
     if (this.disabled() || this.busy()) return;
     this.fired = false;
     this.open.set(true);
+    this.focus('-keep');
   }
 
   protected confirm() {
@@ -107,7 +108,14 @@ export class InlineConfirm {
   }
 
   protected keep() {
-    if (!this.busy()) this.close();
+    if (this.busy()) return;
+    this.close();
+    // Keep brings the trigger back: focus returns to it. (After a confirmed action the row may be gone; the page decides then.)
+    this.focus('');
+  }
+
+  private focus(suffix: string) {
+    afterNextRender(() => (document.querySelector(`[data-testid="${this.testid()}${suffix}"]`) as HTMLElement | null)?.focus(), { injector: this.injector });
   }
 
   private close() {
