@@ -11,7 +11,7 @@ import { Span } from '../core/models';
 import { DurationPipe, TimeText, formatDuration, plainTraceId, preciseTime } from '../shared/format';
 import { LoadError } from '../shared/load-error';
 import { ContextBar, KeyValueTable } from '../shared/ui';
-import { InstanceMetric, LogTable, loadErrorText, logSeverityClass } from '../shared/telemetry';
+import { InstanceMetric, LogTable, loadErrorText, logSeverityClass, logSeverityName } from '../shared/telemetry';
 import { LogBody } from '../shared/log-body';
 
 interface Row { span: Span; depth: number; children: number; offset: number; selfError: boolean; slowest: boolean; }
@@ -121,7 +121,7 @@ export function deepestFailed(spans: Span[]): Span | null {
                     <tr data-testid="trace-log-row" [class.jc-selected]="!!r.span && r.span.spanId === selectedId()" [class.jc-clickable]="!!r.span" (click)="selectLog(r.span)">
                       <td class="jc-nowrap"><jc-time [at]="r.log.timestamp" precision="millisecond" /></td>
                       <td class="jc-nowrap"><i class="jc-dot" [style.background]="color(r.log.service)"></i> {{ r.log.service }}</td>
-                      <td><span class="jc-badge" [class]="severityClass(r.log.severityNumber)">{{ r.log.severity || r.log.severityNumber }}</span></td>
+                      <td><span class="jc-badge" [class]="severityClass(r.log.severityNumber)" [attr.title]="r.log.severity || null">{{ severityName(r.log.severityNumber, r.log.severity) }}</span></td>
                       <td class="jc-nowrap">
                         @if (r.span) { <button type="button" class="jc-link-button" data-testid="trace-log-span" [attr.aria-pressed]="r.span.spanId === selectedId()"
                           (click)="selectLog(r.span); $event.stopPropagation()">{{ r.span.name }}</button> } @else { — }
@@ -318,6 +318,7 @@ export class TracePage {
   /** Oldest first, so the lines read as the trace ran. */
   protected readonly logRows = computed(() => [...(this.logs.value()?.items ?? [])].sort((a, b) => preciseTime(a.timestamp) - preciseTime(b.timestamp)));
   protected readonly severityClass = logSeverityClass;
+  protected readonly severityName = logSeverityName;
   private readonly spanById = computed(() => new Map(this.spans().map(s => [s.spanId, s] as const)));
   /** Each record with its span, looked up once. */
   protected readonly logView = computed(() => this.logRows().map(log => ({ log, span: (log.spanId ? this.spanById().get(log.spanId) : undefined) ?? null })));
