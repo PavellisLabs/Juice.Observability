@@ -189,8 +189,8 @@
     min-block-size: var(--juice-target-size); }
   // A link that is a control in a dense row gets the pointer's target size (24px mouse, 44px touch).
   .jc-target { display: inline-flex; align-items: center; min-block-size: var(--juice-target-size); }
-  // A narrow log table (a phone): each record is a small grid, time and severity first, the message under them at full width,
-  // then the service and the trace; the table keeps its markup (#165).
+  // A narrow log table (a phone): each record is a small grid, time and severity on the first line, then each later cell at full
+  // width in DOM order (service, message, trace; message and trace in the compact one); the table keeps its markup (#165).
   .jc-logs-wrap { container-type: inline-size; }
   @container (width < 40rem) {
     table.jc-logs thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
