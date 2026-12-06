@@ -57,8 +57,12 @@ namespace Juice.Observability.Api.Endpoints
         /// For the preview of a draft: an empty key or name is filled with <c>preview</c> before validation, and Enabled is taken as true (a preview is of
         /// the rule at work). The metric's catalog entry is returned too, for its unit.
         /// </param>
+        /// <param name="stored">
+        /// An update's stored threshold source. A body without a <c>thresholdSource</c> property keeps it (an older Console never sends one); an explicit
+        /// <c>null</c> switches the rule to fixed. No other field merges.
+        /// </param>
         internal static async Task<(RuleDefinition? Definition, IResult? Problem, string? Unseen, MetricCatalogEntry? Entry)> ReadAsync(JsonElement body, string? key,
-            HttpContext http, TimeProvider clock, CancellationToken ct, bool preview = false)
+            HttpContext http, TimeProvider clock, CancellationToken ct, bool preview = false, RuleThresholdSource? stored = null)
         {
             try
             {
@@ -67,6 +71,11 @@ namespace Juice.Observability.Api.Endpoints
                     return (null, Invalid(["template and threshold are required."]), null, null);
                 }
                 var definition = body.Deserialize<RuleDefinition>(Json)!;
+                // Absent, not null: binding reads both as null. The names match as the binder's do (case-insensitively).
+                if (stored is not null && !body.EnumerateObject().Any(p => p.Name.Equals(nameof(RuleDefinition.ThresholdSource), StringComparison.OrdinalIgnoreCase)))
+                {
+                    definition.ThresholdSource = stored;
+                }
                 if (key is not null)
                 {
                     if (definition.Key.Length > 0 && definition.Key != key)
@@ -182,7 +191,7 @@ namespace Juice.Observability.Api.Endpoints
             {
                 return Mutation.Problem(StatusCodes.Status412PreconditionFailed, "Rule changed", "Someone changed this rule since you read it. Read it again.");
             }
-            var (definition, problem, unseen, _) = await ReadAsync(body, key, http, clock, ct);
+            var (definition, problem, unseen, _) = await ReadAsync(body, key, http, clock, ct, stored: RuleDefinition.FromJson(rule.Definition).ThresholdSource);
             if (problem is not null) return problem;
             if (await QuietAsync(db, tenantId, definition!, ct) is { } quiet) return quiet;
 
