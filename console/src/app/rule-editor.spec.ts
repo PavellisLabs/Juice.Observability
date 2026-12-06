@@ -493,10 +493,64 @@ describe('review lows', () => {
       expect(sent(calls)['thresholdSource']).toEqual(thresholdSource);
     });
 
-    it('offers no action when the form is read-only', async () => {
+    it('offers no action when the form is read-only, and only says where the thresholds come from', async () => {
       const { f } = await withSource({ admin: false });
-      expect(id(f, 'rule-threshold-source')).not.toBeNull();
+      expect(id(f, 'rule-threshold-source')!.textContent).toContain('Thresholds come from baseline.band.');
+      expect(id(f, 'rule-threshold-source')!.textContent).not.toContain('switch');
       expect(id(f, 'rule-use-fixed')).toBeNull();
+    });
+
+    const escape = async (f: Fx, name = 'name') => {
+      (f.nativeElement.querySelector(`input[name="${name}"]`) as HTMLElement).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      await flush(f);
+    };
+
+    it('Esc after an edit asks to discard, not to use fixed thresholds', async () => {
+      const { f } = await withSource();
+      await type(f, 'name', 'Renamed');
+      await escape(f);
+      expect(id(f, 'rule-cancel-confirm')).not.toBeNull();
+      expect(id(f, 'rule-cancel-keep')).not.toBeNull();
+      expect(id(f, 'rule-use-fixed-confirm')).toBeNull();
+    });
+
+    it('Esc closes an open use-fixed question first and keeps the form', async () => {
+      const { f } = await withSource();
+      await click(f, 'rule-use-fixed');
+      await escape(f);
+      expect(id(f, 'rule-use-fixed-confirm')).toBeNull();
+      expect(id(f, 'rule-use-fixed')).not.toBeNull();
+      expect(id(f, 'rule-form')).not.toBeNull();
+      expect(id(f, 'rule-cancel-confirm')).toBeNull();
+    });
+
+    it('confirming counts as a change: Cancel asks to discard', async () => {
+      const { f } = await withSource();
+      expect(id(f, 'rule-cancel')!.textContent).toContain('Cancel');
+      await click(f, 'rule-use-fixed');
+      await click(f, 'rule-use-fixed-confirm');
+      await click(f, 'rule-cancel');
+      expect(id(f, 'rule-cancel-confirm')).not.toBeNull();
+    });
+
+    it('the preview carries thresholdSource null once confirmed', async () => {
+      const { f, calls } = await open({ rules: () => page([{ ...metricRule, definition: { ...metricRule.definition, thresholdSource } }]), previewRule: () => of(preview()) }, {}, 'rule-edit-m1');
+      await click(f, 'rule-use-fixed');
+      await click(f, 'rule-use-fixed-confirm');
+      await click(f, 'rule-preview');
+      expect((calls['previewRule'][0][0] as Record<string, unknown>)['thresholdSource']).toBeNull();
+    });
+
+    it('moves focus to the control that replaced the one used, and announces the line', async () => {
+      const { f } = await withSource();
+      expect(id(f, 'rule-threshold-source')!.getAttribute('role')).toBe('status');
+      await click(f, 'rule-use-fixed');
+      await click(f, 'rule-use-fixed-confirm');
+      await flush(f);
+      expect(document.activeElement).toBe(id(f, 'rule-keep-source'));
+      await click(f, 'rule-keep-source');
+      await flush(f);
+      expect(document.activeElement).toBe(id(f, 'rule-use-fixed'));
     });
   });
 
