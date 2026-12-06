@@ -110,7 +110,7 @@ export class TraceTable {
     @if (logs.first.hasValue()) {
       @if (rows().length === 0) { <p class="jc-muted">No log records match in this window.</p> }
       @else {
-        <table juiceTable class="jc-table jc-logs">
+        <div class="jc-logs-wrap"><table juiceTable class="jc-table jc-logs">
           <thead><tr><th>Time</th><th>Severity</th>@if (!compact()) { <th>Service</th> }<th>Message</th>@if (!compact()) { <th>Trace</th> }</tr></thead>
           <tbody>
             @for (l of rows(); track $index) {
@@ -121,13 +121,13 @@ export class TraceTable {
                 <td><jc-log-body [body]="l.body" [truncated]="l.bodyTruncated" [attributes]="l.attributes" /></td>
                 @if (!compact()) { <td class="jc-nowrap">
                   @if (l.traceId) {
-                    <a [routerLink]="['traces', l.traceId] | jcLink" [queryParams]="ctx.keep(l.spanId ? { span: l.spanId } : {})">{{ l.spanId ? 'span' : 'trace' }} ↗</a>
+                    <a class="jc-target" [routerLink]="['traces', l.traceId] | jcLink" [queryParams]="ctx.keep(l.spanId ? { span: l.spanId } : {})">{{ l.spanId ? 'span' : 'trace' }} ↗</a>
                   } @else { <span class="jc-muted">—</span> }
                 </td> }
               </tr>
             }
           </tbody>
-        </table>
+        </table></div>
         <div class="jc-more">
           <span class="jc-muted">{{ rows().length }} record{{ rows().length === 1 ? '' : 's' }}{{ logs.hasMore() ? ', newest first' : '' }}</span>
           @if (logs.hasMore()) {
