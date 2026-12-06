@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using Juice.MediatR;
 using Juice.Observability.Data;
@@ -32,7 +33,8 @@ namespace Juice.Observability.Api.Endpoints
     public sealed record AlertDto(Guid Id, string Rule, string SubjectKey, string SubjectType, Guid? SubjectId, string? Environment,
         string Severity, string State, DateTimeOffset BreachStartedAt, DateTimeOffset? FiredAt, DateTimeOffset? ResolvedAt,
         DateTimeOffset LastEvaluatedAt, double? LastValue, bool NoData, DateTimeOffset? AcknowledgedAt, string? AcknowledgedBy,
-        DateTimeOffset? HeldUntil = null);
+        // Filled by the list and the read of one alert; elsewhere (the acknowledgement's answer, an incident's alerts) it is left out.
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTimeOffset? HeldUntil = null);
 
     public sealed record AlertTransitionDto(string? From, string To, DateTimeOffset At, double? Value, string Reason);
 
@@ -215,7 +217,7 @@ namespace Juice.Observability.Api.Endpoints
             {
                 links = IntegrationLinks.ForService(integrations.Value, service.Name, alert.ResolvedAt ?? clock.GetUtcNow());
             }
-            var dto = (await ToDtosAsync(db, tenantId, [alert], ct))[0];
+            var dto = (await HeldAsync(db, tenantId, [alert], await ToDtosAsync(db, tenantId, [alert], ct), clock.GetUtcNow(), ct))[0];
             var definition = await db.Rules.AsNoTracking().Where(r => r.Id == alert.RuleId).Select(r => r.Definition).SingleOrDefaultAsync(ct);
             var explanation = definition is null ? null : AlertExplainer.Explain(RuleDefinition.FromJson(definition), alert.Evidence, alert.State, alert.SubjectKey, alert.FiredAt is not null);
             return Results.Ok(new AlertDetailDto(dto, alert.Evidence, alert.AcknowledgeComment, history, health, links, explanation));
@@ -307,8 +309,8 @@ namespace Juice.Observability.Api.Endpoints
         }
 
         /// <summary>
-        /// Each open alert's HeldUntil: when the last silence holding its notifications now ends (#163), so the list can mark it. The tenant's
-        /// active silences are read once per page and matched with the notification pipeline's own SilenceMatcher.
+        /// Each open alert's HeldUntil: when the silences holding its notifications now let it go, back-to-back ones chained (#163). The tenant's
+        /// silences are read once per call and matched with the notification pipeline's own SilenceMatcher.
         /// </summary>
         private static async Task<List<AlertDto>> HeldAsync(PlatformDbContext db, Guid tenantId, IReadOnlyList<Alert> alerts, List<AlertDto> dtos, DateTimeOffset now,
             CancellationToken ct)
@@ -317,8 +319,7 @@ namespace Juice.Observability.Api.Endpoints
             {
                 return dtos;
             }
-            var silences = await db.Silences.AsNoTracking()
-                .Where(s => s.TenantId == tenantId && s.CancelledAt == null && s.StartsAt <= now && (s.RepeatWeekly || s.EndsAt > now)).ToListAsync(ct);
+            var silences = await SilenceEndpoints.NotEnded(db, tenantId, now).ToListAsync(ct);
             if (silences.Count == 0)
             {
                 return dtos;
@@ -330,7 +331,7 @@ namespace Juice.Observability.Api.Endpoints
                     return d;
                 }
                 var context = new AlertContext(d.Rule, alerts[i].SubjectKey, alerts[i].Severity);
-                var until = silences.Where(s => SilenceMatcher.Matches(s, context)).Select(s => SilenceMatcher.HoldsUntil(s, now)).Max();
+                var until = SilenceMatcher.HeldUntil([.. silences.Where(s => SilenceMatcher.Matches(s, context))], now);
                 return until is null ? d : d with { HeldUntil = until };
             })];
         }

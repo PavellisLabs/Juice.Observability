@@ -67,6 +67,19 @@ namespace Juice.Observability.Tests
             Assert.Null(SilenceMatcher.HoldsUntil(window, Start.AddDays(14).AddHours(3)));
         }
 
+        [Fact]
+        public void Back_to_back_and_overlapping_holds_chain_to_the_last_end_and_a_gap_stops_the_chain()
+        {
+            var first = Silence();                                                                  // 0 h to 2 h
+            var next = Silence(); next.StartsAt = Start.AddHours(2); next.EndsAt = Start.AddHours(5);  // starts as the first ends
+            var overlap = Silence(); overlap.StartsAt = Start.AddHours(4); overlap.EndsAt = Start.AddHours(6);
+            var later = Silence(); later.StartsAt = Start.AddHours(7); later.EndsAt = Start.AddHours(9);  // after a gap
+            Assert.Equal(Start.AddHours(6), SilenceMatcher.HeldUntil([first, next, overlap, later], Start.AddMinutes(30)));
+            Assert.Null(SilenceMatcher.HeldUntil([later], Start.AddMinutes(30)));
+            var always = Silence(weekly: true, length: TimeSpan.FromDays(7));
+            Assert.NotNull(SilenceMatcher.HeldUntil([always], Start.AddMinutes(30)));                // a never-ending chain still answers
+        }
+
         public static TheoryData<string, bool> Scopes => new()
         {
             { "rule", true }, { "other-rule", false }, { "full-service", true }, { "short-service", true }, { "other-service", false }, { "environment", true }, { "other-environment", false },

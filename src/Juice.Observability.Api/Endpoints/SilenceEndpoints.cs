@@ -29,6 +29,10 @@ namespace Juice.Observability.Api.Endpoints
         public static readonly TimeSpan MaxWeeklyLength = TimeSpan.FromHours(72);
         public static readonly TimeSpan MaxAhead = TimeSpan.FromDays(90);
 
+        /// <summary>The tenant's silences neither cancelled nor over at <paramref name="now"/>, later ones included (a chain of holds may reach them).</summary>
+        internal static IQueryable<Silence> NotEnded(PlatformDbContext db, Guid tenantId, DateTimeOffset now)
+            => db.Silences.AsNoTracking().Where(s => s.TenantId == tenantId && s.CancelledAt == null && (s.RepeatWeekly || s.EndsAt > now));
+
         public static RouteGroupBuilder MapSilenceEndpoints(this RouteGroupBuilder tenant)
         {
             tenant.MapGet("/silences", ListAsync);
@@ -186,7 +190,7 @@ namespace Juice.Observability.Api.Endpoints
             var now = clock.GetUtcNow();
             var rule = await db.Rules.AsNoTracking().Where(r => r.Id == alert.RuleId).Select(r => r.Key).SingleAsync(ct);
             var context = new AlertContext(rule, alert.SubjectKey, alert.Severity);
-            var silences = (await db.Silences.AsNoTracking().Where(s => s.TenantId == tenantId && s.CancelledAt == null && s.StartsAt <= now && (s.RepeatWeekly || s.EndsAt > now)).ToListAsync(ct))
+            var silences = (await NotEnded(db, tenantId, now).ToListAsync(ct))
                 .Where(s => SilenceMatcher.IsActive(s, now) && SilenceMatcher.Matches(s, context)).Select(s => ToDto(s, now)).ToList();
 
             var incidents = await db.IncidentAlerts.AsNoTracking().Where(l => l.TenantId == tenantId && l.AlertId == alertId)
