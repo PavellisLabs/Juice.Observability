@@ -302,6 +302,30 @@ namespace Juice.Observability.Tests.Baselines
         }
 
         [Fact]
+        public void Exclusion_covers_the_slot_holding_the_breach_start()
+        {
+            var from = new DateTimeOffset(At.UtcDateTime.Date.AddDays(-1), TimeSpan.Zero);
+            // 10:00, 10:05 and 10:10 are the outage; the breach began at 10:07, so the exclusion is 10:02 to 10:13 and overlaps all three.
+            var day = Day(i => i is >= 120 and < 123 ? 0.9 : 0.02);
+            var exclusion = BaselineMath.Exclusion(from.AddHours(10).AddMinutes(7), from.AddHours(10).AddMinutes(13), At);
+            var learned = BaselineMath.Learn([(DateOnly.FromDateTime(from.UtcDateTime), day)], [exclusion], from, from.AddDays(1), false, Utc);
+            Assert.Equal(288 - 3, learned.Buckets[0].Count);
+        }
+
+        [Fact]
+        public void Learned_days_reach_history_when_the_edge_slot_is_nan()
+        {
+            // 15 stored days (samples are kept history + 1 day); the first slot of the learning range has no data.
+            var to = new DateTimeOffset(At.UtcDateTime.Date, TimeSpan.Zero);
+            var rows = Enumerable.Range(1, 15).Select(d => (DateOnly.FromDateTime(to.UtcDateTime.AddDays(-d)), Day(i => d == 14 && i == 0 ? double.NaN : 0.02))).ToList();
+            var learned = BaselineMath.Learn(rows, [], to.AddDays(-14), to, false, Utc);
+            Assert.Equal(14, learned.LearnedDays);
+            // So a rule whose minimumHistory is its history stays ready.
+            var rule = Rule("""{"history":14,"minimumHistory":14}""");
+            Assert.Contains("s", Resolve(rule, Row(0.02, 0, learnedDays: learned.LearnedDays)));
+        }
+
+        [Fact]
         public void Learned_days_count_from_the_first_learned_sample()
         {
             var to = new DateTimeOffset(At.UtcDateTime.Date, TimeSpan.Zero);
@@ -413,6 +437,17 @@ namespace Juice.Observability.Tests.Baselines
             Assert.Equal(2000, takes.Sum());
             Assert.All(takes, t => Assert.Equal(20, t));
             Assert.Equal([3, 0, 12], BaselineWorker.Budget([3, 0, 12], 12, 2000));
+        }
+
+        [Fact]
+        public void Backfill_catches_up_when_accrued_windows_take_the_whole_budget()
+        {
+            // 180 rules (more than 166, so 180 × 12 > 2,000): a rule that is behind still gains on its cursor every pass.
+            var pending = Enumerable.Repeat(4032, 90).Concat(Enumerable.Repeat(12, 90)).ToList();
+            var takes = BaselineWorker.Budget(pending, accrued: 12, windowsPerPass: 2000);
+            Assert.All(takes.Take(90), t => Assert.True(t > 12, $"{t}"));
+            Assert.All(takes.Skip(90), t => Assert.Equal(12, t));
+            Assert.All(BaselineWorker.Budget(Enumerable.Repeat(4032, 200).ToList(), 12, 2000), t => Assert.True(t > 12, $"{t}"));
         }
     }
 }
