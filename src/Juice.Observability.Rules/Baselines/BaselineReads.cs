@@ -73,7 +73,7 @@ namespace Juice.Observability.Rules
         }
 
         private bool Ready(RuleBaseline row, BaselineSettings settings, DateTimeOffset now)
-            => row.ComputedAt >= now - 3 * options.Value.Interval && row.LearnedDays >= settings.MinimumHistory && row.Count >= BaselineMath.ReadyAt(settings.Weekly);
+            => row.ComputedAt >= now - options.Value.StaleAfter && row.LearnedDays >= settings.MinimumHistory && row.Count >= BaselineMath.ReadyAt(settings.Weekly);
 
         private static BaselinePoint Point(DateTimeOffset at, bool firesAbove, double centre, double spread, BaselineSettings settings)
         {
