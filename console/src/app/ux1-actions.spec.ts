@@ -408,3 +408,17 @@ describe('load errors with Retry (UX1 B)', () => {
     expect(q(fixture, 'incident-alerts')).not.toBeNull();
   });
 });
+
+describe('focus moves into inline confirms and back (#166)', () => {
+  it('opening a confirm focuses Keep, the safe answer; Keep hands focus back to the button that asked', async () => {
+    const { fixture } = await openIncident('operator', { moveIncident: () => of(incident()) });
+    document.body.appendChild(fixture.nativeElement);
+    btn(fixture, 'incident-move-Resolved').click();
+    await flush(fixture);
+    expect(document.activeElement?.getAttribute('data-testid')).toBe('incident-move-Resolved-keep');
+    btn(fixture, 'incident-move-Resolved-keep').click();
+    await flush(fixture);
+    expect(document.activeElement?.getAttribute('data-testid')).toBe('incident-move-Resolved');
+    fixture.nativeElement.remove();
+  });
+});
