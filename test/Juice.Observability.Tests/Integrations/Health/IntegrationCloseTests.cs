@@ -133,7 +133,8 @@ namespace Juice.Observability.Tests.Integrations.Health
         [Fact]
         public async Task Repeated_pass_times_its_own_work_and_a_failing_one_is_a_failure()
         {
-            await using var host = await IntegrationHealthHost.StartAsync(Poll("00:00:00.3"));
+            var logs = new LogCapture();
+            await using var host = await IntegrationHealthHost.StartAsync(Poll("00:00:00.3"), logs: logs);
             var id = await host.AddAsync();
             host.Control.CollectDelay = TimeSpan.FromSeconds(60);
             var durations = new List<double>();
@@ -181,14 +182,16 @@ namespace Juice.Observability.Tests.Integrations.Health
             {
                 await db.Database.ExecuteSqlRawAsync("ALTER TABLE integrations.integration_instances RENAME TO integration_instances_away", Ct);
             }
-            // The 0.3 s poll can fail more than one repetition inside the rename window, so the count is not exactly one.
-            // The pass itself ends (Idle) and is not counted as a failure.
+            // The 0.3 s poll can fail more than one repetition inside the rename window, so count the failed repetitions (each logs an error).
+            // The pass itself ends (Idle) and is not counted as a failure, so the failures are exactly those repetitions.
             await pass.WaitAsync(TimeSpan.FromSeconds(10), Ct);
             await using (var db = host.Platform())
             {
                 await db.Database.ExecuteSqlRawAsync("ALTER TABLE integrations.integration_instances_away RENAME TO integration_instances", Ct);
             }
-            Assert.True(Volatile.Read(ref failures) >= 1, "failures: " + Volatile.Read(ref failures));
+            var failedRepetitions = logs.At(LogLevel.Error).Count(e => e.Message.StartsWith("A repeated pass of the integrations worker failed"));
+            Assert.True(failedRepetitions >= 1);
+            Assert.Equal(failedRepetitions, Volatile.Read(ref failures));
             await host.State.WhenRunsDoneAsync().WaitAsync(TimeSpan.FromSeconds(10), Ct);
             Assert.False(host.State.HasRuns);
         }
