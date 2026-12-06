@@ -17,14 +17,12 @@ import { MetricExplorer } from '../shared/telemetry';
     <jc-context-bar><h1>Metrics</h1></jc-context-bar>
     <div class="jc-filter-form">
       <juice-field label="Service">
-        
         <juice-select [ngModel]="service() ?? ''" (ngModelChange)="scope({ service: $event || null, resource: null })">
           <juice-option value="">Any</juice-option>
           @for (s of services.value() ?? []; track s.id) { <juice-option [value]="s.id">{{ s.key }}</juice-option> }
         </juice-select>
       </juice-field>
       <juice-field label="Host">
-        
         <juice-select [ngModel]="resource() ?? ''" (ngModelChange)="scope({ resource: $event || null, service: null })">
           <juice-option value="">Any</juice-option>
           @for (h of hosts.value() ?? []; track h.id) { <juice-option [value]="h.id">{{ h.displayName }}</juice-option> }

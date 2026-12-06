@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, computed, effect, inject, input, signal, untracked } from '@angular/core';
-import { JuiceRadio, JuiceRadioGroup, JuiceCheckbox, JuiceOption, JuiceSelect, JuiceInput, JuiceField, JuiceButton, JuiceProgress, JuiceTable, JuiceCard } from '@juice-js/ui';
+import { JuiceRadio, JuiceRadioGroup, JuiceCheckbox, JuiceOption, JuiceSelect, JuiceInput, JuiceField, JuiceFieldError, JuiceButton, JuiceProgress, JuiceTable, JuiceCard } from '@juice-js/ui';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { Observable, isObservable } from 'rxjs';
@@ -21,7 +21,7 @@ import { ContextBar } from '../shared/ui';
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [JuiceCheckbox, JuiceOption, JuiceSelect, JuiceInput, JuiceField, JuiceButton, JuiceTable, JuiceCard, TimePipe, FormsModule, JuiceProgress, JuiceRadio, JuiceRadioGroup, ContextBar, FieldError, LoadError, InlineConfirm, NeedsRole],
+  imports: [JuiceCheckbox, JuiceOption, JuiceSelect, JuiceInput, JuiceField, JuiceFieldError, JuiceButton, JuiceTable, JuiceCard, TimePipe, FormsModule, JuiceProgress, JuiceRadio, JuiceRadioGroup, ContextBar, FieldError, LoadError, InlineConfirm, NeedsRole],
   template: `
     <jc-context-bar>
       <h1>Silences</h1>
@@ -38,8 +38,8 @@ import { ContextBar } from '../shared/ui';
       <h2>New</h2>
       <form class="jc-form jc-form-grid" data-testid="silence-form" (ngSubmit)="create()" novalidate>
         <div class="jc-field"><juice-field label="Kind">
-          <juice-select name="kind" data-testid="silence-kind" data-field="kind" [(ngModel)]="kind" [attr.aria-describedby]="marks.describedBy('kind')"><juice-option value="Silence">Silence, from now</juice-option><juice-option value="Maintenance">Maintenance window</juice-option></juice-select>
-        </juice-field><jc-field-error field="kind" [messages]="marks.msgs('kind')" /></div>
+          <juice-select name="kind" data-testid="silence-kind" data-field="kind" [(ngModel)]="kind"><juice-option value="Silence">Silence, from now</juice-option><juice-option value="Maintenance">Maintenance window</juice-option></juice-select>
+        @if (marks.msgs('kind').length) { <juice-field-error><jc-field-error field="kind" [messages]="marks.msgs('kind')" /></juice-field-error> }</juice-field></div>
         <div class="jc-field jc-field-wide"><juice-field class="jc-field-wide" label="Why"><input juiceInput name="comment" data-field="comment" data-testid="silence-comment" [(ngModel)]="comment" (ngModelChange)="marks.clear('comment')" maxlength="500" required [attr.aria-invalid]="marks.bad('comment')" [attr.aria-describedby]="marks.describedBy('comment')"></juice-field><jc-field-error field="comment" [messages]="marks.msgs('comment')" /></div>
         @if (kind === 'Maintenance') {
           <div class="jc-field"><juice-field label="Starts"><input juiceInput type="datetime-local" name="starts" data-field="starts" [(ngModel)]="starts" (ngModelChange)="marks.clear('starts')" [attr.aria-invalid]="marks.bad('starts')" [attr.aria-describedby]="marks.describedBy('starts')"></juice-field><jc-field-error field="starts" [messages]="marks.msgs('starts')" /></div>
@@ -62,8 +62,8 @@ import { ContextBar } from '../shared/ui';
         <div class="jc-field"><juice-field label="Rules, comma separated"><input juiceInput name="rules" data-field="rules" [(ngModel)]="rules" (ngModelChange)="marks.clear('rules')" [disabled]="all" [attr.aria-invalid]="marks.bad('rules')" [attr.aria-describedby]="marks.describedBy('rules')"></juice-field><jc-field-error field="rules" [messages]="marks.msgs('rules')" /></div>
         <div class="jc-field jc-field-wide"><juice-field class="jc-field-wide" label="Subjects (service:…, host:…, integration:…)"><input juiceInput name="subjects" data-field="subjects" data-testid="silence-subjects" [(ngModel)]="subjects" (ngModelChange)="marks.clear('subjects')" [disabled]="all" [attr.aria-invalid]="marks.bad('subjects')" [attr.aria-describedby]="marks.describedBy('subjects')"></juice-field><jc-field-error field="subjects" [messages]="marks.msgs('subjects')" /></div>
         <div class="jc-field"><juice-field label="Severity up to">
-          <juice-select name="maximum" data-field="maximum" [(ngModel)]="maximum" (ngModelChange)="marks.clear('maximum')" [disabled]="all" [attr.aria-describedby]="marks.describedBy('maximum')"><juice-option value="">Any</juice-option><juice-option value="Info">Info</juice-option><juice-option value="Warning">Warning</juice-option></juice-select>
-        </juice-field><jc-field-error field="maximum" [messages]="marks.msgs('maximum')" /></div>
+          <juice-select name="maximum" data-field="maximum" [(ngModel)]="maximum" (ngModelChange)="marks.clear('maximum')" [disabled]="all"><juice-option value="">Any</juice-option><juice-option value="Info">Info</juice-option><juice-option value="Warning">Warning</juice-option></juice-select>
+        @if (marks.msgs('maximum').length) { <juice-field-error><jc-field-error field="maximum" [messages]="marks.msgs('maximum')" /></juice-field-error> }</juice-field></div>
         <div class="jc-field"><label class="jc-check"><input type="checkbox" juiceCheckbox name="all" [(ngModel)]="all"> Everything</label></div>
         @if (marks.summary()) { <p class="jc-error jc-small jc-form-actions" role="alert" data-testid="silence-error">{{ marks.summary() }}</p> }
         <div class="jc-form-actions">

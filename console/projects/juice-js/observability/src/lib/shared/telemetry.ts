@@ -172,7 +172,6 @@ export class LogTable {
       @if (names().length === 0) { <p class="jc-muted">No metrics reported in this window.</p> }
       @else {
         <juice-field class="jc-field-wide" label="Metric">
-          
           <juice-select [value]="selected()" (valueChange)="selected.set($any($event))">
             @for (m of names(); track m.name) { <juice-option [value]="m.name">{{ m.name }} <span class="jc-muted">({{ m.type }}{{ unit(m.unit) ? ', ' + unit(m.unit) : '' }})</span></juice-option> }
           </juice-select>

@@ -106,6 +106,7 @@ describe('Console bell (M54)', () => {
         http.expectOne(`${ME}/inbox/counts`).flush(null, { status, statusText: 'refused' });
         http.expectOne((r) => r.url === `${ME}/inbox`).flush(null, { status, statusText: 'refused' });
         await new Promise((resolve) => setTimeout(resolve, 50));
+        // The failure stays in the panel's own error line (notifications 3.x has no toast to raise).
         expect(inbox.error()).toBeTruthy();
         expect(inbox.unread()).toBe(0);
         // Nothing asks again on its own; only the hub's own back-off reconnects.

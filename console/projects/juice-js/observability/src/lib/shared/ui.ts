@@ -81,7 +81,6 @@ export class KeyValueTable {
       <ng-content />
       <span class="jc-spacer"></span>
       <juice-field class="jc-field-sm" label="Environment">
-        
         <juice-select [value]="ctx.environment()" (valueChange)="ctx.set({ env: $any($event) || null })">
           <juice-option value="">All</juice-option>
           @for (e of environments(); track e.id) { <juice-option [value]="e.key">{{ e.key }}</juice-option> }
@@ -89,7 +88,6 @@ export class KeyValueTable {
         </juice-select>
       </juice-field>
       <juice-field class="jc-field-sm" label="Time range">
-        
         <juice-select [value]="ctx.range()" (valueChange)="ctx.set({ range: $any($event) })">
           @for (r of ranges; track r) { <juice-option [value]="r">Last {{ r }}</juice-option> }
           @if (ctx.range() === 'custom') { <juice-option value="custom" disabled>Custom window</juice-option> }

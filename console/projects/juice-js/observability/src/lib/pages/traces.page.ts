@@ -21,7 +21,6 @@ import { TraceTable } from '../shared/telemetry';
     <jc-context-bar><h1>Traces</h1></jc-context-bar>
     <form class="jc-filter-form" (ngSubmit)="apply(f.value)" #f="ngForm">
       <juice-field label="Service">
-        
         <juice-select name="service" [ngModel]="service() ?? ''">
           <juice-option value="">Any</juice-option>
           @for (s of services.value() ?? []; track s.id) { <juice-option [value]="s.id">{{ s.key }}</juice-option> }
@@ -29,7 +28,6 @@ import { TraceTable } from '../shared/telemetry';
       </juice-field>
       <juice-field label="Operation"><input juiceInput name="op" [ngModel]="op() ?? ''"></juice-field>
       <juice-field class="jc-field-sm" label="Status">
-        
         <juice-select name="status" [ngModel]="status() ?? ''">
           <juice-option value="">Any</juice-option><juice-option value="error">Error</juice-option><juice-option value="ok">No error</juice-option>
         </juice-select>
@@ -39,7 +37,6 @@ import { TraceTable } from '../shared/telemetry';
       <juice-field label="Trace ID"><input juiceInput name="trace" [ngModel]="trace() ?? ''"></juice-field>
       <juice-field label="Span ID"><input juiceInput name="spanId" [ngModel]="spanId() ?? ''"></juice-field>
       <juice-field class="jc-field-wide" label="Attributes">
-        
         <input juiceInput name="attr" [ngModel]="attributes().join(', ')" placeholder="http.route=/orders, messaging.destination.name=orders">
       </juice-field>
       <button juiceButton variant="primary" type="submit">Search</button>
