@@ -196,13 +196,13 @@ function stepText(step: string): string {
           @if (unit()) { <div class="jc-muted jc-small" data-testid="rule-unit">Unit: {{ unit() }}</div> }</div>
         <div class="jc-field"><mat-form-field subscriptSizing="dynamic" class="jc-field-sm"><mat-label>Recovery threshold</mat-label><input matInput type="number" step="any" name="recoveryThreshold" [(ngModel)]="f.recoveryThreshold" (ngModelChange)="touch('recoveryThreshold')" [disabled]="ro()" [attr.aria-invalid]="bad('recoveryThreshold')" [attr.aria-describedby]="bad('recoveryThreshold') ? 'err-recoveryThreshold' : null"></mat-form-field><jc-field-error field="recoveryThreshold" [messages]="msgs('recoveryThreshold')" /></div>
         @if (provider(); as p) {
-          <div class="jc-muted jc-small jc-form-actions" data-testid="rule-threshold-source">
+          <div class="jc-muted jc-small jc-form-actions" role="status" data-testid="rule-threshold-source">
             @if (useFixed()) {
               Fixed thresholds after you save.
               @if (!ro()) { <button mat-button type="button" data-testid="rule-keep-source" (click)="setFixed(false)">Keep {{ p }}</button> }
             } @else {
-              Thresholds come from <strong>{{ p }}</strong>. The numbers here apply only if you switch to fixed thresholds.
-              @if (!ro()) { <jc-confirm label="Use fixed thresholds" question="Use the fixed thresholds above instead? The provider's settings for this rule are removed when you save." confirmLabel="Use fixed" [keepLabel]="'Keep ' + p" testid="rule-use-fixed" (confirmed)="setFixed(true)" /> }
+              Thresholds come from <strong>{{ p }}</strong>.@if (!ro()) { The numbers here apply only if you switch to fixed thresholds.
+              <jc-confirm #fixed label="Use fixed thresholds" question="Use the fixed thresholds above instead? The provider's settings for this rule are removed when you save." confirmLabel="Use fixed" [keepLabel]="'Keep ' + p" testid="rule-use-fixed" (confirmed)="setFixed(true)" /> }
             }
           </div>
         }
@@ -258,6 +258,7 @@ export class RuleEditor {
   private readonly injector = inject(Injector);
   private readonly cdr = inject(ChangeDetectorRef);
   private readonly discard = viewChild('discard', { read: InlineConfirm });
+  private readonly useFixedAsk = viewChild('fixed', { read: InlineConfirm });
   /** The units a duration field offers. */
   protected readonly units: readonly DurationUnit[] = ['s', 'min', 'h', 'd'];
 
@@ -288,7 +289,13 @@ export class RuleEditor {
   protected readonly useFixed = signal(false);
   /** The provider id of the loaded rule's threshold source, as stored. */
   protected readonly provider = computed(() => (this.rule()?.definition['thresholdSource'] as { provider?: string } | undefined)?.provider ?? '');
-  protected setFixed(value: boolean) { this.useFixed.set(value); this.touch('thresholdSource'); }
+  protected setFixed(value: boolean) {
+    this.useFixed.set(value);
+    this.changed.set(true);
+    this.edits.update(n => n + 1);
+    // The control that was used is replaced: focus goes to the one that took its place.
+    afterNextRender(() => (this.host.nativeElement as HTMLElement).querySelector<HTMLElement>(`[data-testid="${value ? 'rule-keep-source' : 'rule-use-fixed'}"]`)?.focus(), { injector: this.injector });
+  }
 
   /** Why the rule can't be changed by anyone: it comes from the deployment's file, or the platform made it. */
   protected readonly lock = computed(() => { const r = this.rule(); return r && r.managedBy !== 'api' ? (r.managedBy === 'platform' ? 'platform' : 'config') : null; });
@@ -377,6 +384,8 @@ export class RuleEditor {
   protected escape(event: Event) {
     const target = event.target as HTMLElement | null;
     if (event.defaultPrevented || target?.closest('[aria-expanded="true"]')) return;
+    const fixed = this.useFixedAsk();
+    if (fixed?.isOpen()) { fixed.dismiss(); event.preventDefault(); return; }
     // A key pressed right after typing can arrive before the question is rendered: render now, so it is there to ask.
     if (this.changed() && !this.ro() && !this.discard()) this.cdr.detectChanges();
     const confirm = this.discard();
