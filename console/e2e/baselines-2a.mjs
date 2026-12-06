@@ -104,7 +104,8 @@ try {
     await form(alice).locator('input[name=minimumHistory]').fill('1');
     await form(alice).locator('.jc-duration-field:has(input[name=for]) select').selectOption('s');
     await form(alice).locator('input[name=for]').fill('0');
-    await alice.getByTestId('rule-save').click();
+    const [saved] = await Promise.all([alice.waitForResponse(r => r.request().method() === 'POST' && r.url().endsWith('/rules')), alice.getByTestId('rule-save').click()]);
+    expect(saved.status() === 201, `saving the baseline rule: ${saved.status()} ${(await saved.text()).slice(0, 400)}`);
     await alice.getByTestId(`rule-baseline-${errKey}`).filter({ hasText: 'Not computed yet' }).waitFor({ timeout: 15000 });
     errRule = await ruleOf(errKey);
     expect(errRule?.definition.thresholdSource?.provider === 'baseline', `the saved rule isn't a baseline rule: ${JSON.stringify(errRule?.definition.thresholdSource)}`);
@@ -112,8 +113,8 @@ try {
   await s('learned-history', async () => {
     const p95 = { name: `E2E band p95 ${run}`, template: 'LatencyP95', severity: 'Warning', service: SERVICE, environment: ENV, host: '', threshold: 1000,
       window: '00:05:00', minimumSamples: 10, thresholdSource: { provider: 'baseline', settings: { minimumHistory: 7 } } };
-    const put = await api('PUT', `${root}/rules/${p95Key}`, p95);
-    expect(put.status === 200 || put.status === 201, `creating ${p95Key}: ${put.status} ${put.text.slice(0, 200)}`);
+    const created = await api('POST', `${root}/rules`, { key: p95Key, ...p95 });
+    expect(created.status === 201, `creating ${p95Key}: ${created.status} ${created.text.slice(0, 200)}`);
     p95Rule = await ruleOf(p95Key);
     learn(errRule, 0.002, '0 seconds');
     learn(p95Rule, 50, '4 hours');
