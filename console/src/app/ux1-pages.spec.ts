@@ -90,7 +90,8 @@ describe('ux1 services and resources filter', () => {
     const f = TestBed.createComponent(ServicesPage);
     await flush(f);
     expect(filterBox(f)).not.toBeNull();
-    expect(filterBox(f).classList).toContain('jc-page-filter');
+    // #208: a Juice UI field with a visible label, like every other filter.
+    expect(filterBox(f).closest('juice-field.jc-page-filter')?.textContent).toContain('Filter services');
     // The page no longer takes the layout's toolbar search (that left a 200 px box on a phone).
     expect((f.componentInstance as unknown as { onSearch?: unknown }).onSearch).toBeUndefined();
     expect(text(f)).not.toContain('search box');

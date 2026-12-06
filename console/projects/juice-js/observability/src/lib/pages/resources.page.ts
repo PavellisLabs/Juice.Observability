@@ -1,5 +1,5 @@
 import { LinkPipe } from '../core/options';
-import { JuicePaginator, JuiceProgress, JuiceTable } from '@juice-js/ui';
+import { JuiceField, JuiceInput, JuicePaginator, JuiceProgress, JuiceTable } from '@juice-js/ui';
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { apiResource } from '../shared/resource';
 import { RouterLink } from '@angular/router';
@@ -19,11 +19,10 @@ const TYPES = ['host', 'container', 'k8s-pod', 'database', 'messaging-destinatio
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [JuiceTable, LinkPipe, RouterLink, JuicePaginator, JuiceProgress, ContextBar, TimeText, LoadError],
+  imports: [JuiceField, JuiceInput, JuiceTable, LinkPipe, RouterLink, JuicePaginator, JuiceProgress, ContextBar, TimeText, LoadError],
   template: `
     <jc-context-bar><h1>Resources</h1>
-      <input type="search" class="jc-page-filter" data-testid="page-filter" aria-label="Filter resources" placeholder="Filter"
-             [value]="filter()" (input)="onFilter($event)">
+      <juice-field class="jc-page-filter" label="Filter resources"><input juiceInput type="search" data-testid="page-filter" [value]="filter()" (input)="onFilter($event)"></juice-field>
       @for (t of types; track t) {
         <a class="jc-chip" [class.jc-selected]="t === (type() ?? 'host')" [routerLink]="['resources'] | jcLink" [queryParams]="ctx.keep({ type: t })">{{ t }}</a>
       }
