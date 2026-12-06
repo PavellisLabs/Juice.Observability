@@ -81,28 +81,30 @@ async function timed(cls, path) {
 async function journeys(until) {
   const problems = [];
   const browser = await launch();
-  // Page errors and API answers of 400 or more seen by the browser count against the page they happened on.
-  let pageProblems = 0;
-  const page = await signIn(browser, USER, problems, () => { pageProblems++; });
-  problems.length = 0;
-  const svc = services[0];
-  const pages = [['overview', '/'], ['services', '/services'], ['service', `/services/${svc.id}`], ['alerts', '/alerts'], ['incidents', '/incidents'], ['traces', `/traces?service=${svc.id}`]];
-  while (Date.now() < until - 60000) {
-    const minute = Date.now();
-    for (const [name, url] of pages) {
-      const started = performance.now();
-      let ok = true; pageProblems = 0; const before = problems.length;
-      try { await page.goto(`${base}${url}`, { timeout: 30000 }); await page.waitForLoadState('networkidle', { timeout: 30000 }); }
-      catch { ok = false; }
-      if (pageProblems || problems.length > before) ok = false;
-      if (!ok) errors.page++;
-      const ms = performance.now() - started;
-      results.page.push(ms);
-      appendFileSync(`${out}/journey.csv`, `${new Date().toISOString()},${name},${ms.toFixed(0)},${ok}\n`);
+  // Closed on every path: a browser left open (a failed sign-in) keeps node running after the summary (#180).
+  try {
+    // Page errors and API answers of 400 or more seen by the browser count against the page they happened on.
+    let pageProblems = 0;
+    const page = await signIn(browser, USER, problems, () => { pageProblems++; });
+    problems.length = 0;
+    const svc = services[0];
+    const pages = [['overview', '/'], ['services', '/services'], ['service', `/services/${svc.id}`], ['alerts', '/alerts'], ['incidents', '/incidents'], ['traces', `/traces?service=${svc.id}`]];
+    while (Date.now() < until - 60000) {
+      const minute = Date.now();
+      for (const [name, url] of pages) {
+        const started = performance.now();
+        let ok = true; pageProblems = 0; const before = problems.length;
+        try { await page.goto(`${base}${url}`, { timeout: 30000 }); await page.waitForLoadState('networkidle', { timeout: 30000 }); }
+        catch { ok = false; }
+        if (pageProblems || problems.length > before) ok = false;
+        if (!ok) errors.page++;
+        const ms = performance.now() - started;
+        results.page.push(ms);
+        appendFileSync(`${out}/journey.csv`, `${new Date().toISOString()},${name},${ms.toFixed(0)},${ok}\n`);
+      }
+      await sleep(Math.max(0, 60000 - (Date.now() - minute)));
     }
-    await sleep(Math.max(0, 60000 - (Date.now() - minute)));
-  }
-  await browser.close();
+  } finally { await browser.close(); }
 }
 
 const started = Date.now(), until = args.until ? Number(args.until) * 1000 : started + duration * 1000;
