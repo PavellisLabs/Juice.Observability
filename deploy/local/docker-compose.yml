@@ -105,7 +105,7 @@ services:
       otel-collector:
         condition: service_started
 
-  # Only with --profile sample: a Python service with no Juice code (tests/sample-service), with its own token (secrets/sample-otlp-token), sending its traces and four metrics
+  # Only with --profile sample: a Python service with no Juice code (tests/sample-service), with its own token (secrets/sample-otlp-token), sending its traces, four metrics and logs
   # to the Collector. docker compose --profile sample up -d --build sample-service
   sample-service:
     profiles: ["sample"]

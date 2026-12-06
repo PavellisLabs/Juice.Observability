@@ -1,13 +1,15 @@
 """A non-.NET sample service for Pavellis Observability (Phase 12 R8).
 
-Plain Flask and the stock OpenTelemetry SDK, started under `opentelemetry-instrument`: traces for each request, and four metrics of
-its own, one of each type the platform can alert on. It generates its own orders, so there is data without anyone calling it.
+Plain Flask and the stock OpenTelemetry SDK, started under `opentelemetry-instrument`: traces for each request, four metrics of
+its own, one of each type the platform can alert on, and a log record per order (in its trace). It generates its own orders, so
+there is data without anyone calling it.
 
     sample.queue.depth       gauge                      orders waiting
     sample.orders.processed  counter (monotonic sum)    orders finished, by result
     sample.inflight          up-down counter            orders being processed now
     sample.order.duration    histogram, seconds         time to process one order
 """
+import logging
 import os
 import queue
 import random
@@ -20,6 +22,11 @@ from opentelemetry import metrics, trace
 app = Flask(__name__)
 meter = metrics.get_meter("sample.orders")
 tracer = trace.get_tracer("sample.orders")
+# INFO here, whatever the root logger's level: the OpenTelemetry handler sits on the root and takes what this logger passes up.
+log = logging.getLogger("sample.orders")
+log.setLevel(logging.INFO)
+# Not Flask's dev-server banner and access lines (colour codes, health probes): the orders are the sample's logs.
+logging.getLogger("werkzeug").setLevel(logging.WARNING)
 
 orders_waiting: "queue.Queue[None]" = queue.Queue()
 
@@ -48,8 +55,13 @@ def process_order():
             result = "failed" if random.random() < 0.05 else "ok"
         finally:
             inflight.add(-1)
-        duration.record(time.monotonic() - started, {"result": result})
+        took = time.monotonic() - started
+        duration.record(took, {"result": result})
         processed.add(1, {"result": result})
+        if result == "ok":
+            log.info("Order processed in %d ms", took * 1000)
+        else:
+            log.warning("Order failed after %d ms; it will not be retried", took * 1000)
     return result
 
 
