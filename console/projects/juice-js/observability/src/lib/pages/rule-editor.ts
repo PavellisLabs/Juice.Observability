@@ -195,6 +195,17 @@ function stepText(step: string): string {
         <div class="jc-field"><mat-form-field subscriptSizing="dynamic" class="jc-field-sm"><mat-label>Threshold</mat-label><input matInput type="number" step="any" name="threshold" [(ngModel)]="f.threshold" (ngModelChange)="touch('threshold')" [disabled]="ro()" required [attr.aria-invalid]="bad('threshold')" [attr.aria-describedby]="bad('threshold') ? 'err-threshold' : null"></mat-form-field><jc-field-error field="threshold" [messages]="msgs('threshold')" />
           @if (unit()) { <div class="jc-muted jc-small" data-testid="rule-unit">Unit: {{ unit() }}</div> }</div>
         <div class="jc-field"><mat-form-field subscriptSizing="dynamic" class="jc-field-sm"><mat-label>Recovery threshold</mat-label><input matInput type="number" step="any" name="recoveryThreshold" [(ngModel)]="f.recoveryThreshold" (ngModelChange)="touch('recoveryThreshold')" [disabled]="ro()" [attr.aria-invalid]="bad('recoveryThreshold')" [attr.aria-describedby]="bad('recoveryThreshold') ? 'err-recoveryThreshold' : null"></mat-form-field><jc-field-error field="recoveryThreshold" [messages]="msgs('recoveryThreshold')" /></div>
+        @if (provider(); as p) {
+          <div class="jc-muted jc-small jc-form-actions" data-testid="rule-threshold-source">
+            @if (useFixed()) {
+              Fixed thresholds after you save.
+              @if (!ro()) { <button mat-button type="button" data-testid="rule-keep-source" (click)="setFixed(false)">Keep {{ p }}</button> }
+            } @else {
+              Thresholds come from <strong>{{ p }}</strong>. The numbers here apply only if you switch to fixed thresholds.
+              @if (!ro()) { <jc-confirm label="Use fixed thresholds" question="Use the fixed thresholds above instead? The provider's settings for this rule are removed when you save." confirmLabel="Use fixed" [keepLabel]="'Keep ' + p" testid="rule-use-fixed" (confirmed)="setFixed(true)" /> }
+            }
+          </div>
+        }
         <div class="jc-field"><mat-form-field subscriptSizing="dynamic" class="jc-field-sm"><mat-label>Minimum samples</mat-label><input matInput type="number" name="minimumSamples" [(ngModel)]="f.minimumSamples" (ngModelChange)="touch('minimumSamples')" [disabled]="ro()" [attr.aria-invalid]="bad('minimumSamples')" [attr.aria-describedby]="bad('minimumSamples') ? 'err-minimumSamples' : null"></mat-form-field><jc-field-error field="minimumSamples" [messages]="msgs('minimumSamples')" /></div>
         <div class="jc-field"><jc-duration label="Every" name="schedule" testid="rule-duration-schedule" [units]="units" [(ngModel)]="f.scheduleSeconds" (ngModelChange)="touch('schedule')" [disabled]="ro()" [invalid]="!!bad('schedule')" [describedBy]="bad('schedule') ? 'err-schedule' : null" /><jc-field-error field="schedule" [messages]="msgs('schedule')" /><div class="jc-muted jc-small" data-testid="rule-readout-schedule">{{ readout(f.scheduleSeconds) }}</div></div>
         <div class="jc-field"><jc-duration label="Window" name="window" testid="rule-duration-window" [units]="units" [(ngModel)]="f.windowSeconds" (ngModelChange)="touch('window')" [disabled]="ro()" [invalid]="!!bad('window')" [describedBy]="bad('window') ? 'err-window' : null" /><jc-field-error field="window" [messages]="msgs('window')" /><div class="jc-muted jc-small" data-testid="rule-readout-window">{{ readout(f.windowSeconds) }}</div></div>
@@ -208,7 +219,7 @@ function stepText(step: string): string {
           @if (!ro()) { <button mat-flat-button type="submit" data-testid="rule-save" [disabled]="saving()">Save</button> }
           @if (canPreview()) { <button mat-stroked-button type="button" data-testid="rule-preview" [disabled]="previewing()" (click)="preview()">{{ previewing() ? 'Previewing...' : 'Preview last 24 h' }}</button> }
           @if (changed() && !ro()) {
-            <jc-confirm label="Cancel" question="Discard your changes?" confirmLabel="Discard" keepLabel="Keep editing" testid="rule-cancel" (confirmed)="closed.emit()" />
+            <jc-confirm #discard label="Cancel" question="Discard your changes?" confirmLabel="Discard" keepLabel="Keep editing" testid="rule-cancel" (confirmed)="closed.emit()" />
           } @else {
             <button mat-button type="button" data-testid="rule-cancel" (click)="closed.emit()">{{ ro() ? 'Close' : 'Cancel' }}</button>
           }
@@ -246,7 +257,7 @@ export class RuleEditor {
   private readonly canOperate = inject(OBSERVABILITY_CAN_OPERATE);
   private readonly injector = inject(Injector);
   private readonly cdr = inject(ChangeDetectorRef);
-  private readonly discard = viewChild(InlineConfirm);
+  private readonly discard = viewChild('discard', { read: InlineConfirm });
   /** The units a duration field offers. */
   protected readonly units: readonly DurationUnit[] = ['s', 'min', 'h', 'd'];
 
@@ -273,6 +284,11 @@ export class RuleEditor {
   private readonly roles = signal({ admin: false, operate: false });
   /** Whether the person has changed anything since the form opened: Esc and Cancel then ask before they drop it. */
   protected readonly changed = signal(false);
+  /** The person chose fixed thresholds over the loaded rule's threshold source. */
+  protected readonly useFixed = signal(false);
+  /** The provider id of the loaded rule's threshold source, as stored. */
+  protected readonly provider = computed(() => (this.rule()?.definition['thresholdSource'] as { provider?: string } | undefined)?.provider ?? '');
+  protected setFixed(value: boolean) { this.useFixed.set(value); this.touch('thresholdSource'); }
 
   /** Why the rule can't be changed by anyone: it comes from the deployment's file, or the platform made it. */
   protected readonly lock = computed(() => { const r = this.rule(); return r && r.managedBy !== 'api' ? (r.managedBy === 'platform' ? 'platform' : 'config') : null; });
@@ -441,9 +457,10 @@ export class RuleEditor {
       threshold: f.threshold, recoveryThreshold: f.recoveryThreshold, minimumSamples: f.minimumSamples, schedule: span(f.scheduleSeconds ?? 0), window: span(f.windowSeconds ?? 0), forDuration: span(f.forSeconds ?? 0),
       recoveryDuration: span(f.recoverySeconds ?? 0), cooldown: span(f.cooldownSeconds ?? 0), enabled: f.enabled,
     };
-    // The editor has no Fixed choice, so a threshold source round-trips as loaded (a PUT without one keeps the stored one all the same).
+    // A threshold source round-trips as loaded; only "Use fixed thresholds" sends null (a PUT without one keeps the stored one all the same).
     const source = this.rule()?.definition['thresholdSource'];
-    if (source) body['thresholdSource'] = source;
+    if (this.useFixed()) body['thresholdSource'] = null;
+    else if (source) body['thresholdSource'] = source;
     if (f.template === 'MetricThreshold') {
       body['metric'] = {
         name: f.metricName.trim(), kind: this.kind(), aggregation: f.aggregation, filters: f.filters.map(r => ({ key: r.key.trim(), op: r.op, values: valuesOf(r) })),
