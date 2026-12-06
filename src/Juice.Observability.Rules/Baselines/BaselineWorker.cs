@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using System.Diagnostics.Metrics;
 using Juice.Observability.Data;
 using Juice.Observability.Discovery;
 using Juice.Observability.Extensibility;
@@ -26,9 +25,6 @@ namespace Juice.Observability.Rules
         internal const int MaxSubjects = 1000;
 
         private static readonly TimeSpan Window = BaselineSettings.Window;
-
-        private static readonly Counter<long> Capped = RuleEvaluator.Meter.CreateCounter<long>("juice.observability.baselines.subjects_capped", "{observation}",
-            "Observations of a baseline rule's subjects beyond its 1,000, not learned");
 
         /// <summary>The rules whose subject cap was logged.</summary>
         private readonly ConcurrentDictionary<Guid, byte> _cappedLogged = new();
@@ -175,14 +171,10 @@ namespace Juice.Observability.Rules
             await db.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
             db.ChangeTracker.Clear();
-            if (capped > 0)
+            if (capped > 0 && _cappedLogged.TryAdd(w.RuleId, 0))
             {
-                Capped.Add(capped);
-                if (_cappedLogged.TryAdd(w.RuleId, 0))
-                {
-                    Logger.LogWarning("Baseline rule {Rule} has {Max} subjects: {Count} observations of further subjects were not learned, and those subjects stay learning",
-                        w.Definition.Key, MaxSubjects, capped);
-                }
+                Logger.LogWarning("Baseline rule {Rule} has {Max} subjects: {Count} observations of further subjects were not learned, and those subjects stay learning",
+                    w.Definition.Key, MaxSubjects, capped);
             }
             return take;
         }
