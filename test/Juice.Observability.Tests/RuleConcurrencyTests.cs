@@ -35,7 +35,7 @@ namespace Juice.Observability.Tests
             }
         }
 
-        private static async Task<(HttpStatusCode[] Codes, string[] Etags, string Stored)> RaceAsync(bool ifMatch)
+        private static async Task<(HttpStatusCode[] Codes, string[] Etags, string Stored, int Updates)> RaceAsync(bool ifMatch, double first = 0.1, double second = 0.2)
         {
             LocalStack.RequireAvailable();
             await using var database = await LocalStack.CreateDatabaseAsync();
@@ -47,7 +47,7 @@ namespace Juice.Observability.Tests
             var etag = (await Caller.JsonAsync(await admin.PostAsync(rules,
                 new { key = "orders-errors", name = "Orders errors", template = "ErrorRate", service = "shop/orders", threshold = 0.05 }))).GetProperty("etag").GetString()!;
 
-            var responses = await Task.WhenAll(new[] { 0.1, 0.2 }.Select(t =>
+            var responses = await Task.WhenAll(new[] { first, second }.Select(t =>
                 admin.PutAsync($"{rules}/orders-errors", new { name = "Orders errors", template = "ErrorRate", service = "shop/orders", threshold = t }, ifMatch ? etag : null)));
 
             Assert.Equal(2, barrier.Arrived);
@@ -57,13 +57,14 @@ namespace Juice.Observability.Tests
                 etags.Add((await Caller.JsonAsync(response)).GetProperty("etag").GetString()!);
             }
             await using var db = database.Context();
-            return (responses.Select(r => r.StatusCode).Order().ToArray(), [.. etags], (await db.Rules.AsNoTracking().SingleAsync(r => r.Key == "orders-errors", Ct)).DefinitionHash);
+            return (responses.Select(r => r.StatusCode).Order().ToArray(), [.. etags], (await db.Rules.AsNoTracking().SingleAsync(r => r.Key == "orders-errors", Ct)).DefinitionHash,
+                await db.ChangeEvents.CountAsync(c => c.Summary == "Rule orders-errors: update", Ct));
         }
 
         [Fact]
         public async Task Two_changes_with_the_same_etag_give_one_200_and_one_412_Async()
         {
-            var (codes, etags, stored) = await RaceAsync(ifMatch: true);
+            var (codes, etags, stored, _) = await RaceAsync(ifMatch: true);
 
             Assert.Equal([HttpStatusCode.OK, HttpStatusCode.PreconditionFailed], codes);
             Assert.Equal(etags.Single(), stored);
@@ -72,10 +73,21 @@ namespace Juice.Observability.Tests
         [Fact]
         public async Task Two_changes_without_if_match_both_save_one_after_the_other_Async()
         {
-            var (codes, etags, stored) = await RaceAsync(ifMatch: false);
+            var (codes, etags, stored, updates) = await RaceAsync(ifMatch: false);
 
             Assert.Equal([HttpStatusCode.OK, HttpStatusCode.OK], codes);
             Assert.Contains(stored, etags);
+            Assert.Equal(2, updates);
+        }
+
+        [Fact]
+        public async Task The_second_of_two_identical_changes_changes_nothing_Async()
+        {
+            var (codes, etags, stored, updates) = await RaceAsync(ifMatch: false, first: 0.1, second: 0.1);
+
+            Assert.Equal([HttpStatusCode.OK, HttpStatusCode.OK], codes);
+            Assert.Equal([stored, stored], etags);
+            Assert.Equal(1, updates);
         }
 
         [Fact]
