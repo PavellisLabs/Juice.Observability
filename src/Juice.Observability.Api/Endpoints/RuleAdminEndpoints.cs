@@ -191,7 +191,15 @@ namespace Juice.Observability.Api.Endpoints
                 return Results.Ok(ToDto(rule) with { Quiet = unseen });
             }
             using var context = PlatformMessageContext.Begin("api", CorrelationId.Get(http));
-            return Results.Ok((await mediator.Send(new ChangeRule(tenantId, rule.Id, definition, mutation.Actor, CorrelationId.Get(http)), ct)) with { Quiet = unseen });
+            var ifMatch = http.Request.Headers.IfMatch.ToString() is { Length: > 0 } given ? given.Trim('"') : null;
+            var changed = await mediator.Send(new ChangeRule(tenantId, rule.Id, definition, ifMatch, mutation.Actor, CorrelationId.Get(http)), ct);
+            return changed switch
+            {
+                { Rule: { } dto } => Results.Ok(dto with { Quiet = unseen }),
+                { ManagedBy: ManagedBy.Configuration } => await mutation.ManagedByConfigurationAsync(key, File, ct),
+                { ManagedBy: ManagedBy.Platform } => await mutation.ManagedByPlatformAsync(key, PlatformManagedDetail(http, key, rule.Template), ct),
+                _ => Mutation.Problem(StatusCodes.Status412PreconditionFailed, "Rule changed", "Someone changed this rule since you read it. Read it again."),
+            };
         }
 
         /// <summary>Why a platform-managed rule isn't changed here: raised for the module that claimed its template, or its template has no module (core 2.0 M4).</summary>
@@ -208,19 +216,36 @@ namespace Juice.Observability.Api.Endpoints
         internal static Dictionary<string, string> Metadata(Rule rule) => new() { ["hash"] = rule.DefinitionHash, ["template"] = rule.Template.ToString(), ["enabled"] = rule.Enabled ? "true" : "false" };
     }
 
-    /// <summary>Change an API-owned rule, already checked by the endpoint (role, owner, <c>If-Match</c>, a valid and different definition).</summary>
-    internal sealed record ChangeRule(Guid PlatformTenantId, Guid RuleId, RuleDefinition Definition, string Actor, string? CorrelationId) : MessageBase, IRequest<RuleDto>;
+    /// <summary>
+    /// Change an API-owned rule, already checked by the endpoint (role, a valid and different definition). Owner and <c>If-Match</c> (null: none sent)
+    /// are checked again under the rule's row lock, since the endpoint read the rule before it.
+    /// </summary>
+    internal sealed record ChangeRule(Guid PlatformTenantId, Guid RuleId, RuleDefinition Definition, string? IfMatch, string Actor, string? CorrelationId)
+        : MessageBase, IRequest<ChangedRule>;
+
+    /// <summary>The changed rule; or null, refused for its owner if that's no longer the API, or else as changed since <c>If-Match</c>.</summary>
+    internal sealed record ChangedRule(RuleDto? Rule, string ManagedBy);
 
     /// <summary>
     /// Changes the rule, resolves the open alerts it no longer watches, and writes the audit record and change event. Only changes entities: the
     /// TransactionBehavior saves them, and the notifications the resolved alerts raise, in one transaction.
     /// </summary>
-    internal sealed class ChangeRuleHandler(PlatformDbContext db, TimeProvider clock) : IRequestHandler<ChangeRule, RuleDto>
+    internal sealed class ChangeRuleHandler(PlatformDbContext db, TimeProvider clock) : IRequestHandler<ChangeRule, ChangedRule>
     {
-        public async ValueTask<RuleDto> Handle(ChangeRule request, CancellationToken cancellationToken)
+        public async ValueTask<ChangedRule> Handle(ChangeRule request, CancellationToken cancellationToken)
         {
             var definition = request.Definition;
+            // The TransactionBehavior begins its transaction only after the handler, and then saves and commits in this one: the row lock lasts until the commit.
+            if (db.Database.CurrentTransaction is null) await db.Database.BeginTransactionAsync(cancellationToken);
+            await db.Database.SqlQuery<Guid>($"SELECT id AS \"Value\" FROM rules WHERE tenant_id = {request.PlatformTenantId} AND id = {request.RuleId} FOR UPDATE")
+                .ToListAsync(cancellationToken);
             var rule = await db.Rules.SingleAsync(r => r.TenantId == request.PlatformTenantId && r.Id == request.RuleId, cancellationToken);
+            // A query doesn't refresh an entity already tracked (the endpoint's, read before the lock).
+            await db.Entry(rule).ReloadAsync(cancellationToken);
+            if (rule.ManagedBy != ManagedBy.Api || request.IfMatch is { } match && match != rule.DefinitionHash)
+            {
+                return new(null, rule.ManagedBy);
+            }
             var now = clock.GetUtcNow();
             var closed = 0;
             if (!definition.Enabled)
@@ -252,7 +277,7 @@ namespace Juice.Observability.Api.Endpoints
                 TenantId = request.PlatformTenantId, Kind = ChangeKind.Configuration, Source = ChangeEvent.PlatformSource, Actor = request.Actor,
                 Summary = $"Rule {rule.Key}: {verb}", Attributes = new() { [ChangeEvent.RuleAttribute] = rule.Key }, OccurredAt = now, RecordedAt = now,
             });
-            return RuleAdminEndpoints.ToDto(rule);
+            return new(RuleAdminEndpoints.ToDto(rule), rule.ManagedBy);
         }
     }
 }
