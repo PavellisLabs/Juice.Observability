@@ -336,6 +336,33 @@ namespace Juice.Observability.Tests.Baselines
             Assert.Equal(BaselineSettings.SourceHash(Baseline()), (await CursorAsync(database, rule.Id))!.SourceHash);
         }
 
+        [Fact]
+        public async Task Two_resets_of_a_rule_without_a_cursor_never_collide_Async()
+        {
+            LocalStack.RequireAvailable();
+            await using var database = await LocalStack.CreateDatabaseAsync();
+            var (tenant, rule) = await AddRuleAsync(database, Baseline());
+
+            // The other reset has inserted the cursor and not committed yet, so this pass's reset finds none either.
+            await using var other = new NpgsqlConnection(database.ConnectionString);
+            await other.OpenAsync(Ct);
+            await using var transaction = await other.BeginTransactionAsync(Ct);
+            await using (var insert = new NpgsqlCommand(
+                "INSERT INTO rule_baseline_cursors (tenant_id, rule_id, source_hash, learning_from, sampled_to) VALUES (@tenant, @id, 'other', @at, @at)", other, transaction))
+            {
+                insert.Parameters.AddWithValue("tenant", tenant);
+                insert.Parameters.AddWithValue("id", rule.Id);
+                insert.Parameters.AddWithValue("at", Start);
+                await insert.ExecuteNonQueryAsync(Ct);
+            }
+            var pass = Worker(database, new Clock(Start)).PassAsync(Ct);
+            await WaitingAsync(database);
+            await transaction.CommitAsync(Ct);
+
+            await pass;
+            Assert.Equal(BaselineSettings.SourceHash(Baseline()), (await CursorAsync(database, rule.Id))!.SourceHash);
+        }
+
         /// <summary>Waits until a session in the database waits for a lock.</summary>
         private static async Task WaitingAsync(ScratchDatabase database)
         {

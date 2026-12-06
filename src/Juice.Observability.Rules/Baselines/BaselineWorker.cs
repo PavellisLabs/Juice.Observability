@@ -110,13 +110,13 @@ namespace Juice.Observability.Rules
             await db.Database.ExecuteSqlAsync($"SELECT 1 FROM rule_baseline_cursors WHERE tenant_id = {tenantId} AND rule_id = {ruleId} FOR UPDATE", ct);
             await db.RuleBaselines.Where(b => b.TenantId == tenantId && b.RuleId == ruleId).ExecuteDeleteAsync(ct);
             await db.RuleBaselineSamples.Where(s => s.TenantId == tenantId && s.RuleId == ruleId).ExecuteDeleteAsync(ct);
-            await db.RuleBaselineCursors.Where(c => c.TenantId == tenantId && c.RuleId == ruleId).ExecuteDeleteAsync(ct);
-            var cursor = new RuleBaselineCursor { TenantId = tenantId, RuleId = ruleId, SourceHash = hash, LearningFrom = from, SampledTo = from };
-            db.RuleBaselineCursors.Add(cursor);
-            await db.SaveChangesAsync(ct);
+            // An upsert: a reset beside this one may insert the cursor first.
+            await db.Database.ExecuteSqlAsync($"""
+                INSERT INTO rule_baseline_cursors (tenant_id, rule_id, source_hash, learning_from, sampled_to) VALUES ({tenantId}, {ruleId}, {hash}, {from}, {from})
+                ON CONFLICT (tenant_id, rule_id) DO UPDATE SET source_hash = excluded.source_hash, learning_from = excluded.learning_from, sampled_to = excluded.sampled_to
+                """, ct);
             await transaction.CommitAsync(ct);
-            db.ChangeTracker.Clear();
-            return cursor;
+            return new RuleBaselineCursor { TenantId = tenantId, RuleId = ruleId, SourceHash = hash, LearningFrom = from, SampledTo = from };
         }
 
         /// <summary>
