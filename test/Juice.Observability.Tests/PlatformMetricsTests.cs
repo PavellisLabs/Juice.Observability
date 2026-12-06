@@ -422,6 +422,26 @@ namespace Juice.Observability.Tests
             Assert.False(sample.ClickHouse!.Up);
         }
 
+        /// <summary>
+        /// #235: a sample ClickHouse didn't answer keeps the CPU reading before it, so ClickHouse failing every other sample still has a CPU
+        /// rate; a counter gone down (a restart) has none for that one sample.
+        /// </summary>
+        [Fact]
+        public async Task A_failed_sample_keeps_the_previous_cpu_reading_Async()
+        {
+            await using var services = new ServiceCollection().BuildServiceProvider();
+            var sampler = new PlatformSampler(services.GetRequiredService<IServiceScopeFactory>(),
+                Options.Create(new ClickHouseOptions { MonitorConnectionString = "Host=127.0.0.1;Port=1;Username=nobody;Password=x" }), Tenant, TimeProvider.System,
+                NullLogger<PlatformSampler>.Instance);
+            var second = System.Diagnostics.Stopwatch.Frequency;
+
+            Assert.Null(sampler.CpuSince(1_000_000, 0));
+            Assert.False((await sampler.SampleOnceAsync(TestContext.Current.CancellationToken)).ClickHouse!.Up);
+            Assert.Equal(0.5, sampler.CpuSince(2_000_000, 2 * second)!.Value, 3);
+            Assert.Null(sampler.CpuSince(10, 3 * second));
+            Assert.Equal(1, sampler.CpuSince(1_000_010, 4 * second)!.Value, 3);
+        }
+
 /// <summary>Every instrument the platform declares under its meter, once each type that declares one has been initialised.</summary>
         private static List<Instrument> PlatformInstruments()
         {
