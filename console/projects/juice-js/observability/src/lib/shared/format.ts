@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, LOCALE_ID, Pipe, PipeTransform, computed, inject, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, Pipe, PipeTransform, computed, input } from '@angular/core';
 
 /** Milliseconds since the epoch of an ISO 8601 time, keeping the sub-millisecond digits that Date.parse drops. */
 export function preciseTime(iso: string): number {
@@ -61,11 +61,13 @@ export async function copyText(text: string, shownIn: Element | null): Promise<'
   return 'selected';
 }
 
-/** The noun for a count, `{{ n }} {{ n | jcPlural: 'service' }}`: the app locale's plural rule picks `one` or `other` (`one` + "s" by default). */
+/** The English word for a count: `one` for exactly 1, else `other` (`one` + "s" by default). The nouns are English, so the rule is too, whatever the locale. */
+export function plural(n: number | null | undefined, one: string, other = one + 's'): string { return n === 1 ? one : other; }
+
+/** `{{ n }} {{ n | jcPlural: 'service' }}`, by {@link plural}. */
 @Pipe({ name: 'jcPlural' })
 export class PluralPipe implements PipeTransform {
-  private readonly rules = new Intl.PluralRules(inject(LOCALE_ID));
-  transform(n: number | null | undefined, one: string, other = one + 's') { return this.rules.select(n ?? 0) === 'one' ? one : other; }
+  transform(n: number | null | undefined, one: string, other?: string) { return plural(n, one, other); }
 }
 
 @Pipe({ name: 'duration' })
