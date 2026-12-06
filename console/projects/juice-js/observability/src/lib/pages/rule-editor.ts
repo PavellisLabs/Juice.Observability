@@ -387,6 +387,7 @@ export class RuleEditor {
     const confirm = this.discard();
     if (confirm?.isOpen()) {
       confirm.dismiss();
+      // dismiss() hands focus to the question's trigger; this runs after it and takes focus on to the form's first field, where Esc was meant to return.
       afterNextRender(() => (this.host.nativeElement as HTMLElement).querySelector<HTMLElement>('input:not([disabled])')?.focus(), { injector: this.injector });
     } else if (this.ro() || !this.changed() || !confirm) this.closed.emit();
     else confirm.ask();
