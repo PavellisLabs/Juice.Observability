@@ -178,10 +178,9 @@ namespace Juice.Observability.Tests.Baselines
             await Worker(database, clock).PassAsync(Ct);
             var before = (await CursorAsync(database, rule.Id))!.SampledTo;
 
-            // A pass of 2,000 windows, its lease lost (cancelled) while it samples: nothing of it is kept.
+            // The lease is lost after the pass has sampled its windows and before it stores them: nothing of it is kept.
             using var lost = CancellationTokenSource.CreateLinkedTokenSource(Ct);
-            lost.CancelAfter(TimeSpan.FromMilliseconds(300));
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Worker(database, clock, options: new BaselineOptions { WindowsPerPass = 2000 }).PassAsync(lost.Token));
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Worker(database, clock, interceptor: new BeforeStore(lost.Cancel)).PassAsync(lost.Token));
             Assert.Equal(before, (await CursorAsync(database, rule.Id))!.SampledTo);
 
             Assert.Equal(100, await Worker(database, clock).PassAsync(Ct));
@@ -204,6 +203,76 @@ namespace Juice.Observability.Tests.Baselines
             var after = (await CursorAsync(database, rule.Id))!.SampledTo;
             Assert.Equal(passes.Sum(), (int)((after - before) / BaselineSettings.Window));
             Assert.Contains(100, passes);
+        }
+
+        /// <summary>Runs <paramref name="then"/> once, when a pass reads its rule again inside the transaction that stores its windows.</summary>
+        private sealed class BeforeStore(Action then) : DbCommandInterceptor
+        {
+            private int _done;
+
+            public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command, CommandEventData eventData,
+                InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
+            {
+                if (command.CommandText.Contains("FROM rules", StringComparison.Ordinal) && command.CommandText.Contains(".id = @", StringComparison.Ordinal)
+                    && Interlocked.Exchange(ref _done, 1) == 0)
+                {
+                    then();
+                }
+                return ValueTask.FromResult(result);
+            }
+        }
+
+        [Fact]
+        public async Task Concurrent_computes_replace_the_rows_without_a_duplicate_key_Async()
+        {
+            LocalStack.RequireAvailable();
+            await using var database = await LocalStack.CreateDatabaseAsync();
+            var definition = BaselineAcceptanceTests.WeeklyLatency();
+            var (_, rule) = await AddRuleAsync(database, definition);
+            await SeedAsync(database, rule, definition, To, Of(Subject, 14));
+            var clock = new Clock(To.AddSeconds(10));
+
+            // Nothing to sample: both passes go straight to computing the same rule's rows.
+            await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => Worker(database, clock).PassAsync(Ct)));
+
+            await using var db = database.Context();
+            Assert.Equal(168, await db.RuleBaselines.CountAsync(b => b.RuleId == rule.Id, Ct));
+        }
+
+        [Fact]
+        public async Task Two_saves_at_the_cap_never_make_more_than_the_cap_Async()
+        {
+            LocalStack.RequireAvailable();
+            await using var database = await LocalStack.CreateDatabaseAsync();
+            Guid tenant;
+            await using (var db = database.Context())
+            {
+                tenant = (await db.Tenants.SingleAsync(Ct)).Id;
+            }
+            for (var i = 0; i < 9; i++) await AddRuleAsync(database, Baseline($"b-{i}"));
+
+            // Two saves of a tenth rule with a cap of 10, as the API does them: the check and the insert in one transaction.
+            async Task<bool> SaveAsync(string key)
+            {
+                await using var db = database.Context();
+                await using var transaction = await db.Database.BeginTransactionAsync(Ct);
+                var definition = Baseline(key);
+                if (await BaselineCap.RefusalAsync(db, tenant, definition, 10, Ct) is not null) return false;
+                db.Rules.Add(new Rule
+                {
+                    TenantId = tenant, Key = key, Name = definition.Name, Template = definition.Template, Severity = definition.Severity, Definition = definition.ToJson(),
+                    DefinitionHash = definition.Hash(), LoadedAt = DateTimeOffset.UtcNow,
+                });
+                await db.SaveChangesAsync(Ct);
+                await Task.Delay(200, Ct);   // widen the window between the count and the commit
+                await transaction.CommitAsync(Ct);
+                return true;
+            }
+
+            var saved = await Task.WhenAll(SaveAsync("b-x"), SaveAsync("b-y"));
+            Assert.Equal(1, saved.Count(s => s));
+            await using var check = database.Context();
+            Assert.Equal(10, await check.Rules.CountAsync(Ct));
         }
 
         /// <summary>Edits the rule a pass is about to store, between its query and its commit.</summary>
