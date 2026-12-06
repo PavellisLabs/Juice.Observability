@@ -10,7 +10,8 @@ namespace Juice.Observability.Data
 {
     /// <summary>
     /// Every command's transaction: the handler changes entities and raises domain events, and this saves them, dispatches the events, saves the
-    /// outbox and commits, in that order (Juice <see cref="TransactionBehavior{TRequest, TResponse, TContext}"/>). Handlers never begin, save or commit.
+    /// outbox and commits, in that order (Juice <see cref="TransactionBehavior{TRequest, TResponse, TContext}"/>). Handlers never save or commit;
+    /// one that must lock before it reads may begin the transaction, which this then reuses and commits.
     /// </summary>
     public sealed class PlatformTransactionBehavior<TRequest, TResponse>(PlatformDbContext db, IOutboxService<PlatformDbContext> outbox, IMediator mediator,
         ILogger<PlatformTransactionBehavior<TRequest, TResponse>> logger, IPostCommitActions? postCommitActions = null)
