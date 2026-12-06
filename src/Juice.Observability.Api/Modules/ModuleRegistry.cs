@@ -71,8 +71,8 @@ namespace Juice.Observability.Api.Modules
         // Pinned to the real routes by CoreRouteSegments_matches_real_tenant_root_segments.
         public static readonly IReadOnlySet<string> All = new HashSet<string>(StringComparer.Ordinal)
         {
-            "alerts", "applications", "changes", "environments", "health", "incidents", "integrations",
-            "resources", "rules", "search", "silences", "telemetry", "timeline", "topology",
+            "alerts", "applications", "assessments", "baselines", "changes", "environments", "evidence", "health", "incidents", "integrations",
+            "releases", "resources", "rules", "search", "silences", "telemetry", "timeline", "topology",
         };
     }
 }

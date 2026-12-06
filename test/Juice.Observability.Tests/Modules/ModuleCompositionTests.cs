@@ -94,7 +94,9 @@ namespace Juice.Observability.Tests.Modules
         public void CoreRouteSegments_matches_real_tenant_root_segments()
         {
             using var app = CoreHost.Build();
-            Assert.Equal(CoreHost.TenantRootSegments(app).Order(), CoreRouteSegments.All.Order());
+            // Reserved ahead of their routes (Phase 3a assessments, Phase 2a baselines): the only segments allowed beyond the real ones.
+            var real = CoreHost.TenantRootSegments(app);
+            Assert.Equal(real.Union(["assessments", "baselines"]).Order(), CoreRouteSegments.All.Order());
             // And the contract's reserved names are a floor over them: every real segment is refused as a module name.
             Assert.All(CoreRouteSegments.All, s => Assert.NotNull(ModuleValidation.Name(s)));
         }

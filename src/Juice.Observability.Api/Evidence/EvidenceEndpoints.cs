@@ -1,3 +1,4 @@
+using Juice.Observability.Api.Releases;
 using Juice.Observability.Data;
 using Juice.Observability.Extensibility;
 using Microsoft.EntityFrameworkCore;
@@ -21,8 +22,31 @@ namespace Juice.Observability.Api.Evidence
             services.GetRequiredService<EvidenceCatalog>().Verify(services);
             tenant.MapGet("/alerts/{alertId:guid}/evidence-sections", AlertAsync);
             tenant.MapGet("/resources/{resourceId:guid}/evidence-sections", ResourceAsync);
+            tenant.MapGet("/evidence/{kind}/{**id}", ResolveAsync);
+            tenant.MapReleaseEndpoints();
             return tenant;
         }
+
+        /// <summary>
+        /// One record by reference. Anything that isn't the canonical spelling of a reference, and any record the tenant doesn't have, is the same 404; a
+        /// record past its retention is a 410. The body never says which.
+        /// </summary>
+        private static async Task<IResult> ResolveAsync(Guid tenantId, string kind, string id, IEvidenceResolver resolver, CancellationToken ct)
+        {
+            if (!EvidenceRefs.TryCanonical(kind, id, out var reference))
+            {
+                return NotFound();
+            }
+            var (state, record) = (await resolver.ResolveAsync(tenantId, [reference], ct))[reference];
+            return state switch
+            {
+                EvidenceResolution.Found => Results.Ok(record),
+                EvidenceResolution.Gone => Problem(StatusCodes.Status410Gone, "Evidence gone", "No such evidence any more."),
+                _ => NotFound(),
+            };
+        }
+
+        private static IResult NotFound() => Problem(StatusCodes.Status404NotFound, "Evidence not found", "No such evidence.");
 
         private static IResult Problem(int status, string title, string detail) => Results.Problem(statusCode: status, title: title, detail: detail);
 
