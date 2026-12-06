@@ -11,14 +11,14 @@ export MSYS_NO_PATHCONV=1
 source .env
 
 RUNS=${1:-1}
-API=http://localhost:5180/api/v1
-OTLP=https://localhost:4318
+API=${BASE:-http://localhost:5180}/api/v1   # the scale harness sets BASE and OTLP_URL when it runs on shifted ports (SCALE_PORT_OFFSET)
+OTLP=${OTLP_URL:-https://localhost:4318}
 TOKEN=$(head -n1 secrets/otlp-tokens | cut -d' ' -f1)
 FOR_DURATION=120   # rules.json service-error-rate
 
 access_token() {
   curl -s -m 30 -d grant_type=password -d client_id=juice-platform-cli -d username=victor -d "password=$KEYCLOAK_DEMO_PASSWORD" \
-    http://localhost:8080/realms/juice/protocol/openid-connect/token | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>console.log(JSON.parse(s).access_token))"
+    "${KEYCLOAK:-http://localhost:8080}/realms/juice/protocol/openid-connect/token" | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>console.log(JSON.parse(s).access_token))"
 }
 
 send_failures() {   # 30 failing server spans, now
