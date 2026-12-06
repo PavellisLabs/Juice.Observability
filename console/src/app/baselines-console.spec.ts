@@ -66,6 +66,8 @@ describe('chart band and markers (2a)', () => {
     toggle.click();
     f.detectChanges();
     const rows = Array.from(f.nativeElement.querySelectorAll('[data-testid="chart-table"] tbody tr') as NodeListOf<Element>).map(r => text(r));
+    // Column headers for assistive tech: a bare <th> is read as a cell (Playwright 1.56, the band journey).
+    expect([...f.nativeElement.querySelectorAll('[data-testid="chart-table"] th')].map(h => h.getAttribute('scope'))).toEqual(['col', 'col', 'col', 'col']);
     expect(rows).toHaveLength(2);
     expect(rows[1]).toContain('2.1 %');
     expect(rows[1]).toContain('0.4 % to 0.6 %');
