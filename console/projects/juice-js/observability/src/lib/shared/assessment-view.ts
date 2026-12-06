@@ -1,7 +1,7 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
-import { MatButtonModule } from '@angular/material/button';
 import { RouterLink } from '@angular/router';
+import { JuiceButton } from '@juice-js/ui';
 import { AssessmentClaimDto, AssessmentDto, EvidenceRefDto } from '../core/models';
 import { LinkPipe } from '../core/options';
 import { TimeText } from './format';
@@ -21,7 +21,7 @@ const PAGES: Record<string, string> = { alert: 'alerts', incident: 'incidents' }
 @Component({
   selector: 'jc-assessment-view',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MatButtonModule, NgTemplateOutlet, RouterLink, LinkPipe, TimeText],
+  imports: [JuiceButton,NgTemplateOutlet, RouterLink, LinkPipe, TimeText],
   template: `
     <section class="jc-card jc-assessment" [attr.aria-label]="'Assessment: ' + assessment().finding" data-testid="assessment">
       <h2 data-testid="assessment-finding">{{ assessment().finding }}</h2>
@@ -64,7 +64,7 @@ const PAGES: Record<string, string> = { alert: 'alerts', incident: 'incidents' }
         <span data-testid="claim-text">{{ c.text }}</span>
         @if (c.confidence != null) { <span class="jc-muted">{{ percent(c.confidence) }}% sure</span> }
         @if (canConfirm() && confirmable(c)) {
-          <button mat-stroked-button type="button" data-testid="claim-confirm" [attr.aria-label]="'Confirm: ' + c.text" (click)="confirm.emit(index(c))">Confirm</button>
+          <button juiceButton type="button" data-testid="claim-confirm" [attr.aria-label]="'Confirm: ' + c.text" (click)="confirm.emit(index(c))">Confirm</button>
         }
       </div>
       @if (c.gap) { <p class="jc-muted">Not known: {{ c.gap }}</p> }
