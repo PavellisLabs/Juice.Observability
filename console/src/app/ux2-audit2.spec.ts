@@ -296,7 +296,7 @@ describe('layout-shift: room is kept for what is still loading', () => {
 
 // ---------------------------------------------------------------- raw keys
 
-import { plainKeys, reasonText, subjectLabel } from '../../projects/juice-js/observability/src/lib/shared/format';
+import { ReasonPipe, plainKeys, reasonText, subjectLabel } from '../../projects/juice-js/observability/src/lib/shared/format';
 
 describe('r2-raw-subject-keys: subjects and reason codes in words', () => {
   it('subjectLabel', () => {
@@ -309,7 +309,7 @@ describe('r2-raw-subject-keys: subjects and reason codes in words', () => {
 
   it('reasonText rewrites keys and the known reason codes inside a sentence and leaves the rest', () => {
     expect(reasonText('error_rate_high on service:demo-shop/payments@production.')).toBe('error rate high on demo-shop/payments · production.');
-    expect(reasonText('instance_quorum_unhealthy')).toBe('instance quorum unhealthy');
+    expect(reasonText('instance_quorum_unhealthy')).toBe('too many unhealthy instances');   // #218: not "quorum"
     expect(reasonText('Deployed v2 of the API')).toBe('Deployed v2 of the API');
     expect(reasonText('db_pool exhausted')).toBe('db_pool exhausted');   // not a reason code
   });
@@ -810,5 +810,14 @@ describe('#163: a silenced alert is marked in the list', () => {
     await flush(f);
     expect(text(q(f, 'alert-held-a1'))).toContain('Silenced until');
     expect(q(f, 'alert-held-a2')).toBeNull();
+  });
+});
+
+describe('#218: the reason list says "too many unhealthy instances", not "instance quorum unhealthy"', () => {
+  it('the reason pipe uses the phrase; other codes keep their words', () => {
+    const pipe = new ReasonPipe();
+    expect(pipe.transform('instance_quorum_unhealthy')).toBe('too many unhealthy instances');
+    expect(pipe.transform('error_rate_high')).toBe('error rate high');
+    expect(pipe.transform('critical_dependency_failed:shop/payments')).toBe('critical dependency failed: shop/payments');
   });
 });
