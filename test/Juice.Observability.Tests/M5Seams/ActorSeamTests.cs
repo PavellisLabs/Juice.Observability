@@ -1,6 +1,5 @@
 using System.Reflection;
 using System.Security.Claims;
-using Claim = System.Security.Claims.Claim;
 using Juice.Notifications;
 using Juice.Notifications.Inbox;
 using Juice.Observability.Api;

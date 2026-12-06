@@ -184,7 +184,7 @@ namespace Juice.Observability.Api
                     var lower = claim.Value.ToLowerInvariant();
                     if (lower != claim.Value && !identity.HasClaim(roleClaim, lower))
                     {
-                        identity.AddClaim(new System.Security.Claims.Claim(roleClaim, lower));
+                        identity.AddClaim(new Claim(roleClaim, lower));
                     }
                 }
             }
