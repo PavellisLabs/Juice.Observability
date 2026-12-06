@@ -120,7 +120,7 @@ export class TraceTable {
             @for (l of rows(); track $index) {
               <tr>
                 <td class="jc-nowrap"><jc-time [at]="l.timestamp" precision="millisecond" /></td>
-                <td><span class="jc-badge" [class]="severityClass(l.severityNumber)">{{ l.severity || l.severityNumber }}</span></td>
+                <td><span class="jc-badge" [class]="severityClass(l.severityNumber)" [attr.title]="l.severity || null">{{ severityName(l.severityNumber, l.severity) }}</span></td>
                 @if (!compact()) { <td class="jc-nowrap">{{ l.service }}@if (l.instance) {<div class="jc-muted jc-small">{{ l.instance }}</div>}</td> }
                 <td><jc-log-body [body]="l.body" [truncated]="l.bodyTruncated" [attributes]="l.attributes" /></td>
                 @if (!compact()) { <td class="jc-nowrap">
@@ -159,6 +159,7 @@ export class LogTable {
   protected readonly moreError = computed(() => problemText(this.logs.moreError()));
 
   severityClass(n: number) { return logSeverityClass(n); }
+  severityName(n: number, text: string) { return logSeverityName(n, text); }
 }
 
 /**
@@ -307,6 +308,14 @@ export class ServiceStatsCharts {
   }
 }
 
+
+/**
+ * A log record's severity in one form whatever sent it (#212): the OpenTelemetry range's name, as the Severity filter words it, so
+ * pino's `error` and .NET's `Error` read alike. A record with no number (0) keeps the text it was sent with.
+ */
+export function logSeverityName(n: number, text: string): string {
+  return n >= 1 && n <= 24 ? ['Trace', 'Debug', 'Info', 'Warn', 'Error', 'Fatal'][Math.floor((n - 1) / 4)] : text || '—';
+}
 
 /** The badge class of a log record's OpenTelemetry severity number: error and above red, warn amber, info green, the rest neutral. */
 export function logSeverityClass(n: number): string {
