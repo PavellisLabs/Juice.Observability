@@ -1,4 +1,4 @@
-import { ObservabilityConsoleModule } from './console-module';
+import { ConsoleSlot, ObservabilityConsoleModule } from './console-module';
 import { pagesOf } from './core-pages';
 
 /**
@@ -6,9 +6,14 @@ import { pagesOf } from './core-pages';
  * package (decision 1), so a feature that moves to its own package (M4) takes its module with it. The go-to shortcuts are the ones the
  * Console always had.
  */
+const ASSESSMENTS: ConsoleSlot = { key: 'assessments', order: 900, capability: 'core.assessments', component: () => import('./assessment-slot').then(m => m.AssessmentSlot) };
+
 export const CORE_CONSOLE_MODULE: ObservabilityConsoleModule = {
   name: 'core',
   routes: pagesOf('core'),
+  serviceSections: [ASSESSMENTS],
+  alertSections: [ASSESSMENTS],
+  incidentSections: [ASSESSMENTS],
   menuExtras: {
     overview: { shortcut: 'g o' }, services: { shortcut: 'g s' }, traces: { shortcut: 'g t' }, logs: { shortcut: 'g l' },
     metrics: { shortcut: 'g m' }, alerts: { shortcut: 'g a' }, incidents: { shortcut: 'g i' },

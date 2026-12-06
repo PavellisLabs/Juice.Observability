@@ -30,6 +30,9 @@ namespace Juice.Observability.Api.Retention
 
         /// <summary>Days a decided hold or a replayed parked call is kept: 7 to 3650.</summary>
         public int NotificationHoldsDays { get; set; } = 30;
+
+        /// <summary>Days an assessment is kept after its <c>at</c>: 30 to 3650.</summary>
+        public int AssessmentsDays { get; set; } = 180;
     }
 
     /// <summary>Refuses an out-of-range setting at startup, naming the key and its range.</summary>
@@ -45,6 +48,7 @@ namespace Juice.Observability.Api.Retention
             Range(errors, nameof(RetentionOptions.SilencesDays), o.SilencesDays, 7, 3650);
             Range(errors, nameof(RetentionOptions.IncidentsDays), o.IncidentsDays, 30, 3650);
             Range(errors, nameof(RetentionOptions.NotificationHoldsDays), o.NotificationHoldsDays, 7, 3650);
+            Range(errors, nameof(RetentionOptions.AssessmentsDays), o.AssessmentsDays, 30, 3650);
             return errors.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(errors);
         }
 

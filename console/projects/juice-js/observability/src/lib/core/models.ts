@@ -181,8 +181,24 @@ export interface ConsoleRouteDto { path: string; policy: string | null }
 export interface ConsoleMenuEntryDto { key: string; label: string; route: string; icon: string | null; policy: string | null; order: number; group?: string | null }
 export interface ConsoleManifestDto { package: string; routes: ConsoleRouteDto[]; menu: ConsoleMenuEntryDto[] }
 /** What the server says a module is: data only. It never names code to load (W-11): the Console's own build holds the libraries. */
-export interface ServerModule { name: string; displayName: string; version?: string; kind: string; supportedCore?: string; console: ConsoleManifestDto | null }
+export interface ServerModule { name: string; displayName: string; version?: string; kind: string; supportedCore?: string; console: ConsoleManifestDto | null; capabilities?: ServerCapability[] }
+/** What a module can do right now (core 2.1). `state`: available, degraded or unavailable; `reason`: config, licence, policy, provider or dependency. A server older than 2.1 sends none. */
+export interface ServerCapability { key: string; enabled: boolean; state: string; reason?: string | null }
 export interface ModulesResponse { coreVersion?: string; items: ServerModule[] }
+
+// ─── Assessments (core 2.1) ───────────────────────────────────────────────────────────────────────────────────────────
+
+export interface EvidenceRefDto { kind: string; id: string }
+/** `kind`: observed, statistical, correlated, hypothesis, confirmed or recommended. A confirmed claim says who confirmed it and the kind it had (`from`). */
+export interface AssessmentClaimDto {
+  kind: string; text: string; evidence: EvidenceRefDto[]; confidence?: number | null; gap?: string | null;
+  confirmedBy?: string | null; confirmedAt?: string | null; from?: string | null;
+}
+export interface AssessmentDto {
+  id: string; key: string; producer: string; producerKind: string; producerVersion: string; target: string; subjectId: string; at: string;
+  finding: string; impact?: string | null; confidenceLevel: string; confidenceBasis: string;
+  claims: AssessmentClaimDto[]; actions: AssessmentClaimDto[]; verification: string[]; version: number; recordedAt: string;
+}
 
 // ─── Evidence sections (core 2.0 M3, E9) ──────────────────────────────────────────────────────────────────────────────
 

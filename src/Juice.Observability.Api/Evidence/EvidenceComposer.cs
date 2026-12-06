@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using Juice.Observability.Api.Modules;
+using Juice.Observability.Api.Releases;
 using Juice.Observability.Extensibility;
 using Microsoft.Extensions.Options;
 
@@ -59,6 +60,10 @@ namespace Juice.Observability.Api.Evidence
             services.AddScoped<ChangeEventsContributor>();
             services.AddSingleton<EvidenceCatalog>();
             services.AddScoped<EvidenceRunner>();
+            services.AddScoped<ReleaseReader>();
+            services.AddScoped<IReleases>(sp => sp.GetRequiredService<ReleaseReader>());
+            services.AddScoped<IEvidenceResolver, EvidenceResolver>();
+            services.AddSingleton<IMetricRetention, MetricRetention>();
             return services;
         }
     }
@@ -100,6 +105,10 @@ namespace Juice.Observability.Api.Evidence
                 if (!Enum.IsDefined(contributor.Target))
                 {
                     throw new ModuleCompositionException($"Module '{module}' evidence contributor '{key}' has an unknown target.");
+                }
+                if (contributor.Target is EvidenceTarget.Incident or EvidenceTarget.Change)
+                {
+                    throw new ModuleCompositionException($"Module '{module}' evidence contributor '{key}' targets {contributor.Target}, which has no section route yet.");
                 }
                 var policy = contributor.Policy;
                 var own = registry.Entries.FirstOrDefault(e => e.Info.Name == module)?.Policies;

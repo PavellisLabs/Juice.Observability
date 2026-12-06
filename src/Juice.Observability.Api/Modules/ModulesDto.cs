@@ -9,6 +9,6 @@ namespace Juice.Observability.Api
     /// </summary>
     public sealed record ModulesDto(string CoreVersion, IReadOnlyList<ModuleDto> Items, IReadOnlyList<string>? Unclaimed = null);
 
-    /// <summary><see cref="Kind"/> is <c>core</c> for the platform itself and <c>module</c> for every other.</summary>
-    public sealed record ModuleDto(string Name, string DisplayName, string Version, string Kind, string SupportedCore, ConsoleManifest? Console);
+    /// <summary><see cref="Kind"/> is <c>core</c> for the platform itself and <c>module</c> for every other; <see cref="Capabilities"/> is empty for a module that declares none.</summary>
+    public sealed record ModuleDto(string Name, string DisplayName, string Version, string Kind, string SupportedCore, ConsoleManifest? Console, IReadOnlyList<CapabilityInfo> Capabilities);
 }

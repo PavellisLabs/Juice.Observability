@@ -4,7 +4,8 @@ import { ContextService } from '../core/context.service';
 import { ConsoleSlot, SlotKind, effectivePlacement, slotsOf } from './console-module';
 import { InstalledModules, OBSERVABILITY_MODULES } from './installed-modules';
 
-interface Loaded { key: string; component: Type<unknown>; inputs: Record<string, unknown> }
+/** `note` is set when the slot's capability is enabled but not available: the quiet line shows instead of the component. */
+interface Loaded { key: string; component: Type<unknown> | null; note: string | null; inputs: Record<string, unknown> }
 
 /**
  * The slots of one kind on a page, from the modules installed on the server and compiled into this build: Overview panels, service sections or alert
@@ -17,7 +18,8 @@ interface Loaded { key: string; component: Type<unknown>; inputs: Record<string,
   template: `
     @for (slot of loaded(); track slot.key) {
       <div class="jc-module-slot" [attr.data-slot]="slot.key">
-        <ng-container *ngComponentOutlet="slot.component; inputs: slot.inputs" />
+        @if (slot.component) { <ng-container *ngComponentOutlet="slot.component; inputs: slot.inputs" /> }
+        @else { <p class="jc-muted" data-testid="slot-note">{{ slot.note }}</p> }
       </div>
     }`,
 })
@@ -32,13 +34,19 @@ export class ModuleSlots {
   /** Which outlet of the page this is: the slots whose effective placement equals it show here (each slot in exactly one outlet). */
   readonly placement = input<string>('end');
 
-  /** Which slots show: the module is installed, in `order` then `key`. The core is always installed. */
+  /** Which slots show: the module is installed and, for a slot that names a capability, the server reports it enabled; in `order` then `key`. The core is always installed. */
   protected readonly wanted = computed(() => {
     const names = this.installed.names();
-    const slots: { module: string; slot: ConsoleSlot }[] = [];
+    const capabilities = this.installed.modules().flatMap(m => m.capabilities ?? []);
+    const slots: { module: string; slot: ConsoleSlot; note: string | null }[] = [];
     for (const library of this.libraries) {
       if (library.name !== 'core' && !names.has(library.name)) continue;
-      for (const slot of slotsOf(library, this.kind())) if (effectivePlacement(this.kind(), slot) === this.placement()) slots.push({ module: library.name, slot });
+      for (const slot of slotsOf(library, this.kind())) {
+        if (effectivePlacement(this.kind(), slot) !== this.placement()) continue;
+        const capability = slot.capability ? capabilities.find(c => c.key === slot.capability) : null;
+        if (slot.capability && !capability?.enabled) continue;
+        slots.push({ module: library.name, slot, note: capability && capability.state !== 'available' ? `${slot.key} is ${capability.state}${capability.reason ? ` (${capability.reason})` : ''}.` : null });
+      }
     }
     return slots.sort((a, b) => a.slot.order - b.slot.order || a.slot.key.localeCompare(b.slot.key));
   });
@@ -57,14 +65,14 @@ export class ModuleSlots {
   private readonly requested = new Set<string>();
   private readonly components = signal(new Map<string, Type<unknown>>());
   protected readonly loaded = computed<Loaded[]>(() => this.wanted()
-    .map(w => ({ key: `${w.module}.${w.slot.key}`, component: this.components().get(`${w.module}.${w.slot.key}`), inputs: this.inputs() }))
-    .filter((l): l is Loaded => !!l.component));
+    .map(w => ({ key: `${w.module}.${w.slot.key}`, component: this.components().get(`${w.module}.${w.slot.key}`) ?? null, note: w.note, inputs: this.inputs() }))
+    .filter(l => l.note || l.component));
 
   constructor() {
     effect(() => {
-      for (const { module, slot } of this.wanted()) {
+      for (const { module, slot, note } of this.wanted()) {
         const key = `${module}.${slot.key}`;
-        if (this.requested.has(key)) continue;
+        if (note || this.requested.has(key)) continue;
         this.requested.add(key);
         slot.component().then(
           component => this.components.update(map => new Map(map).set(key, component)),

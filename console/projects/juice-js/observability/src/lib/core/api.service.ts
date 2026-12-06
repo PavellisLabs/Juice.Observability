@@ -5,7 +5,7 @@ import { OBSERVABILITY_OPTIONS } from './options';
 import {
   AlertDetail, AlertNotifications, Alert, Application, IncidentDetail, IncidentEvent, IncidentSummary, Silence, DependencyEvidence, DependencyStatsPage, DeploymentEnvironment, Related, Timeline, Health, LogRecord, MetricInfo, Operation,
   Page, PlatformOverview, ResourceDetail, ResourceSummary, Rule, RulePreview, SearchHit, Series, ServiceStats, Tenant, TelemetryPage, Topology, Trace,
-  TraceSummary, SignalPack, ModulesResponse, EvidenceSectionsDto
+  TraceSummary, SignalPack, ModulesResponse, EvidenceSectionsDto, AssessmentDto
 } from './models';
 
 /**
@@ -120,6 +120,11 @@ export class ApiService {
   previewRule(definition: unknown) { return this.send<RulePreview>('POST', '/rules/preview', definition); }
   /** With the rule's etag, so a change made since it was read isn't overwritten. */
   updateRule(key: string, definition: unknown, etag: string) { return this.send<Rule>('PUT', `/rules/${key}`, definition, { 'If-Match': `"${etag}"` }); }
+
+  /** The assessments of one subject (alert, service or incident), newest first. */
+  assessments(target: string, subjectId: string) { return this.get<Page<AssessmentDto>>('/assessments', { target, subjectId, limit: 20 }); }
+  /** A person's confirmation of one claim, by its index in the served list: `version` is the one read, sent as `If-Match` (412 when the assessment changed since). */
+  confirmClaim(id: string, index: number, version: number) { return this.tenantPost<AssessmentDto>(`/assessments/${id}/claims/${index}/confirm`, null, { 'If-Match': `"${version}"` }); }
 
   silences(query: Query = {}) { return this.get<Page<Silence>>('/silences', { limit: 200, ...query }); }
   createSilence(body: unknown) { return this.once<Silence>('/silences', body); }
