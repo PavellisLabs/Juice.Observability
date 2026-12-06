@@ -94,6 +94,14 @@ describe('ux1 services and resources filter', () => {
     expect(empty.querySelector('a')?.getAttribute('href')).toContain('#send-your-own-apps-telemetry');
   });
 
+  it('#213: services in other environments only: the empty row names the environment, not a first run', async () => {
+    setup({ resources: () => page([service('s1', 'shop/Orders')]), health: () => page([]) }, { context: fakeContext('staging') });
+    const f = TestBed.createComponent(ServicesPage);
+    await flush(f);
+    const empty = f.nativeElement.querySelector('[data-testid="services-empty"]') as HTMLElement;
+    expect(empty.textContent!.trim()).toBe('No services seen in staging.');
+  });
+
   it('services_have_their_own_filter_and_no_toolbar_search_hook', async () => {
     services();
     const f = TestBed.createComponent(ServicesPage);
