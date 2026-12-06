@@ -13,8 +13,8 @@ import type { ECharts, EChartsOption, SeriesOption } from 'echarts';
 import { ApiService } from '../core/api.service';
 import { ContextService, RANGES } from '../core/context.service';
 import { BaselineBand, HealthState } from '../core/models';
-import { formatTime, isIsoTimestamp } from './format';
-import { JuiceBadge, JuiceButton, JuiceChartFrame, JuiceTable, JuiceTableScroll, chartTheme } from '@juice-js/ui';
+import { formatTime, humanise, isIsoTimestamp } from './format';
+import { JuiceBadge, JuiceButton, JuiceChartFrame, JuicePopover, JuiceTable, JuiceTableScroll, chartTheme } from '@juice-js/ui';
 import { ThemeService } from '@juice-js/ui/theme';
 
 /** A health state, with "no data" for a missing one (Console requirements §10: missing data is not zero). */
@@ -172,7 +172,7 @@ export function withGaps(points: { at: string; value: number | null }[], from: s
   selector: 'jc-chart',
   host: { '[attr.title]': 'null' },   // see PageHeader: the title is drawn by the component, not a native tooltip
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [JuiceChartFrame, JuiceBadge, JuiceButton, JuiceTable, JuiceTableScroll],
+  imports: [JuiceChartFrame, JuiceBadge, JuiceButton, JuiceTable, JuiceTableScroll, JuicePopover],
   template: `
     <juice-chart-frame [label]="title()" [state]="state()" [summary]="summary()">
       @if (bandNote(); as note) { <juice-badge juiceChartMeta tone="neutral" data-testid="chart-band-state">{{ note }}</juice-badge> }
@@ -180,7 +180,18 @@ export function withGaps(points: { at: string; value: number | null }[], from: s
         <button juiceButton juiceChartActions variant="ghost" size="sm" [attr.aria-expanded]="table()" (click)="table.set(!table())" data-testid="chart-table-toggle">
           {{ table() ? 'Hide table' : 'Show as table' }}</button>
       }
-      <div #host class="jc-chart"></div>
+      <div class="jc-chart-wrap">
+        <div #host class="jc-chart"></div>
+        <!-- The changes as buttons on the top edge: keyboard and screen readers reach them, each opens its changes, and hovering or focusing one thickens its line. -->
+        @for (g of glyphs(); track g.at) {
+          <button type="button" class="jc-chart-glyph" [style.left.px]="g.x" [juicePopover]="list" [attr.aria-label]="g.name"
+            (mouseenter)="hovered.set(g.at)" (mouseleave)="hovered.set(null)" (focus)="hovered.set(g.at)" (blur)="hovered.set(null)" data-testid="chart-marker">
+            <span aria-hidden="true">{{ g.glyph }}@if (g.changes.length > 1) {<span class="jc-chart-glyph-count">{{ g.changes.length }}</span>}</span></button>
+          <ng-template #list>
+            <ul class="jc-chart-glyph-list">@for (c of g.changes; track c.at + c.label) { <li>{{ time(c.at) }} · {{ kind(c.kind) }}: {{ c.label }}</li> }</ul>
+          </ng-template>
+        }
+      </div>
     </juice-chart-frame>
     @if (table()) {
       <juice-table-scroll [label]="title() + ', as a table'" class="jc-chart-table">
@@ -206,6 +217,14 @@ export class Chart implements OnDestroy {
   readonly band = input<BaselineBand | null>(null);
   /** Changes in the window, each a labelled line; ones too close to tell apart on the axis merge into a count. */
   readonly markers = input<ChartMarker[]>([]);
+  /** A change to show thickened (its `at`), as when its row in a list outside the chart has the focus. */
+  readonly highlight = input<string | null>(null);
+  /** The marker button under the pointer or with the focus. */
+  protected readonly hovered = signal<string | null>(null);
+  /** The marker groups' buttons: where each sits on the axis, its glyph and its changes. */
+  protected readonly glyphs = signal<{ at: string; x: number; glyph: string; name: string; changes: ChartMarker[] }[]>([]);
+  protected readonly time = (at: string) => formatTime(at, 'minute');
+  protected readonly kind = (kind: string) => humanise(kind);
   protected readonly table = signal(false);
   /** The figures are on their way: the frame keeps its height. */
   readonly loading = input(false);
@@ -259,7 +278,7 @@ export class Chart implements OnDestroy {
       void this.init();
     });
     // A theme or accent switch repaints: ECharts cannot read CSS, chartTheme() resolves the tokens for it.
-    effect(() => { this.series(); this.marks(); this.band(); this.markers(); this.theme.resolved(); this.theme.accent(); this.render(); });
+    effect(() => { this.series(); this.marks(); this.band(); this.markers(); this.highlight(); this.hovered(); this.theme.resolved(); this.theme.accent(); this.render(); });
   }
 
   private async init() {
@@ -269,7 +288,7 @@ export class Chart implements OnDestroy {
     echarts.use([charts.LineChart, charts.ScatterChart, components.GridComponent, components.TooltipComponent, components.LegendComponent,
       components.MarkLineComponent, renderers.SVGRenderer]);
     this.chart = echarts.init(this.host().nativeElement, undefined, { renderer: 'svg' });
-    this.observer = new ResizeObserver(() => this.chart?.resize());
+    this.observer = new ResizeObserver(() => { this.chart?.resize(); this.render(); });
     this.observer.observe(this.host().nativeElement);
     this.render();
   }
@@ -307,24 +326,22 @@ export class Chart implements OnDestroy {
     ];
   }
 
-  /** The change lines: markers closer than 12px on the axis merge into one line with a count. */
-  private markerLines(theme: ReturnType<typeof chartTheme>, width: number) {
+  /** The change groups: markers closer than 12px on the axis merge into one, with a count. */
+  private markerGroups(width: number): ChartMarker[][] {
     const all = [...this.markers()].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
     if (!all.length) return [];
     const times = this.series().flatMap(s => s.points.map(p => Date.parse(p.at)));
     const span = times.length ? Math.max(...times) - Math.min(...times) : 0;
-    const near = span > 0 ? span * 12 / Math.max(1, width - 72) : 0;
+    // 12px of the plot (its width less the grid's 72px of margins), in time; with no layout to measure, nothing merges.
+    const plot = width - 72;
+    const near = span > 0 && plot > 0 ? span * 12 / plot : 0;
     const groups: ChartMarker[][] = [];
     for (const m of all) {
       const last = groups.at(-1);
       if (last && Date.parse(m.at) - Date.parse(last[0].at) <= near) last.push(m);
       else groups.push([m]);
     }
-    return groups.map(g => ({
-      xAxis: g[0].at,
-      lineStyle: { color: theme.marker, type: 'solid' as const, width: 1 },
-      label: { show: true, position: 'end' as const, color: theme.marker, formatter: g.length > 1 ? `${new Set(g.map(m => m.kind)).size > 1 ? '○' : markerGlyph(g[0].kind)} ${g.length}` : markerGlyph(g[0].kind) },
-    }));
+    return groups;
   }
 
   private render() {
@@ -333,7 +350,12 @@ export class Chart implements OnDestroy {
     const host = this.host().nativeElement;
     const theme = chartTheme(host);
     const band = this.bandSeries(theme);
-    const changes = this.markerLines(theme, host.clientWidth);
+    const groups = this.markerGroups(host.clientWidth);
+    const lit = this.hovered() ?? this.highlight();
+    const changes = groups.map(g => ({
+      xAxis: g[0].at, label: { show: false },
+      lineStyle: { color: theme.marker, type: 'solid' as const, width: g.some(m => m.at === lit) ? 2 : 1 },
+    }));
     const lines = [
       ...this.marks().map(at => ({ xAxis: at, lineStyle: { color: theme.text, type: 'dashed' as const }, label: { show: false } })),
       ...changes,
@@ -358,6 +380,14 @@ export class Chart implements OnDestroy {
     };
     (option.series as unknown[]).unshift(...band);
     this.chart.setOption(option, true);
+    const chart = this.chart;
+    this.glyphs.set(groups.map(g => {
+      const mixed = new Set(g.map(m => m.kind)).size > 1;
+      return {
+        at: g[0].at, x: Number(chart.convertToPixel?.({ xAxisIndex: 0 }, Date.parse(g[0].at)) ?? 0), glyph: mixed ? '○' : markerGlyph(g[0].kind), changes: g,
+        name: g.length > 1 ? `${g.length} changes at ${formatTime(g[0].at, 'minute')}` : `${humanise(g[0].kind)} at ${formatTime(g[0].at, 'minute')}: ${g[0].label}`,
+      };
+    }));
   }
 
   ngOnDestroy() {
