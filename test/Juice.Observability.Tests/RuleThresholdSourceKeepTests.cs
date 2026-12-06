@@ -113,5 +113,32 @@ namespace Juice.Observability.Tests
             var fixedRule = await Caller.JsonAsync(await admin.PutAsync($"{url}/err-rule", nulled, etag));
             Assert.False(fixedRule.GetProperty("definition").TryGetProperty("thresholdSource", out _));
         }
+
+        /// <summary>Keep-on-omit merges only after the If-Match check: a save from a stale read is still refused. Needs the local stack.</summary>
+        [Fact]
+        public async Task If_match_still_refuses_stale_save_Async()
+        {
+            LocalStack.RequireAvailable();
+            await using var database = await LocalStack.CreateDatabaseAsync();
+            await using var factory = new ApiTests.ApiFactory(database, services: s =>
+                s.AddSingleton<IRuleThresholdProvider>(new BaselineProvider()).AddSingleton(new ModuleRuleContribution("baseline", typeof(BaselineProvider))));
+            using var client = factory.CreateClient();
+            var (_, _, admin, tenant) = await Caller.AllAsync(client, database);
+            var url = $"/api/v1/tenants/{tenant}/rules";
+            var withSource = JsonSerializer.Deserialize<Dictionary<string, object>>(EditorBody)!;
+            withSource["thresholdSource"] = new { provider = "baseline.band", settings = new { percentile = 95 } };
+            var stale = (await Caller.JsonAsync(await admin.PostAsync(url, withSource))).GetProperty("etag").GetString()!;
+            var renamed = JsonSerializer.Deserialize<Dictionary<string, object>>(EditorBody)!;
+            renamed["name"] = "Errors, renamed";
+            var current = (await Caller.JsonAsync(await admin.PutAsync($"{url}/err-rule", renamed, stale))).GetProperty("etag").GetString()!;
+            Assert.NotEqual(stale, current);
+
+            var refused = await admin.PutAsync($"{url}/err-rule", JsonSerializer.Deserialize<Dictionary<string, object>>(EditorBody)!, stale);
+
+            Assert.Equal(System.Net.HttpStatusCode.PreconditionFailed, refused.StatusCode);
+            var saved = await Caller.JsonAsync(await admin.PutAsync($"{url}/err-rule", renamed, current));
+            Assert.Equal("Errors, renamed", saved.GetProperty("definition").GetProperty("name").GetString());
+            Assert.Equal("baseline.band", saved.GetProperty("definition").GetProperty("thresholdSource").GetProperty("provider").GetString());
+        }
     }
 }
