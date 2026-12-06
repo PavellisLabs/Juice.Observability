@@ -44,7 +44,10 @@ import { EvidenceSections } from '../shared/evidence-sections';
         <div class="jc-summary-actions" data-testid="alert-actions">
         @if (d.alert.subjectType === 'service' && d.alert.subjectId) {
           <a juiceButton variant="primary" [routerLink]="['services', d.alert.subjectId] | jcLink" [queryParams]="investigate(d.alert.environment)">Investigate</a>
-          <a juiceButton [routerLink]="['services', d.alert.subjectId] | jcLink" [queryParams]="investigate(d.alert.environment, { tab: 'traces', status: 'error' })">Error traces</a>
+          <!-- A failed scrape is the platform not reaching the target, not the service erring: its error traces say nothing about it (#215). -->
+          @if (d.evidence['template'] !== 'ScrapeTargetDown') {
+            <a juiceButton [routerLink]="['services', d.alert.subjectId] | jcLink" [queryParams]="investigate(d.alert.environment, { tab: 'traces', status: 'error' })">Error traces</a>
+          }
         }
         @if (integrationId(d.alert.subjectType, d.alert.subjectKey); as integration) {
           <a juiceButton variant="primary" data-testid="alert-open-integration" [routerLink]="['integrations', integration] | jcLink" [queryParams]="ctx.keep()">Open the integration</a>
@@ -83,6 +86,9 @@ import { EvidenceSections } from '../shared/evidence-sections';
         </section>
         <section juiceCard class="jc-card">
           <h2>Subject health</h2>
+          @if (d.evidence['template'] === 'ScrapeTargetDown') {
+            <p class="jc-muted jc-small" data-testid="alert-health-scope">Health is read from the service's own telemetry. This alert is about its Prometheus scrape target, which the platform can't reach, so the service can be healthy while it fires.</p>
+          }
           @for (h of d.subjectHealth; track h.subjectId + h.environment) {
             <p><jc-health [state]="h.state" [stale]="h.stale" /> {{ h.environment }}</p>
             <ul class="jc-reasons">@for (r of h.reasons; track r) { <li>{{ r | reason }}</li> }</ul>

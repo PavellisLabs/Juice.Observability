@@ -143,3 +143,18 @@ describe('the rules file\'s templates read as conditions, not as 0 and a dash', 
     expect(f.nativeElement.querySelector('[data-testid="rule-template"]')!.getAttribute('data-options')).not.toContain('ServiceDown');
   });
 });
+
+describe('#215: a scrape target alert says what its subject health means', () => {
+  const service = (template: string) => detail({ evidence: { template },
+    alert: { ...detail({}).alert, subjectId: 's1', rule: 'scrape-target-down' } });
+
+  it('explains the health card and offers no Error traces; another template keeps both as before', async () => {
+    const scrape = await alertPage(service('ScrapeTargetDown'));
+    expect(text(scrape, 'alert-health-scope')).toContain('Prometheus scrape target');
+    expect(text(scrape, 'alert-actions')).toContain('Investigate');
+    expect(text(scrape, 'alert-actions')).not.toContain('Error traces');
+    const errors = await alertPage(service('ErrorRate'));
+    expect(text(errors, 'alert-health-scope')).toBeNull();
+    expect(text(errors, 'alert-actions')).toContain('Error traces');
+  });
+});
