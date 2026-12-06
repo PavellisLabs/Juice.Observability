@@ -41,7 +41,7 @@ namespace Juice.Observability.Rules
             new Adapter(queries, new(nameof(RuleTemplate.ConsumerFailures), "Consumer failures", TemplateSubjectKind.Service, ThresholdUnit: "count"),
                 (q, r, w, s, ct) => q.ObserveConsumerFailuresAsync(w, s, ct), Count),
             new Adapter(queries, new(nameof(RuleTemplate.MetricThreshold), "Metric threshold", TemplateSubjectKind.Either, UsesSamples: true),
-                (q, r, w, s, ct) => q.ObserveMetricThresholdAsync(r, w, s, ct), Metric),
+                (q, r, w, s, ct) => q.ObserveMetricThresholdAsync(r, w, s, ct), MetricThresholds, Metric),
             new Adapter(queries, new(nameof(RuleTemplate.HostCpu), "Host CPU", TemplateSubjectKind.Host, ThresholdUnit: "ratio"),
                 (q, r, w, s, ct) => q.ObserveCpuAsync(w, s, ct), Ratio),
             new Adapter(queries, new(nameof(RuleTemplate.HostDisk), "Host disk", TemplateSubjectKind.Host, ThresholdUnit: "ratio"),
@@ -53,36 +53,39 @@ namespace Juice.Observability.Rules
                 (q, r, w, s, ct) => q.ObserveScrapeTargetDownAsync(r.Key, w, s, ct),
                 r => r.Threshold != 0 || r.Recovery != 0 ? ["scrape target down thresholds are 0; set ForDuration"] : []),
             new Adapter(queries, new(nameof(RuleTemplate.HealthStalled), "Platform health stalled", TemplateSubjectKind.Service, ThresholdUnit: "min"),
-                (q, r, w, s, ct) => q.ObserveHealthStalledAsync(w, ct), HealthStalled),
+                (q, r, w, s, ct) => q.ObserveHealthStalledAsync(w, ct),
+                r => r.Threshold < 1 || r.Recovery < 0 || r.Recovery >= r.Threshold ? ["health stalled thresholds are minutes: Threshold at least 1, RecoveryThreshold from 0 to below it"] : [],
+                r => r.Service.Length > 0 || r.Environment.Length > 0 ? ["health stalled is per deployment: it takes no Service or Environment"] : []),
         ];
 
         private static IEnumerable<string> Ratio(RuleDefinition r)
             => r.Threshold is < 0 or > 1 || r.Recovery is < 0 or > 1 ? ["Threshold and RecoveryThreshold are ratios from 0 to 1"] : [];
 
-        private static IEnumerable<string> HealthStalled(RuleDefinition r)
-        {
-            if (r.Threshold < 1 || r.Recovery < 0 || r.Recovery >= r.Threshold) yield return "health stalled thresholds are minutes: Threshold at least 1, RecoveryThreshold from 0 to below it";
-            if (r.Service.Length > 0 || r.Environment.Length > 0) yield return "health stalled is per deployment: it takes no Service or Environment";
-        }
-
         private static IEnumerable<string> Count(RuleDefinition r)
             => r.Threshold < 0 || r.Recovery < 0 ? ["error thresholds are counts, not negative"] : [];
 
-        private static IEnumerable<string> Metric(RuleDefinition r)
+        private static IEnumerable<string> MetricThresholds(RuleDefinition r)
         {
             if (!double.IsFinite(r.Threshold) || !double.IsFinite(r.Recovery)) yield return "Threshold and RecoveryThreshold are finite numbers";
             if (!r.FiresAbove && r.Recovery < r.Threshold) yield return "RecoveryThreshold must not be below Threshold when Comparison is Below";
+        }
+
+        private static IEnumerable<string> Metric(RuleDefinition r)
+        {
             if (r.Metric is null) yield return "Metric is required for a MetricThreshold rule";
             else foreach (var error in RuleDefinition.ValidateMetric(r.Metric)) yield return error;
         }
 
-        private sealed class Adapter(RuleTemplates? queries, RuleTemplateInfo info, Observe observe, Func<RuleDefinition, IEnumerable<string>> validate) : IBuiltInRuleTemplate
+        /// <summary><paramref name="thresholds"/> checks the rule's own numbers, skipped when a provider supplies them; <paramref name="other"/> the rest.</summary>
+        private sealed class Adapter(RuleTemplates? queries, RuleTemplateInfo info, Observe observe, Func<RuleDefinition, IEnumerable<string>> thresholds,
+            Func<RuleDefinition, IEnumerable<string>>? other = null) : IBuiltInRuleTemplate
         {
             public RuleTemplateInfo Info => info;
 
             public IEnumerable<string> ValidateDefinition(RuleDefinition rule)
             {
-                foreach (var error in validate(rule)) yield return error;
+                if (!rule.ProvidesThresholds) foreach (var error in thresholds(rule)) yield return error;
+                if (other is not null) foreach (var error in other(rule)) yield return error;
                 if (info.Key != nameof(RuleTemplate.MetricThreshold) && rule.Metric is not null) yield return "only MetricThreshold rules take Metric";
             }
 
