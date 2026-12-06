@@ -162,6 +162,29 @@ namespace Juice.Observability.Tests.Assessments
         }
 
         [Fact]
+        public async Task Refs_that_are_not_canonical_are_refusedAsync()
+        {
+            var store = new FakeStore();
+            var id = Guid.CreateVersion7().ToString("D");
+            AssessmentClaim Cited(string kind, string text) => Claim(ClaimKind.Hypothesis, new EvidenceRef(kind, text));
+
+            Assert.Equal("unresolvable-ref", (await Write(a => a with { Claims = [Cited("alert", id.ToUpperInvariant())] }, store)).Reason);
+            Assert.Equal("unresolvable-ref", (await Write(a => a with { Claims = [Cited("alert", " " + id)] }, store)).Reason);
+            Assert.Equal("unresolvable-ref", (await Write(a => a with { Claims = [Cited("ALERT", id)] }, store)).Reason);
+            Assert.Empty(store.Saved);
+
+            Assert.Equal(AssessmentWriteStatus.Stored, (await Write(a => a with { Claims = [Cited("alert", id)] }, store)).Status);
+        }
+
+        [Fact]
+        public async Task A_rewrite_that_would_move_the_assessment_is_refusedAsync()
+        {
+            var store = new FakeStore { Moved = true };
+            Assert.Equal("subject", (await Write(a => a, store)).Reason);
+            Assert.Empty(store.Saved);
+        }
+
+        [Fact]
         public async Task Subject_outside_the_tenant_is_refused_and_nothing_is_storedAsync()
         {
             var store = new FakeStore { SubjectExists = false };

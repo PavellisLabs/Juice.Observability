@@ -66,6 +66,29 @@ namespace Juice.Observability.Tests.Releases
         }
 
         [Fact]
+        public async Task The_read_is_bounded_past_the_window_and_by_a_row_cap()
+        {
+            LocalStack.RequireAvailable();
+            await using var database = await LocalStack.CreateDatabaseAsync();
+            var tenant = await TenantAsync(database);
+            await using var seed = database.Context();
+            var service = await ServiceAsync(seed, tenant, "orders");
+            var now = DateTimeOffset.UtcNow;
+            var (first, last) = (now.AddDays(-100), now.AddDays(-10));
+            // 1.0 -> 2.0 long ago, then a rollback to 1.0 far past the window and its margin.
+            seed.ChangeEvents.AddRange(Deployment(tenant, service.Id, "production", "1.0", "2.0", first), Deployment(tenant, service.Id, "production", "2.0", "1.0", last));
+            await seed.SaveChangesAsync(Ct);
+
+            await using var db = database.Context();
+            var window = await Reader(db).ListAsync(tenant, null, null, first.AddHours(-1), first.AddHours(1), Ct);
+            // The rollback is beyond the margin: the run isn't judged by it.
+            Assert.Equal("complete", Assert.Single(window).State);
+
+            var capped = await new ReleaseReader(db, TimeProvider.System, maxChanges: 1).ListAsync(tenant, null, null, first.AddHours(-1), now, Ct);
+            Assert.Equal("1.0", Assert.Single(capped).ToVersion);
+        }
+
+        [Fact]
         public async Task Upgrade_from_2_0_rows_without_env_ignored()
         {
             LocalStack.RequireAvailable();
