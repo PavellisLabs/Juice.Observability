@@ -120,7 +120,7 @@ services:
       OTEL_EXPORTER_OTLP_CERTIFICATE: /etc/otelcol/tls/ca.crt
       OTEL_TRACES_EXPORTER: otlp
       OTEL_METRICS_EXPORTER: otlp
-      OTEL_LOGS_EXPORTER: none
+      OTEL_LOGS_EXPORTER: otlp
       OTEL_METRIC_EXPORT_INTERVAL: "10000"
       SAMPLE_OTLP_TOKEN_FILE: /run/otlp-token
     volumes:
