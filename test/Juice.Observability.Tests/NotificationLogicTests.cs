@@ -14,10 +14,10 @@ namespace Juice.Observability.Tests
         private static readonly AlertContext Orders = new("errors", "service:shop/orders@production", AlertSeverity.Warning);
 
         private static Silence Silence(string[]? rules = null, string? service = null, string? environment = null, string? host = null, AlertSeverity? maximum = null, bool all = false,
-            bool weekly = false, TimeSpan? length = null, DateTimeOffset? cancelled = null) => new()
+            bool weekly = false, TimeSpan? length = null, DateTimeOffset? cancelled = null, DateTimeOffset? starts = null) => new()
             {
                 Comment = "x", CreatedBy = "x", RuleKeys = rules ?? [], Service = service, Environment = environment, Host = host, MaximumSeverity = maximum, AllAlerts = all,
-                StartsAt = Start, EndsAt = Start + (length ?? TimeSpan.FromHours(2)), RepeatWeekly = weekly, CancelledAt = cancelled,
+                StartsAt = starts ?? Start, EndsAt = (starts ?? Start) + (length ?? TimeSpan.FromHours(2)), RepeatWeekly = weekly, CancelledAt = cancelled,
             };
 
         [Theory]
@@ -71,9 +71,9 @@ namespace Juice.Observability.Tests
         public void Back_to_back_and_overlapping_holds_chain_to_the_last_end_and_a_gap_stops_the_chain()
         {
             var first = Silence();                                                                  // 0 h to 2 h
-            var next = Silence(); next.StartsAt = Start.AddHours(2); next.EndsAt = Start.AddHours(5);  // starts as the first ends
-            var overlap = Silence(); overlap.StartsAt = Start.AddHours(4); overlap.EndsAt = Start.AddHours(6);
-            var later = Silence(); later.StartsAt = Start.AddHours(7); later.EndsAt = Start.AddHours(9);  // after a gap
+            var next = Silence(starts: Start.AddHours(2), length: TimeSpan.FromHours(3));            // starts as the first ends
+            var overlap = Silence(starts: Start.AddHours(4), length: TimeSpan.FromHours(2));
+            var later = Silence(starts: Start.AddHours(7), length: TimeSpan.FromHours(2));           // after a gap
             Assert.Equal(Start.AddHours(6), SilenceMatcher.HeldUntil([first, next, overlap, later], Start.AddMinutes(30)));
             Assert.Null(SilenceMatcher.HeldUntil([later], Start.AddMinutes(30)));
             var always = Silence(weekly: true, length: TimeSpan.FromDays(7));
