@@ -87,6 +87,12 @@ function kindOf(m: MetricInfo | undefined): string {
   return '';
 }
 
+/** A threshold source whose provider supplies the numbers: anything but none or "fixed" (which reads the rule's own). */
+function givesNumbers(source: unknown): boolean {
+  const p = (source as { provider?: string } | null | undefined)?.provider;
+  return !!p && p !== 'fixed';
+}
+
 function formFrom(rule: Rule | null): RuleForm {
   if (!rule) return { ...NEW_RULE, filters: [] };
   const d = rule.definition;
@@ -99,7 +105,8 @@ function formFrom(rule: Rule | null): RuleForm {
   });
   return {
     key: rule.key, name: rule.name, template: rule.template, severity: rule.severity, service: String(d['service'] ?? ''), environment: String(d['environment'] ?? ''), host: String(d['host'] ?? ''),
-    threshold: d['threshold'] as number, recoveryThreshold: (d['recoveryThreshold'] as number | null) ?? null, minimumSamples: d['minimumSamples'] as number, scheduleSeconds: seconds(d['schedule']), windowSeconds: seconds(d['window']),
+    // A rule whose numbers come from a provider loads with empty ones: switching it to fixed starts there, and they are required then.
+    threshold: givesNumbers(source) ? null : d['threshold'] as number, recoveryThreshold: givesNumbers(source) ? null : (d['recoveryThreshold'] as number | null) ?? null, minimumSamples: d['minimumSamples'] as number, scheduleSeconds: seconds(d['schedule']), windowSeconds: seconds(d['window']),
     forSeconds: seconds(d['forDuration']), recoverySeconds: seconds(d['recoveryDuration']), cooldownSeconds: seconds(d['cooldown']), enabled: rule.enabled,
     metricName: String(m['name'] ?? ''), metricKind: String(m['kind'] ?? ''), aggregation: String(m['aggregation'] ?? ''), subject: String(m['subject'] ?? 'Service'), comparison: String(m['comparison'] ?? 'Above'), filters,
     baseline: !!b, deviations: (b?.['deviations'] as number) ?? 3, seasonality: String(b?.['seasonality'] ?? 'none'), floor: (b?.['floor'] as number | undefined) ?? null,
@@ -462,7 +469,7 @@ export class RuleEditor {
     const out: Record<string, string[]> = {};
     if (!forPreview && !this.rule() && !f.key?.trim()) out['key'] = ['Key: enter a key.'];
     if (!forPreview && !f.name?.trim()) out['name'] = ['Name: enter a name.'];
-    if (!this.isBaseline() && (f.threshold === null || f.threshold === undefined || !Number.isFinite(Number(f.threshold)))) out['threshold'] = ['Threshold: enter a number.'];
+    if (!givesNumbers(this.body()['thresholdSource']) && (f.threshold === null || f.threshold === undefined || !Number.isFinite(Number(f.threshold)))) out['threshold'] = ['Threshold: enter a number.'];
     if (this.isBaseline()) {
       const whole = (v: number | null, lo: number, hi: number) => v !== null && Number.isInteger(Number(v)) && Number(v) >= lo && Number(v) <= hi;
       if (f.deviations === null || !(Number(f.deviations) >= 1 && Number(f.deviations) <= 10)) out['deviations'] = ['Deviations: from 1 to 10.'];
@@ -515,10 +522,11 @@ export class RuleEditor {
     if (this.isBaseline()) {
       // A baseline rule compares 5-minute values; its settings carry no floor when it is left to the template's default.
       body['window'] = span(300);
-      body['threshold'] = f.threshold ?? 0;   // the band decides; the API still reads a number, and a new rule's field is hidden
       body['thresholdSource'] = { provider: 'baseline', settings: { deviations: f.deviations, seasonality: f.seasonality, history: f.history, minimumHistory: f.minimumHistory,
         ...(f.floor === null ? {} : { floor: f.floor }) } };
     }
+    // When a provider gives the numbers, the rule carries none.
+    if (givesNumbers(body['thresholdSource'])) { delete body['threshold']; delete body['recoveryThreshold']; }
     if (f.template === 'MetricThreshold') {
       body['metric'] = {
         name: f.metricName.trim(), kind: this.kind(), aggregation: f.aggregation, filters: f.filters.map(r => ({ key: r.key.trim(), op: r.op, values: valuesOf(r) })),
