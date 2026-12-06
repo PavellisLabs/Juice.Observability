@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, inject, signal } from '@angular/core';
 import { JuiceButton, JuiceProgress, JuiceTable } from '@juice-js/ui';
 import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -47,7 +47,7 @@ export function integrationHealthText(i: IntegrationInstanceDto): string {
       <span class="jc-spacer"></span>
       @if (plugins().length && !creating()) {
         <button juiceButton variant="primary" data-testid="integration-new" [disabled]="!admin()" [attr.aria-describedby]="admin() ? null : 'integration-new-role'"
-                (click)="creating.set(true)">New instance</button>
+                (click)="startCreating()">New instance</button>
         <jc-needs-role role="admin" [id]="'integration-new-role'" />
       }
     </jc-context-bar>
@@ -67,7 +67,7 @@ export function integrationHealthText(i: IntegrationInstanceDto): string {
         </label>
       }
       @for (p of [plugin]; track p.key) {
-        <jc-integration-form [plugin]="p" (saved)="created($event)" (cancelled)="creating.set(false)" (reload)="creating.set(false)" />
+        <jc-integration-form [plugin]="p" (saved)="created($event)" (cancelled)="stopCreating()" (reload)="creating.set(false)" />
       }
     }
 
@@ -103,6 +103,21 @@ export class IntegrationsPage {
   private readonly canAdmin = inject(OBSERVABILITY_CAN_ADMIN);
   protected readonly admin = () => this.canAdmin();
   protected readonly creating = signal(false);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  private readonly injector = inject(Injector);
+  /** Opens the form with focus on its first field, so a keyboard user doesn't start again from the top. */
+  protected startCreating() {
+    this.creating.set(true);
+    this.focusOn('jc-integration-form :is(input, select, textarea, [role="combobox"]):not([disabled])');
+  }
+  /** Closes the form and hands focus back to the button that opened it. */
+  protected stopCreating() {
+    this.creating.set(false);
+    this.focusOn('[data-testid="integration-new"]');
+  }
+  private focusOn(selector: string) {
+    afterNextRender(() => this.host.querySelector<HTMLElement>(selector)?.focus(), { injector: this.injector });
+  }
   protected readonly pluginKey = signal('');
   protected readonly stateClass = integrationStateClass;
   protected readonly healthText = integrationHealthText;
