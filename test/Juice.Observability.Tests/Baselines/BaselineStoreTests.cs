@@ -155,7 +155,8 @@ namespace Juice.Observability.Tests.Baselines
             using var client = factory.CreateClient();
             var (_, _, admin, _) = await Caller.AllAsync(client, database);
             // The whole definition in the API's camelCase, with the source named either way (an explicit null switches to fixed).
-            var sent = JsonSerializer.SerializeToElement(after, JsonSerializerOptions.Web);
+            var sent = JsonSerializer.SerializeToNode(after, JsonSerializerOptions.Web)!.AsObject();
+            if (after.ThresholdSource is null) sent["thresholdSource"] = null;   // explicitly: the serializer leaves a null source out
 
             await Caller.JsonAsync(await admin.PutAsync($"/api/v1/tenants/{tenant}/rules/{rule.Key}", sent));
 
