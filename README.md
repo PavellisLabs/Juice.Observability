@@ -26,6 +26,19 @@ Console http://localhost:18180  login demo / demo  (DEMO ONLY)
 Open it and sign in. The demo service `sample-orders` is listed in Services about two minutes after the start (discovery runs every 30 s with a 60 s lag).
 Stop with Ctrl+C, then `docker compose down -v`, which also removes all data.
 
+**No app at hand?** The OpenTelemetry project's `telemetrygen` sends a made-up service's traces and logs for 10 minutes:
+
+```bash
+for signal in traces logs; do
+  docker run --rm -d ghcr.io/open-telemetry/opentelemetry-collector-contrib/telemetrygen:v0.141.0 $signal \
+    --otlp-http --otlp-insecure --otlp-endpoint host.docker.internal:18318 \
+    --otlp-header 'Authorization="Bearer demo-only-otlp-token"' --otlp-attributes 'deployment.environment.name="local"' \
+    --service try-pavellis --child-spans 2 --rate 1 --duration 10m
+done
+```
+
+That's for Docker Desktop. On Linux, add `--network host` and use `localhost:18318`. `try-pavellis` is listed in Services under `local` about two minutes later.
+
 This stack is for trying the product only: its credentials are fixed and public, OTLP is plaintext and Keycloak runs in dev mode. Every port is bound to
 127.0.0.1. Never deploy it; for a real site see the [deployment guide](docs/deployment.md).
 
