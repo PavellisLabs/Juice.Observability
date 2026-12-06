@@ -45,7 +45,8 @@ namespace Juice.Observability.Rules
         {
             await using var scope = Scopes.CreateAsyncScope();
             var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
-            var tenantId = PlatformOptions.TenantId(platform.Value.TenantKey);
+            // By key, as the rules' own tenant: a deployment renamed to its Id keeps its old tenant row (Hosting's rename).
+            var tenantId = await db.Tenants.AsNoTracking().Where(t => t.Key == platform.Value.TenantKey).Select(t => t.Id).SingleAsync(ct);
             var zone = TimeZoneInfo.FindSystemTimeZoneById(platform.Value.TimeZone);
             var now = clock.GetUtcNow();
             var stored = await db.Rules.AsNoTracking().Where(r => r.TenantId == tenantId).Select(r => new { r.Id, r.Enabled, r.Definition }).ToListAsync(ct);

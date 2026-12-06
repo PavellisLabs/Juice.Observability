@@ -371,6 +371,26 @@ namespace Juice.Observability.Tests.Baselines
         }
 
         [Fact]
+        public async Task A_deployment_renamed_to_its_id_keeps_its_old_tenant_row_and_still_learns_Async()
+        {
+            LocalStack.RequireAvailable();
+            await using var database = await LocalStack.CreateDatabaseAsync();
+            var renamed = Guid.NewGuid();
+            await using (var db = database.Context())
+            {
+                await db.Tenants.Where(t => t.Key == LocalStack.TenantKey).ExecuteDeleteAsync(Ct);
+                db.Tenants.Add(new PlatformTenant { Id = renamed, Key = LocalStack.TenantKey, DisplayName = "Renamed" });
+                await db.SaveChangesAsync(Ct);
+            }
+            var (tenant, rule) = await AddRuleAsync(database, Baseline());
+            Assert.Equal(renamed, tenant);
+            Assert.NotEqual(PlatformOptions.TenantId(LocalStack.TenantKey), tenant);
+
+            await Worker(database, new Clock(Start)).PassAsync(Ct);
+            Assert.Equal(tenant, (await CursorAsync(database, rule.Id))!.TenantId);
+        }
+
+        [Fact]
         public async Task ClickHouse_down_keeps_cursor_Async()
         {
             LocalStack.RequireAvailable();
