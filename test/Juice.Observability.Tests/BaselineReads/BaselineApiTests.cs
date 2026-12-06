@@ -204,7 +204,7 @@ namespace Juice.Observability.Tests.BaselineReadsTests
             var a = rules["a-noisy"];
             Assert.Equal((2, 1, 3, 7, 10, 0.3), (a.GetProperty("subjects").GetInt32(), a.GetProperty("ready").GetInt32(), a.GetProperty("learnedDays").GetInt32(),
                 a.GetProperty("minimumDays").GetInt32(), a.GetProperty("firedLast7Days").GetInt32(), a.GetProperty("falsePositiveShare").GetDouble()));
-            Assert.Equal(JsonValueKind.String, a.GetProperty("computedAt").ValueKind);
+            Assert.Equal((JsonValueKind.String, false, false), (a.GetProperty("computedAt").ValueKind, a.GetProperty("stale").GetBoolean(), rules["b-quiet"].GetProperty("stale").GetBoolean()));
             var b = rules["b-quiet"];
             Assert.Equal((0, 4, JsonValueKind.Null, JsonValueKind.Null), (b.GetProperty("subjects").GetInt32(), b.GetProperty("firedLast7Days").GetInt32(),
                 b.GetProperty("falsePositiveShare").ValueKind, b.GetProperty("computedAt").ValueKind));
