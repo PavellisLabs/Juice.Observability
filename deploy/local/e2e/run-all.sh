@@ -347,6 +347,8 @@ if [[ "${SKIP_DOTNET:-}" != 1 ]]; then
   dotnet build -c Release -warnaserror >"$logs/dotnet-build.log" 2>&1 || { tail -20 "$logs/dotnet-build.log"; say "dotnet build FAILED"; fails=$((fails+1)); }
   exe="$repo/build/bin/Juice.Observability.Tests/Release/net10.0/Juice.Observability.Tests.exe"
   if [[ "${E2E_DOTNET_FULL:-}" == 1 ]]; then filter=(); else filter=(-method "*.HostCollector_*" -method "*.SampleService_*" -method "*.Prometheus_*" -method "*.Scraped_label_*"); fi
+  # The image tests (GateTests, the release image's time zones) check the image this stack runs: the one given, or the one compose built.
+  export JUICE_GATE_IMAGE="${API_IMAGE:-$project-platform-api}" JUICE_RELEASE_IMAGE="${API_IMAGE:-$project-platform-api}"
   mkdir -p "$results"
   "$exe" "${filter[@]}" -trx "$(native "$results")/dotnet-test.trx" >"$logs/dotnet-test.log" 2>&1
   code=$?
