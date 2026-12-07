@@ -5,7 +5,7 @@ import { EMPTY, of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { ApiService, OBSERVABILITY_OPTIONS } from '@juice-js/observability';
 import { Span } from '../../projects/juice-js/observability/src/lib/core/models';
-import { requestPath } from '../../projects/juice-js/observability/src/lib/shared/telemetry';
+import { httpStatusClass, redirectTarget, requestPath, spanStatusCode } from '../../projects/juice-js/observability/src/lib/shared/telemetry';
 import { TracePage, deepestFailed, spanTarget } from '../../projects/juice-js/observability/src/lib/pages/trace.page';
 
 const span = (spanId: string, parentSpanId: string | null, over: Partial<Span> = {}): Span => ({
@@ -15,6 +15,23 @@ const span = (spanId: string, parentSpanId: string | null, over: Partial<Span> =
 const at = (ms: number) => new Date(Date.parse('2026-11-30T10:00:00.000Z') + ms).toISOString();
 const bad = (id: string, parent: string | null, ms = 0) => span(id, parent, { status: 'Error', startedAt: at(ms) });
 const client = (attributes: Record<string, string>, over: Partial<Span> = {}) => span('c', 'r', { kind: 'Client', name: 'POST', attributes, ...over });
+
+describe('#263: the HTTP status at a glance', () => {
+  it('colours a code by its class', () => {
+    expect(['200', 302, '404', 503, '101'].map(c => httpStatusClass(c))).toEqual(['jc-health-healthy', '', 'jc-health-degraded', 'jc-health-unhealthy', '']);
+  });
+  it("shows a server or client span's HTTP code, else its gRPC one, and nothing for other spans", () => {
+    expect(spanStatusCode(span('s', null, { attributes: { 'http.response.status_code': '401' } }))).toEqual({ text: '401', cls: 'jc-health-degraded' });
+    expect(spanStatusCode(client({ 'rpc.grpc.status_code': '0' }))).toEqual({ text: 'gRPC 0', cls: 'jc-health-healthy' });
+    expect(spanStatusCode(span('i', null, { kind: 'Internal', attributes: { 'http.response.status_code': '200' } }))).toBeNull();
+    expect(spanStatusCode(span('s', null))).toBeNull();
+  });
+  it("shows a redirect's Location, as the Collector stores it (a string array) or as a string, and nothing without one", () => {
+    expect(redirectTarget(span('s', null, { attributes: { 'http.response.header.location': '["/Authorization/AccessDenied"]' } }))).toBe('/Authorization/AccessDenied');
+    expect(redirectTarget(span('s', null, { attributes: { 'http.response.header.location': 'https://id.example/login' } }))).toBe('https://id.example/login');
+    expect(redirectTarget(span('s', null))).toBeNull();
+  });
+});
 
 describe('deepestFailed', () => {
   it('takes the deepest failed span of a chain, not the first or the last', () => {

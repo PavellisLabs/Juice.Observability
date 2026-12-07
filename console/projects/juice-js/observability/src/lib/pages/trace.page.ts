@@ -11,7 +11,7 @@ import { Span } from '../core/models';
 import { DurationPipe, TimeText, formatDuration, plainTraceId, preciseTime, PluralPipe } from '../shared/format';
 import { LoadError } from '../shared/load-error';
 import { ContextBar, KeyValueTable } from '../shared/ui';
-import { InstanceMetric, LogTable, TargetMax, loadErrorText, logSeverityClass, logSeverityName, requestPath } from '../shared/telemetry';
+import { InstanceMetric, LogTable, TargetMax, loadErrorText, logSeverityClass, logSeverityName, redirectTarget, requestPath, spanStatusCode } from '../shared/telemetry';
 import { LogBody } from '../shared/log-body';
 
 interface Row { span: Span; depth: number; children: number; offset: number; selfError: boolean; slowest: boolean; }
@@ -90,6 +90,7 @@ export function deepestFailed(spans: Span[]): Span | null {
         <span><strong>{{ root()?.service }}</strong> · {{ root()?.name }}</span>
         <span><jc-time [at]="startIso()" precision="second" /></span>
         <span>{{ total() | duration }}</span>
+        @if (rootStatus(); as st) { <span class="jc-badge" [class]="st.cls" data-testid="trace-status">{{ st.text }}</span> }
         <span>{{ t.spans.length }} {{ t.spans.length | jcPlural: 'span' }} · {{ services().length }} {{ services().length | jcPlural: 'service' }}</span>
         @if (errors() > 0) {
           <button type="button" class="jc-badge jc-health-unhealthy" data-testid="trace-failed" [attr.aria-label]="errors() + ' failed: go to the deepest failure'" (click)="jumpToFailure()">{{ errors() }} failed</button>
@@ -174,6 +175,8 @@ export function deepestFailed(spans: Span[]): Span | null {
                 <i class="jc-dot" [style.background]="color(r.span.service)"></i>
                 <span class="jc-wf-service">{{ r.span.service }}</span>&nbsp;<span>{{ r.span.name }}</span>
                 @if (target(r.span); as t) { <span class="jc-muted jc-wf-target" [title]="t">{{ t }}</span> }
+                @if (statusCode(r.span); as st) { <span class="jc-badge" [class]="st.cls">{{ st.text }}</span> }
+                @if (redirect(r.span); as to) { <span class="jc-muted jc-wf-target" [title]="to">→ {{ to }}</span> }
                 @if (failure().path.has(r.span.spanId)) { <span class="jc-sr-only">(leads to a failure)</span> }
                 @if (r.selfError) { <juice-icon class="jc-wf-icon jc-bad" title="Failed" name="error" /> }
                 @if (r.slowest) { <juice-icon class="jc-wf-icon" title="Among the slowest spans" name="schedule" /> }
@@ -284,6 +287,9 @@ export class TracePage {
   /** What the page is called: the root span as "service · operation"; the trace's id (shown beside it) until the spans are known. */
   protected readonly title = computed(() => { const r = this.root(); return r ? `${r.service} · ${r.name} ${spanTarget(r) ?? ''}`.trim() : this.id(); });
   protected readonly root = computed(() => this.spans().find(s => !s.parentSpanId) ?? this.spans()[0]);
+  protected readonly rootStatus = computed(() => { const r = this.root(); return r ? spanStatusCode(r) : null; });
+  protected readonly statusCode = spanStatusCode;
+  protected readonly redirect = redirectTarget;
   protected readonly services = computed(() => [...new Set(this.spans().map(s => s.service))]);
   protected readonly errors = computed(() => this.spans().filter(s => s.status === 'Error').length);
   /** The failed spans and, above them, the ancestors that lead to one: the path the waterfall marks and "error paths only" keeps. */

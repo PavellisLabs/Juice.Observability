@@ -39,6 +39,12 @@ await step('service-payments', async () => { await page.click('text=demo-shop/pa
 await step('operations', async () => { await page.click('role=tab[name="Operations"]'); await page.waitForSelector('text=POST /charge'); });
 await step('error-traces', async () => { await page.click('text=error traces >> nth=0'); await page.waitForSelector('text=Root operation'); });
 await step('trace-waterfall', async () => { await page.click('table.jc-table tbody tr td a >> nth=0'); await page.waitForSelector('.jc-waterfall .jc-wf-row'); });
+await step('trace-http-status', async () => {
+  // #263: the error trace's root answered 502, in the header and as the root row's chip.
+  const status = (await page.getByTestId('trace-status').textContent())?.trim();
+  if (status !== '502') throw new Error(`the trace header shows HTTP status ${status}, not 502`);
+  await page.locator('.jc-wf-row >> nth=0').locator('.jc-badge', { hasText: '502' }).waitFor();
+});
 await step('trace-cause', async () => {
   // The trace opens on its deepest failure: a failed row with no failed row below it, the rows above it marked, and the badge selects the same one.
   await page.waitForURL(/span=/);

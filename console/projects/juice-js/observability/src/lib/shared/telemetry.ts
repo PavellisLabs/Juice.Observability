@@ -12,7 +12,7 @@ import { cursorList } from './paging';
 import { LoadError } from './load-error';
 import { LogBody } from './log-body';
 import { Chart, ChartMarker, markerGlyph, withGaps } from './ui';
-import { BaselineBand, TraceSummary } from '../core/models';
+import { BaselineBand, Span, TraceSummary } from '../core/models';
 import { map } from 'rxjs';
 
 /** Shows a request's failure as a short line instead of a broken page. */
@@ -43,6 +43,29 @@ export const TargetMax = 200;
 export function requestPath(name: string, path: string | null | undefined): string | null {
   if (!path || !/\{.*\}/.test(name)) return null;
   return path.length > TargetMax ? path.slice(0, TargetMax) + '…' : path;
+}
+
+/** An HTTP status's badge class (#263): 2xx healthy, 3xx plain, 4xx degraded, 5xx unhealthy. */
+export function httpStatusClass(code: string | number): string {
+  return ({ '2': 'jc-health-healthy', '4': 'jc-health-degraded', '5': 'jc-health-unhealthy' } as Record<string, string>)[String(code)[0]] ?? '';
+}
+
+/** A server or client span's HTTP status, or its gRPC one, as a short chip (#263); null for any other span. */
+export function spanStatusCode(span: Span): { text: string; cls: string } | null {
+  if (span.kind !== 'Server' && span.kind !== 'Client') return null;
+  const http = span.attributes['http.response.status_code'];
+  if (http) return { text: http, cls: httpStatusClass(http) };
+  const grpc = span.attributes['rpc.grpc.status_code'];
+  return grpc ? { text: `gRPC ${grpc}`, cls: grpc === '0' ? 'jc-health-healthy' : 'jc-health-degraded' } : null;
+}
+
+/** Where a redirect sent the client, when the span recorded its Location header (a string array, as the Collector stores it, or a string). */
+export function redirectTarget(span: Span): string | null {
+  let location = span.attributes['http.response.header.location'] ?? '';
+  if (location.startsWith('[')) {
+    try { location = String((JSON.parse(location) as unknown[])[0] ?? ''); } catch { /* shown as recorded */ }
+  }
+  return !location ? null : location.length > TargetMax ? location.slice(0, TargetMax) + '…' : location;
 }
 
 function bareStatusText(status: number | undefined): string {
@@ -91,7 +114,7 @@ export class Loading {
       @if (rows().length === 0) { <p class="jc-muted">No traces match in this window.</p> }
       @else {
         <table juiceTable class="jc-table">
-          <thead><tr><th>Start</th><th>Root operation</th><th>Duration</th><th juiceNum>Spans</th><th>Status</th><th>Instance</th></tr></thead>
+          <thead><tr><th>Start</th><th>Root operation</th><th>Duration</th><th juiceNum>Spans</th><th>HTTP</th><th>Status</th><th>Instance</th></tr></thead>
           <tbody>
             @for (t of rows(); track t.traceId) {
               <tr>
@@ -101,6 +124,7 @@ export class Loading {
                   @if (t.services.length > 1) { <div class="jc-muted jc-small">{{ t.services.join(' → ') }}</div> }</td>
                 <td class="jc-nowrap"><span class="jc-bar" [style.width.px]="barWidth(t.durationMs)"></span>{{ t.durationMs | duration }}</td>
                 <td juiceNum>{{ t.spanCount }}</td>
+                <td>@if (t.rootStatusCode; as code) { <span class="jc-badge" [class]="statusClass(code)">{{ code }}</span> }</td>
                 <td>@if (t.errorCount > 0) { <span class="jc-badge jc-health-unhealthy">{{ t.errorCount }} {{ t.errorCount | jcPlural: 'error' }}</span> }
                     @else { <span class="jc-badge jc-health-healthy">ok</span> }</td>
                 <td class="jc-muted jc-small">{{ t.rootInstance ?? t.rootHost ?? '—' }}</td>
@@ -132,6 +156,7 @@ export class TraceTable {
     q => this.api.traces(q));
   protected readonly rows = this.traces.items;
   protected readonly path = (t: TraceSummary) => requestPath(t.rootOperation, t.rootPath);
+  protected readonly statusClass = httpStatusClass;
   protected readonly longest = computed(() => Math.max(1, ...this.rows().map(t => t.durationMs)));
   /** Pixels, not a percentage: an auto-sized cell ignores a percentage width, so a full bar pushed the time into the next column. */
   protected barWidth(ms: number) { return Math.max(2, 80 * ms / this.longest()); }
