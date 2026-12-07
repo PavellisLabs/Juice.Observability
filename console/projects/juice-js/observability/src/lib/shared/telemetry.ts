@@ -12,7 +12,7 @@ import { cursorList } from './paging';
 import { LoadError } from './load-error';
 import { LogBody } from './log-body';
 import { Chart, ChartMarker, markerGlyph, withGaps } from './ui';
-import { BaselineBand } from '../core/models';
+import { BaselineBand, TraceSummary } from '../core/models';
 import { map } from 'rxjs';
 
 /** Shows a request's failure as a short line instead of a broken page. */
@@ -34,6 +34,15 @@ export function loadErrorText(error: unknown): string {
   if (!e) return '';
   if (e.status === 0) return 'The Juice API cannot be reached.';
   return e.error?.title || bareStatusText(e.status);
+}
+
+/** A path or address is cut here when shown as a span's target. */
+export const TargetMax = 200;
+
+/** The request path of a span named after a route template (`GET {controller}/{action}`), which doesn't say which page it was. */
+export function requestPath(name: string, path: string | null | undefined): string | null {
+  if (!path || !/\{.*\}/.test(name)) return null;
+  return path.length > TargetMax ? path.slice(0, TargetMax) + '…' : path;
 }
 
 function bareStatusText(status: number | undefined): string {
@@ -88,6 +97,7 @@ export class Loading {
               <tr>
                 <td class="jc-nowrap"><jc-time [at]="t.startedAt" precision="millisecond" /></td>
                 <td><a [routerLink]="['traces', t.traceId] | jcLink" [queryParams]="ctx.keep()">{{ t.rootService }} · {{ t.rootOperation }}</a>
+                  @if (path(t); as p) { <div class="jc-muted jc-small">{{ p }}</div> }
                   @if (t.services.length > 1) { <div class="jc-muted jc-small">{{ t.services.join(' → ') }}</div> }</td>
                 <td class="jc-nowrap"><span class="jc-bar" [style.width.px]="barWidth(t.durationMs)"></span>{{ t.durationMs | duration }}</td>
                 <td juiceNum>{{ t.spanCount }}</td>
@@ -121,6 +131,7 @@ export class TraceTable {
     p => ({ environment: p.env, ...this.ctx.window(MAX_SEARCH_MS), limit: p.limit, ...p.query }),
     q => this.api.traces(q));
   protected readonly rows = this.traces.items;
+  protected readonly path = (t: TraceSummary) => requestPath(t.rootOperation, t.rootPath);
   protected readonly longest = computed(() => Math.max(1, ...this.rows().map(t => t.durationMs)));
   /** Pixels, not a percentage: an auto-sized cell ignores a percentage width, so a full bar pushed the time into the next column. */
   protected barWidth(ms: number) { return Math.max(2, 80 * ms / this.longest()); }
