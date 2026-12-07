@@ -90,8 +90,8 @@ async function openSilences(role: 'viewer' | 'operator', api: Handlers = {}, inp
 const later = (error: () => unknown) => timer(5).pipe(switchMap(() => throwError(error)));
 const pause = (ms = 30) => new Promise(r => setTimeout(r, ms));
 
-const why = async (f: Fx, text = 'because') => {
-  const input = q(f, 'silence-comment') as HTMLInputElement;
+const why = async (f: Fx, text = 'because', testid = 'silence-comment') => {
+  const input = q(f, testid) as HTMLInputElement;
   input.value = text;
   input.dispatchEvent(new Event('input'));
   await flush(f);
@@ -162,6 +162,7 @@ describe('viewer controls (UX1 B)', () => {
 
   it('Incident: an operator has them all enabled', async () => {
     const { fixture } = await openIncident('operator', {}, incidentDetail({}, [{ id: 'a9', rule: 'r', subjectKey: 'service:x', severity: 'Warning', state: 'Firing' }]));
+    await why(fixture, 'fixed', 'incident-text');   // Resolved also waits for a reason (#274)
     for (const id of ['incident-assign', 'incident-assign-me', 'incident-note', 'incident-move-Mitigated', 'incident-move-Resolved', 'incident-remove-a9'])
       expect(btn(fixture, id).disabled, id).toBe(false);
     expect(fixture.nativeElement.querySelector('[data-testid="needs-role"]')).toBeNull();
@@ -337,6 +338,7 @@ describe('confirm destructive actions (UX1 B)', () => {
     await flush(fixture);
     expect(calls['addIncidentNote']).toBeDefined();
 
+    await why(fixture, 'fixed', 'incident-text');
     btn(fixture, 'incident-move-Resolved').click();
     await flush(fixture);
     expect(calls['moveIncident'].length).toBe(1);
@@ -344,7 +346,22 @@ describe('confirm destructive actions (UX1 B)', () => {
     btn(fixture, 'incident-move-Resolved-confirm').click();
     await flush(fixture);
     expect(calls['moveIncident'].length).toBe(2);
-    expect(calls['moveIncident'][1]).toEqual(['i1', 'Resolved', '']);
+    expect(calls['moveIncident'][1]).toEqual(['i1', 'Resolved', 'fixed']);
+  });
+
+  it('Resolved waits for a comment, and says so: the API refuses resolving without one (#274)', async () => {
+    const { fixture, calls } = await openIncident('operator', { moveIncident: () => of(incident()) });
+    const resolve = btn(fixture, 'incident-move-Resolved');
+    expect(resolve.disabled).toBe(true);
+    expect(q(fixture, 'incident-needs-why')?.textContent).toContain('Resolving needs a comment');
+    expect(resolve.getAttribute('aria-describedby')).toBe('incident-needs-why');
+    resolve.click();
+    await flush(fixture);
+    expect(q(fixture, 'incident-move-Resolved-confirm')).toBeNull();
+    await why(fixture, 'fixed', 'incident-text');
+    expect(resolve.disabled).toBe(false);
+    expect(q(fixture, 'incident-needs-why')).toBeNull();
+    expect(calls['moveIncident']).toBeUndefined();
   });
 
   it('Remove alert confirms per row, sends one request, and closes with the error and a reload after a 409', async () => {
@@ -413,6 +430,7 @@ describe('focus moves into inline confirms and back (#166)', () => {
   it('opening a confirm focuses Keep, the safe answer; Keep hands focus back to the button that asked', async () => {
     const { fixture } = await openIncident('operator', { moveIncident: () => of(incident()) });
     document.body.appendChild(fixture.nativeElement);
+    await why(fixture, 'fixed', 'incident-text');
     btn(fixture, 'incident-move-Resolved').click();
     await flush(fixture);
     expect(document.activeElement?.getAttribute('data-testid')).toBe('incident-move-Resolved-keep');

@@ -343,9 +343,11 @@ export class RuleEditor {
   constructor() {
     this.refresh();
     // The form opens with focus inside it, so Esc reaches it; closing hands focus back to what opened it (the page does that).
+    // Read-only goes by ro(): ngModel disables the fields a tick after this render, so they still look enabled here.
     afterNextRender(() => {
       const root = this.host.nativeElement as HTMLElement;
-      (root.querySelector<HTMLElement>('input[name="key"]:not([disabled]), input[name="name"]:not([disabled])') ?? root.querySelector<HTMLElement>('[data-testid="rule-cancel"]'))?.focus();
+      const field = this.ro() ? null : root.querySelector<HTMLElement>('input[name="key"]:not([disabled]), input[name="name"]:not([disabled])');
+      (field ?? root.querySelector<HTMLElement>('[data-testid="rule-cancel"]'))?.focus();
     }, { injector: this.injector });
     this.api.metrics({ from: new Date(Date.now() - 86_400_000).toISOString(), to: new Date().toISOString() }).pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({ next: page => { this.catalog.set(page.items ?? []); this.catalogArrived(); }, error: () => this.catalog.set([]) });
