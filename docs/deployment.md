@@ -530,7 +530,7 @@ The service registers `AddOtlpExporter()` on tracing, metrics and logging. On lo
 comes first. `deploy/local/scripts/run-sample.sh` shows a complete host. Services, instances, hosts and dependencies
 appear without registration within about a minute.
 
-The Console shows log, span and span-event attributes and exception stack traces to the tenant's readers. Values are not scrubbed: the Collector redacts by attribute key only (whitebook W-49, accepted; value-pattern redaction is a follow-up).
+The Console shows log, span and span-event attributes and exception stack traces to the tenant's readers. The Collector deletes credential-like attribute keys (whitebook W-49) and, since 2.1, masks bearer tokens (`Bearer ***`) and JWTs (`***jwt***`) in any attribute value and log body (W-67, #265). Other secrets in values, such as a password inside a message, are not scrubbed: keep them out of logs. Rows stored before the upgrade are not rewritten; purge them if an app logged tokens.
 
 ## Watching other hosts, and a service that isn't .NET
 

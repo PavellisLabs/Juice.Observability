@@ -91,6 +91,11 @@ lists what a deployment does.
 
 ## Fixed
 
+- **Bearer tokens and JWTs in telemetry values are masked.** The Collector already deleted credential-like attribute keys; a token
+  logged under an ordinary key (`auth`) or inside a log message was still stored. It now masks `Bearer <token>` and JWT shapes in
+  every attribute value and the log body (W-67, #265). Rows stored before the upgrade are not rewritten: purge them if an app
+  logged tokens (see Upgrade steps).
+
 - **A rule save from a stale read is refused under concurrency.** Two `PUT /rules/{key}` with the same `If-Match` racing each
   other could both pass the check, and the second save silently overwrote the first. The check now runs again under the rule's
   row lock, so the loser gets 412. An identical repeated save changes nothing.
@@ -119,6 +124,9 @@ lists what a deployment does.
    are renamed or removed.
 3. **The rename** changes visible text only (see [renamed](#renamed)). Nothing a deployment configures changes.
 4. **Hosts of the Console library:** follow [host steps](#host-steps). The Console image needs no step of its own.
+5. **Collector:** use this release's `collector/config.yaml`; its redaction masks token values (W-67). A site whose apps logged
+   tokens before can find and delete those rows in ClickHouse, for example
+   `ALTER TABLE otel.otel_logs DELETE WHERE match(Body, 'eyJ[A-Za-z0-9_-]+\\.eyJ') OR arrayExists(v -> match(v, '(?i)bearer\\s+\\S{8,}|eyJ[A-Za-z0-9_-]+\\.eyJ'), mapValues(LogAttributes))`.
 
 ## 2.1 adoption order
 
