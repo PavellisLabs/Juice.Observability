@@ -1,11 +1,9 @@
-# Pavellis Observability 2.1: release notes (draft)
+# Pavellis Observability 2.1: release notes
 
 2.1 moves the Console onto juice-layout 3, the Juice UI platform, adds baseline rules to the core (see Changed), and adds the shared
 contracts the analysis modules build on (evidence references, assessments, capability states and the release read). Everything in the API is additive against 2.0. Most of
 this page is about `@juice-js/observability`, the Console pages' library, and the apps that host it; [upgrade steps](#upgrade-steps)
 lists what a deployment does.
-
-**Draft** until the [2.1 gates](acceptance-2.1.md) pass. Every planned item has merged; the notes change only if a gate finds something.
 
 ## New
 

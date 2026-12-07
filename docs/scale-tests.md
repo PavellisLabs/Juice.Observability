@@ -1184,8 +1184,8 @@ Where the knee moved with the export's cap raised (the pool, above), the full mi
 
 ## Baseline rules scenario (Phase 2a)
 
-**Status: not run yet.** The `baseline` rule kind, its worker and its reads are in core 2.1 ([baselines](baselines.md)); the scripts below prepare the run. Every figure here is a
-target, not a result, until a run puts a number beside it.
+**Status: run 8 December 2026** (2.1 gate 4, `release/2.0` at `3b9854c4`; reports `build/scale/20261207T2145-1x` and `-2218-5x`). The `baseline` rule kind, its worker and its
+reads are in core 2.1 ([baselines](baselines.md)). Results are beside each target below; two targets are not measured yet ([#290](https://github.com/PavellisLabs/Juice.Observability/issues/290)).
 
 **What it adds.** 100 baseline rules on top of the stock 50, the most a tenant may enable (`Baselines:MaxRules`); the stock rules and the load are unchanged. There are 20 each of
 ErrorRate, LatencyP95 and ThroughputAbsent (a drop in traffic) over the load's 10 services (in `production`), and 40 HostCpu over its 20 hosts: every rule twice, without
@@ -1208,12 +1208,15 @@ The stack's own rules file is the stock one; the baseline rules reach it through
 after): the pass time and its lag past its interval. `SCALE_EXTRA_LAGS` can add the worker's lag to the report as a line (`[{ "label": "Baselines", "worker": "baselines", "lineSeconds": 60 }]`).
 ClickHouse's CPU and the size of the three baseline tables in PostgreSQL are recorded.
 
-**Targets (not measured).** Every existing line of the report holds at 1× and 5×, and:
+**Targets and results.** Every existing line of the report holds at 1× and 5×: **met** at 1×, **within** at 5×. And:
 
-- the rules stay on time (the rules' queue lag line);
-- the steady baseline pass takes at most 60 s at 5×;
-- the backfill probe, extrapolated to 2,000 windows, takes at most 15 min at 5×;
-- the cap holds: the 101st baseline rule is refused;
-- baseline rules fire on the failure cycle (payments errors, shipping latency) and resolve.
+- the rules stay on time (the rules' queue lag line): **met**, the oldest open-alert evaluation 59.9 s at 5× (due every 60 s);
+- the steady baseline pass takes at most 60 s at 5×: **met**, the worker at most 9.1 s past its 5-minute interval at 5× (25.2 s at 1×);
+- the backfill probe, extrapolated to 2,000 windows, takes at most 15 min at 5×: **not measured** (the probe is manual and wasn't run);
+- the cap holds: the 101st baseline rule is refused: **met**;
+- baseline rules fire on the failure cycle (payments errors, shipping latency) and resolve: **not measured**. A baseline needs 7 days of
+  history before its rule can fire, and a fresh stack has only the run's telemetry.
+
+ClickHouse CPU in the window: mean 122.6 % and max 731 % of one vCPU at 1×; mean 366.8 % and max 1,925 % at 5× (24 available). The baseline tables' size wasn't recorded.
 
 The roadmap's "20 concurrent releases" check is not in this run.
