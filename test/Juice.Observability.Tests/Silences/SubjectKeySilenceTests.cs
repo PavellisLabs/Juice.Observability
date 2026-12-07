@@ -289,7 +289,7 @@ namespace Juice.Observability.Tests.Silences
             var items = (await Caller.JsonAsync(await viewer.GetAsync($"{tenant}/alerts"))).GetProperty("items").EnumerateArray().ToList();
             var held = items.Single(i => i.GetProperty("id").GetGuid() == a).GetProperty("heldUntil");
             Assert.InRange(held.GetDateTimeOffset(), ends.AddSeconds(-1), ends.AddSeconds(1));
-            Assert.Equal(System.Text.Json.JsonValueKind.Null, items.Single(i => i.GetProperty("id").GetGuid() == b).GetProperty("heldUntil").ValueKind);
+            Assert.False(items.Single(i => i.GetProperty("id").GetGuid() == b).TryGetProperty("heldUntil", out _));   // left out when null
         }
     }
 }
