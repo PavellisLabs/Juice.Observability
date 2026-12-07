@@ -153,8 +153,10 @@ namespace Juice.Observability.Tests.EvidenceContributors
             Assert.Equal((HttpStatusCode.OK, HttpStatusCode.OK), (piped.StatusCode, encoded.StatusCode));
             Assert.Equal(await piped.Content.ReadAsStringAsync(Ct), await encoded.Content.ReadAsStringAsync(Ct));
             // (A trailing slash is not here: routing normalises it for a read. The writer refuses it as a non-canonical ref, see AssessmentProducerTests.)
-            foreach (var bad in new[] { window.Id.Replace("Z|", "+00:00|"), window.Id.Replace(":00Z", ":00.5Z") })
+            // Spellings the canonical form never has: an offset for Z, and a fraction of a second (it has whole seconds, whatever the clock reads).
+            foreach (var bad in new[] { window.Id.Replace("Z|", "+00:00|"), window.Id.Replace("Z|", ".5Z|") })
             {
+                Assert.NotEqual(window.Id, bad);
                 Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"{url}/metric-window/{bad}", Ct)).StatusCode);
             }
         }
