@@ -1,11 +1,13 @@
 // W-60 (single-tenant local console): no tenant reaches a user of a local deployment.
-//   1. alice (admin) opens every core page, a service and an alert with the stack's real data, and every Alert notifications page the menu offers.
+//   1. alice (admin) opens every core page, a service and an alert with the stack's real data, and every embedded Alert notifications page.
 //   2. On each: neither "tenant" nor the deployment's tenant Id in the visible text, a title, a label, a placeholder, or the address.
 //   node e2e/single-tenant.mjs
 // Needs the stack up (BASE, KEYCLOAK as for the other journeys).
 import { launch, signIn, steps, expect, finish, base, env } from './lib.mjs';
 
 const TENANT = (env.JUICE_PLATFORM_TENANT_ID ?? '').toLowerCase();
+// The embedded notification pages the menu lists (app-routing's NOTIFICATIONS_PAGES).
+const NOTIFICATION_PAGES = ['overview', 'deliveries', 'notifications', 'correlations', 'storms', 'integrations', 'routes', 'mutes', 'allowlist', 'types', 'settings'];
 const PAGES = ['', 'services', 'traces', 'logs', 'metrics', 'alerts', 'incidents', 'topology', 'resources', 'timeline', 'rules', 'silences', 'integrations'];
 
 const problems = [];
@@ -21,7 +23,8 @@ async function noTenant(where) {
   await page.locator('[role="main"] h1').first().waitFor({ timeout: 15000 });
   await page.locator('.jc-loading-bar').first().waitFor({ state: 'detached', timeout: 15000 });
   for (const s of await said()) {
-    const at = s.search(/tenant/i);
+    // Names in the telemetry (tenant.mjs sends service tenant-control-…, scope tenant-check) are the data, not the product's words.
+    const at = s.replace(/tenant[-.][\w.-]+/gi, m => '_'.repeat(m.length)).search(/tenant/i);
     expect(at < 0, `${where}: "tenant" in "…${s.slice(Math.max(0, at - 60), at + 40)}…"`);
     expect(!TENANT || !s.toLowerCase().includes(TENANT), `${where}: the tenant Id in "${s.slice(0, 120)}…"`);
   }
@@ -42,15 +45,9 @@ try {
       await noTenant(page.url());
     });
   }
-  await step('notification-pages', async () => {
-    await page.goto(`${base}/alerts`);
-    const links = await page.locator('a[href*="/alerts/notifications/"]').evaluateAll(as => [...new Set(as.map(a => a.getAttribute('href')))]);
-    expect(links.length > 0, 'the menu offers Alert notifications pages');
-    for (const href of links) {
-      await page.goto(new URL(href, base).href);
-      await noTenant(href);
-    }
-  });
+  for (const p of NOTIFICATION_PAGES) {
+    await step(`notifications-${p}`, async () => { await page.goto(`${base}/alerts/notifications/${p}`); await noTenant(`/alerts/notifications/${p}`); });
+  }
 } finally {
   await browser.close();
 }

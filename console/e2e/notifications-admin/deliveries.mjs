@@ -3,7 +3,7 @@
 // replays exactly what the filter shows. She reads and operates, but configures nothing: the setup pages offer her no change, and the API
 // refuses one. alice (admin) makes the webhook setup through the API; alerts come from failing telemetry.
 //   BASE=… node e2e/notifications-admin/deliveries.mjs      (see lib.mjs for the host it needs)
-import { launch, signIn, steps, expect, finish, base, tenantPage, adminPath, as, must, until, receiver, webhookSetup, webhookTeardown, fireAlert,
+import { launch, signIn, steps, expect, finish, base, notificationPage, adminPath, as, must, until, receiver, webhookSetup, webhookTeardown, fireAlert,
   rowIds, routeAlerts } from './lib.mjs';
 
 const run = Date.now().toString(36);
@@ -19,7 +19,7 @@ expect(failed, 'the first alert\'s delivery failed at the receiver');
 
 const browser = await launch();
 try {
-  const erin = await signIn(browser, 'erin', problems, refused, tenantPage(`deliveries?status=failed&integration=${keys.integration}`));
+  const erin = await signIn(browser, 'erin', problems, refused, notificationPage(`deliveries?status=failed&integration=${keys.integration}`));
   const step = steps('na-deliveries', problems)(erin);
 
   await step('found', async () => {
@@ -28,7 +28,7 @@ try {
     expect(rows.length === 1 && rows[0] === failed.id, `the failed list for the integration shows the one delivery (${rows.join(', ')})`);
     await erin.getByTestId('delivery-row').first().getByRole('link').first().click();
     await erin.getByTestId('attempt').first().waitFor({ timeout: 10000 });
-    expect(erin.url().endsWith(tenantPage(`deliveries/${failed.id}`)), `the delivery opens by its id under Alerts › Notifications (${erin.url()})`);
+    expect(erin.url().endsWith(notificationPage(`deliveries/${failed.id}`)), `the delivery opens by its id under Alerts › Notifications (${erin.url()})`);
     expect((await erin.getByTestId('attempt').first().innerText()).includes('404'), 'its attempt shows the receiver\'s 404');
   });
 
@@ -56,7 +56,7 @@ try {
     }
     const replayIds = (await until(failedOf, ds => ds.length === 2, 60)).map(d => d.id).sort();
     expect(replayIds.length === 2, `two more deliveries failed (${replayIds.length})`);
-    await erin.goto(`${base}${tenantPage('deliveries')}`);
+    await erin.goto(`${base}${notificationPage('deliveries')}`);
     await erin.getByTestId('filter-status').click();
     await erin.getByRole('option', { name: 'failed', exact: true }).click();
     await erin.getByTestId('filter-integration').fill(keys.integration);
@@ -80,7 +80,7 @@ try {
     for (const [page, row, controls] of [['routes', 'route-row', ['route-new', 'route-edit', 'route-delete']],
       [`integrations/${keys.integration}`, 'target-row', ['integration-delete', 'target-new', 'target-edit']],
       ['allowlist', 'allow-row', ['allow-new', 'allow-edit', 'allow-delete']]]) {
-      await erin.goto(`${base}${tenantPage(page)}`);
+      await erin.goto(`${base}${notificationPage(page)}`);
       await erin.getByTestId(row).first().waitFor({ timeout: 10000 });
       // A control may stay in view, disabled with the role it needs beside it: none she can use.
       const usable = async control => erin.getByTestId(control).evaluateAll(els => els.filter(e => !e.disabled && e.getAttribute('aria-disabled') !== 'true').length);

@@ -5,7 +5,7 @@
 // again in the browser (an integration that sent is disabled, not deleted). The Alerts › Notifications menu leads in, and the old Webhooks address opens Alerts.
 //   BASE=… node e2e/notifications-admin/configure.mjs      (see lib.mjs for the host it needs)
 import { createHmac } from 'node:crypto';
-import { launch, signIn, steps, expect, finish, base, pages, tenantPage, adminPath, must, until, receiver, fireAlert, hookSecret,
+import { launch, signIn, steps, expect, finish, base, pages, notificationPage, oldTenantPage, adminPath, must, until, receiver, fireAlert, hookSecret,
   hookSecretRef } from './lib.mjs';
 
 const run = Date.now().toString(36);
@@ -18,7 +18,7 @@ const browser = await launch();
 try {
   const alice = await signIn(browser, 'alice', problems, refused, '/notifications');
   const step = steps('na-configure', problems)(alice);
-  const go = async page => { await alice.goto(`${base}${tenantPage(page)}`); };
+  const go = async page => { await alice.goto(`${base}${notificationPage(page)}`); };
   const pick = async (testId, option) => {
     await alice.getByTestId(testId).click();
     await alice.getByRole('option', { name: option, exact: typeof option === 'string' }).click();
@@ -28,8 +28,9 @@ try {
     // /notifications (the old webhooks address) redirects to Alerts (the escalation page is the escalation module's); the menu's group has the offered pages.
     await alice.waitForURL(u => u.pathname.endsWith('/alerts'), { timeout: 15000 });
     expect(new URL(alice.url()).pathname.endsWith('/alerts'), 'the old webhooks address redirects to /alerts');
-    await alice.goto(`${base}${tenantPage('')}`);
-    await alice.waitForURL(u => u.pathname.startsWith(`${pages}/tenants/`), { timeout: 15000 });
+    // An old bookmark with the tenant in it opens the same page without it.
+    await alice.goto(`${base}${oldTenantPage('routes')}`);
+    await alice.waitForURL(u => u.pathname === notificationPage('routes'), { timeout: 15000 });
     // Its items, open or closed (a closed group's are in the page, hidden).
     const menu = await alice.locator('juice-expandable-menu', { hasText: 'Alert notifications' }).first().evaluate(e => e.textContent);
     // The labels the shipped menu has (src/app/modules/menu.snapshot.json, the group "Alert notifications"): "Delivery channels" is the page once called Integrations.
@@ -107,12 +108,15 @@ try {
     // The alert page links its deliveries and escalation to the admin correlation page.
     await alice.goto(`${base}/alerts/${alertId}`);
     await alice.getByTestId('alert-deliveries-link').click();
-    await alice.waitForURL(u => u.pathname.includes(`/tenants/`) && u.pathname.includes('/correlations/observability/alert'), { timeout: 15000 });
+    await alice.waitForURL(u => u.pathname.startsWith(`${pages}/correlations/observability/alert`), { timeout: 15000 });
     expect(JSON.parse(got[0].body).type === 'alert.firing', 'it is the firing alert (the 1.x body: type alert.firing)');
   });
 
   await step('mute-made-and-cancelled', async () => {
     await go('mutes');
+    // An alert's notifications for a time window are Observability's Silences (silencesUrl): Mutes says so and links there.
+    const silences = await alice.getByRole('link', { name: 'Silences', exact: true }).getAttribute('href');
+    expect(silences === '/silences', `Mutes links to Observability's Silences (${silences})`);
     await alice.getByTestId('mute-new').click();
     await alice.getByTestId('match-types').fill('observability.alert.firing');
     await alice.getByTestId('mute-reason').fill(`e2e ${run}`);
