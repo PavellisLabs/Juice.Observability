@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# Baseline history for the baseline rules scenario (#290): a baseline rule fires only after 7 days of history, and a fresh scale stack has none.
+# On a running scale stack, before seed-baselines.mjs:
+#   1. steady load (generate.mjs --steady 1, no failure cycle) for 6 minutes, at 1×;
+#   2. its last 5 minutes copied back into every 5-minute window of the last HISTORY_DAYS days (default 8): the shop's server spans, a fresh 1 %
+#      sample per window (error rate and p95 don't depend on the density; ThroughputAbsent learns the lower count, so it doesn't fire on live load),
+#      and the hosts' CPU utilization points, all of them (the load sends no system.cpu.time).
+#   scale/seed-history.sh        from deploy/local; SCALE_PROJECT and SCALE_PORT_OFFSET as for the other scripts
+set -euo pipefail
+cd "$(dirname "$0")/.."
+source scale/lib.sh
+days=${HISTORY_DAYS:-8}
+windows=$(( days * 288 ))
+# The copy runs longer than ch()'s 20 s.
+chl() { docker compose -p "$SCALE_PROJECT" "${SCALE_FILES[@]}" --profile platform exec -T clickhouse clickhouse client --user admin --password "$CLICKHOUSE_ADMIN_PASSWORD" -q "$1" </dev/null; }
+
+echo "steady load for 360 s"
+node scale/generate.mjs --multiplier 1 --duration 360 --steady 1 --endpoint "$OTLP_URL" > ../../build/scale/seed-history-generator.log 2>&1
+sleep 30   # the Collector's batches reach ClickHouse
+to=$(( $(date +%s) / 300 * 300 - 300 )); from=$(( to - 300 ))   # the last whole 5 minutes of the load, before the drain
+# Each source row goes to the windows it is sampled for (o = 1..N windows back), so every window gets its own 1 % sample.
+started=$SECONDS
+chl "INSERT INTO otel.otel_traces SELECT * REPLACE (Timestamp - toIntervalSecond(300 * o) AS Timestamp)
+     FROM otel.otel_traces ARRAY JOIN arrayFilter(o -> cityHash64(SpanId, o) % 100 = 0, range(1, $windows + 1)) AS o
+     WHERE ResourceAttributes['service.namespace'] = 'shop' AND SpanKind IN ('Server', 'Consumer') AND Timestamp >= toDateTime($from) AND Timestamp < toDateTime($to)"
+chl "INSERT INTO otel.otel_metrics_gauge SELECT * REPLACE (TimeUnix - toIntervalSecond(300 * o) AS TimeUnix)
+     FROM otel.otel_metrics_gauge ARRAY JOIN range(1, $windows + 1) AS o
+     WHERE startsWith(ResourceAttributes['host.name'], 'host-') AND MetricName = 'system.cpu.utilization' AND TimeUnix >= toDateTime($from) AND TimeUnix < toDateTime($to)"
+echo "seeded $days days ($windows windows) in $(( SECONDS - started )) s: $(ch "SELECT count() FROM otel.otel_traces WHERE ResourceAttributes['service.namespace'] = 'shop' AND Timestamp < toDateTime($from)") spans before the slice"
+
+# Then the 100 baseline rules, and the wait until each has learned its history (every cursor caught up, every rule with a learned day count of at
+# least 7). Their first pass backfills 14 days a rule (4,032 windows): start the stack with Baselines__WindowsPerPass=500000 (SCALE_OVERRIDE), or it
+# takes hours at 2,000 windows a pass. The steady pass samples one window a rule either way.
+node scale/seed-baselines.mjs "${1:-../../build/scale/baselines-config}"
+started=$SECONDS; deadline=$(( SECONDS + ${LEARN_TIMEOUT:-10800} ))
+learned() { pg "SELECT count(*) FILTER (WHERE c.sampled_to >= now() - interval '15 minutes' AND b.days >= 7) FROM rule_baseline_cursors c
+                LEFT JOIN (SELECT rule_id, max(learned_days) AS days FROM rule_baselines GROUP BY rule_id) b ON b.rule_id = c.rule_id"; }
+until [[ "$(learned)" == 100 ]]; do
+  (( SECONDS < deadline )) || { echo "after $(( SECONDS - started )) s, $(learned) of 100 baseline rules have learned their history" >&2; exit 1; }
+  sleep 30
+done
+echo "100 baseline rules learned their history in $(( SECONDS - started )) s"

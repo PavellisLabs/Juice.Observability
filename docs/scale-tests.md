@@ -1197,12 +1197,15 @@ is one window per rule per pass.
 |---|---|
 | `config.mjs --baselines --out <dir>` | Writes `<dir>/rules.json`: the stock 50 and the 100 baseline rules, and prints their count (150). Not committed |
 | `seed-baselines.mjs [<dir>]` | Creates the 100 through the rules API on a running scale stack (a rule that exists is left alone), then checks the cap: a 101st enabled baseline rule must be refused with `409` "Too many baseline rules". If it is accepted, the script disables it and fails |
+| `seed-history.sh [<dir>]` | Gives the rules history to learn ([#290](https://github.com/PavellisLabs/Juice.Observability/issues/290)). It runs 6 minutes of steady load (`generate.mjs --steady 1`, no failure cycle), then copies its last 5 minutes back into every 5-minute window of the last 8 days (`HISTORY_DAYS`). It copies the shop's server spans as a fresh 1 % sample per window, and all the hosts' CPU points. Then it runs `seed-baselines.mjs` and waits until every rule has caught up and learned at least 7 days |
+| `run.sh` | With baseline rules on the stack, two more parts. The backfill probe: 5 minutes in, every cursor goes 30 minutes back, and the pass that catches them up is timed (`baseline-probe.csv`). Then each baseline rule template's alerts fired and resolved in the window (`baseline-alerts.csv`). The report has a line for each |
 
 The stack's own rules file is the stock one; the baseline rules reach it through the API, not through the file.
 
 **How the lead runs it.** Serially, never beside another suite or run: `node scale/config.mjs --baselines --out ../../build/scale/baselines-config`, a stack start with
-`Baselines__Interval=00:05:00`, `node scale/seed-baselines.mjs`, then `scale/run.sh 1` and `scale/run.sh 5`. The backfill probe is by hand: set `rule_baseline_cursors.sampled_to`
-30 minutes back for the rules, time the catch-up, and extrapolate it to the 2,000 windows of one pass.
+`Baselines__Interval=00:05:00` and `Baselines__WindowsPerPass=500000` (the first backfill is 4,032 windows a rule; at the default 2,000 a pass it takes hours, and the
+setting doesn't change the steady pass), `scale/seed-history.sh`, then `scale/run.sh 1` and `scale/run.sh 5`. The backfill probe and fire and resolve are lines of each report.
+`ThroughputAbsent` learns the 1 % sample's request count, far below the live load's, so it doesn't fire in the run; HostCpu learns the hosts' steady CPU.
 
 **What is measured.** The report's existing lines at 1× and 5×, and, by hand, from `worker_heartbeats` for the `baselines` worker (`running_since` while a pass runs, `last_ended_at`
 after): the pass time and its lag past its interval. `SCALE_EXTRA_LAGS` can add the worker's lag to the report as a line (`[{ "label": "Baselines", "worker": "baselines", "lineSeconds": 60 }]`).

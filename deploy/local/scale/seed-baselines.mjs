@@ -8,7 +8,7 @@ import { join } from 'node:path';
 
 const dir = process.argv[2] ?? '../../build/scale/baselines-config';
 const env = Object.fromEntries(readFileSync('.env', 'utf8').split('\n').filter(l => /^\w+=/.test(l)).map(l => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1).trim()]));
-const api = 'http://localhost:5180/api/v1';
+const api = `${process.env.BASE ?? 'http://localhost:5180'}/api/v1`;   // BASE: scale/lib.sh's, with SCALE_PORT_OFFSET
 
 const rules = JSON.parse(readFileSync(join(dir, 'rules.json'), 'utf8')).Rules.Definitions.filter(r => r.ThresholdSource?.Provider === 'baseline');
 if (rules.length !== 100) throw new Error(`${rules.length} baseline rules in ${dir}/rules.json: expected 100`);
