@@ -227,6 +227,9 @@ namespace Juice.Observability.Tests
             var ca = X509CertificateLoader.LoadCertificateFromFile(Path.Combine(Directory.Value!, "secrets", "tls", "ca.crt"));
             var handler = new SocketsHttpHandler
             {
+                // Below the Collector's idle timeout (60 s, as the client's default): at the same 60 s, a pooled connection the Collector is
+                // closing could still be picked, and the POST ended prematurely (#278).
+                PooledConnectionIdleTimeout = TimeSpan.FromSeconds(30),
                 SslOptions = new SslClientAuthenticationOptions
                 {
                     // Trust only the stack's CA, as the hosts do with OTEL_EXPORTER_OTLP_CERTIFICATE.
