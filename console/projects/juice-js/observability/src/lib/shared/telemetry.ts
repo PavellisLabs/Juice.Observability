@@ -53,7 +53,8 @@ export function httpStatusClass(code: string | number): string {
 /** A server or client span's HTTP status, or its gRPC one, as a short chip (#263); null for any other span. */
 export function spanStatusCode(span: Span): { text: string; cls: string } | null {
   if (span.kind !== 'Server' && span.kind !== 'Client') return null;
-  const http = span.attributes['http.response.status_code'];
+  // The key before semantic conventions 1.23 too: older instrumentations still send it.
+  const http = span.attributes['http.response.status_code'] || span.attributes['http.status_code'];
   if (http) return { text: http, cls: httpStatusClass(http) };
   const grpc = span.attributes['rpc.grpc.status_code'];
   return grpc ? { text: `gRPC ${grpc}`, cls: grpc === '0' ? 'jc-health-healthy' : 'jc-health-degraded' } : null;

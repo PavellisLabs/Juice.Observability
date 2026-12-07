@@ -22,6 +22,7 @@ describe('#263: the HTTP status at a glance', () => {
   });
   it("shows a server or client span's HTTP code, else its gRPC one, and nothing for other spans", () => {
     expect(spanStatusCode(span('s', null, { attributes: { 'http.response.status_code': '401' } }))).toEqual({ text: '401', cls: 'jc-health-degraded' });
+    expect(spanStatusCode(client({ 'http.status_code': '503' }))).toEqual({ text: '503', cls: 'jc-health-unhealthy' }); // the key before semconv 1.23
     expect(spanStatusCode(client({ 'rpc.grpc.status_code': '0' }))).toEqual({ text: 'gRPC 0', cls: 'jc-health-healthy' });
     expect(spanStatusCode(span('i', null, { kind: 'Internal', attributes: { 'http.response.status_code': '200' } }))).toBeNull();
     expect(spanStatusCode(span('s', null))).toBeNull();

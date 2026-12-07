@@ -344,11 +344,15 @@ namespace Juice.Observability.Api.Endpoints
 
         // ─── traces ───
 
+        /// <summary>A span's HTTP status code: the current key, else the one instrumentations used before semantic conventions 1.23 (ADR-033).</summary>
+        private const string HttpStatusCode = "if(SpanAttributes['http.response.status_code'] != '', SpanAttributes['http.response.status_code'], SpanAttributes['http.status_code'])";
+
         /// <summary>
         /// Traces with at least one span meeting every filter in the window, newest first. <c>status=error</c> keeps traces
         /// with a failed span, <c>status=ok</c> traces without one; the duration bounds apply to the matching span. Traces are
         /// ordered by their latest matching span; to page back, pass <c>nextCursor</c> as <c>cursor</c> with the same window.
-        /// <c>httpStatus=4xx</c> (2xx to 5xx) keeps traces whose root span answered with an HTTP status of that class (#263).
+        /// <c>httpStatus=4xx</c> (2xx to 5xx) keeps traces whose root span answered with an HTTP status of that class, whichever span the
+        /// other filters match (#263).
         /// </summary>
         private static Task<IResult> SearchTracesAsync(HttpContext http, PlatformDbContext db, ClickHouseTelemetrySource clickHouse,
             TimeProvider clock, [AsParameters] Filter filter, string? status, string? httpStatus, double? minDurationMs, double? maxDurationMs, int? limit,
@@ -361,7 +365,14 @@ namespace Juice.Observability.Api.Endpoints
             if (minDurationMs is < 0 || maxDurationMs is < 0) return Bad("Invalid duration", "Durations are zero or more.");
             var scope = await ScopeAsync(http, db, clock, filter, take + 1, MaxSearchRange, ct);
             if (status == "error") scope.SpanConditions.Add("StatusCode = 'Error'");
-            if (httpStatus is not null) scope.SpanConditions.Add($"ParentSpanId = '' AND match(SpanAttributes['http.response.status_code'], {scope.Add("String", $"^{httpStatus[0]}[0-9][0-9]$")})");
+            if (httpStatus is not null)
+            {
+                scope.SpanConditions.Add($"""
+                    TraceId IN (SELECT TraceId FROM otel.otel_traces
+                        WHERE {Tenant} AND Timestamp >= {From} - INTERVAL 1 HOUR AND Timestamp < {To} + INTERVAL 1 HOUR
+                          AND ParentSpanId = '' AND match({HttpStatusCode}, {scope.Add("String", $"^{httpStatus[0]}[0-9][0-9]$")}))
+                    """);
+            }
             if (minDurationMs is { } min) scope.SpanConditions.Add($"Duration >= {scope.Add("UInt64", (ulong)(min * 1_000_000))}");
             if (maxDurationMs is { } max) scope.SpanConditions.Add($"Duration <= {scope.Add("UInt64", (ulong)(max * 1_000_000))}");
             var afterCondition = after is { } a
@@ -404,10 +415,10 @@ namespace Juice.Observability.Api.Endpoints
             var traces = page.Select(r => r.Trace).Where(t => status != "ok" || t.ErrorCount == 0).ToList();
             // The roots' paths and HTTP status codes are read apart from the summaries: inside the GROUP BY they'd read the whole attributes column of every span.
             var roots = traces.Count == 0 ? [] : await clickHouse.QueryAsync($"""
-                SELECT TraceId, SpanAttributes['url.path'], SpanAttributes['http.response.status_code'] FROM otel.otel_traces
+                SELECT TraceId, SpanAttributes['url.path'], {HttpStatusCode} FROM otel.otel_traces
                 WHERE {Tenant} AND Timestamp >= {From} - INTERVAL 1 HOUR AND Timestamp < {To} + INTERVAL 1 HOUR
                   AND TraceId IN {"{ids:Array(String)}"} AND ParentSpanId = ''
-                  AND (SpanAttributes['url.path'] != '' OR SpanAttributes['http.response.status_code'] != '')
+                  AND (SpanAttributes['url.path'] != '' OR {HttpStatusCode} != '')
                 """, scope.Window, r => (TraceId: r.GetString(0), Path: NonEmpty(r.GetString(1)),
                     Code: int.TryParse(r.GetString(2), out var code) && code is >= 100 and <= 599 ? code : (int?)null), ct,
                 new Dictionary<string, object> { ["ids"] = traces.Select(t => t.TraceId).ToArray() });
