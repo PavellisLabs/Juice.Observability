@@ -74,7 +74,7 @@ the [README](../README.md), the [requirements](observability-platform-requiremen
 ## Data flow
 
 1. **Ingest.** Services send OTLP to the Collector. It removes any tenant id the client supplied, stamps the trusted
-   tenant from deployment configuration, removes credential-like attributes, and writes to ClickHouse.
+   tenant from deployment configuration, removes credential-like attributes, masks bearer tokens and JWTs in values, and writes to ClickHouse.
 2. **Derive.** Three background workers in the API host read ClickHouse and write to PostgreSQL:
    - **Discovery** builds the resource model: services, instances, resources and dependencies.
    - **Health** evaluates instances, services, applications and hosts.

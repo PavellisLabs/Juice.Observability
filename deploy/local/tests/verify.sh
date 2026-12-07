@@ -60,18 +60,20 @@ resource='{"attributes":[{"key":"service.name","value":{"stringValue":"verify-'$
 scope='{"name":"verify","attributes":['$forged']}'
 now=$(date +%s)000000000
 trace_id=$(openssl rand -hex 16)
+# A token under an ordinary name (#265): an unsigned, harmless JWT shape.
+jwt='eyJhbGciOiJub25lIn0.eyJzdWIiOiJ2ZXJpZnkifQ.c2ln'
 
 traces='{"resourceSpans":[{"resource":'$resource',"scopeSpans":[{"scope":'$scope',"spans":[{
   "traceId":"'$trace_id'","spanId":"'$(openssl rand -hex 8)'","name":"verify","kind":1,
   "startTimeUnixNano":"'$now'","endTimeUnixNano":"'$now'",
-  "attributes":['$forged',{"key":"db.password","value":{"stringValue":"hunter2"}},{"key":"verify.run","value":{"stringValue":"'$RUN'"}}],
+  "attributes":['$forged',{"key":"db.password","value":{"stringValue":"hunter2"}},{"key":"verify.run","value":{"stringValue":"'$RUN'"}},{"key":"header","value":{"stringValue":"Bearer '$jwt'"}}],
   "events":[{"name":"e","timeUnixNano":"'$now'","attributes":['$forged']}]}]}]}]}'
 metrics='{"resourceMetrics":[{"resource":'$resource',"scopeMetrics":[{"scope":'$scope',"metrics":[{
   "name":"verify.count","sum":{"aggregationTemporality":2,"isMonotonic":true,"dataPoints":[{
   "asInt":"1","startTimeUnixNano":"'$now'","timeUnixNano":"'$now'","attributes":['$forged']}]}}]}]}]}'
 logs='{"resourceLogs":[{"resource":'$resource',"scopeLogs":[{"scope":{"name":"Juice.Verify","attributes":['$forged']},"logRecords":[{
   "timeUnixNano":"'$now'","severityNumber":9,"severityText":"Information","body":{"stringValue":"verify '$RUN'"},
-  "attributes":['$forged',{"key":"Payload","value":{"stringValue":"{\"card\":\"4111\"}"}},{"key":"api_key","value":{"stringValue":"k"}}]}]}]}]}'
+  "attributes":['$forged',{"key":"Payload","value":{"stringValue":"{\"card\":\"4111\"}"}},{"key":"api_key","value":{"stringValue":"k"}},{"key":"auth","value":{"stringValue":"Bearer '$jwt'"}}]}]}]}]}'
 
 echo "Ingestion security"
 check "plain HTTP is refused" "$(curl -s -m 30 -d '{}' http://$HOST:$TEST_COLLECTOR_PORT/v1/traces | grep -c 'HTTP request to an HTTPS server')" "1"
@@ -128,6 +130,11 @@ check "log: Juice payload removed" \
   "$(ch "SELECT mapContains(LogAttributes, 'Payload') FROM otel.otel_logs WHERE $svc")" "0"
 check "log: credential attribute removed" \
   "$(ch "SELECT mapContains(LogAttributes, 'api_key') FROM otel.otel_logs WHERE $svc")" "0"
+
+check "span: a token under an ordinary name masked (#265)" \
+  "$(ch "SELECT SpanAttributes['header'] FROM otel.otel_traces WHERE $svc")" "Bearer ***"
+check "log: a token under an ordinary name masked (#265)" \
+  "$(ch "SELECT LogAttributes['auth'] FROM otel.otel_logs WHERE $svc")" "Bearer ***"
 
 echo "Storage and access"
 check "traces TTL set" "$(ch "SELECT count() FROM system.tables WHERE database='otel' AND name='otel_traces' AND create_table_query LIKE '%TTL%'")" "1"
