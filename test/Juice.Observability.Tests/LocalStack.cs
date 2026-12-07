@@ -383,7 +383,12 @@ namespace Juice.Observability.Tests
 
         public async ValueTask DisposeAsync()
         {
-            NpgsqlConnection.ClearAllPools();
+            // This database's pools only: ClearAllPools closed the idle connections of every test running beside it, and they reconnected,
+            // about 4.7k loopback connections in TIME_WAIT per full run (Juice.Notifications #86).
+            foreach (var connectionString in new[] { ConnectionString, PlatformDbContext.WithoutGssProbe(ConnectionString) })
+            {
+                NpgsqlConnection.ClearPool(new NpgsqlConnection(connectionString));
+            }
             await using var admin = new NpgsqlConnection(LocalStack.PostgresConnection("juice_observability"));
             await admin.OpenAsync();
             await using var drop = new NpgsqlCommand($"DROP DATABASE IF EXISTS {Name} WITH (FORCE)", admin);
