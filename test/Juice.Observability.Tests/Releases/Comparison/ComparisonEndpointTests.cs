@@ -46,6 +46,7 @@ namespace Juice.Observability.Tests.Releases.Comparison
         {
             var body = JsonNode.Parse(await response.Content.ReadAsStringAsync(Ct))!.AsObject();
             body.Remove("traceId");
+            body.Remove("correlationId");
             return body.ToJsonString();
         }
 
