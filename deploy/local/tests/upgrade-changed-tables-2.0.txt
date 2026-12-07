@@ -14,3 +14,4 @@ public.reconciliation_checkpoints  discovery moves its two watermarks (spans and
 public.health_snapshots  the health worker rewrites every snapshot on every pass (30 s): evaluated_at, the evidence window and the newest evidence
 public.health_transitions  the health worker appends a transition for each state change as the load's window ages out
 public.agents  an enrolled agent reconnects to the upgraded platform and the agents module sets its last_seen_at on its heartbeats; its identity, certificate and every other column stay (checked by the drill's seed hook)
+notifications.applications  the embedded notifications application's display name follows the product's rename (Juice Observability → Pavellis Observability, eed87a0d): the upgraded API rewrites it as it registers on start
