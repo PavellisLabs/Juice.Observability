@@ -13,7 +13,7 @@ namespace Juice.Observability.Api.Endpoints
 {
     public sealed record TraceSummaryDto(string TraceId, DateTimeOffset StartedAt, double DurationMs, string RootService,
         string RootOperation, string? Environment, string? RootInstance, string? RootHost, long SpanCount, long ErrorCount,
-        IReadOnlyList<string> Services, string? RootPath);
+        IReadOnlyList<string> Services, string? RootPath = null);
 
     public sealed record SpanEventDto(string Name, DateTimeOffset At, IReadOnlyDictionary<string, string> Attributes);
 
@@ -383,8 +383,7 @@ namespace Juice.Observability.Api.Endpoints
                        if(countIf({Root}) > 0, argMinIf({Environment}, Timestamp, {Root}), argMin({Environment}, Timestamp)),
                        if(countIf({Root}) > 0, argMinIf({Instance}, Timestamp, {Root}), argMin({Instance}, Timestamp)),
                        if(countIf({Root}) > 0, argMinIf({Host}, Timestamp, {Root}), argMin({Host}, Timestamp)),
-                       count() AS spans, countIf(StatusCode = 'Error') AS errors, groupUniqArray(20)(toString(ServiceName)),
-                       if(countIf({Root}) > 0, argMinIf(SpanAttributes['url.path'], Timestamp, {Root}), argMin(SpanAttributes['url.path'], Timestamp))
+                       count() AS spans, countIf(StatusCode = 'Error') AS errors, groupUniqArray(20)(toString(ServiceName))
                 FROM otel.otel_traces
                 WHERE {Tenant} AND Timestamp >= {From} - INTERVAL 1 HOUR AND Timestamp < {To} + INTERVAL 1 HOUR
                   AND TraceId IN (SELECT TraceId FROM matched)
@@ -394,13 +393,22 @@ namespace Juice.Observability.Api.Endpoints
                 """;
             var rows = await clickHouse.QueryNewestFirstAsync(sql, scope.Window, r => (Trace: new TraceSummaryDto(r.GetString(0), Utc(r.GetValue(1)),
                 Ms(r.GetValue(2)), r.GetString(3), r.GetString(4), NonEmpty(r.GetString(5)), NonEmpty(r.GetString(6)), NonEmpty(r.GetString(7)),
-                Convert.ToInt64(r.GetValue(8)), Convert.ToInt64(r.GetValue(9)), ((string[])r.GetValue(10)).Order(StringComparer.Ordinal).ToList(), NonEmpty(r.GetString(11))),
-                Position: new Position(Convert.ToInt64(r.GetValue(12)), r.GetString(0))), scope.Window.Limit, ct, scope.Parameters, after?.Time,
+                Convert.ToInt64(r.GetValue(8)), Convert.ToInt64(r.GetValue(9)), ((string[])r.GetValue(10)).Order(StringComparer.Ordinal).ToList()),
+                Position: new Position(Convert.ToInt64(r.GetValue(11)), r.GetString(0))), scope.Window.Limit, ct, scope.Parameters, after?.Time,
                 sliced: filter.TraceId is not { Length: > 0 } && filter.SpanId is not { Length: > 0 });
             var page = rows.Take(take).ToList();
             var next = rows.Count > take ? page[^1].Position.Encode() : null;
+            var traces = page.Select(r => r.Trace).Where(t => status != "ok" || t.ErrorCount == 0).ToList();
+            // The roots' paths are read apart from the summaries: inside the GROUP BY they'd read the whole attributes column of every span.
+            var paths = traces.Count == 0 ? [] : await clickHouse.QueryAsync($"""
+                SELECT TraceId, SpanAttributes['url.path'] FROM otel.otel_traces
+                WHERE {Tenant} AND Timestamp >= {From} - INTERVAL 1 HOUR AND Timestamp < {To} + INTERVAL 1 HOUR
+                  AND TraceId IN {"{ids:Array(String)}"} AND ParentSpanId = '' AND SpanAttributes['url.path'] != ''
+                """, scope.Window, r => (TraceId: r.GetString(0), Path: r.GetString(1)), ct,
+                new Dictionary<string, object> { ["ids"] = traces.Select(t => t.TraceId).ToArray() });
+            var rootPaths = paths.GroupBy(p => p.TraceId).ToDictionary(g => g.Key, g => g.First().Path);
             return Results.Ok(new TelemetryPage<TraceSummaryDto>(
-                page.Select(r => r.Trace).Where(t => status != "ok" || t.ErrorCount == 0).ToList(), next is not null, next));
+                traces.Select(t => t with { RootPath = rootPaths.GetValueOrDefault(t.TraceId) }).ToList(), next is not null, next));
         });
 
         /// <summary>
