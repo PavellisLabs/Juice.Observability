@@ -347,12 +347,18 @@ if [[ "${SKIP_DOTNET:-}" != 1 ]]; then
   dotnet build -c Release -warnaserror >"$logs/dotnet-build.log" 2>&1 || { tail -20 "$logs/dotnet-build.log"; say "dotnet build FAILED"; fails=$((fails+1)); }
   exe="$repo/build/bin/Juice.Observability.Tests/Release/net10.0/Juice.Observability.Tests.exe"
   if [[ "${E2E_DOTNET_FULL:-}" == 1 ]]; then filter=(); else filter=(-method "*.HostCollector_*" -method "*.SampleService_*" -method "*.Prometheus_*" -method "*.Scraped_label_*"); fi
-  # The image tests (GateTests, the release image's time zones) check the image this stack runs: the one given, or the one compose built.
-  export JUICE_GATE_IMAGE="${API_IMAGE:-$project-platform-api}" JUICE_RELEASE_IMAGE="${API_IMAGE:-$project-platform-api}"
+  # The image tests (GateTests, the release image's time zones) check the release image: the one given (API_IMAGE), else one built here
+  # from the release Dockerfile. Not the stack's own: that is Dockerfile.e2e's, with the test module.
+  release_image=${API_IMAGE:-$project-release}
+  if [[ -z "${API_IMAGE:-}" && "${E2E_DOTNET_FULL:-}" == 1 ]]; then
+    docker build -t "$release_image" "$(native "$repo")" >"$logs/release-image.log" 2>&1 || { say "release image build FAILED (see $logs/release-image.log)"; fails=$((fails+1)); }
+  fi
+  export JUICE_GATE_IMAGE=$release_image JUICE_RELEASE_IMAGE=$release_image
   mkdir -p "$results"
   "$exe" "${filter[@]}" -trx "$(native "$results")/dotnet-test.trx" >"$logs/dotnet-test.log" 2>&1
   code=$?
   say "dotnet tests exit=$code: $(grep -E 'Total:' "$logs/dotnet-test.log" | tail -1 | sed 's/^ *//')"
+  [[ -n "${API_IMAGE:-}" ]] || docker image rm -f "$release_image" >/dev/null 2>&1
   # Strict: a skipped test checked nothing (the stack-gated tests skip themselves when their profile isn't up). Only the skips listed in
   # expected-skips.txt, each with its reason, are allowed (the benchmark).
   if [[ $code -eq 0 && "${E2E_STRICT:-1}" == 1 ]]; then
