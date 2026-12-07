@@ -73,15 +73,16 @@ const MOVES: Record<string, string[]> = {
           <button juiceButton type="submit" data-testid="incident-note" [disabled]="sending() || !roles.has('operator')" [attr.aria-describedby]="describedBy('incident-action-needs-role')">Add note</button>
           @for (m of moves(d.incident.state); track m) {
             @if (m === 'Resolved') {
-              <jc-confirm [label]="moveLabel(d.incident.state, m)" question="Resolve this incident?" [primary]="isNext(d.incident.state, m)" testid="incident-move-Resolved" [busy]="sending()" [disabled]="!roles.has('operator')"
-                [describedBy]="describedBy('incident-action-needs-role')" (confirmed)="move(m)" />
+              <jc-confirm [label]="moveLabel(d.incident.state, m)" question="Resolve this incident?" [primary]="isNext(d.incident.state, m)" testid="incident-move-Resolved" [busy]="sending()" [disabled]="!roles.has('operator') || needsWhy(d.incident.state, m)"
+                [describedBy]="moveReason(d.incident.state, m)" (confirmed)="move(m)" />
             } @else if (isNext(d.incident.state, m)) {
-              <button juiceButton variant="primary" type="button" class="jc-primary-action" [attr.data-testid]="'incident-move-' + m" [disabled]="sending() || !roles.has('operator')" [attr.aria-describedby]="describedBy('incident-action-needs-role')" (click)="move(m)">{{ moveLabel(d.incident.state, m) }}</button>
+              <button juiceButton variant="primary" type="button" class="jc-primary-action" [attr.data-testid]="'incident-move-' + m" [disabled]="sending() || !roles.has('operator') || needsWhy(d.incident.state, m)" [attr.aria-describedby]="moveReason(d.incident.state, m)" (click)="move(m)">{{ moveLabel(d.incident.state, m) }}</button>
             } @else {
-              <button juiceButton type="button" [attr.data-testid]="'incident-move-' + m" [disabled]="sending() || !roles.has('operator')" [attr.aria-describedby]="describedBy('incident-action-needs-role')" (click)="move(m)">{{ moveLabel(d.incident.state, m) }}</button>
+              <button juiceButton type="button" [attr.data-testid]="'incident-move-' + m" [disabled]="sending() || !roles.has('operator') || needsWhy(d.incident.state, m)" [attr.aria-describedby]="moveReason(d.incident.state, m)" (click)="move(m)">{{ moveLabel(d.incident.state, m) }}</button>
             }
           }
           <jc-needs-role role="operator" [id]="'incident-action-needs-role'" />
+          @if (roles.has('operator') && !text.trim()) { <span class="jc-muted jc-small" id="incident-needs-why" data-testid="incident-needs-why">{{ d.incident.state === 'Resolved' ? 'Reopening' : 'Resolving' }} needs a comment: say why in Comment or note.</span> }
           @if (actionError()) { <span class="jc-error" data-testid="incident-action-error">{{ actionError() }}</span> }
         </form>
       </section>
@@ -166,6 +167,11 @@ export class IncidentPage {
   protected moveLabel(state: string, to: string): string { return state === 'Resolved' && to === 'Investigating' ? 'Reopen' : MOVE_LABEL[to] ?? to; }
   /** The one next step from a state, emphasised; the other moves are there but quieter. */
   protected isNext(state: string, to: string): boolean { return NEXT[state] === to; }
+  /** Resolving and reopening need a comment (the API refuses them without one), so those moves wait for the note field. */
+  protected needsWhy(state: string, to: string): boolean { return (to === 'Resolved' || state === 'Resolved') && !this.text.trim(); }
+  protected moveReason(state: string, to: string): string | null {
+    return this.describedBy('incident-action-needs-role') ?? (this.needsWhy(state, to) ? 'incident-needs-why' : null);
+  }
 
   protected describe(e: IncidentEvent): string {
     switch (e.type) {

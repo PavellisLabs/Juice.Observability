@@ -111,7 +111,8 @@ lists what a deployment does.
   - one log severity vocabulary, whatever sent the log (#224);
   - a first-run empty state on Services, and a `docker run` sample in the quickstart (#225);
   - the scrape-target alert is explained (#226);
-  - the quickstart sample service sends logs (#227).
+  - the quickstart sample service sends logs (#227);
+  - an incident's Mark resolved and Reopen wait for a comment, and say so, instead of failing with 400; a read-only rule's View focuses Close (#274).
 
 ## Upgrade steps
 

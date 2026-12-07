@@ -601,6 +601,16 @@ describe('focus returns to the row that opened the editor (#166)', () => {
     expect(document.activeElement?.getAttribute('data-testid')).toBe('rule-view-c1');
     f.nativeElement.remove();
   });
+  it('opening a read-only rule focuses Close, not a field that is about to be disabled (#274)', async () => {
+    setup({ ...base, rules: () => page([configRule]) }, { admin: true, operate: true });
+    const f = TestBed.createComponent(RulesPage);
+    document.body.appendChild(f.nativeElement);
+    await flush(f);
+    await click(f, 'rule-view-c1');
+    await flush(f);
+    expect(document.activeElement?.getAttribute('data-testid')).toBe('rule-cancel');
+    f.nativeElement.remove();
+  });
 });
 
 describe('#163: silence a rule from its row', () => {
