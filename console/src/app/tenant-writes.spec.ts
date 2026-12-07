@@ -90,7 +90,7 @@ describe('ApiService tenant writes', () => {
     let error: unknown;
     api.tenantPut('/x', {}).subscribe({ error: e => (error = e) });
     http.expectOne('https://obs.test/api/v1/tenants').flush({ items: [], nextCursor: null });
-    expect((error as Error).message).toContain('No tenant');
+    expect((error as Error).message).toBe('Your account has no access to this deployment.');
     http.verify();
   });
 

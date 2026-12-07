@@ -223,7 +223,7 @@ describe('integration references (I2)', () => {
 
   it('bad_request_shows_the_servers_field_error_and_the_tenant_message_only_for_a_missing_subject', async () => {
     const problem = (errors: Record<string, string[]>) => ({ status: 400, error: { title: 'Invalid request', errors } });
-    expect(badRequestText(problem({ subjectId: ['is not a service of this tenant'] }))).toBe('That subject isn’t in this tenant.');
+    expect(badRequestText(problem({ subjectId: ['is not a service of this deployment'] }))).toBe('That subject isn’t in this deployment.');
     expect(badRequestText(problem({ note: ['must be at most 256 characters'] }))).toBe('note: must be at most 256 characters');
     expect(badRequestText({ status: 400, error: { title: 'Invalid request' } })).toBe('Invalid request');
 

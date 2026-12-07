@@ -536,7 +536,7 @@ namespace Juice.Observability.Tests
             using var client = factory.CreateClient();
             using var response = await ApiTests.Get(client, "/api/v1/platform/status", await LocalStack.TokenAsync("erin"));
             Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
-            Assert.Equal("Tenant not authorized", (await ApiTests.ProblemAsync(response)).GetProperty("title").GetString());
+            Assert.Equal("Not authorized", (await ApiTests.ProblemAsync(response)).GetProperty("title").GetString());
         }
 
         /// <summary>The API with the Collector's health check pointed at nothing: the status says the Collector is down, and degraded.</summary>

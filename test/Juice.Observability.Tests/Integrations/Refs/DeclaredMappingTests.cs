@@ -155,7 +155,8 @@ namespace Juice.Observability.Tests.Integrations.Refs
             var (response, json) = await PutAsync(s.Admin, s.Declared(), new { subjectId = foreign }, await s.EtagAsync());
 
             Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-            Assert.True(json.GetProperty("errors").TryGetProperty("subjectId", out _));
+            // The Console matches this text (external-ref.page.ts badRequestText; integration-refs.spec.ts pins the same string).
+            Assert.Equal("is not a service of this deployment", json.GetProperty("errors").GetProperty("subjectId")[0].GetString());
             // A subject of the wrong type is as good as none, and so is a missing id.
             Assert.Equal(HttpStatusCode.BadRequest, (await PutAsync(s.Admin, s.Declared("resource"), new { subjectId = s.Pay }, await s.EtagAsync())).Response.StatusCode);
             Assert.Equal(HttpStatusCode.BadRequest, (await PutAsync(s.Admin, s.Declared(), new { }, await s.EtagAsync())).Response.StatusCode);
