@@ -248,7 +248,8 @@ namespace Juice.Observability.Tests.EvidenceContributors
             Assert.Equal("timeout", sections["evidence-sample.three"].GetProperty("state").GetString());
             Assert.DoesNotContain(EvidenceBehaviors.Seen, s => s.Key is "evidence-sample.two" or "evidence-sample.three");
             Assert.All(new[] { "one", "two", "three" }, k => Assert.Equal(JsonValueKind.Null, sections["evidence-sample." + k].GetProperty("title").ValueKind));
-            Assert.InRange(clock.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(4));
+            // Well under the 10 s the slow one may take, so only the budget ends it; the bound is the whole request's, which a loaded run slows (4.5 s seen).
+            Assert.InRange(clock.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(8));
         }
 
         [Fact]
