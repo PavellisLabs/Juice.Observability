@@ -65,13 +65,20 @@ export async function signIn(browser, user, problems, onError = e => problems.pu
   const context = await browser.newContext({ viewport: { width: 1500, height: 1100 }, serviceWorkers: consoleDist ? 'block' : 'allow' });
   if (consoleDist) await serveConsoleDist(context);
   const page = await context.newPage();
-  page.on('pageerror', e => problems.push(`${user} pageerror: ${e.message}`));
+  // #271: on this Windows host Chrome can fail to open a socket under a full run (net::ERR_NO_BUFFER_SPACE). If that happens while the Console boots, its
+  // lazy chunk doesn't load and the page stays blank. That is the test host, not the product: those boot errors are set aside and the sign-in reloads once.
+  let booting = true, hostSocket = false, onHostSocket;
+  const hostSocketFailed = new Promise(r => onHostSocket = r);
+  const hostBootError = text => booting && (/net::ERR_NO_BUFFER_SPACE/.test(text) ? (hostSocket = true, onHostSocket(), true)
+    : hostSocket && /Failed to fetch dynamically imported module/.test(text));
+  page.on('pageerror', e => { if (!hostBootError(e.message)) problems.push(`${user} pageerror: ${e.message}`); });
   // The resource a console error is about (a failed load names none in its text) goes after it, so a journey can tell the hub's from any other URL's.
   page.hubNoise = [];
   signedIn.push(page);
   page.on('console', m => {
     if (m.type() !== 'error') return;
     const text = `${user} console: ${m.text()}${m.location()?.url ? ` [at ${m.location().url}]` : ''}`;
+    if (hostBootError(text)) return;
     if (isHubSocketNoise(text)) { const line = maskHubNoise(text); page.hubNoise.push(line); console.log(`hub websocket noise tolerated (${user}): ${line.slice(0, 220)}`); } else onError(text);
   });
   page.on('response', r => { if (r.url().includes('/api/') && r.status() >= 400) onError(`${user} http ${r.status()} ${r.url()}`); });
@@ -84,12 +91,32 @@ export async function signIn(browser, user, problems, onError = e => problems.pu
     ws.on('close', () => hub.open--);
   });
   page.on('response', r => { if (r.url().includes('/notifications/hubs/') && (r.status() === 401 || r.status() === 403)) hub.refused.push(`${r.status()} ${r.url().split('?')[0]}`); });
+  // #271: a sign-in that stalls says where it stalled, with the documents and XHRs it made (">" sent, "<" answered with its status, "!" failed; no "<" means no answer yet) and the console.
+  const t0 = Date.now(), trace = [];
+  const note = text => trace.push(`+${Date.now() - t0}ms ${text}`);
+  const traced = r => ['document', 'xhr', 'fetch'].includes(r.resourceType());
+  const onRequest = r => { if (traced(r)) note(`> ${r.method()} ${r.url().split('?')[0]}`); };
+  const onFinished = async r => { if (traced(r)) note(`< ${(await r.response())?.status() ?? '?'} ${r.url().split('?')[0]}`); };
+  const onFailed = r => { if (traced(r)) note(`! ${r.failure()?.errorText} ${r.url().split('?')[0]}`); };
+  const onConsole = m => note(`console.${m.type()}: ${m.text().slice(0, 200)}`);
+  page.on('request', onRequest); page.on('requestfinished', onFinished); page.on('requestfailed', onFailed); page.on('console', onConsole);
+  const waitOrTell = (what, url) => page.waitForURL(url, { timeout: 30000 }).catch(async e => {
+    const shown = (await page.locator('body').innerText().catch(() => '')).trim().slice(0, 200);
+    e.message += `\n#271 ${user}: stalled ${what} at ${page.url()} showing "${shown}"\n  ${trace.join('\n  ')}`;
+    throw e;
+  });
   await page.goto(`${base}/`);
-  await page.waitForURL(/realms\/juice/, { timeout: 30000 });
+  if (await Promise.race([waitOrTell('before the Keycloak page', /realms\/juice/).then(() => false), hostSocketFailed.then(() => true)])) {
+    console.log(`#271 ${user}: the Console didn't boot (host socket error, net::ERR_NO_BUFFER_SPACE); reloading once`);
+    await page.goto(`${base}/`);
+    await waitOrTell('before the Keycloak page, after the reload', /realms\/juice/);
+  }
+  booting = false;
   await page.fill('#username', user);
   await page.fill('#password', env.KEYCLOAK_DEMO_PASSWORD);
   await page.click('#kc-login');
-  await page.waitForURL(u => u.toString().startsWith(base) && !u.toString().includes('login-completed'), { timeout: 30000 });
+  await waitOrTell('after the Keycloak login', u => u.toString().startsWith(base) && !u.toString().includes('login-completed'));
+  page.off('request', onRequest); page.off('requestfinished', onFinished); page.off('requestfailed', onFailed); page.off('console', onConsole);
   return page;
 }
 
