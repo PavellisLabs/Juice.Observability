@@ -51,7 +51,8 @@ namespace Juice.Observability.Tests
             LocalStack.RequireAvailable();
             await using var database = await LocalStack.CreateDatabaseAsync();
             await SqlAsync(database, "CREATE SCHEMA notifications; CREATE TABLE notifications.applications (unrelated int);");
-            var settings = new Dictionary<string, string>();
+            // The test runs the release pass itself: the host's own pass (every 2 s) would claim the hold first (SKIP LOCKED) and send after the test reads (#279).
+            var settings = new Dictionary<string, string> { ["Notifications:ReleasePassInterval"] = "01:00:00" };
             Guid alert, transition;
             await using (var factory = new ApiTests.ApiFactory(database, settings: settings))
             {
