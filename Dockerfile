@@ -22,8 +22,9 @@ FROM mcr.microsoft.com/dotnet/aspnet:10.0.9-alpine3.24
 # Alpine has no ICU; the platform needs no culture data.
 ENV DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=true \
     ASPNETCORE_URLS=http://+:8080
-# krb5-libs: Npgsql probes for GSSAPI at start and logs an error without it.
-RUN apk add --no-cache krb5-libs
+# krb5-libs: Npgsql probes for GSSAPI at start and logs an error without it. tzdata: the IANA zones Platform:TimeZone names (Alpine has none,
+# and an API given Europe/Berlin would fail its start-up check).
+RUN apk add --no-cache krb5-libs tzdata
 WORKDIR /app
 COPY --from=build /app .
 # The Console, served by the API on the same origin. A deployment mounts its own wwwroot/config.json.
