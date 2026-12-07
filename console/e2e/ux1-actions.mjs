@@ -119,6 +119,14 @@ try {
       await erin.setViewportSize({ width: 1500, height: 1100 });
       await erin.goto(`${base}${p.url}`);
       await erin.locator(`[data-testid=${p.ready}]`).first().waitFor({ timeout: 20000 });
+      if (p.name === 'incident') {
+        // Resolving needs a comment (#274): Mark resolved waits for one and says so, then opens up.
+        const [resolve] = await states(erin, ['incident-move-Resolved']);
+        expect(resolve.disabled, 'incident: Mark resolved waits for a comment');
+        expect(await erin.locator('[data-testid=incident-move-Resolved]').getAttribute('aria-describedby') === 'incident-needs-why'
+          && await erin.locator('#incident-needs-why').isVisible(), 'incident: Mark resolved names its visible reason (needs a comment)');
+        await erin.fill('[data-testid=incident-text]', 'ux1 why');
+      }
       for (const c of await states(erin, p.controls)) expect(!c.disabled, `${p.name}: ${c.id} is enabled for an operator`);
       expect(await erin.locator('[data-testid=needs-role]').count() === 0, `${p.name}: no reason is shown to an operator`);
     });
