@@ -131,8 +131,14 @@ lists what a deployment does.
 ## 2.1 adoption order
 
 1. **Juice UI:** the layout 3 alphas (3.0.0-alpha.34 or later).
-2. **Notifications:** `@juice-js/notifications` 3.x and `@juice-js/notifications-admin` 0.3.0, whose peers accept layout and
+2. **Notifications:** `@juice-js/notifications` 3.x and `@juice-js/notifications-admin` 0.5.0, whose peers accept layout and
    core `^2.5.0 || ^3.0.0-alpha.0`.
-3. **Core:** the Console and `@juice-js/observability` 2.1 (this release). The core Console pins notifications-admin 0.3.0.
+3. **Core:** the Console and `@juice-js/observability` 2.1 (this release). The core Console pins notifications-admin 0.5.0, which
+   brings, on the Alert notifications pages (the multi-tenant pages as before; one workspace without the tenant is 2.2):
+   - an action your role doesn't allow is shown disabled, with one visible line saying the role it needs, instead of hidden;
+   - New channel asks for the provider first, shows its settings as fields and adds the first target in the same form; "Route alerts
+     to it" opens New route for that target;
+   - keyboard and small screens: an inline form focuses its first field and returns focus when it closes; table scroll boxes are
+     focusable; the Types column no longer wraps at 390 px.
 4. **The Pro and Agent hosts:** their consoles move to layout 3 and `@juice-js/observability` 2.1, and their pages to the Juice UI
    directives before 2.2. Neither includes `colors()`.
