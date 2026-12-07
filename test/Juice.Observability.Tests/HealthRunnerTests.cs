@@ -103,6 +103,37 @@ namespace Juice.Observability.Tests
         }
 
         [Fact]
+        public async Task A_scrape_linked_to_its_process_is_not_a_second_member_of_the_quorum_Async()
+        {
+            LocalStack.RequireAvailable();
+            await using var database = await LocalStack.CreateDatabaseAsync();
+            var service = $"health-{_run}-scraped";
+            await LocalStack.SendAsync("traces", Otlp.Traces(
+                [("service.name", service), ("service.instance.id", "p1"), ("host.name", "web-1"), ("deployment.environment.name", "production")],
+                Otlp.Requests(10, 10, DateTimeOffset.UtcNow.AddMinutes(-1))));
+            await LocalStack.WaitForSpansAsync(service, 10);
+            await Discover(database);
+            // Two exporters on the process's host, scraped (#253, W-66): fresh, and Healthy, since a scrape has no requests.
+            await using (var db = database.Context())
+            {
+                var seen = DateTimeOffset.UtcNow.AddSeconds(-30);
+                await new Reconciler(db, new Normalizer([]), new DiscoveryOptions(), TimeProvider.System).ApplyAsync((await db.Tenants.SingleAsync(Ct)).Id,
+                    [.. new[] { "web-1:7290", "web-1:9100" }.Select(target => new ResourceObservation
+                        { ServiceName = service, InstanceId = target, Environment = "production", Scraped = true, FirstSeen = seen, LastSeen = seen, Records = 1 })],
+                    [], [], Ct);
+                Assert.Equal(2, await db.Instances.CountAsync(i => i.ProcessInstanceId != null, Ct));
+            }
+
+            await Health(database).RunOnceAsync(Ct);
+
+            // The one process fails: the quorum is 1 of 1. Counted with its scrapes it would be 1 of 3, a partial failure.
+            await using var check = database.Context();
+            var state = await ServiceStateAsync(check, service);
+            Assert.Contains("instance_quorum_unhealthy", state.ReasonCodes);
+            Assert.DoesNotContain("partial_instance_failure", state.ReasonCodes);
+        }
+
+        [Fact]
         public async Task Silent_subjects_are_offline_and_never_seen_ones_unknown_Async()
         {
             LocalStack.RequireAvailable();
