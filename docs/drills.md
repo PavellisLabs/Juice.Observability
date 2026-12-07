@@ -7,6 +7,8 @@ latest result. Raw logs stay under `build/`.
 
 `deploy/local/tests/upgrade-drill.sh` (Phase 11 R17, which moved this drill after Phase 11 so it covers 1.3.0).
 - **Ports:** `DRILL_API_PORT=<port>` (default 5180) runs it on another port set, every published port moved by `<port> - 5180`, to run beside the demo.
+- **Before the first run:** the checkout it runs from needs a `.env` (`deploy/local/scripts/init.sh`): the drill reads the ports from its compose
+  file, which needs the `.env` to resolve. A fresh worktree has none, and the drill stops at once with "can't read the stack's ports".
 - **Tenant:** 2.0 refuses a tenant name, so the release is installed with the tenant's Id: the one the shared Keycloak's tokens name (dev-infra's
   `JUICE_PLATFORM_TENANT_ID`), since the upgraded stack signs in there. `DRILL_MOVE_TENANT=1` installs
   the release with the name `upgrade-drill` instead and moves it to that Id as the new code starts, as [Moving to a tenant
