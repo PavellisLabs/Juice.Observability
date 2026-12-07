@@ -1,4 +1,4 @@
-// Creates the 100 baseline rules (scale/config.mjs --baselines) on a running scale stack through the rules API, as victor (an admin, as the breach runs),
+// Creates the 100 baseline rules (scale/config.mjs --baselines) on a running scale stack through the rules API, as alice (the realm's admin; victor is a viewer),
 // then checks the cap: a 101st enabled baseline rule must be refused (Baselines:MaxRules, 409 "Too many baseline rules") and leave nothing behind.
 //   node scale/config.mjs --baselines --out ../../build/scale/baselines-config
 //   node scale/seed-baselines.mjs [../../build/scale/baselines-config]
@@ -14,7 +14,7 @@ const rules = JSON.parse(readFileSync(join(dir, 'rules.json'), 'utf8')).Rules.De
 if (rules.length !== 100) throw new Error(`${rules.length} baseline rules in ${dir}/rules.json: expected 100`);
 
 const token = (await (await fetch('http://localhost:8080/realms/juice/protocol/openid-connect/token', { method: 'POST', signal: AbortSignal.timeout(30000),
-  body: new URLSearchParams({ grant_type: 'password', client_id: 'juice-platform-cli', username: 'victor', password: env.KEYCLOAK_DEMO_PASSWORD }) })).json()).access_token;
+  body: new URLSearchParams({ grant_type: 'password', client_id: 'juice-platform-cli', username: 'alice', password: env.KEYCLOAK_DEMO_PASSWORD }) })).json()).access_token;
 const headers = { authorization: `Bearer ${token}`, 'content-type': 'application/json' };
 const tenant = (await (await fetch(`${api}/tenants`, { headers, signal: AbortSignal.timeout(30000) })).json()).items[0].id;
 
