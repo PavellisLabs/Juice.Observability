@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using Xunit;
 
@@ -10,6 +11,25 @@ namespace Juice.Observability.Tests
     public sealed class SingleTenantTests
     {
         private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+        /// <summary>
+        /// A problem's title and detail reach a page as they are: none says "tenant". Read from the source, so an endpoint added later is
+        /// held to it too (the 403s above are the ones a test can reach without data).
+        /// </summary>
+        [Fact]
+        public void No_problem_text_names_a_tenant()
+        {
+            var root = new DirectoryInfo(AppContext.BaseDirectory);
+            while (root is not null && !File.Exists(Path.Combine(root.FullName, "Juice.Observability.slnx"))) root = root.Parent;
+            Assert.NotNull(root);
+            var calls = Directory.EnumerateFiles(Path.Combine(root.FullName, "src"), "*.cs", SearchOption.AllDirectories)
+                .SelectMany(file => Regex.Matches(File.ReadAllText(file), @"Problem\([^;]*;").Select(call => (file, call.Value)))
+                .ToList();
+            Assert.True(calls.Count > 50, $"only {calls.Count} Problem( calls found: the scan is looking in the wrong place");
+            Assert.Empty(calls
+                .Where(c => Regex.Matches(c.Value, "\"[^\"]*\"").Any(literal => literal.Value.Contains("tenant", StringComparison.OrdinalIgnoreCase)))
+                .Select(c => $"{Path.GetFileName(c.file)}: {c.Value.ReplaceLineEndings(" ")}"));
+        }
 
         [Theory]
         [InlineData("foreign", HttpStatusCode.Forbidden)]

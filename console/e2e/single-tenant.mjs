@@ -17,8 +17,9 @@ const step = steps('single-tenant', problems)(page);
 const said = () => page.evaluate(() => [document.body.innerText, location.href,
   ...Array.from(document.querySelectorAll('[title],[aria-label],[placeholder]')).flatMap(e => ['title', 'aria-label', 'placeholder'].map(a => e.getAttribute(a) ?? ''))]);
 async function noTenant(where) {
-  await page.waitForLoadState('networkidle').catch(() => undefined);
-  await page.locator('.jc-loading-bar').first().waitFor({ state: 'detached', timeout: 15000 }).catch(() => undefined);
+  // The page has rendered (its heading) and finished loading: a page that never loads fails here rather than being checked half-drawn.
+  await page.locator('[role="main"] h1').first().waitFor({ timeout: 15000 });
+  await page.locator('.jc-loading-bar').first().waitFor({ state: 'detached', timeout: 15000 });
   for (const s of await said()) {
     const at = s.search(/tenant/i);
     expect(at < 0, `${where}: "tenant" in "…${s.slice(Math.max(0, at - 60), at + 40)}…"`);
@@ -31,10 +32,10 @@ try {
   for (const p of PAGES) {
     await step(`page-${p || 'overview'}`, async () => { await page.goto(`${base}/${p}`); await noTenant(`/${p}`); });
   }
-  for (const [list, row] of [['services', 'a[href*="/services/"]'], ['alerts', 'a[href*="/alerts/"]']]) {
+  for (const [list, row] of [['services', 'a[href*="/services/"]'], ['alerts', 'a[href*="/alerts/"]:not([href*="/alerts/notifications"])']]) {
     await step(`first-of-${list}`, async () => {
       await page.goto(`${base}/${list}`);
-      const link = page.locator(`main ${row}`).first();
+      const link = page.locator(`[role="main"] ${row}`).first();
       await link.waitFor({ timeout: 30000 });
       await link.click();
       await page.waitForURL(new RegExp(`/${list}/.+`));

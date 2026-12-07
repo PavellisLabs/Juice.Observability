@@ -109,7 +109,7 @@ namespace Juice.Observability.Api.Integrations
             {
                 mutation.Audit(ModuleAuditOutcome.Denied, target, new Dictionary<string, string> { ["reason"] = "tenant" });
                 await mutation.SaveAsync(ct);
-                return (null, Problem(StatusCodes.Status403Forbidden, "Forbidden", "Integrations are changed in the deployment's own tenant."));
+                return (null, Problem(StatusCodes.Status403Forbidden, "Forbidden", "Integrations are changed only by this deployment."));
             }
             return (mutation, null);
         }
@@ -133,7 +133,7 @@ namespace Juice.Observability.Api.Integrations
             }
             catch (DbUpdateException e) when (e.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
             {
-                return Problem(StatusCodes.Status409Conflict, "Name taken", "An integration with this name exists in the tenant.");
+                return Problem(StatusCodes.Status409Conflict, "Name taken", "An integration with this name already exists.");
             }
         }
 
@@ -168,12 +168,12 @@ namespace Juice.Observability.Api.Integrations
             await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock({WorkerLease.KeyOf($"integrations:create:{tenantId}")})", ct);
             if (await db.Instances.CountAsync(i => i.TenantId == tenantId, ct) >= options.Value.MaxInstances)
             {
-                return Problem(StatusCodes.Status409Conflict, "Too many integrations", $"A tenant has at most {options.Value.MaxInstances} integration instances.");
+                return Problem(StatusCodes.Status409Conflict, "Too many integrations", $"This deployment has at most {options.Value.MaxInstances} integration instances.");
             }
             var key = normalized.Name.ToLowerInvariant();
             if (await db.Instances.AnyAsync(i => i.TenantId == tenantId && i.NameKey == key, ct))
             {
-                return Problem(StatusCodes.Status409Conflict, "Name taken", "An integration with this name exists in the tenant.");
+                return Problem(StatusCodes.Status409Conflict, "Name taken", "An integration with this name already exists.");
             }
             var now = clock.GetUtcNow();
             var instance = new IntegrationInstance
@@ -228,7 +228,7 @@ namespace Juice.Observability.Api.Integrations
             var key = normalized.Name.ToLowerInvariant();
             if (await db.Instances.AnyAsync(i => i.TenantId == tenantId && i.NameKey == key && i.Id != id, ct))
             {
-                return Problem(StatusCodes.Status409Conflict, "Name taken", "An integration with this name exists in the tenant.");
+                return Problem(StatusCodes.Status409Conflict, "Name taken", "An integration with this name already exists.");
             }
             var definitionChanged = normalized.Config != IntegrationJson.Canonical(instance.Config) || normalized.Scope != IntegrationJson.Canonical(instance.Scope)
                 || normalized.Refs != IntegrationJson.Canonical(instance.SecretRefs) || normalized.Interval != instance.IntervalSeconds || descriptor.Config.Version != instance.ConfigVersion;

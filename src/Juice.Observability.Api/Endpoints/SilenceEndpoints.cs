@@ -114,7 +114,7 @@ namespace Juice.Observability.Api.Endpoints
             if (errors.Count > 0) return Mutation.Invalid(errors);
             if (await db.Silences.CountAsync(s => s.TenantId == tenantId && s.CancelledAt == null && (s.RepeatWeekly || s.EndsAt > now), ct) >= MaxActive)
             {
-                return Mutation.Problem(StatusCodes.Status409Conflict, "Too many silences", $"A tenant has at most {MaxActive} silences at once.");
+                return Mutation.Problem(StatusCodes.Status409Conflict, "Too many silences", $"This deployment has at most {MaxActive} silences at once.");
             }
             db.Silences.Add(silence);
             mutation.Audit(AuditOutcome.Succeeded, silence.Id.ToString(), new()

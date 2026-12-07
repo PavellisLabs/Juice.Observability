@@ -7,7 +7,7 @@ namespace Juice.Observability.Rules
     internal static class BaselineCap
     {
         public static string Refusal(int maxRules)
-            => $"a tenant has at most {maxRules} enabled baseline rules (Baselines:MaxRules): each one learns from its telemetry every pass";
+            => $"this deployment has at most {maxRules} enabled baseline rules (Baselines:MaxRules): each one learns from its telemetry every pass";
 
         /// <summary>
         /// Why <paramref name="definition"/>, created or saved as an enabled baseline rule, would be over the cap; null when it isn't one, or fits. The

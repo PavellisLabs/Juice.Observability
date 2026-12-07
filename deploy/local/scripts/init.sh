@@ -27,7 +27,9 @@ secret() { openssl rand -hex 24; }
 local_tenant=0193f0aa-0000-7000-8000-0000000000a1
 test_tenant=0193f0aa-0000-7000-8000-0000000000f1
 choose_tenant() {
-  local tenant=${JUICE_PLATFORM_TENANT_ID:-$local_tenant}
+  # --force keeps the tenant of the .env it replaces: the data is stamped with it.
+  local tenant=${JUICE_PLATFORM_TENANT_ID:-$(grep -s '^JUICE_PLATFORM_TENANT_ID=' .env | cut -d= -f2- | tr -d '\r')}
+  tenant=${tenant:-$local_tenant}
   [[ "$tenant" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ && "$tenant" != 00000000-0000-0000-0000-000000000000 ]] \
     || { echo "invalid tenant Id: $tenant (a GUID such as $local_tenant, lowercase, with hyphens)" >&2; exit 1; }
   # The integration test Collector stamps this one; sharing it would mix test data into the deployment.
