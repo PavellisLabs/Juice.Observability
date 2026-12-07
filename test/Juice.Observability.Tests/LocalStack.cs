@@ -159,12 +159,27 @@ namespace Juice.Observability.Tests
                 .Where(l => l.Contains('=') && !l.TrimStart().StartsWith('#'))
                 .Select(l => l.Split('=', 2)).ToDictionary(p => p[0].Trim(), p => p[1].Trim()));
 
-        private static readonly Lazy<bool> Up = new(() => StackChosen(Environment.GetEnvironmentVariables().Keys.Cast<string>())
-            && Directory.Value is not null
-            && new[] { PostgresPort, ClickHousePort, TestCollectorPort, KeycloakPort }.All(Listening));
+        private static readonly bool Chosen = StackChosen(Environment.GetEnvironmentVariables().Keys.Cast<string>());
 
+        /// <summary>Why the stack the run named can't be used, or null when it can. Read once: every test asks it.</summary>
+        private static readonly Lazy<string?> Unusable = new(() =>
+            Directory.Value is null ? "no stack folder: set JUICE_STACK_DEPLOY to the stack's folder (the one holding its .env)"
+            : new[] { PostgresPort, ClickHousePort, TestCollectorPort, KeycloakPort }.Where(port => !Listening(port)).ToList() is { Count: > 0 } closed
+                ? $"nothing answers on {StackHost} port {string.Join(", ", closed)}"
+            : null);
+
+        /// <summary>
+        /// Skips the test when the run names no stack. A stack the run named that can't be used fails it instead: 861 tests skipping, and so checking
+        /// nothing, is what a passing run would otherwise look like (#246).
+        /// </summary>
         public static void RequireAvailable()
-            => Assert.SkipUnless(Up.Value, "no test stack: set the JUICE_STACK_* variables of an isolated stack (deploy/local/e2e/run-all.sh), or JUICE_STACK_ALLOW_SHARED=1 to use the shared demo stack (which must be running)");
+        {
+            if (Chosen && Unusable.Value is { } why)
+            {
+                Assert.Fail($"the test stack named by JUICE_STACK_* can't be used: {why}");
+            }
+            Assert.SkipUnless(Chosen, "no test stack: set the JUICE_STACK_* variables of an isolated stack (deploy/local/e2e/run-all.sh), or JUICE_STACK_ALLOW_SHARED=1 to use the shared demo stack (which must be running)");
+        }
 
         public static string Secret(string key) => Env.Value[key];
 
@@ -187,12 +202,17 @@ namespace Juice.Observability.Tests
 
         public static string Authority => $"{KeycloakUrl}/realms/juice";
 
-        private static bool Listening(int port)
+        /// <summary>
+        /// Whether the stack's host takes a connection on the port. Synchronous: an asynchronous connect waited on for a second could time out while
+        /// hundreds of tests start at once, and a port that answered would read as closed (#246).
+        /// </summary>
+        internal static bool Listening(int port)
         {
             try
             {
                 using var client = new TcpClient();
-                return client.ConnectAsync(StackHost, port).Wait(TimeSpan.FromSeconds(1)) && client.Connected;
+                client.Connect(StackHost, port);
+                return true;
             }
             catch (Exception)
             {

@@ -29,7 +29,7 @@ namespace Juice.Observability.Tests.Integrations.Ingest
 
         private static readonly Lazy<bool> Up = new(() => Deploy is not null
             && File.Exists(Path.Combine(Deploy, "secrets", "integration-otlp-tokens"))
-            && new[] { IngestPort, AppPort, ClickHousePort }.All(Listening));
+            && new[] { IngestPort, AppPort, ClickHousePort }.All(LocalStack.Listening));
 
         public static void RequireAvailable()
             => Assert.SkipUnless(Up.Value, "the integration receiver of the local stack is not running (scripts/init.sh; docker compose --profile test up -d --wait)");
@@ -64,19 +64,6 @@ namespace Juice.Observability.Tests.Integrations.Ingest
             if (IsolationProblem(Environment.GetEnvironmentVariable) is { } problem)
             {
                 Assert.Skip(problem);
-            }
-        }
-
-        private static bool Listening(int port)
-        {
-            try
-            {
-                using var client = new TcpClient();
-                return client.ConnectAsync(LocalStack.StackHost, port).Wait(TimeSpan.FromSeconds(1)) && client.Connected;
-            }
-            catch (Exception)
-            {
-                return false;
             }
         }
 
@@ -191,7 +178,7 @@ namespace Juice.Observability.Tests.Integrations.Ingest
             string[] compose = ["--profile", "test"];
             var (code, _, error) = Run("docker", ["compose", .. compose, "restart", "otel-collector-test"]);
             Assert.True(code == 0, error);
-            for (var i = 0; i < 100 && !Listening(IngestPort); i++)
+            for (var i = 0; i < 100 && !LocalStack.Listening(IngestPort); i++)
             {
                 Thread.Sleep(200);
             }
