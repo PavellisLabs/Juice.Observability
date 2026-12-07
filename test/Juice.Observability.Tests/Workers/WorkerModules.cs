@@ -29,7 +29,12 @@ namespace Juice.Observability.Tests.Workers
 
         public async Task<LeasedPassOutcome> RunOnceAsync(LeasedPass pass, CancellationToken ct)
         {
-            WorkerProbe.Passes.Enqueue(new WorkerProbe.PassRecord(configuration["Test:Marker"] ?? "", pass.Generation, pass.Retaken));
+            // The probe is static and other test classes run this worker in parallel: only a host that opted in with a marker uses it (#272).
+            if (configuration["Test:Marker"] is not { } marker)
+            {
+                return LeasedPassOutcome.Succeeded;
+            }
+            WorkerProbe.Passes.Enqueue(new WorkerProbe.PassRecord(marker, pass.Generation, pass.Retaken));
             return WorkerProbe.Behavior is { } behavior ? await behavior(pass, ct) : LeasedPassOutcome.Succeeded;
         }
     }
