@@ -39,11 +39,12 @@ describe('Console menu from manifests (core 2.0 M3, E7)', () => {
   it('notifications_entries_keep_active_paths (menu)', () => {
     // the entries that go through /go/ redirects stay lit on the page they land on: notifications-admin supplies the patterns, the Console passes them through.
     // The expectation is built from the ids, so an entry the package adds fails here until it is listed.
+    // Each lights on the service's tenant page and on the embedded one, without the tenant (notifications-admin 0.5).
     // The package ships 17 entries; the host's page list (NOTIFICATIONS_PAGES) leaves these out of the menu, so they are expected absent, not forgotten.
     const hidden = ['display-groups', 'escalation-policies', 'groups', 'resolvers', 'subscribers', 'topics'];
     const pages = ['overview', 'deliveries', 'notifications', 'correlations', 'storms', 'integrations', 'routes', 'mutes', 'escalation-policies', 'allowlist',
       'types', 'display-groups', 'subscribers', 'groups', 'topics', 'resolvers', 'settings'];
-    const expected = Object.fromEntries(pages.filter(p => !hidden.includes(p)).map(p => [`notifications-admin-${p}`, [p === 'overview' ? '/alerts/notifications/tenants/*' : `/alerts/notifications/tenants/*/${p}`]]));
+    const expected = Object.fromEntries(pages.filter(p => !hidden.includes(p)).map(p => [`notifications-admin-${p}`, [p === 'overview' ? '/alerts/notifications/tenants/*' : `/alerts/notifications/tenants/*/${p}`, `/alerts/notifications/${p}`]]));
     const entries = flat(build(BUILTIN_MODULES, CORE_CONSOLE_MODULES, { alertNotifications: notifications() })).filter(m => m.id.startsWith('notifications-admin-')) as { id: string; activePaths?: string[] }[];
     expect(Object.fromEntries(entries.map(m => [m.id, m.activePaths]))).toEqual(expected);
   });

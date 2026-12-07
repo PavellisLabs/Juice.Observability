@@ -82,7 +82,9 @@ try {
       ['allowlist', 'allow-row', ['allow-new', 'allow-edit', 'allow-delete']]]) {
       await erin.goto(`${base}${tenantPage(page)}`);
       await erin.getByTestId(row).first().waitFor({ timeout: 10000 });
-      for (const control of controls) expect(await erin.getByTestId(control).count() === 0, `${page}: no ${control} for an operator`);
+      // A control may stay in view, disabled with the role it needs beside it: none she can use.
+      const usable = async control => erin.getByTestId(control).evaluateAll(els => els.filter(e => !e.disabled && e.getAttribute('aria-disabled') !== 'true').length);
+      for (const control of controls) expect(await usable(control) === 0, `${page}: no usable ${control} for an operator`);
     }
     // And the API refuses one: not_allowed.
     const change = await as('erin', 'PUT', adminPath(`routes/${keys.route}`), { match: {}, targets: [keys.target], enabled: false });

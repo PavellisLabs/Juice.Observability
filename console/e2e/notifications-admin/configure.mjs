@@ -21,7 +21,7 @@ try {
   const go = async page => { await alice.goto(`${base}${tenantPage(page)}`); };
   const pick = async (testId, option) => {
     await alice.getByTestId(testId).click();
-    await alice.getByRole('option', { name: option, exact: true }).click();
+    await alice.getByRole('option', { name: option, exact: typeof option === 'string' }).click();
   };
 
   await step('reached-from-the-old-address-and-the-menu', async () => {
@@ -61,7 +61,7 @@ try {
     await go('integrations');
     await alice.getByTestId('integration-new').click();
     await alice.getByTestId('integration-key').fill(keys.hooks);
-    await pick('integration-channel', 'webhook');
+    await pick('integration-kind', /^webhook \(/);   // the provider, shown with its channel
     await alice.getByTestId('integration-secret-ref').fill(hookSecretRef);
     await alice.getByTestId('integration-save').click();
     await alice.waitForURL(u => u.pathname.endsWith(`/integrations/${keys.hooks}`), { timeout: 10000 });
