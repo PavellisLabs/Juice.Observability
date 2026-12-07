@@ -17,7 +17,7 @@ namespace Juice.Observability.Tests.Releases.Comparison
         private static ChangeEvent Deployment(Guid tenant, Guid service, string to, DateTimeOffset at)
             => new() { TenantId = tenant, Kind = ChangeKind.Deployment, Source = "pipeline", Summary = "Deployed", ServiceId = service, Environment = "production", FromVersion = "1.0", ToVersion = to, OccurredAt = at, RecordedAt = at };
 
-        private sealed record Seed(Guid Tenant, string OtherKey, Guid OtherTenant, Guid Mine, Guid MineSecondChange, Guid Theirs);
+        private sealed record Seed(Guid Tenant, string OtherKey, Guid OtherTenant, Guid Mine, Guid MineOtherChange, Guid Theirs);
 
         private static async Task<Seed> SeedAsync(ScratchDatabase database)
         {
@@ -28,13 +28,14 @@ namespace Juice.Observability.Tests.Releases.Comparison
             var now = DateTimeOffset.UtcNow;
             var mine = new Service { TenantId = tenant, Namespace = "", Name = "cmp-orders", FirstSeen = now, LastSeen = now };
             var theirs = new Service { TenantId = other.Id, Namespace = "", Name = "cmp-orders", FirstSeen = now, LastSeen = now };
-            // Two changes of one run: the run's id is the first.
+            // Two changes of one run. The release id is the smaller change id (docs/releases.md), not the earlier change: two v7 ids made in one millisecond sort either way.
             var first = Deployment(tenant, mine.Id, "2.0", now.AddMinutes(-50));
             var second = Deployment(tenant, mine.Id, "2.0", now.AddMinutes(-49));
             var foreign = Deployment(other.Id, theirs.Id, "2.0", now.AddMinutes(-50));
             db.AddRange(mine, theirs, first, second, foreign);
             await db.SaveChangesAsync(Ct);
-            return new Seed(tenant, other.Key, other.Id, first.Id, second.Id, foreign.Id);
+            var (release, notRelease) = first.Id.CompareTo(second.Id) < 0 ? (first.Id, second.Id) : (second.Id, first.Id);
+            return new Seed(tenant, other.Key, other.Id, release, notRelease, foreign.Id);
         }
 
         private static Task<ModuleTestHost> HostAsync(ScratchDatabase database, bool clickHouse = true)
@@ -49,7 +50,7 @@ namespace Juice.Observability.Tests.Releases.Comparison
         }
 
         [Fact]
-        public async Task Foreign_tenant_release_404_same_body_as_unknown_and_non_first_change_id_404()
+        public async Task Foreign_tenant_release_404_same_body_as_unknown_and_non_release_change_id_404()
         {
             LocalStack.RequireAvailable();
             await using var database = await LocalStack.CreateDatabaseAsync();
@@ -60,7 +61,7 @@ namespace Juice.Observability.Tests.Releases.Comparison
 
             var foreign = await client.GetAsync($"{url}/{seed.Theirs}/comparison", Ct);
             var unknown = await client.GetAsync($"{url}/{Guid.NewGuid()}/comparison", Ct);
-            var notFirst = await client.GetAsync($"{url}/{seed.MineSecondChange}/comparison", Ct);
+            var notFirst = await client.GetAsync($"{url}/{seed.MineOtherChange}/comparison", Ct);
 
             Assert.Equal([HttpStatusCode.NotFound, HttpStatusCode.NotFound, HttpStatusCode.NotFound], [foreign.StatusCode, unknown.StatusCode, notFirst.StatusCode]);
             Assert.Equal(await BodyWithoutTraceAsync(unknown), await BodyWithoutTraceAsync(foreign));
