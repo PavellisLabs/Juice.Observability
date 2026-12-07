@@ -40,6 +40,6 @@ Runs are serial, one full suite at a time on the local stack. The scale run coun
 |---|---|---|
 | 1 | Every pending item in the release notes is merged or moved to 2.2, and the notes are final | All merged (7 Dec); the notes become final once the gates pass |
 | 2 | Gates 1 to 8 pass on the final head, and this page has their results | No |
-| 3 | The core pins stable Notifications (0.5.0) with no prerelease pin left | Yes ([#270](https://github.com/PavellisLabs/Juice.Observability/pull/270)): npm `@juice-js/notifications-admin` 0.5.0 and NuGet `Juice.Notifications.*` 0.2.1. The `@juice-js` layout packages are still `3.0.0-alpha.34`; they aren't Notifications |
+| 3 | The core pins stable Notifications (0.5.0) with no prerelease pin left | Yes ([#270](https://github.com/PavellisLabs/Juice.Observability/pull/270)): npm `@juice-js/notifications-admin` 0.5.0 and NuGet `Juice.Notifications.*` 0.2.1. The `@juice-js` layout packages are `3.0.0-alpha.36` (with juice-layout #97); they aren't Notifications |
 | 4 | Pro and Agent are ready on 2.1 (gate 6) | No |
 | 5 | Stable release: the lead decides once gates 1 to 8 pass (owner, 7 Dec: the lead decides stable releases) | No |
