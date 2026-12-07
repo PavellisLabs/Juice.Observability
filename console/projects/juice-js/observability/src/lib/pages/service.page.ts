@@ -103,7 +103,7 @@ const TABS = ['overview', 'operations', 'dependencies', 'traces', 'logs', 'metri
               <tbody>
                 @for (i of instances(); track i.id) {
                   <tr>
-                    <td>{{ i.instanceKey }}@if (i.keySource !== 'Observed') { <span class="jc-muted jc-small" title="No service.instance.id: derived from host and process"> (derived)</span> }</td>
+                    <td>{{ i.instanceKey }}@if (i.scraped) { <span class="jc-muted jc-small" title="A Prometheus scrape target: no process of this service reports its host"> (scrape target)</span> } @else if (i.keySource !== 'Observed') { <span class="jc-muted jc-small" title="No service.instance.id: derived from host and process"> (derived)</span> }@if (i.scrapeTarget) { <span class="jc-muted jc-small"> · metrics: scrape {{ i.scrapeTarget }}</span> }</td>
                     <td>{{ i.environment }}</td>
                     <td><jc-health [state]="i.health" /></td>
                     <td>{{ i.serviceVersion ?? '—' }}</td>

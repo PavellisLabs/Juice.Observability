@@ -207,7 +207,9 @@ namespace Juice.Observability.Api.Endpoints
             {
                 var instance = await db.Instances.AsNoTracking().SingleOrDefaultAsync(i => i.TenantId == tenantId && i.Id == instanceId, ct)
                     ?? throw Missing("Instance");
-                scope.Conditions.Add(InstanceCondition(scope, instance));
+                // A process's metrics include the scrape linked to it (W-66).
+                var scrapes = await db.Instances.AsNoTracking().Where(i => i.TenantId == tenantId && i.ProcessInstanceId == instanceId).ToListAsync(ct);
+                scope.Conditions.Add($"({string.Join(" OR ", scrapes.Prepend(instance).Select(i => InstanceCondition(scope, i)))})");
             }
             if (filter.ResourceId is { } resourceId)
             {

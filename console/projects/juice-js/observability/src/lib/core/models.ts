@@ -23,6 +23,8 @@ export interface Health {
 export interface Instance {
   id: string; environment: string; instanceKey: string; keySource: string; serviceVersion: string | null; state: string;
   hostResourceId: string | null; firstSeen: string; lastSeen: string; health: HealthState | null;
+  /** A Prometheus scrape target no process was matched to; `scrapeTarget`: the scrape linked to this process (#253). */
+  scraped?: boolean; scrapeTarget?: string | null;
 }
 
 export interface IntegrationLink { integration: string; title: string; url: string; }

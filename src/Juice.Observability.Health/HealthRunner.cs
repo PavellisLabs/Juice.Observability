@@ -217,6 +217,8 @@ namespace Juice.Observability.Health
                 var assessment = evaluator.Instance(now, instance.LastSeen,
                     instanceEvidence.GetValueOrDefault((service.Namespace, service.Name, env, instance.InstanceKey)));
                 results.Add((HealthSubject.Instance, instance.Id, instance.EnvironmentId, assessment));
+                // A scrape linked to its process (W-66) is that process's metrics, not a second member of the quorum.
+                if (instance.ProcessInstanceId is not null) continue;
                 instanceStates.TryAdd((instance.ServiceId, instance.EnvironmentId), []);
                 instanceStates[(instance.ServiceId, instance.EnvironmentId)].Add(assessment);
             }

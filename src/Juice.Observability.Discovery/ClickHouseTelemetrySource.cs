@@ -112,7 +112,7 @@ namespace Juice.Observability.Discovery
             JuicePodName AS pod_name, JuiceProcessPid AS pid
             """;
 
-        private const string ResourceKeys = "ns, svc, inst, env, ver, host_name, host_id, container_id, pod_uid, pod_ns, pod_name, pid";
+        private const string ResourceKeys = "ns, svc, inst, env, ver, host_name, host_id, container_id, pod_uid, pod_ns, pod_name, pid, scraped";
 
         /// <summary>The resource read over the tables of each set of signals.</summary>
         private static readonly IReadOnlyDictionary<TelemetrySignals, string> ResourcesQueries =
@@ -127,7 +127,7 @@ namespace Juice.Observability.Discovery
             SELECT {ResourceKeys}, min(first_seen) AS first_seen, max(last_seen) AS last_seen, sum(records) AS records, max(juice) AS juice
             FROM (
             {string.Join("\nUNION ALL\n", tables.Select(t => $"""
-                SELECT {ResourceSelect}, min({t.Time}) AS first_seen, max({t.Time}) AS last_seen, count() AS records,
+                SELECT {ResourceSelect}, {(SignalOf(t.Table) == TelemetrySignals.Metrics ? "ResourceAttributes['juice.scrape'] = 'true'" : "toUInt8(0)")} AS scraped, min({t.Time}) AS first_seen, max({t.Time}) AS last_seen, count() AS records,
                        toUInt8(max({Signals.JuiceSignals.DetectedIn(t.Table)})) AS juice
                 FROM otel.{t.Table}
                 WHERE {Tenant} AND {t.Time} >= {From} AND {t.Time} < {To}
@@ -198,10 +198,11 @@ namespace Juice.Observability.Discovery
                 PodNamespace = r.GetString(9),
                 PodName = r.GetString(10),
                 ProcessId = r.GetString(11),
-                FirstSeen = Utc(r.GetValue(12)),
-                LastSeen = Utc(r.GetValue(13)),
-                Records = Convert.ToInt64(r.GetValue(14)),
-                Juice = Convert.ToInt32(r.GetValue(15)) != 0,
+                Scraped = Convert.ToInt32(r.GetValue(12)) != 0,
+                FirstSeen = Utc(r.GetValue(13)),
+                LastSeen = Utc(r.GetValue(14)),
+                Records = Convert.ToInt64(r.GetValue(15)),
+                Juice = Convert.ToInt32(r.GetValue(16)) != 0,
             }, cancellationToken);
 
         public Task<IReadOnlyList<ServiceLinkObservation>> ReadServiceLinksAsync(TelemetryWindow window, CancellationToken cancellationToken)

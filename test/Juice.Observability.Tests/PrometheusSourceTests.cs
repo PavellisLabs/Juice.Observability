@@ -38,7 +38,7 @@ namespace Juice.Observability.Tests
             var line = Assert.Single(site, l => l.Contains("processors: [") && l.Contains("transform/strip_scraped"));
             var order = line[(line.IndexOf('[') + 1)..line.IndexOf(']')].Split(',').Select(p => p.Trim()).ToList();
             // transform/redact_integrations, not transform/redact: only it redacts the resource, where a target's labels can land.
-            Assert.Equal(["memory_limiter", "transform/strip_scraped", "resource/stamp_tenant", "transform/redact_integrations"], order);
+            Assert.Equal(["memory_limiter", "transform/strip_scraped", "resource/stamp_tenant", "resource/mark_scraped", "transform/redact_integrations"], order);
 
             // target_info is dropped before the receiver merges its labels into the resource (it would overwrite service.name and service.instance.id).
             var drop = Array.FindIndex(site, l => l.Trim() == "regex: target_info");
@@ -61,6 +61,13 @@ namespace Juice.Observability.Tests
             stamp = stamp[..stamp.IndexOf("resource/stamp_platform:", StringComparison.Ordinal)];
             Assert.Contains("value: ${env:JUICE_PLATFORM_TENANT_ID}", stamp);
             Assert.Contains("action: upsert", stamp);
+
+            // W-66: the scrape marker is the pipeline's own (after the strip, an upsert), and the OTLP pipelines strip it, so no sender claims it.
+            var mark = text[text.IndexOf("resource/mark_scraped:", StringComparison.Ordinal)..];
+            Assert.Contains("key: juice.scrape", mark);
+            Assert.Contains("action: upsert", mark[..mark.IndexOf("service:", StringComparison.Ordinal)]);
+            var strip = config[config.IndexOf("transform/strip_untrusted_tenant:", StringComparison.Ordinal)..];
+            Assert.Contains(@"delete_key(attributes, ""juice.scrape"")", strip[..strip.IndexOf("resource/integration_bearer:", StringComparison.Ordinal)]);
         }
 
         [Fact]

@@ -195,6 +195,7 @@ namespace Juice.Observability.Data
                 e.HasOne<Service>().WithMany().HasForeignKey(x => x.ServiceId).OnDelete(DeleteBehavior.Cascade);
                 e.HasOne<DeploymentEnvironment>().WithMany().HasForeignKey(x => x.EnvironmentId).OnDelete(DeleteBehavior.Restrict);
                 e.HasOne<Resource>().WithMany().HasForeignKey(x => x.HostResourceId).OnDelete(DeleteBehavior.SetNull);
+                e.HasOne<ServiceInstance>().WithMany().HasForeignKey(x => x.ProcessInstanceId).OnDelete(DeleteBehavior.SetNull);
             });
 
             model.Entity<Resource>(e =>

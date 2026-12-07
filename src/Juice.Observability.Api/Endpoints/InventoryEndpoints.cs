@@ -24,7 +24,8 @@ namespace Juice.Observability.Api.Endpoints
         DateTimeOffset? RetiredAt = null, IReadOnlyList<string>? SignalPacks = null);
 
     public sealed record InstanceDto(Guid Id, string Environment, string InstanceKey, string KeySource, string? ServiceVersion,
-        string State, Guid? HostResourceId, DateTimeOffset FirstSeen, DateTimeOffset LastSeen, string? Health);
+        string State, Guid? HostResourceId, DateTimeOffset FirstSeen, DateTimeOffset LastSeen, string? Health,
+        bool Scraped = false, string? ScrapeTarget = null);
 
     public sealed record ResourceDetailDto(Guid Id, string Type, string Key, string DisplayName, DateTimeOffset FirstSeen,
         DateTimeOffset LastSeen, string? Namespace, string? Name, Guid? ApplicationId, IReadOnlyDictionary<string, string> Attributes,
@@ -274,16 +275,20 @@ namespace Juice.Observability.Api.Endpoints
                 await HealthOf(resource.Id), []));
         }
 
-        /// <summary>Active instances first, then the most recently seen; at most <see cref="MaxInstances"/>.</summary>
+        /// <summary>
+        /// Active instances first, then the most recently seen; at most <see cref="MaxInstances"/>. A scrape linked to its process isn't listed: the
+        /// process carries its target (W-66).
+        /// </summary>
         private static async Task<(IReadOnlyList<InstanceDto> Items, bool Truncated)> Instances(IQueryable<ServiceInstance> query,
             PlatformDbContext db, CancellationToken ct)
         {
-            var rows = await query.AsNoTracking()
+            var rows = await query.AsNoTracking().Where(i => i.ProcessInstanceId == null)
                 .OrderBy(i => i.State == InstanceState.Active ? 0 : 1).ThenByDescending(i => i.LastSeen)
                 .Take(MaxInstances + 1)
                 .Join(db.Environments, i => i.EnvironmentId, e => e.Id, (i, e) => new InstanceDto(i.Id, e.Key, i.InstanceKey,
                     i.KeySource.ToString(), i.ServiceVersion, i.State.ToString(), i.HostResourceId, i.FirstSeen, i.LastSeen,
-                    db.HealthSnapshots.Where(h => h.SubjectId == i.Id).Select(h => h.State.ToString()).FirstOrDefault()))
+                    db.HealthSnapshots.Where(h => h.SubjectId == i.Id).Select(h => h.State.ToString()).FirstOrDefault(),
+                    i.Scraped, db.Instances.Where(s => s.ProcessInstanceId == i.Id).Select(s => s.InstanceKey).FirstOrDefault()))
                 .ToListAsync(ct);
             return (rows.Take(MaxInstances).ToList(), rows.Count > MaxInstances);
         }
