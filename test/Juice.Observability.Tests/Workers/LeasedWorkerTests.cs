@@ -16,6 +16,9 @@ namespace Juice.Observability.Tests.Workers
     {
         private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
+        /// <summary>A host whose <see cref="ProbeWorker"/> records into <see cref="WorkerProbe"/>: one without a marker does not (#272).</summary>
+        private static readonly Dictionary<string, string?> Probed = new() { ["Test:Marker"] = "probed" };
+
         private static WebApplicationBuilder Core()
         {
             var builder = CoreHost.CreateBuilder();
@@ -142,7 +145,7 @@ namespace Juice.Observability.Tests.Workers
                 }
                 return LeasedPassOutcome.Partial;
             };
-            await using var host = await ModuleTestHost.StartAsync(b => b.AddObservabilityModule<WorkerModule>(), database, hostedServices: true);
+            await using var host = await ModuleTestHost.StartAsync(b => b.AddObservabilityModule<WorkerModule>(), database, hostedServices: true, settings: Probed);
             await inPass.Task.WaitAsync(TimeSpan.FromSeconds(30), Ct);
 
             await using (var admin = new NpgsqlConnection(database.ConnectionString))
@@ -167,7 +170,7 @@ namespace Juice.Observability.Tests.Workers
             var fail = true;
             WorkerProbe.Behavior = (_, _) => fail ? Task.FromException<LeasedPassOutcome>(new InvalidOperationException("pass broke")) : Task.FromResult(LeasedPassOutcome.Succeeded);
             await using var database = await LocalStack.CreateDatabaseAsync();
-            await using var host = await ModuleTestHost.StartAsync(b => { b.AddObservabilityModule<WorkerModule>(); b.Services.AddSingleton<ILoggerProvider>(capture); }, database, hostedServices: true);
+            await using var host = await ModuleTestHost.StartAsync(b => { b.AddObservabilityModule<WorkerModule>(); b.Services.AddSingleton<ILoggerProvider>(capture); }, database, hostedServices: true, settings: Probed);
 
             await WaitForAsync(() => capture.At(LogLevel.Error).FirstOrDefault(e => e.Message.Contains("Worker wrk pass failed")));
             Assert.Equal("failure", WorkerPulse.Snapshot().Single(s => s.Worker == "wrk").LastOutcome);
@@ -208,7 +211,7 @@ namespace Juice.Observability.Tests.Workers
             LocalStack.RequireAvailable();
             WorkerProbe.Reset();
             await using var database = await LocalStack.CreateDatabaseAsync();
-            await using var host = await ModuleTestHost.StartAsync(b => b.AddObservabilityModule<RuleNamedWorkerModule>(), database, hostedServices: true);
+            await using var host = await ModuleTestHost.StartAsync(b => b.AddObservabilityModule<RuleNamedWorkerModule>(), database, hostedServices: true, settings: Probed);
             await WaitForAsync(() => WorkerProbe.Passes.Count >= 2 ? "holding" : null);
 
             // the worker holds its lease now, and the core's rule provisioning lock of the same name is still free
@@ -262,7 +265,7 @@ namespace Juice.Observability.Tests.Workers
                 throw new InvalidOperationException("the stop broke the pass");
             };
             await using var database = await LocalStack.CreateDatabaseAsync();
-            var host = await ModuleTestHost.StartAsync(b => { b.AddObservabilityModule<WorkerModule>(); b.Services.AddSingleton<ILoggerProvider>(capture); }, database, hostedServices: true);
+            var host = await ModuleTestHost.StartAsync(b => { b.AddObservabilityModule<WorkerModule>(); b.Services.AddSingleton<ILoggerProvider>(capture); }, database, hostedServices: true, settings: Probed);
             await inPass.Task.WaitAsync(TimeSpan.FromSeconds(30), Ct);
 
             await host.DisposeAsync();
