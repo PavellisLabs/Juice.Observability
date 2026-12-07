@@ -5,7 +5,7 @@ contracts the analysis modules build on (evidence references, assessments, capab
 this page is about `@juice-js/observability`, the Console pages' library, and the apps that host it; [upgrade steps](#upgrade-steps)
 lists what a deployment does.
 
-**Draft.** Items that have not merged yet are listed under [pending](#pending), so the notes can be finished when they land.
+**Draft** until the [2.1 gates](acceptance-2.1.md) pass. Every planned item has merged; the notes change only if a gate finds something.
 
 ## New
 
@@ -24,6 +24,11 @@ lists what a deployment does.
 - **The rule editor shows a rule's threshold source**, and **"Use fixed thresholds"** switches a rule from a module's thresholds to
   the numbers in the form. This is also the way out when the module that provided the thresholds is gone.
 - The 404 page links back home.
+- **Baselines in the Console:** the normal range on the service charts and the alert page, baseline rules in the rule editor and
+  the rule list (with their learning state), a baseline alert's evidence rows, and change markers you can open.
+- **Releases in the Console:** releases and rollout on the service page, and a release page.
+- **Silence a rule from its row:** silenced alerts are marked in the list with when the silence ends (`heldUntil` on
+  `GET /alerts`).
 
 ## Renamed
 
@@ -91,12 +96,27 @@ lists what a deployment does.
   row lock, so the loser gets 412. An identical repeated save changes nothing.
 - **A failed platform command no longer leaves its transaction open.** When a command whose handler began the transaction failed,
   the transaction stayed open, and the next command in the same scope never committed. It is now rolled back (Juice#147).
+- **Console UX fixes** from the 2.0 audit:
+  - focus moves into an inline confirm and back (#200);
+  - the trace waterfall and the log table work at 390 px, with larger tap targets (#201);
+  - the Services and Resources filter is a Juice UI field (#220);
+  - counts use the right noun (#221);
+  - a bare 503 reads as unavailable, and only a 429 as rate limiting (#222);
+  - a slow telemetry read says so after 5 s (#223);
+  - one log severity vocabulary, whatever sent the log (#224);
+  - a first-run empty state on Services, and a `docker run` sample in the quickstart (#225);
+  - the scrape-target alert is explained (#226);
+  - the quickstart sample service sends logs (#227).
 
 ## Upgrade steps
 
-1. **Database:** one migration, `Phase3aAssessments`, adds the `assessments` table. With `Database:Migrate` on (the default), the
-   API applies it on start. A site that migrates outside the app applies it before it starts 2.1. Nothing existing changes.
-2. **Settings:** none are added, renamed or removed.
+1. **Database:** two migrations. `Phase3aAssessments` adds the `assessments` table, and `RuleBaselines` adds
+   `rule_baseline_cursors`, `rule_baseline_samples` and `rule_baselines`, each keyed by tenant. With `Database:Migrate` on (the
+   default), the API applies them on start. A site that migrates outside the app applies them before it starts 2.1. Nothing existing
+   changes.
+2. **Settings:** new and optional, with defaults: `Baselines:Enabled` (true), `Baselines:Interval` (1 h),
+   `Baselines:WindowsPerPass` (2000), `Baselines:MaxRules` (100) and `Platform:TimeZone` (UTC); see [baselines](baselines.md). None
+   are renamed or removed.
 3. **The rename** changes visible text only (see [renamed](#renamed)). Nothing a deployment configures changes.
 4. **Hosts of the Console library:** follow [host steps](#host-steps). The Console image needs no step of its own.
 
@@ -108,25 +128,3 @@ lists what a deployment does.
 3. **Core:** the Console and `@juice-js/observability` 2.1 (this release). The core Console pins notifications-admin 0.3.0.
 4. **The Pro and Agent hosts:** their consoles move to layout 3 and `@juice-js/observability` 2.1, and their pages to the Juice UI
    directives before 2.2. Neither includes `colors()`.
-
-## Pending
-
-Not merged yet. Each item moves to its section above when it lands, with its migration or setting in [upgrade steps](#upgrade-steps).
-
-- **Phase 2a, baselines** (#190, #194, #186): baseline learning and alerting, baseline reads, the rule list's state and the
-  alert's sentence, and the scale scenario. Expected to add a migration.
-- **Phase 2a, Console** (#198, #199, #231): the normal range, baseline rules, change markers as buttons, the releases view, and
-  their journeys.
-- **Silence a rule from its row** (#202): silenced alerts are marked in the list with when the silence ends (`heldUntil` on
-  `GET /alerts`).
-- **Console UX fixes:**
-  - focus into inline confirms and back (#200);
-  - the trace waterfall and log table at 390 px, and tap targets (#201);
-  - the Services and Resources filter as a Juice UI field (#220);
-  - counts with the right noun (#221);
-  - a bare 503 reads as unavailable, only a 429 as rate limiting (#222);
-  - a slow telemetry read says so after 5 s (#223);
-  - one log severity vocabulary whatever sent it (#224);
-  - the first-run Services empty state, and a `docker run` sample in the quickstart (#225);
-  - the scrape target alert explained (#226);
-  - the quickstart sample service sends logs (#227).
