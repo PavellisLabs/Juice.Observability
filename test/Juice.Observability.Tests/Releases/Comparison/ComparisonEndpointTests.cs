@@ -53,8 +53,8 @@ namespace Juice.Observability.Tests.Releases.Comparison
         {
             LocalStack.RequireAvailable();
             await using var database = await LocalStack.CreateDatabaseAsync();
-            var seed = await SeedAsync(database);
             await using var host = await HostAsync(database);
+            var seed = await SeedAsync(database);
             using var client = host.As("viewer");
             var url = $"/api/v1/tenants/{seed.Tenant}/releases";
 
@@ -72,8 +72,8 @@ namespace Juice.Observability.Tests.Releases.Comparison
         {
             LocalStack.RequireAvailable();
             await using var database = await LocalStack.CreateDatabaseAsync();
-            var seed = await SeedAsync(database);
             await using var host = await HostAsync(database);
+            var seed = await SeedAsync(database);
             using var mine = host.As("viewer");
             using var theirs = host.As("viewer", seed.OtherKey);
 
@@ -97,8 +97,8 @@ namespace Juice.Observability.Tests.Releases.Comparison
         {
             LocalStack.RequireAvailable();
             await using var database = await LocalStack.CreateDatabaseAsync();
-            var seed = await SeedAsync(database);
             await using var host = await HostAsync(database);
+            var seed = await SeedAsync(database);
             using var client = host.As("viewer");
 
             using var response = await client.GetAsync($"/api/v1/tenants/{seed.Tenant}/releases/{seed.Mine}/comparison{query}", Ct);
@@ -111,8 +111,8 @@ namespace Juice.Observability.Tests.Releases.Comparison
         {
             LocalStack.RequireAvailable();
             await using var database = await LocalStack.CreateDatabaseAsync();
-            var seed = await SeedAsync(database);
             await using var host = await HostAsync(database);
+            var seed = await SeedAsync(database);
             using var client = host.As("viewer");
             var url = $"/api/v1/tenants/{seed.Tenant}/releases";
 
@@ -132,6 +132,7 @@ namespace Juice.Observability.Tests.Releases.Comparison
         {
             LocalStack.RequireAvailable();
             await using var database = await LocalStack.CreateDatabaseAsync();
+            await using var host = await HostAsync(database);
             var seed = await SeedAsync(database);
             Guid dependency;
             await using (var db = database.Context())
@@ -146,7 +147,6 @@ namespace Juice.Observability.Tests.Releases.Comparison
             }
             var now2 = DateTimeOffset.UtcNow;
             var reference = Juice.Observability.Extensibility.EvidenceRef.MetricWindow("comparison.errorRate.all", dependency, now2.AddHours(-1), now2, 1800);
-            await using var host = await HostAsync(database);
             using var mine = host.As("viewer");
             using var theirs = host.As("viewer", seed.OtherKey);
 
@@ -159,8 +159,8 @@ namespace Juice.Observability.Tests.Releases.Comparison
         {
             LocalStack.RequireAvailable();
             await using var database = await LocalStack.CreateDatabaseAsync();
-            var seed = await SeedAsync(database);
             await using var host = await HostAsync(database, clickHouse: false);
+            var seed = await SeedAsync(database);
             using var client = host.As("viewer");
             var url = $"/api/v1/tenants/{seed.Tenant}/releases/{seed.Mine}/comparison";
 
