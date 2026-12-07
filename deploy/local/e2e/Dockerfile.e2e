@@ -24,7 +24,8 @@ RUN --mount=type=secret,id=github_package_username,env=GITHUB_PACKAGE_USERNAME \
 FROM mcr.microsoft.com/dotnet/aspnet:10.0.9-alpine3.24
 ENV DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=true \
     ASPNETCORE_URLS=http://+:8080
-RUN apk add --no-cache krb5-libs
+# tzdata: the IANA zones Platform:TimeZone names, as in the release image.
+RUN apk add --no-cache krb5-libs tzdata
 WORKDIR /app
 COPY --from=build /app .
 COPY --from=console /console/dist/juice-console/browser wwwroot/
