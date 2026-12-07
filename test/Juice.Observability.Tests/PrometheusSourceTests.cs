@@ -180,18 +180,19 @@ namespace Juice.Observability.Tests
             Assert.True(int.Parse(await LocalStack.ClickHouseAsync($"SELECT count() FROM otel.otel_metrics_gauge WHERE ServiceName = '{Service}' AND MetricName = 'demo_hostile' AND {recent}")) > 0,
                 "the hostile demo_hostile series did not arrive: the test would prove nothing");
 
-            // Every row of the target, in all tenants: the deployment's tenant, and none of the reserved attributes on any level.
+            // Every row of the target, in all tenants: the deployment's tenant and the pipeline's scrape marker (W-66), and no other reserved attribute on any level.
             foreach (var table in new[] { "otel_metrics_gauge", "otel_metrics_sum" })
             {
                 var row = await LocalStack.ClickHouseAsync($"""
                     SELECT count(),
                            countIf(ResourceAttributes['juice.platform_tenant_id'] != '{tenant}'),
-                           countIf(arrayExists(k -> match(k, '(?i)^juice[._]') AND k != 'juice.platform_tenant_id', mapKeys(ResourceAttributes))
+                           countIf(arrayExists(k -> match(k, '(?i)^juice[._]') AND k NOT IN ('juice.platform_tenant_id', 'juice.scrape'), mapKeys(ResourceAttributes))
                                    OR mapContains(ResourceAttributes, 'tenant.id') OR mapContains(ResourceAttributes, 'platform.tenant.id')),
                            countIf(arrayExists(k -> match(k, '(?i)^juice[._]'), mapKeys(Attributes)) OR arrayExists(k -> match(k, '(?i)^juice[._]'), mapKeys(ScopeAttributes))
                                    OR mapContains(Attributes, 'tenant.id') OR mapContains(Attributes, 'platform.tenant.id')),
                            countIf(has(mapValues(ResourceAttributes), 'evil-tenant') OR has(mapValues(ResourceAttributes), 'evil-collector')
-                                   OR ResourceAttributes['juice.platform_tenant_id'] = 'juice-platform')
+                                   OR ResourceAttributes['juice.platform_tenant_id'] = 'juice-platform'),
+                           countIf(ResourceAttributes['juice.scrape'] != 'true')
                     FROM otel.{table} WHERE ServiceName = '{Service}' AND {recent}
                     FORMAT TSV
                     """);
@@ -201,6 +202,7 @@ namespace Juice.Observability.Tests
                 Assert.Equal(0, cells[2]);   // a reserved attribute on the resource
                 Assert.Equal(0, cells[3]);   // a reserved attribute on a data point or scope
                 Assert.Equal(0, cells[4]);   // a hostile value reached the resource
+                Assert.Equal(0, cells[5]);   // a row without the pipeline's own scrape marker
             }
 
             // The target's hostile target_info (another service's identity, a credential-like label) reaches nothing: no row of the victim service
