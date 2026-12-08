@@ -14,6 +14,7 @@ import { FieldError, FormMarks, SILENCE_FIELDS, ruleFieldErrors } from '../share
 import { apiResource } from '../shared/resource';
 import { loadErrorText, problemText } from '../shared/telemetry';
 import { ContextBar } from '../shared/ui';
+import { FilterToolbar } from '../shared/filter-toolbar';
 
 /**
  * Silences and maintenance windows. Alerts go on firing and resolving under one: only what is sent changes, and what was held is sent when it ends if it still matters. Every
@@ -21,13 +22,12 @@ import { ContextBar } from '../shared/ui';
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [JuiceCheckbox, JuiceOption, JuiceSelect, JuiceInput, JuiceField, JuiceFieldError, JuiceButton, JuiceTable, JuiceCard, TimePipe, FormsModule, JuiceProgress, JuiceRadio, JuiceRadioGroup, ContextBar, FieldError, LoadError, InlineConfirm, NeedsRole],
+  imports: [FilterToolbar, JuiceCheckbox, JuiceOption, JuiceSelect, JuiceInput, JuiceField, JuiceFieldError, JuiceButton, JuiceTable, JuiceCard, TimePipe, FormsModule, JuiceProgress, JuiceRadio, JuiceRadioGroup, ContextBar, FieldError, LoadError, InlineConfirm, NeedsRole],
   template: `
-    <jc-context-bar>
-      <h1>Silences</h1>
-      <span class="jc-spacer"></span>
+    <jc-context-bar><h1>Silences</h1></jc-context-bar>
+    <jc-filter-toolbar label="Filter silences">
       <label class="jc-check" data-testid="silences-all"><input type="checkbox" juiceCheckbox [ngModel]="showAll()" (ngModelChange)="showAll.set($event)"> Include ended</label>
-    </jc-context-bar>
+    </jc-filter-toolbar>
     @if (silences.isLoading()) { <juice-progress class="jc-loading-bar" label="Loading" /> }
     @if (silences.error()) { <jc-load-error what="silences" [detail]="error()" (retry)="silences.reload()" /> }
 

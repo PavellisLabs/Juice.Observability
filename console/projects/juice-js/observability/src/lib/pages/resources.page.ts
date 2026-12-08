@@ -1,5 +1,5 @@
 import { LinkPipe } from '../core/options';
-import { JuiceField, JuiceInput, JuicePaginator, JuiceProgress, JuiceTable } from '@juice-js/ui';
+import { JuiceInput, JuicePaginator, JuiceProgress, JuiceTable } from '@juice-js/ui';
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { apiResource } from '../shared/resource';
 import { RouterLink } from '@angular/router';
@@ -8,6 +8,7 @@ import { ApiService } from '../core/api.service';
 import { ContextService } from '../core/context.service';
 import { TimeText } from '../shared/format';
 import { ContextBar } from '../shared/ui';
+import { FilterToolbar } from '../shared/filter-toolbar';
 import { loadErrorText } from '../shared/telemetry';
 import { screenPages } from '../shared/paging';
 
@@ -19,14 +20,18 @@ const TYPES = ['host', 'container', 'k8s-pod', 'database', 'messaging-destinatio
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [JuiceField, JuiceInput, JuiceTable, LinkPipe, RouterLink, JuicePaginator, JuiceProgress, ContextBar, TimeText, LoadError],
+  imports: [FilterToolbar, JuiceInput, JuiceTable, LinkPipe, RouterLink, JuicePaginator, JuiceProgress, ContextBar, TimeText, LoadError],
   template: `
-    <jc-context-bar><h1>Resources</h1>
-      <juice-field class="jc-page-filter" label="Filter resources"><input juiceInput type="search" data-testid="page-filter" [value]="filter()" (input)="onFilter($event)"></juice-field>
-      @for (t of types; track t) {
-        <a class="jc-chip" [class.jc-selected]="t === (type() ?? 'host')" [routerLink]="['resources'] | jcLink" [queryParams]="ctx.keep({ type: t })">{{ t }}</a>
-      }
-    </jc-context-bar>
+    <jc-context-bar><h1>Resources</h1></jc-context-bar>
+    <jc-filter-toolbar label="Filter resources">
+      <input jcFilterSearch juiceInput type="search" data-testid="page-filter" aria-label="Filter resources" placeholder="Filter resources by name or key…" [value]="filter()" (input)="onFilter($event)">
+      <nav class="jc-ft" aria-label="Resources by type">
+        @for (t of types; track t) {
+          <a class="jc-chip" [class.jc-selected]="t === (type() ?? 'host')" [attr.aria-current]="t === (type() ?? 'host') ? 'page' : null"
+            [routerLink]="['resources'] | jcLink" [queryParams]="ctx.keep({ type: t })">{{ t }}</a>
+        }
+      </nav>
+    </jc-filter-toolbar>
     @if (resources.isLoading()) { <juice-progress class="jc-loading-bar" label="Loading" /> }
     @if (resources.error()) { <jc-load-error what="resources" [detail]="error()" (retry)="resources.reload()" /> }
     @if (capped()) { <p class="jc-notice">Showing the first 5,000 only. Narrow the list with the filter field or a type.</p> }

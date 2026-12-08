@@ -101,14 +101,15 @@
   .jc-chip { display: inline-flex; gap: 6px; align-items: center; border: 1px solid var(--jc-border); border-radius: var(--jc-radius-pill); padding: 2px 10px; font-size: var(--jc-font-md); color: var(--jc-text); }
   // The filter toolbar: the search field widest, then the inline filters and More filters on one wrapping row; the active
   // filters as chips under it. No box around it: the table below is the content.
-  .jc-ft { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px;
+  .jc-ft { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px;
+    .jc-ft { margin: 0; gap: 6px; }   // a row of choices inside the toolbar (Resources by type)
     > juice-select { min-width: 9rem; max-width: 16rem; } }
   .jc-ft-search { flex: 1 1 18rem; min-width: 0; display: flex; > * { flex: 1; } }
   .jc-ft-search:empty { display: none; }
   .jc-ft-count { color: var(--jc-muted); }
-  .jc-ft-more { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; margin-bottom: 8px;
+  .jc-ft-more { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; margin: -4px 0 12px;
     juice-field { flex: 1 1 11rem; min-width: 0; max-width: 24rem; } juice-field:has([placeholder]) { flex-basis: 20rem; max-width: none; } }
-  .jc-ft-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 12px;
+  .jc-ft-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: -4px 0 12px;
     .jc-chip > button { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; min-height: 24px; margin: -2px -8px -2px 0;
       border: 0; background: none; color: var(--jc-muted); font: inherit; cursor: pointer; border-radius: var(--jc-radius-pill);
       &:hover { color: var(--jc-text); background: var(--jc-select); } } }
@@ -159,7 +160,9 @@
   .jc-body { margin: 0; white-space: pre-wrap; word-break: break-word; font-family: 'JetBrains Mono', Consolas, monospace; font-size: var(--jc-font-sm); overflow-wrap: anywhere; min-width: 12rem; }
   // A long message shows a few lines until its Show more is pressed (jc-log-body); never an inner scroll box. Clipped by line-clamp, the text is still all there to select and copy.
   .jc-body.jc-body-clamped { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
-  .jc-body + .jc-link-button { font-size: var(--jc-font-sm); margin-top: 2px; }
+  jc-log-body .jc-link-button { font-size: var(--jc-font-sm); margin-top: 2px; }
+  // Show more and Attributes side by side under a log message: a gap between them (Angular drops the whitespace).
+  jc-log-body .jc-link-button + .jc-link-button { margin-left: 12px; }
   .jc-kv { width: 100%; border-collapse: collapse; font-size: var(--jc-font-sm);
     th { text-align: left; color: var(--jc-muted); font-weight: 400; padding: 3px 8px 3px 0; vertical-align: top; width: 38%; word-break: break-all; }
     td { padding: 3px 0; word-break: break-word; white-space: pre-wrap; font-family: 'JetBrains Mono', Consolas, monospace; } }
