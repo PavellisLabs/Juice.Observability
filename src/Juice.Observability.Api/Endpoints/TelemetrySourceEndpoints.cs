@@ -44,12 +44,23 @@ namespace Juice.Observability.Api.Endpoints
         private static IResult Off() => Mutation.Problem(StatusCodes.Status409Conflict, "Source tokens are off",
             "Set Otlp:SourceTokens:File to the Collector's token file (docs/telemetry-sources.md).");
 
-        private static async Task<IResult> ListAsync(Guid tenantId, HttpContext http, PlatformDbContext db, SourceTokenFile file, IOptions<SourceTokenOptions> options, TimeProvider clock, CancellationToken ct)
+        /// <summary>
+        /// The Collector stamps every request with the deployment's tenant (<c>Platform:TenantKey</c>), whatever tenant a token was issued under, so a
+        /// token of another tenant would write into this one. Sources belong to the deployment's tenant only, until the tenant is in the token.
+        /// </summary>
+        private static IResult? NotTheDeploymentsTenant(HttpContext http, IOptions<Discovery.PlatformOptions> platform) =>
+            platform.Value.TenantKey is { Length: > 0 } key && (string?)http.Items[TelemetryEndpoints.TenantKeyItem] == key ? null
+                : Mutation.Problem(StatusCodes.Status409Conflict, "Not the deployment's tenant",
+                    "Telemetry sources belong to this deployment's tenant (Platform:TenantKey), the one its Collector stamps.");
+
+        private static async Task<IResult> ListAsync(Guid tenantId, HttpContext http, PlatformDbContext db, SourceTokenFile file, IOptions<SourceTokenOptions> options,
+            IOptions<Discovery.PlatformOptions> platform, TimeProvider clock, CancellationToken ct)
         {
             if (!http.User.IsInRole(Roles.Admin))
             {
                 return Mutation.Problem(StatusCodes.Status403Forbidden, "Forbidden", $"This needs the {Roles.Admin} role.");
             }
+            if (NotTheDeploymentsTenant(http, platform) is { } other) return other;
             var now = clock.GetUtcNow();
             var sources = await db.TelemetrySources.AsNoTracking().Where(s => s.TenantId == tenantId).OrderBy(s => s.Name).ToListAsync(ct);
             var tokens = (await db.SourceTokens.AsNoTracking().Where(t => t.TenantId == tenantId).OrderByDescending(t => t.CreatedAt).ToListAsync(ct)).ToLookup(t => t.SourceId);
@@ -58,10 +69,12 @@ namespace Juice.Observability.Api.Endpoints
             return Results.Ok(new TelemetrySourcesDto(file.Enabled, items, new LegacyTokensDto(options.Value.AllowLegacy, file.Enabled ? file.LegacyCount : 0)));
         }
 
-        private static async Task<IResult> CreateAsync(Guid tenantId, TelemetrySourceRequest? request, HttpContext http, PlatformDbContext db, TimeProvider clock, CancellationToken ct)
+        private static async Task<IResult> CreateAsync(Guid tenantId, TelemetrySourceRequest? request, HttpContext http, PlatformDbContext db, IOptions<Discovery.PlatformOptions> platform,
+            TimeProvider clock, CancellationToken ct)
         {
             var mutation = new Mutation(http, db, tenantId, "telemetry-source.create", "telemetry-source");
             if (await mutation.RequireAsync(null, ct, Roles.Admin) is { } denied) return denied;
+            if (NotTheDeploymentsTenant(http, platform) is { } other) return other;
             var name = request?.Name?.Trim() ?? "";
             if (name.Length is 0 or > 100 || name.Any(char.IsControl)) return Mutation.Invalid(["name is 1 to 100 characters, no control characters."]);
             if (await db.TelemetrySources.AnyAsync(s => s.TenantId == tenantId && s.Name == name, ct))
@@ -77,10 +90,11 @@ namespace Juice.Observability.Api.Endpoints
 
         /// <summary>A new token: <c>source-token.issue</c>, or <c>source-token.rotate</c> when the source already has an active one. A third is refused.</summary>
         private static async Task<IResult> IssueAsync(Guid tenantId, Guid sourceId, SourceTokenRequest? request, HttpContext http, PlatformDbContext db, SourceTokenFile file,
-            IOptions<SourceTokenOptions> options, TimeProvider clock, CancellationToken ct)
+            IOptions<SourceTokenOptions> options, IOptions<Discovery.PlatformOptions> platform, TimeProvider clock, CancellationToken ct)
         {
             var denial = new Mutation(http, db, tenantId, "source-token.issue", "source-token");
             if (await denial.RequireAsync(null, ct, Roles.Admin) is { } denied) return denied;
+            if (NotTheDeploymentsTenant(http, platform) is { } other) return other;
             if (!file.Enabled) return Off();
             var max = options.Value.MaxDays;
             var days = request?.ExpiresInDays ?? max;

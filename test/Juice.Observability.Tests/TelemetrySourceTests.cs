@@ -84,6 +84,40 @@ namespace Juice.Observability.Tests
         }
 
         [Fact]
+        public async Task An_admin_of_another_tenant_gets_no_source_or_token_Async()
+        {
+            LocalStack.RequireAvailable();
+            using var folder = new TokenFolder();
+            await using var database = await LocalStack.CreateDatabaseAsync();
+            // The deployment (and its Collector) moves to another tenant at start; alice's tenant is then a second one she administers.
+            var settings = folder.Settings();
+            settings["Platform:TenantKey"] = Guid.CreateVersion7().ToString();
+            settings["Platform:PreviousTenantKey"] = LocalStack.TenantKey;
+            await using var factory = new ApiTests.ApiFactory(database, settings: settings);
+            using var client = factory.CreateClient();
+            Guid source;
+            await using (var db = database.Context())
+            {
+                var second = new PlatformTenant { Key = LocalStack.TenantKey, DisplayName = "second" };
+                db.Tenants.Add(second);
+                var own = new TelemetrySource { TenantId = second.Id, Name = "shop", CreatedBy = "seed", CreatedAt = DateTimeOffset.UtcNow };
+                db.TelemetrySources.Add(own);
+                await db.SaveChangesAsync(Ct);
+                source = own.Id;
+            }
+            var (_, _, admin, tenant) = await Caller.AllAsync(client, database);
+
+            using var list = await admin.GetAsync($"/api/v1/tenants/{tenant}/telemetry/sources");
+            using var create = await admin.PostAsync($"/api/v1/tenants/{tenant}/telemetry/sources", new { name = "other" });
+            using var issue = await IssueAsync(admin, tenant, source);
+            Assert.Equal([HttpStatusCode.Conflict, HttpStatusCode.Conflict, HttpStatusCode.Conflict], [list.StatusCode, create.StatusCode, issue.StatusCode]);
+            await using var check = database.Context();
+            Assert.Empty(await check.SourceTokens.ToListAsync(Ct));
+            Assert.Equal(1, await check.TelemetrySources.CountAsync(Ct));
+            Assert.DoesNotContain(System.IO.File.Exists(folder.File) ? folder.Lines() : [], l => l.StartsWith("jot_", StringComparison.Ordinal));
+        }
+
+        [Fact]
         public async Task Issue_rotate_and_revoke_follow_in_the_Collectors_file_and_the_audit_Async()
         {
             LocalStack.RequireAvailable();

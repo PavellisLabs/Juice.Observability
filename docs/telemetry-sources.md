@@ -7,6 +7,9 @@ the token and stamps it as `juice.source.id`, so one sender can't pass its data 
 
 - **Bound at issue.** A token is `jot_<source Id, 32 hex>_<64 hex>`. It belongs to one source of the deployment's tenant. The Collector takes
   the source Id from the token of the authenticated request, never from an attribute the sender set (it deletes any `juice.source.*` first).
+- **The deployment's tenant only.** The Collector stamps every request with the deployment's tenant (`Platform:TenantKey`, the
+  `JUICE_PLATFORM_TENANT_ID` it is given), whatever tenant a token was issued under. So the API refuses (409) to list, create or issue for
+  any other tenant: an admin of a second tenant can't get a token that writes into this one. The tenant moves into the token with multi-tenant Cloud.
 - **Expires.** At most a year (`Otlp:SourceTokens:MaxDays`, 365 by default and at most). A token past its expiry stops working within a
   minute, and its expiry is audited.
 - **Two at a time.** A source has at most two active tokens, so a rotation overlaps: issue the new one, move the sender, revoke the old one.
@@ -39,7 +42,8 @@ the folder, the Collectors read through its group.
 
 The database keeps hashes only, so a rewrite keeps the lines of the file whose token is still active, adds the one being issued, and
 replaces the file by rename (the Collector never reads half of one). Every writer takes one lock in its transaction, and writes before it
-commits: a failed write rolls the change back.
+commits: a failed write rolls the change back. The other way round, if the commit fails after an issue wrote the file, the Collector accepts
+a token the database doesn't know until the next rewrite: the worker rewrites the file every `Otlp:SourceTokens:Interval` (a minute).
 
 Without `Otlp:SourceTokens:File` (`scripts/run-api.sh`, an API outside the stack) the feature is off: `GET` says so and issuing is refused.
 
