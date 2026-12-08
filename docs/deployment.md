@@ -31,8 +31,20 @@ pattern, juice-docs decision record). Locally it defaults to the local stacks' t
 `scripts/init.sh --reissue-cert` after changing it, so the Collector certificate names the address hosts send to.
 `tests/verify.sh` sends through the test Collector, so its records stay out of the deployment's tenant.
 
-The API applies database migrations on start (`Database:Migrate`). It creates the tenant from
-`JUICE_PLATFORM_TENANT_ID`, and refuses to start against a database that belongs to another tenant.
+The API creates the tenant from `JUICE_PLATFORM_TENANT_ID`, and refuses to start against a database that belongs to another tenant.
+
+**Two PostgreSQL roles (2.2, G3).** The API connects as `juice_app`, which reads and writes rows and nothing else: it can't create, alter or
+drop anything, and it reads the migration history without writing it. Each time the stack starts, two one-shot services run before it:
+`platform-migrate` (the API's image as the schema's owner, `juice`, with `Database:MigrateOnly=true`) applies every migration (the
+platform's, the notification pipeline's and each module's) and exits before any worker starts; then `postgres-access` runs
+`postgres/runtime-role.sh`, which creates or updates `juice_app` (password `POSTGRES_APP_PASSWORD`, which `scripts/init.sh` adds to an
+existing `.env`) and grants it every schema, including one a module's migration just added. Only `platform-migrate` holds the owner's
+password. A file that layers another host over `platform-api` (its image, its module settings) gives `platform-migrate` the same, or the
+module's migrations don't run and the API stops, naming the module and the migration. Started without `Database:Migrate` against a database
+the migrator hasn't migrated, or as a role the script hasn't granted, the API stops and says which of the two to run. A host outside compose
+does the same in order: the host with `Database:MigrateOnly=true` and the owner's connection string, `postgres/runtime-role.sh` as the owner,
+then the host with the runtime role's. To rotate `juice_app`'s password, change `POSTGRES_APP_PASSWORD` and start the stack: the script sets
+it again. `scripts/run-api.sh` (the API outside Docker, for development) still migrates on start as the owner (`Database:Migrate`).
 
 The Juice.Notifications pipeline is embedded in the API, and it is the only way the platform sends (2.0): its tables are the platform
 database's `notifications` schema, migrated right after the platform's when `Database:Migrate` is on (`Notifications:Database:Migrate`
@@ -316,6 +328,11 @@ SLOs are the `slos` module's now, not the core's: the core keeps their tables an
   `DELETE FROM alerts WHERE rule_id IN (SELECT id FROM rules WHERE key = 'integration-health'); DELETE FROM rules WHERE key = 'integration-health';`
   The `integrations` schema can stay, since an older build never reads it. Upgrading again makes the rule the next time an instance fails.
 - **Upgrading to the resource columns** (1.3.0, Phase 11 R12): the platform reads twelve resource attributes (tenant, service namespace, environment, instance and version, host name and id, process id, container id, pod uid, namespace and name) from columns of their own, `JuiceTenant` and the like, instead of looking each up in `ResourceAttributes` row by row. That cut the workers' ClickHouse CPU by about 72 %, for about 0.07 cores at insert and in merges at 1× ([scale tests](scale-tests.md), Phase 11 fixes §8). The `clickhouse-columns` service adds them to the Collector's seven tables (`clickhouse/resource-columns.sh`) on every start, after the Collector has created its tables; the API and Grafana wait for it. Grafana's row policy `grafana_tenant` reads `JuiceTenant` too. Nothing is rewritten: each column is `MATERIALIZED` from the map, so ClickHouse fills it on insert, and a part written before the upgrade computes it from the map when read, with the same answers. Adding them is a metadata change, quick on any amount of data. On a running stack after an update of the scripts, `scripts/apply-clickhouse-access.sh` applies both. `tests/verify.sh` checks them. **Rolling back:** an older build reads the map and ignores the columns, which can stay; its `init-users.sh` sets Grafana's policy back to the map.
+
+- **Upgrading to two PostgreSQL roles** (2.2, G3): run `scripts/init.sh` (it adds `POSTGRES_APP_PASSWORD` to `.env`), then start the stack as
+  usual: `platform-migrate` migrates, `postgres-access` creates `juice_app` and grants it what exists, and the API starts as it. Nothing in the
+  data changes. A host layered over `platform-api` needs its `platform-migrate` in the same step (above). **Rolling back:** an older build's
+  compose file connects as `juice` again and migrates on start; `juice_app` can stay, or `DROP OWNED BY juice_app; DROP ROLE juice_app;`.
 
 ### A webhook endpoint
 

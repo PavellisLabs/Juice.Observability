@@ -136,7 +136,7 @@ trap teardown EXIT
 # ── 1. The stack's own folder, secrets and ports ───────────────────────────────────────────────────────────────────────────────────────────────────
 
 echo "== stack folder $run"
-(cd "$repo/deploy/local" && tar cf - docker-compose.yml rules.json notifications-provisioning.json clickhouse collector grafana scripts \
+(cd "$repo/deploy/local" && tar cf - docker-compose.yml rules.json notifications-provisioning.json clickhouse collector grafana postgres scripts \
   tests/sample-service) | (cd "$run" && tar xf -)
 cp "$here/compose.e2e.yml" "$run/docker-compose.override.yml"
 cp -r "$repo/deploy/host-collector" "$run/host-collector"
@@ -192,9 +192,10 @@ fs.writeFileSync(dst, JSON.stringify(realm, null, 2));' "$(native "$realm")" "$r
 if [[ -n "${API_IMAGE+x}" || -n "${E2E_OVERLAY+x}" ]]; then
   compose_files=("$run_native/docker-compose.yml" "$run_native/docker-compose.override.yml")
   if [[ -n "${API_IMAGE+x}" ]]; then
-    printf 'services:\n  platform-api:\n    image: %s\n    build: !reset null\n' "$API_IMAGE" > "$run/docker-compose.api-image.yml"
+    printf 'services:\n  platform-api:\n    image: %s\n    build: !reset null\n  platform-migrate:\n    image: %s\n    build: !reset null\n' "$API_IMAGE" "$API_IMAGE" \
+      > "$run/docker-compose.api-image.yml"
     compose_files+=("$run_native/docker-compose.api-image.yml")
-    echo "== platform-api runs $API_IMAGE (no build)"
+    echo "== platform-api and platform-migrate run $API_IMAGE (no build)"
   fi
   [[ -n "${E2E_OVERLAY+x}" ]] && { compose_files+=("$(native "$E2E_OVERLAY")"); echo "== overlay $E2E_OVERLAY"; }
   export COMPOSE_PATH_SEPARATOR='|' COMPOSE_FILE="$(IFS='|'; echo "${compose_files[*]}")"

@@ -17,7 +17,8 @@ SCALE_FILES=(-f docker-compose.yml -f scale/compose.scale.yml)
 if [[ -n "${API_IMAGE+x}" ]]; then
   [[ -n "$API_IMAGE" ]] && docker image inspect "$API_IMAGE" >/dev/null 2>&1 || { echo "API_IMAGE '${API_IMAGE}' is not an image on this machine: build or pull it first" >&2; exit 2; }
   mkdir -p ../../build/scale
-  printf 'services:\n  platform-api:\n    image: %s\n    build: !reset null\n' "$API_IMAGE" > "../../build/scale/api-image-$SCALE_PROJECT.yml"
+  printf 'services:\n  platform-api:\n    image: %s\n    build: !reset null\n  platform-migrate:\n    image: %s\n    build: !reset null\n' "$API_IMAGE" "$API_IMAGE" \
+    > "../../build/scale/api-image-$SCALE_PROJECT.yml"
   SCALE_FILES+=(-f "../../build/scale/api-image-$SCALE_PROJECT.yml")
 fi
 if [[ -n "${SCALE_OVERLAY+x}" ]]; then

@@ -259,6 +259,10 @@ namespace Juice.Observability.Api
             {
                 await db.Database.MigrateAsync(cancellationToken);
             }
+            else
+            {
+                await RequireMigratedAsync(db, cancellationToken);
+            }
             var tenants = await db.Tenants.AsNoTracking().ToListAsync(cancellationToken);
             if (tenants.SingleOrDefault(t => t.Key == key) is not null)
             {
@@ -311,6 +315,28 @@ namespace Juice.Observability.Api
         }
 
         public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+        /// <summary>
+        /// Without <c>Database:Migrate</c> the API runs as a role that can't change the schema (G3): a database the migrator hasn't migrated, or
+        /// hasn't granted this role, stops it with what to run rather than a bare permission error.
+        /// </summary>
+        private static async Task RequireMigratedAsync(PlatformDbContext db, CancellationToken ct)
+        {
+            try
+            {
+                if ((await db.Database.GetPendingMigrationsAsync(ct)).FirstOrDefault() is { } pending)
+                {
+                    throw new InvalidOperationException($"The platform schema has a migration that is not applied ({pending}) and Database:Migrate is false: " +
+                        "run the migrator first (the host with Database:MigrateOnly=true, as the schema's owner), or start once with Database:Migrate=true.");
+                }
+                await db.Tenants.AnyAsync(ct);
+            }
+            catch (Npgsql.PostgresException e) when (e.SqlState == Npgsql.PostgresErrorCodes.InsufficientPrivilege)
+            {
+                throw new InvalidOperationException($"The database role this API connects as can't use the platform's tables ({e.MessageText}): " +
+                    "run postgres/runtime-role.sh as the schema's owner after migrating (deploy/local's postgres-access does).", e);
+            }
+        }
 
         [GeneratedRegex("^[a-z0-9][a-z0-9-]{1,62}$")]
         private static partial Regex TenantKey();

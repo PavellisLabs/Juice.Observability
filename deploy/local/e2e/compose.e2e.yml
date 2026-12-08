@@ -120,7 +120,7 @@ services:
         condition: service_healthy
 
   platform-api:
-    build:
+    build: &e2e-build
       # The repository root (the stack's folder is a copy outside it) and the e2e Dockerfile; the secrets stay the base file's.
       context: ${E2E_REPO}
       dockerfile: deploy/local/e2e/Dockerfile.e2e
@@ -148,6 +148,10 @@ services:
     depends_on:
       keycloak:
         condition: service_healthy
+
+  # The migrator runs the API's image: the test module's migrations are in it.
+  platform-migrate:
+    build: *e2e-build
 
 networks:
   # This project's own network for its own Keycloak (the base file's is the shared dev-infra one, external).

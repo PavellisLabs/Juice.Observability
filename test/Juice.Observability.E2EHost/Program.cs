@@ -11,6 +11,10 @@ builder.Services.AddJuiceObservability(builder.Configuration);
 builder.AddObservabilityModule<SampleModule>();
 
 var app = builder.Build();
+if (await app.MigrateOnlyAsync())
+{
+    return;
+}
 
 // The e2e fixture (console/e2e/integration-refs.mjs): with SampleJobs:E2eFixture=true every run of sample.jobs reports one reference, maps it to the demo shop's
 // checkout service (Identifier) and reports one relationship between the demo shop's services. Off by default; this host is never the release image.

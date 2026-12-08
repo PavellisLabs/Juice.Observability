@@ -15,6 +15,11 @@ builder.Configuration.AddJuiceObservabilityFiles();
 builder.Services.AddJuiceObservability(builder.Configuration);
 
 var app = builder.Build();
+// The migrator's run (Database:MigrateOnly): every migration, then exit, before any worker starts.
+if (await app.MigrateOnlyAsync())
+{
+    return;
+}
 
 // A module's own listener (the agents module's agent port, say): its port answers only its prefix, and the main port 404s the prefix.
 app.UseObservabilityModuleListeners();
