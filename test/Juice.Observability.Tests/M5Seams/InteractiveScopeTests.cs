@@ -21,6 +21,7 @@ namespace Juice.Observability.Tests.M5Seams
         {
             var settings = new Dictionary<string, string?>();
             settings["ClickHouse:ConnectionString"] = LocalStack.ClickHouseReader;
+            settings["ClickHouse:CaFile"] = LocalStack.CaFile;
             foreach (var (key, value) in extra)
             {
                 settings[key] = value;

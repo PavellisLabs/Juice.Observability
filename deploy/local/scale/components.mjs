@@ -2,7 +2,7 @@
 // its own system logs (query_log, part_log, asynchronous_metric_log) and the platform's self-metrics (reserved tenant juice-platform).
 // The Collector's counters and the containers' CPU are in each step's collector.csv and resources.csv already (report.mjs).
 //   node scale/components.mjs <step dir>...      writes <step dir>/components.json and prints a Markdown summary
-// Needs the scale stack's ClickHouse on localhost:8123, or at CLICKHOUSE_URL (scale/stack.sh up, or `dc up -d --wait clickhouse` alone after the steps).
+// Needs the scale stack's ClickHouse on https://localhost:8443 (trusted through NODE_EXTRA_CA_CERTS, as scale/lib.sh sets it), or at CLICKHOUSE_URL (scale/stack.sh up, or `dc up -d --wait clickhouse` alone after the steps).
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -11,7 +11,7 @@ const env = Object.fromEntries(readFileSync(process.env.JUICE_ENV_FILE ?? new UR
 const auth = 'Basic ' + Buffer.from(`admin:${env.CLICKHOUSE_ADMIN_PASSWORD}`).toString('base64');
 
 async function q(sql) {
-  const r = await fetch(`${process.env.CLICKHOUSE_URL ?? 'http://localhost:8123'}/?default_format=JSON`, { method: 'POST', headers: { Authorization: auth }, body: sql });
+  const r = await fetch(`${process.env.CLICKHOUSE_URL ?? 'https://localhost:8443'}/?default_format=JSON`, { method: 'POST', headers: { Authorization: auth }, body: sql });
   const text = await r.text();
   if (!r.ok) throw new Error(`${r.status}: ${text.slice(0, 300)}\n${sql}`);
   return JSON.parse(text).data;

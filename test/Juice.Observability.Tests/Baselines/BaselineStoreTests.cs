@@ -339,7 +339,7 @@ namespace Juice.Observability.Tests.Baselines
                 if (interceptor is not null) o.AddInterceptors(interceptor);
             }).BuildServiceProvider();
             var scopes = services.GetRequiredService<IServiceScopeFactory>();
-            var templates = new RuleTemplates(new ClickHouseTelemetrySource(Options.Create(new ClickHouseOptions { ConnectionString = clickHouse ?? LocalStack.ClickHouseReader })),
+            var templates = new RuleTemplates(new ClickHouseTelemetrySource(Options.Create(new ClickHouseOptions { ConnectionString = clickHouse ?? LocalStack.ClickHouseReader, CaFile = LocalStack.CaFile })),
                 scopes: scopes) { Started = DateTimeOffset.MinValue };
             return new BaselineWorker(scopes, templates, Options.Create(options ?? new BaselineOptions { WindowsPerPass = 100 }), Options.Create(new RulesOptions()),
                 Options.Create(new PlatformOptions { TenantKey = LocalStack.TenantKey, TimeZone = timeZone }), clock, NullLogger<BaselineWorker>.Instance);

@@ -212,7 +212,7 @@ namespace Juice.Observability.Tests
         private static HealthRunner Health(ScratchDatabase database)
             => new(new ServiceCollection().AddDbContext<PlatformDbContext>(o => PlatformDbContext.Configure(o, database.ConnectionString)).BuildServiceProvider()
                     .GetRequiredService<IServiceScopeFactory>(),
-                new ClickHouseTelemetrySource(Options.Create(new ClickHouseOptions { ConnectionString = LocalStack.ClickHouseReader })),
+                new ClickHouseTelemetrySource(Options.Create(new ClickHouseOptions { ConnectionString = LocalStack.ClickHouseReader, CaFile = LocalStack.CaFile })),
                 Options.Create(new HealthPolicy()), Options.Create(new DiscoveryOptions()), Options.Create(new PlatformOptions { TenantKey = LocalStack.TenantKey }),
                 TimeProvider.System, NullLogger<HealthRunner>.Instance);
     }

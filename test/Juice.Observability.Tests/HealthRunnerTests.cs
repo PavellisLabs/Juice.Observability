@@ -381,7 +381,7 @@ namespace Juice.Observability.Tests
 
         private static async Task Discover(ScratchDatabase database, string? tenantKey = null)
             => await new DiscoveryRunner(Services(database).GetRequiredService<IServiceScopeFactory>(),
-                new ClickHouseTelemetrySource(Options.Create(new ClickHouseOptions { ConnectionString = LocalStack.ClickHouseReader })),
+                new ClickHouseTelemetrySource(Options.Create(new ClickHouseOptions { ConnectionString = LocalStack.ClickHouseReader, CaFile = LocalStack.CaFile })),
                 Options.Create(new DiscoveryOptions { Lag = TimeSpan.Zero, InitialLookback = TimeSpan.FromMinutes(30) }),
                 Options.Create(new PlatformOptions { TenantKey = tenantKey ?? LocalStack.TenantKey }), TimeProvider.System,
                 NullLogger<DiscoveryRunner>.Instance).RunOnceAsync(Ct);
@@ -393,7 +393,7 @@ namespace Juice.Observability.Tests
             var policy = new HealthPolicy();
             configure?.Invoke(policy);
             return new HealthRunner(Services(database).GetRequiredService<IServiceScopeFactory>(),
-                new ClickHouseTelemetrySource(Options.Create(new ClickHouseOptions { ConnectionString = clickHouse ?? LocalStack.ClickHouseReader })),
+                new ClickHouseTelemetrySource(Options.Create(new ClickHouseOptions { ConnectionString = clickHouse ?? LocalStack.ClickHouseReader, CaFile = LocalStack.CaFile })),
                 Options.Create(policy), Options.Create(new DiscoveryOptions()), Options.Create(new PlatformOptions { TenantKey = tenantKey ?? LocalStack.TenantKey }),
                 clock ?? TimeProvider.System, NullLogger<HealthRunner>.Instance);
         }

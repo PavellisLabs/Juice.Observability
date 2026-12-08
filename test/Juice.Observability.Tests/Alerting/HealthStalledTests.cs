@@ -230,7 +230,7 @@ namespace Juice.Observability.Tests.Alerting
             }
             await SetAsync(database, "web", At - TimeSpan.FromMinutes(8));
             await SetAsync(database, "theirs", At - TimeSpan.FromSeconds(10), tenant: "other");
-            var templates = new RuleTemplates(new ClickHouseTelemetrySource(Options.Create(new ClickHouseOptions { ConnectionString = LocalStack.ClickHouseReader })),
+            var templates = new RuleTemplates(new ClickHouseTelemetrySource(Options.Create(new ClickHouseOptions { ConnectionString = LocalStack.ClickHouseReader, CaFile = LocalStack.CaFile })),
                 scopes: new ServiceCollection().AddDbContext<PlatformDbContext>(o => PlatformDbContext.Configure(o, database.ConnectionString)).BuildServiceProvider()
                     .GetRequiredService<IServiceScopeFactory>()) { Started = DateTimeOffset.MinValue };
             var window = new TelemetryWindow(LocalStack.TenantKey, At - TimeSpan.FromMinutes(5), At, 1000);

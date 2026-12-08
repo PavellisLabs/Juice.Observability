@@ -343,7 +343,7 @@ namespace Juice.Observability.Tests
             LocalStack.RequireAvailable();
             var ct = TestContext.Current.CancellationToken;
             var caller = $"test-{_run}";
-            var source = new ClickHouseTelemetrySource(Options.Create(new ClickHouseOptions { ConnectionString = LocalStack.ClickHouseReader }));
+            var source = new ClickHouseTelemetrySource(Options.Create(new ClickHouseOptions { ConnectionString = LocalStack.ClickHouseReader, CaFile = LocalStack.CaFile }));
             var (provider, exported) = Provider();
             using (provider)
             {
@@ -385,7 +385,7 @@ namespace Juice.Observability.Tests
             await using var database = await LocalStack.CreateDatabaseAsync();
             await using var services = PlatformServices.Build(database);
             var sampler = new PlatformSampler(services.GetRequiredService<IServiceScopeFactory>(),
-                Options.Create(new ClickHouseOptions { MonitorConnectionString = LocalStack.ClickHouseMonitor }), Tenant, TimeProvider.System, NullLogger<PlatformSampler>.Instance);
+                Options.Create(new ClickHouseOptions { MonitorConnectionString = LocalStack.ClickHouseMonitor, CaFile = LocalStack.CaFile }), Tenant, TimeProvider.System, NullLogger<PlatformSampler>.Instance);
 
             var first = await sampler.SampleOnceAsync(ct);
             Assert.True(first.Postgres.Up);
@@ -562,7 +562,7 @@ namespace Juice.Observability.Tests
         {
             LocalStack.RequireAvailable();
             var caller = $"deadline-{_run}";
-            var source = new ClickHouseTelemetrySource(Options.Create(new ClickHouseOptions { ConnectionString = LocalStack.ClickHouseReader }));
+            var source = new ClickHouseTelemetrySource(Options.Create(new ClickHouseOptions { ConnectionString = LocalStack.ClickHouseReader, CaFile = LocalStack.CaFile }));
             var window = new TelemetryWindow(LocalStack.TenantKey, DateTimeOffset.UtcNow.AddMinutes(-1), DateTimeOffset.UtcNow, 1);
             var (provider, exported) = Provider();
             using (provider)
@@ -623,7 +623,7 @@ namespace Juice.Observability.Tests
             await using var database = await LocalStack.CreateDatabaseAsync();
             await using var services = PlatformServices.Build(database);
             var sampler = new PlatformSampler(services.GetRequiredService<IServiceScopeFactory>(),
-                Options.Create(new ClickHouseOptions { MonitorConnectionString = LocalStack.ClickHouseMonitor }), Tenant, TimeProvider.System,
+                Options.Create(new ClickHouseOptions { MonitorConnectionString = LocalStack.ClickHouseMonitor, CaFile = LocalStack.CaFile }), Tenant, TimeProvider.System,
                 NullLogger<PlatformSampler>.Instance);
             var (provider, exported) = Provider();
             using (provider)
@@ -659,7 +659,7 @@ namespace Juice.Observability.Tests
             Assert.SkipUnless(await LocalStack.ClickHouseAsync(
                 $"SELECT count() > 0 FROM otel.otel_metrics_gauge WHERE ResourceAttributes['juice.platform_tenant_id'] = '{ReservedTenant.Key}' AND TimeUnix > now() - INTERVAL 5 MINUTE") == "1",
                 "the platform isn't exporting its metrics on this stack");
-            var source = new ClickHouseTelemetrySource(Options.Create(new ClickHouseOptions { ConnectionString = LocalStack.ClickHouseReader }));
+            var source = new ClickHouseTelemetrySource(Options.Create(new ClickHouseOptions { ConnectionString = LocalStack.ClickHouseReader, CaFile = LocalStack.CaFile }));
             var now = DateTimeOffset.UtcNow;
             foreach (var tenant in new[] { LocalStack.Secret("JUICE_PLATFORM_TENANT_ID"), LocalStack.TenantKey })
             {

@@ -458,7 +458,7 @@ namespace Juice.Observability.Tests
                 .AddDbContext<PlatformDbContext>(o => PlatformDbContext.Configure(o, database.ConnectionString))
                 .BuildServiceProvider();
             return new DiscoveryRunner(services.GetRequiredService<IServiceScopeFactory>(),
-                new ClickHouseTelemetrySource(Options.Create(new ClickHouseOptions { ConnectionString = LocalStack.ClickHouseReader })),
+                new ClickHouseTelemetrySource(Options.Create(new ClickHouseOptions { ConnectionString = LocalStack.ClickHouseReader, CaFile = LocalStack.CaFile })),
                 Options.Create(new DiscoveryOptions { Lag = TimeSpan.Zero, InitialLookback = TimeSpan.FromMinutes(30) }),
                 Options.Create(new PlatformOptions { TenantKey = LocalStack.TenantKey }), TimeProvider.System,
                 NullLogger<DiscoveryRunner>.Instance).RunOnceAsync(Ct);

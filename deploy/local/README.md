@@ -39,7 +39,7 @@ once: docs/deployment.md, "Moving to a tenant Id".
 | The Console | http://localhost:5180 with `--profile platform` (or `npm start` in `console/` on :4200); sign in with a demo user below |
 | Grafana (optional, `--profile grafana`) | http://localhost:3000, **Sign in with Keycloak** (demo users below); dashboard **Juice › Juice overview** |
 | Keycloak | http://localhost:8080 (the shared one, dev-infra), admin console user `admin`, `KEYCLOAK_ADMIN_PASSWORD` from dev-infra's `.env` |
-| ClickHouse HTTP | http://127.0.0.1:8123 (admin user `admin`, `CLICKHOUSE_ADMIN_PASSWORD`) |
+| ClickHouse HTTPS | https://127.0.0.1:8443 (admin user `admin`, `CLICKHOUSE_ADMIN_PASSWORD`; trust `secrets/tls/ca.crt`, e.g. `curl --cacert secrets/tls/ca.crt`) |
 | PostgreSQL | `127.0.0.1:5433`, database `juice_observability`, user `juice`, `POSTGRES_PASSWORD` |
 | Collector self-metrics / health | http://127.0.0.1:8888/metrics, http://127.0.0.1:13133 |
 | The platform's own metrics (OTLP/HTTP) | `https://127.0.0.1:4319`, token in `secrets/platform-otlp-token`; the API sends here, `tests/verify.sh` checks it |
@@ -158,6 +158,9 @@ with `resource_detection` so application telemetry never gets the Collector's ho
 - **PostgreSQL over TLS only** (2.2, G1). `postgres/pg_hba.conf` allows the network only with TLS and a password; the certificate is
   `secrets/tls/postgres.crt` from the local CA (`scripts/init.sh`), and the API, the migrator, `postgres-access` and the tests verify it
   and the host name. Inside the container, the socket stays open (health check, backups).
+- **ClickHouse over TLS only** (2.2, G1). `clickhouse/tls.xml` opens HTTPS 8443 and native TLS 9440 to the network, the plain ports on
+  the container's loopback only (health check, backups); the certificate is `secrets/tls/clickhouse.crt` from the local CA, and the API,
+  the Collector, Grafana, the access containers, the scripts and the tests verify it and the host name.
 - **Backups.** `scripts/backup.sh` (PostgreSQL) and `scripts/backup-telemetry.sh` (ClickHouse `otel`) write to
   `backups/`, which git ignores. Each run is a full backup and nothing prunes old ones. See the runbook.
 - **Integration test tenant.** `--profile test` adds `otel-collector-test` on `127.0.0.1:14318`, the same configuration

@@ -4,7 +4,7 @@
 #   Integration OTLP (TLS)     localhost:4320 HTTP, one token per integration instance (scripts/integration-token.sh)
 #   Grafana (optional)         http://localhost:3000  (--profile grafana; sign in with Keycloak; demo users in README.md)
 #   Keycloak                   http://localhost:8080  (shared: ../../../dev-infra, started first; realm juice, SSO with the other Juice apps)
-#   ClickHouse HTTP            http://localhost:8123  (bound to 127.0.0.1)
+#   ClickHouse HTTPS           https://localhost:8443  (bound to 127.0.0.1; verify with secrets/tls/ca.crt)
 #   PostgreSQL                 localhost:5433         (platform domain database, used by Track B)
 #
 # Images are pinned; change versions here and in README.md together.
@@ -33,9 +33,13 @@ services:
       - ./clickhouse/init-users.sh:/docker-entrypoint-initdb.d/init-users.sh:ro
       - ./clickhouse/backups.xml:/etc/clickhouse-server/config.d/backups.xml:ro
       - ./clickhouse/access.xml:/etc/clickhouse-server/config.d/access.xml:ro
+      # TLS only on the network (G1), plain on the loopback for its own tools: clickhouse/tls.xml.
+      - ./clickhouse/tls.xml:/etc/clickhouse-server/config.d/tls.xml:ro
+      - ./secrets/tls/clickhouse.crt:/tls/clickhouse.crt:ro
+      - ./secrets/tls/clickhouse.key:/tls/clickhouse.key:ro
       - ./backups/clickhouse:/backups
     ports:
-      - "127.0.0.1:8123:8123"
+      - "127.0.0.1:8443:8443"
     ulimits:
       nofile: { soft: 262144, hard: 262144 }
     healthcheck:
@@ -61,6 +65,7 @@ services:
       - ./collector/config.yaml:/etc/otelcol-contrib/config.yaml:ro
       - ./secrets/tls/server.crt:/etc/otelcol/tls/server.crt:ro
       - ./secrets/tls/server.key:/etc/otelcol/tls/server.key:ro
+      - ./secrets/tls/ca.crt:/etc/otelcol/tls/ca.crt:ro
       # The app tokens: written by the platform API in a volume, not a bind mount, so a change reaches the file watch (Docker Desktop doesn't
       # pass a host file's changes into a container's) and applies without a restart (ZT-1 G2, docs/telemetry-sources.md).
       - source-tokens:/etc/otelcol/source-tokens:ro
@@ -184,6 +189,8 @@ services:
       CLICKHOUSE_HOST: clickhouse
     volumes:
       - ./clickhouse/init-users.sh:/init-users.sh:ro
+      - ./clickhouse/client-tls.xml:/etc/clickhouse-client/config.d/tls.xml:ro
+      - ./secrets/tls/ca.crt:/tls/ca.crt:ro
     depends_on:
       clickhouse:
         condition: service_healthy
@@ -211,6 +218,8 @@ services:
       CLICKHOUSE_HOST: clickhouse
     volumes:
       - ./clickhouse/resource-columns.sh:/resource-columns.sh:ro
+      - ./clickhouse/client-tls.xml:/etc/clickhouse-client/config.d/tls.xml:ro
+      - ./secrets/tls/ca.crt:/tls/ca.crt:ro
     depends_on:
       clickhouse-access:
         condition: service_healthy
@@ -265,6 +274,7 @@ services:
       - grafana-data:/var/lib/grafana
       - ./grafana/provisioning:/etc/grafana/provisioning:ro
       - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - ./secrets/tls/ca.crt:/etc/grafana/clickhouse-ca.crt:ro
     ports:
       - "3000:3000"
     depends_on:
@@ -317,10 +327,12 @@ services:
       # The runtime role: rows only, no schema changes (postgres/runtime-role.sh, G3). platform-migrate migrates as the owner before it starts.
       # Over TLS, the server checked against the local CA (G1).
       ConnectionStrings__Platform: Host=postgres;Port=5432;Database=juice_observability;Username=juice_app;Password=${POSTGRES_APP_PASSWORD:?run scripts/init.sh};SSL Mode=VerifyFull;Root Certificate=/secrets/ca.crt
-      ClickHouse__ConnectionString: Host=clickhouse;Port=8123;Username=platform_reader;Password=${CLICKHOUSE_PLATFORM_PASSWORD};Database=otel
+      ClickHouse__ConnectionString: Host=clickhouse;Port=8443;Protocol=https;Username=platform_reader;Password=${CLICKHOUSE_PLATFORM_PASSWORD};Database=otel
+      # HTTPS (G1), verified against the local CA.
+      ClickHouse__CaFile: /secrets/ca.crt
       # The platform's own metrics (Phase 11, docs/platform-metrics.md): ClickHouse sampled through platform_monitor, and everything
       # exported to the Collector's platform pipeline, under the reserved tenant juice-platform.
-      ClickHouse__MonitorConnectionString: Host=clickhouse;Port=8123;Username=platform_monitor;Password=${CLICKHOUSE_MONITOR_PASSWORD}
+      ClickHouse__MonitorConnectionString: Host=clickhouse;Port=8443;Protocol=https;Username=platform_monitor;Password=${CLICKHOUSE_MONITOR_PASSWORD}
       Telemetry__Otlp__Endpoint: https://otel-collector:4319
       Telemetry__Otlp__TokenFile: /secrets/platform-otlp-token
       Telemetry__Otlp__CaFile: /secrets/ca.crt

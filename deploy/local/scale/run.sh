@@ -93,7 +93,7 @@ baseline_probe=$!
 # Ingestion freshness: every 10 s one log record through the main Collector, timed until ClickHouse answers for it (over HTTP: a
 # docker exec per poll would add a second of its own). 60 s without it counts as 60 s.
 echo "time,ms" > "$out/freshness.csv"
-chq() { curl -s -m 5 --user "admin:$CLICKHOUSE_ADMIN_PASSWORD" --data-binary "$1" "$CLICKHOUSE_URL/"; }
+chq() { curl -s -m 5 --ssl-no-revoke --cacert secrets/tls/ca.crt --user "admin:$CLICKHOUSE_ADMIN_PASSWORD" --data-binary "$1" "$CLICKHOUSE_URL/"; }
 probe() {
   local id=$1 now sent deadline
   now=$(date +%s)000000000; sent=$(date +%s%3N); deadline=$((sent + 60000))

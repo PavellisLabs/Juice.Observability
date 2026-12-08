@@ -33,7 +33,7 @@ namespace Juice.Observability.Tests
             foreach (var (key, value) in new Dictionary<string, string>
             {
                 ["ASPNETCORE_URLS"] = $"http://127.0.0.1:{port}", ["ConnectionStrings__Platform"] = database.ConnectionString, ["Platform__TenantKey"] = LocalStack.TenantKey,
-                ["ClickHouse__ConnectionString"] = LocalStack.ClickHouseReader, ["Auth__Authority"] = LocalStack.Authority, ["Auth__RequireHttpsMetadata"] = "false",
+                ["ClickHouse__ConnectionString"] = LocalStack.ClickHouseReader, ["ClickHouse__CaFile"] = LocalStack.CaFile, ["Auth__Authority"] = LocalStack.Authority, ["Auth__RequireHttpsMetadata"] = "false",
                 ["Database__Migrate"] = "true", ["Discovery__Enabled"] = "false", ["Health__Enabled"] = "false", ["Rules__Enabled"] = "false",
                 ["Notifications__Stages__Run"] = "false", ["Notifications__ConsoleUrl"] = "https://console.example.com",
                 ["Notifications__Inbox__Enabled"] = inbox ? "true" : "false",

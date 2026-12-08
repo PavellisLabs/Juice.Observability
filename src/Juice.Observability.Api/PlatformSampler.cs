@@ -329,7 +329,7 @@ namespace Juice.Observability.Api
         {
             try
             {
-                await using var connection = new ClickHouseConnection(clickHouse.Value.MonitorConnectionString);
+                await using var connection = clickHouse.Value.Open(clickHouse.Value.MonitorConnectionString);
                 await connection.OpenAsync(cancellationToken);
 
                 var cores = CpuSince(Convert.ToInt64(await ScalarAsync(connection,

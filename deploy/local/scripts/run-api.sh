@@ -10,7 +10,8 @@ export ASPNETCORE_ENVIRONMENT=${ASPNETCORE_ENVIRONMENT:-Development}
 # 127.0.0.1, not localhost: these ports are published on IPv4 only, and on Windows .NET waits ~2 s on ::1 first.
 # TLS, the server checked against the local CA: PostgreSQL refuses a connection without it (G1).
 export ConnectionStrings__Platform="Host=127.0.0.1;Port=5433;Database=juice_observability;Username=juice;Password=$POSTGRES_PASSWORD;SSL Mode=VerifyFull;Root Certificate=$(pwd -W 2>/dev/null || pwd)/secrets/tls/ca.crt"
-export ClickHouse__ConnectionString="Host=127.0.0.1;Port=8123;Username=platform_reader;Password=$CLICKHOUSE_PLATFORM_PASSWORD;Database=otel"
+export ClickHouse__ConnectionString="Host=127.0.0.1;Port=8443;Protocol=https;Username=platform_reader;Password=$CLICKHOUSE_PLATFORM_PASSWORD;Database=otel"
+export ClickHouse__CaFile="$(pwd -W 2>/dev/null || pwd)/secrets/tls/ca.crt"
 export Platform__TenantKey=$JUICE_PLATFORM_TENANT_ID
 export Auth__Authority=http://localhost:8080/realms/juice
 export Auth__RequireHttpsMetadata=false   # local Keycloak serves plain HTTP
@@ -27,6 +28,6 @@ export Telemetry__Otlp__Endpoint=https://127.0.0.1:4319
 export Telemetry__Otlp__TokenFile="$here/secrets/platform-otlp-token"
 export Telemetry__Otlp__CaFile="$here/secrets/tls/ca.crt"
 export Telemetry__CollectorHealthUrl=http://127.0.0.1:13133/
-export ClickHouse__MonitorConnectionString="Host=127.0.0.1;Port=8123;Username=platform_monitor;Password=${CLICKHOUSE_MONITOR_PASSWORD:-}"
+export ClickHouse__MonitorConnectionString="Host=127.0.0.1;Port=8443;Protocol=https;Username=platform_monitor;Password=${CLICKHOUSE_MONITOR_PASSWORD:-}"
 
 exec dotnet run --project ../../src/Juice.Observability.Host --no-launch-profile -- "$@"

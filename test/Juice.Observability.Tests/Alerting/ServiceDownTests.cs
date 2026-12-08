@@ -621,7 +621,7 @@ namespace Juice.Observability.Tests.Alerting
         // ─── helpers ───
 
         private static RuleTemplates Templates(ScratchDatabase database)
-            => new(new ClickHouseTelemetrySource(Options.Create(new ClickHouseOptions { ConnectionString = LocalStack.ClickHouseReader })),
+            => new(new ClickHouseTelemetrySource(Options.Create(new ClickHouseOptions { ConnectionString = LocalStack.ClickHouseReader, CaFile = LocalStack.CaFile })),
                 scopes: new ServiceCollection().AddDbContext<PlatformDbContext>(o => PlatformDbContext.Configure(o, database.ConnectionString)).BuildServiceProvider()
                     .GetRequiredService<IServiceScopeFactory>());
 

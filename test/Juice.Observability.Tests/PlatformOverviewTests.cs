@@ -183,7 +183,7 @@ namespace Juice.Observability.Tests
             await using var database = await LocalStack.CreateDatabaseAsync();
             await using var services = PlatformServices.Build(database);
             var sampler = new PlatformSampler(services.GetRequiredService<IServiceScopeFactory>(),
-                Options.Create(new ClickHouseOptions { MonitorConnectionString = LocalStack.ClickHouseMonitor }),
+                Options.Create(new ClickHouseOptions { MonitorConnectionString = LocalStack.ClickHouseMonitor, CaFile = LocalStack.CaFile }),
                 Options.Create(new PlatformOptions { TenantKey = LocalStack.TenantKey }), TimeProvider.System, NullLogger<PlatformSampler>.Instance,
                 Options.Create(new TelemetryOptions { CollectorHealthUrl = "http://127.0.0.1:13133/", CollectorMetricsUrl = "http://127.0.0.1:8888/metrics" }));
 
@@ -268,6 +268,7 @@ namespace Juice.Observability.Tests
             await using var factory = new ApiTests.ApiFactory(database, settings: new Dictionary<string, string>
             {
                 ["ClickHouse:MonitorConnectionString"] = LocalStack.ClickHouseMonitor,
+                ["ClickHouse:CaFile"] = LocalStack.CaFile,
             });
             using var client = factory.CreateClient();
             for (var i = 0; i < 100 && factory.Services.GetRequiredService<PlatformSampler>().Latest is null; i++) await Task.Delay(100, ct);

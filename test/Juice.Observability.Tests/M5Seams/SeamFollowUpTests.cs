@@ -69,7 +69,7 @@ namespace Juice.Observability.Tests.M5Seams
 
         private static async Task<ModuleTestHost> DirectoryHostAsync(ScratchDatabase database)
             => await ModuleTestHost.StartAsync(b => { b.AddObservabilityModule<CapacityStub>(); }, database, hostedServices: false,
-                new Dictionary<string, string?> { ["ClickHouse:ConnectionString"] = LocalStack.ClickHouseReader });
+                new Dictionary<string, string?> { ["ClickHouse:ConnectionString"] = LocalStack.ClickHouseReader, ["ClickHouse:CaFile"] = LocalStack.CaFile });
 
         [Fact]
         public async Task IncidentAsync_tells_resolved_from_unknown_and_other_tenants()

@@ -55,6 +55,15 @@ put PostgreSQL's certificate and key in `secrets/tls/postgres.crt` and `.key`, a
 stays plaintext, like the rest of that demo. `tools/tls-groups.sh <project>` reports the key exchange each hop the API opens
 negotiates. The API offers post-quantum X25519MLKEM768 first, but PostgreSQL 17 settles on classical `prime256v1`.
 
+**ClickHouse takes TLS only (2.2, G1).** Over the network, ClickHouse listens on HTTPS 8443 and native TLS 9440 only (`clickhouse/tls.xml`);
+its plain ports answer on the container's loopback alone, for its own tools (the health check, the backup scripts), and its MySQL,
+PostgreSQL and interserver listeners are closed. Its certificate, `secrets/tls/clickhouse.crt`, comes from the local CA like PostgreSQL's,
+and every client checks it and the host name against `secrets/tls/ca.crt`: the API over HTTPS (`Protocol=https` in its connection strings
+and `ClickHouse:CaFile`, which it trusts for ClickHouse only), the Collector's exporters and Grafana over native TLS (`tls.ca_file`;
+`secure` with `tlsCACert`), `clickhouse-access` and `clickhouse-columns` (`clickhouse/client-tls.xml`), and the scripts and tests on the
+published port, now `127.0.0.1:8443`. With your own PKI, put ClickHouse's certificate and key in `secrets/tls/clickhouse.crt` and
+`.key`. The quickstart stays plaintext here too.
+
 The Juice.Notifications pipeline is embedded in the API, and it is the only way the platform sends (2.0): its tables are the platform
 database's `notifications` schema, migrated right after the platform's when `Database:Migrate` is on (`Notifications:Database:Migrate`
 overrides it). Alert transitions and acknowledgements become its requests, in the same transaction (an action request's notices are the agents module's); silences hold
@@ -351,6 +360,12 @@ SLOs are the `slos` module's now, not the core's: the core keeps their tables an
   `SSL Mode=VerifyFull;Root Certificate=<the CA>` in its connection string and `secrets/tls/ca.crt`
   mounted; a tool that connects to the published port, `sslmode=verify-full` and the CA. **Rolling back:** an older build's compose file
   starts PostgreSQL without TLS and with the data folder's own `pg_hba.conf`, as before.
+- **Upgrading to ClickHouse's TLS** (2.2, G1): run `scripts/init.sh`, which issues `secrets/tls/clickhouse.crt` the same way, then
+  start the stack: ClickHouse restarts with TLS on the network, and the API, the Collector, Grafana and the access containers reach it over
+  TLS. Nothing in the data changes. The published port moves from 8123 (HTTP) to 8443 (HTTPS): a tool of yours on it needs `https://`
+  and the CA (`curl --cacert secrets/tls/ca.crt`). A host layered over `platform-api` inherits its connection strings, `ClickHouse:CaFile`
+  and CA mount; anything else on the compose network needs `Port=8443;Protocol=https` and the CA, or native `clickhouse:9440` with TLS.
+  **Rolling back:** an older build's compose file starts ClickHouse with its plain ports, as before.
 
 ### A webhook endpoint
 

@@ -43,7 +43,9 @@ run_extra_config() {
 # SCALE_PORT_OFFSET=<n> publishes every port n higher, as the upgrade drill's DRILL_API_PORT does, so the scale stack runs beside the working stack, which stays up. The API
 # (BASE), the Collector's OTLP port and ClickHouse that the scripts reach are shifted with it.
 SCALE_PORT_OFFSET=${SCALE_PORT_OFFSET:-0}
-export BASE=${BASE:-http://localhost:$((5180 + SCALE_PORT_OFFSET))} OTLP_URL=https://localhost:$((4318 + SCALE_PORT_OFFSET)) CLICKHOUSE_URL=http://localhost:$((8123 + SCALE_PORT_OFFSET))
+export BASE=${BASE:-http://localhost:$((5180 + SCALE_PORT_OFFSET))} OTLP_URL=https://localhost:$((4318 + SCALE_PORT_OFFSET)) CLICKHOUSE_URL=https://localhost:$((8443 + SCALE_PORT_OFFSET))
+# ClickHouse takes TLS only (G1): Node's fetch (scale/components.mjs) trusts the local CA with this.
+export NODE_EXTRA_CA_CERTS="$(pwd -W 2>/dev/null || pwd)/secrets/tls/ca.crt"
 if (( SCALE_PORT_OFFSET )); then
   mkdir -p ../../build/scale
   ports_file=../../build/scale/ports-$SCALE_PROJECT.yml

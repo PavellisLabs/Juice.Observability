@@ -65,7 +65,7 @@ them all, so the isolated run never touches the shared stack's ports.
 |---|---|---|
 | compose project | `juice-observability` | `juice-obs-e2e` (`E2E_PROJECT`) |
 | `.env`, `secrets/`, CA, tenant | `deploy/local/` | `build/e2e/<project>/` (a copy of `deploy/local`, `init.sh` run there) |
-| ports | 5180, 8080, 4317/4318, 4320, 5433, 8123, 14318, 14320, 3000 | free ports, on loopback (`E2E_*_PORT` in its `.env`) |
+| ports | 5180, 8080, 4317/4318, 4320, 5433, 8443, 14318, 14320, 3000 | free ports, on loopback (`E2E_*_PORT` in its `.env`) |
 | Keycloak | dev-infra's | its own, same realm; redirect URIs for the free ports added to its copy of the realm only |
 | API image | `Dockerfile` (release) | `e2e/Dockerfile.e2e`: the release host plus the test module `sample` (plugin `sample.jobs`) |
 | telemetry | the shared Collector | its own Collectors; demo traffic and seeds go to its Collector only |
