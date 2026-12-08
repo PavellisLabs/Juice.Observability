@@ -21,7 +21,7 @@
 #   4. runs every console/e2e/*.mjs journey and the gated .NET tests (HostCollector_*, SampleService_*) against it, each with its log;
 #   5. writes build/e2e/<project>/summary.txt and tears everything down (down -v --rmi local); the logs, the summary and the .NET trx are kept in
 #      build/e2e-results/<project>-<timestamp>/ (outside the stack folder, so a failure can be read after the teardown), with, after a failure,
-#      the Collector's and the API's container logs (logs/containers.log).
+#      the Collector's and the API's container logs (logs/containers.log) and every container's state (logs/containers-state.txt).
 # Needs: docker compose 2.24+, node, dotnet, openssl, Edge or Chromium (BROWSER), GITHUB_PACKAGE_USERNAME and GITHUB_PACKAGE_TOKEN (the image build),
 # and dev-infra's realm file (JUICE_DEV_INFRA, or a dev-infra folder in a parent of this checkout).
 set -uo pipefail
@@ -115,9 +115,12 @@ copy_results() { mkdir -p "$results" && cp -r "$logs" "$results/" 2>/dev/null; c
 
 teardown() {
   local code=$?
-  # A failure keeps the Collector's and the API's own logs: the teardown removes the containers, and their logs with them (#334).
+  # A failure keeps the Collector's and the API's own logs (#334) and every container's state (#338): the teardown removes the containers, and
+  # these with them. A restarted container's log holds only its latest run; its state says how the one before ended.
   if (( ${fails:-0} > 0 || code != 0 )) && [[ -f "$run/.env" ]]; then
     stack --profile platform logs --no-color --timestamps otel-collector platform-api >"$logs/containers.log" 2>&1
+    docker inspect --format '{{.Name}} exit={{.State.ExitCode}} oom={{.State.OOMKilled}} restarts={{.RestartCount}} started={{.State.StartedAt}} finished={{.State.FinishedAt}} health={{json .State.Health}}' \
+      $(docker ps -aq --filter "label=com.docker.compose.project=$project") >"$logs/containers-state.txt" 2>&1
   fi
   # Only a kept stack matters: otherwise the stack is removed below.
   [[ "${KEEP_STACK:-}" == 1 ]] && restore_oidc2
