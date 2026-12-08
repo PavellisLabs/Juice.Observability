@@ -202,10 +202,7 @@ namespace Juice.Observability.Tests.Integrations.Ingest
 
         public static async Task<string> QueryAsync(string sql, CancellationToken ct)
         {
-            using var client = new HttpClient { BaseAddress = new Uri($"http://{LocalStack.StackHost}:{ClickHousePort}") };
-            client.DefaultRequestHeaders.Add("X-ClickHouse-User", "admin");
-            client.DefaultRequestHeaders.Add("X-ClickHouse-Key", LocalStack.Secret("CLICKHOUSE_ADMIN_PASSWORD"));
-            using var response = await client.PostAsync("/?query=" + Uri.EscapeDataString(sql), new StringContent(""), ct);
+            using var response = await LocalStack.ClickHouseAdmin.PostAsync("/?query=" + Uri.EscapeDataString(sql), new StringContent(""), ct);
             var text = await response.Content.ReadAsStringAsync(ct);
             Assert.True(response.IsSuccessStatusCode, text);
             return text.TrimEnd((char)10, (char)13);

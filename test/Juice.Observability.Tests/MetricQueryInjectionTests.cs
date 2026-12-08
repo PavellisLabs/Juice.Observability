@@ -38,7 +38,7 @@ namespace Juice.Observability.Tests
         {
             LocalStack.RequireAvailable();
             var (service, metric) = ($"inj-{_run}", $"inj.{_run}.gauge");
-            var clickHouse = new ClickHouseTelemetrySource(Options.Create(new ClickHouseOptions { ConnectionString = LocalStack.ClickHouseReader }));
+            var clickHouse = new ClickHouseTelemetrySource(Options.Create(new ClickHouseOptions { ConnectionString = LocalStack.ClickHouseReader, CaFile = LocalStack.CaFile }));
             var templates = new RuleTemplates(clickHouse);
             var window = new TelemetryWindow(LocalStack.TenantKey, DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow, 100);
 

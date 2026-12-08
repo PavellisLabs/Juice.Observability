@@ -9,7 +9,7 @@
 services:
   clickhouse:
     ports: !override
-      - "127.0.0.1:${E2E_CLICKHOUSE_PORT}:8123"
+      - "127.0.0.1:${E2E_CLICKHOUSE_PORT}:8443"
 
   otel-collector:
     ports: !override

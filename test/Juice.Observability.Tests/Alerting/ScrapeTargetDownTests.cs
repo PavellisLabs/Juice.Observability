@@ -24,7 +24,7 @@ namespace Juice.Observability.Tests.Alerting
         private static readonly DateTimeOffset Now = DateTimeOffset.UtcNow;
         private static readonly DateTimeOffset Start = new DateTimeOffset(Now.Year, Now.Month, Now.Day, Now.Hour, Now.Minute, 0, TimeSpan.Zero).AddMinutes(-30);
 
-        private static readonly RuleTemplates Templates = new(new ClickHouseTelemetrySource(Options.Create(new ClickHouseOptions { ConnectionString = LocalStack.ClickHouseReader })));
+        private static readonly RuleTemplates Templates = new(new ClickHouseTelemetrySource(Options.Create(new ClickHouseOptions { ConnectionString = LocalStack.ClickHouseReader, CaFile = LocalStack.CaFile })));
 
         // Scoped to this test's own job, so other `up` data in the tenant and window (a stack's demo target, other tests) never reaches it.
         private RuleDefinition Definition() => new()

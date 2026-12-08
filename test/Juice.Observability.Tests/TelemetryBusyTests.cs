@@ -16,7 +16,7 @@ namespace Juice.Observability.Tests
         private static readonly TelemetryWindow Window = new(LocalStack.TenantKey, DateTimeOffset.UtcNow.AddMinutes(-1), DateTimeOffset.UtcNow, 10);
 
         private static ClickHouseTelemetrySource Source(ClickHouseApiOptions api, string? connection = null)
-            => new(Options.Create(new ClickHouseOptions { ConnectionString = connection ?? LocalStack.ClickHouseReader, Api = api }));
+            => new(Options.Create(new ClickHouseOptions { ConnectionString = connection ?? LocalStack.ClickHouseReader, CaFile = LocalStack.CaFile, Api = api }));
 
         private static Task<IReadOnlyList<long>> Run(ClickHouseTelemetrySource source, string caller, string sql)
         {

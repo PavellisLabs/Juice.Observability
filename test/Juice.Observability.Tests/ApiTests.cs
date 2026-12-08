@@ -397,6 +397,7 @@ namespace Juice.Observability.Tests
                 builder.UseSetting("ConnectionStrings:Platform", database.ConnectionString);
                 builder.UseSetting("Platform:TenantKey", LocalStack.TenantKey);
                 builder.UseSetting("ClickHouse:ConnectionString", LocalStack.ClickHouseReader);
+                builder.UseSetting("ClickHouse:CaFile", LocalStack.CaFile);
                 builder.UseSetting("Auth:Authority", LocalStack.Authority);
                 builder.UseSetting("Auth:RequireHttpsMetadata", "false");
                 builder.UseSetting("Auth:Audience", audience);

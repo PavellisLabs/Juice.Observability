@@ -8,9 +8,11 @@ datasources:
     editable: false
     jsonData:
       host: clickhouse
-      port: 9000
+      # Native TLS (G1), verified against the local CA.
+      port: 9440
       protocol: native
-      secure: false
+      secure: true
+      tlsAuthWithCACert: true
       username: grafana_reader
       defaultDatabase: otel
       # Must stay at or below the bounded_reader profile cap (max_execution_time 60 MAX 60).
@@ -29,3 +31,4 @@ datasources:
         durationUnit: nanoseconds
     secureJsonData:
       password: $CLICKHOUSE_GRAFANA_PASSWORD
+      tlsCACert: $__file{/etc/grafana/clickhouse-ca.crt}

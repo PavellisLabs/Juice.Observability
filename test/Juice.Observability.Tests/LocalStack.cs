@@ -33,8 +33,8 @@ namespace Juice.Observability.Tests
         /// <summary>PostgreSQL (<c>JUICE_STACK_POSTGRES_PORT</c>, default 5433).</summary>
         public static int PostgresPort => Port("JUICE_STACK_POSTGRES_PORT", 5433);
 
-        /// <summary>ClickHouse HTTP (<c>JUICE_STACK_CLICKHOUSE_PORT</c>, default 8123).</summary>
-        public static int ClickHousePort => Port("JUICE_STACK_CLICKHOUSE_PORT", 8123);
+        /// <summary>ClickHouse HTTPS (<c>JUICE_STACK_CLICKHOUSE_PORT</c>, default 8443).</summary>
+        public static int ClickHousePort => Port("JUICE_STACK_CLICKHOUSE_PORT", 8443);
 
         /// <summary>The test Collector's OTLP HTTP port (<c>JUICE_STACK_TEST_COLLECTOR_PORT</c>, default 14318).</summary>
         public static int TestCollectorPort => Port("JUICE_STACK_TEST_COLLECTOR_PORT", 14318);
@@ -190,16 +190,19 @@ namespace Juice.Observability.Tests
         /// </summary>
         public static string PostgresConnection(string database)
             => $"Host={StackHost};Port={PostgresPort};Database={database};Username=juice;Password={Secret("POSTGRES_PASSWORD")};Maximum Pool Size={MaxPoolSize};" +
-               $"SSL Mode=VerifyFull;Root Certificate={Path.Combine(DeployDirectory ?? "", "secrets", "tls", "ca.crt")}";
+               $"SSL Mode=VerifyFull;Root Certificate={CaFile}";
+
+        /// <summary>The stack's CA, which PostgreSQL's and ClickHouse's certificates chain to (G1).</summary>
+        public static string CaFile => Path.Combine(DeployDirectory ?? "", "secrets", "tls", "ca.crt");
 
         public const int MaxPoolSize = 50;
 
         public static string ClickHouseReader
-            => $"Host={StackHost};Port={ClickHousePort};Username=platform_reader;Password={Secret("CLICKHOUSE_PLATFORM_PASSWORD")};Database=otel";
+            => $"Host={StackHost};Port={ClickHousePort};Protocol=https;Username=platform_reader;Password={Secret("CLICKHOUSE_PLATFORM_PASSWORD")};Database=otel";
 
         /// <summary>The platform sampler's ClickHouse user (Phase 11): a few system tables only.</summary>
         public static string ClickHouseMonitor
-            => $"Host={StackHost};Port={ClickHousePort};Username=platform_monitor;Password={Secret("CLICKHOUSE_MONITOR_PASSWORD")}";
+            => $"Host={StackHost};Port={ClickHousePort};Protocol=https;Username=platform_monitor;Password={Secret("CLICKHOUSE_MONITOR_PASSWORD")}";
 
         public static string Authority => $"{KeycloakUrl}/realms/juice";
 
@@ -286,9 +289,15 @@ namespace Juice.Observability.Tests
 
         // ─── ClickHouse (admin, for waiting and seeding only) ─────────────────
 
+        /// <summary>ClickHouse's HTTPS interface as admin, trusting only the stack's CA.</summary>
+        public static HttpClient ClickHouseAdmin => ClickHouse.Value;
+
         private static readonly Lazy<HttpClient> ClickHouse = new(() =>
         {
-            var client = new HttpClient { BaseAddress = new Uri($"http://{StackHost}:{ClickHousePort}") };
+            var handler = new SocketsHttpHandler();
+            handler.SslOptions.CertificateChainPolicy = new X509ChainPolicy { TrustMode = X509ChainTrustMode.CustomRootTrust, RevocationMode = X509RevocationMode.NoCheck };
+            handler.SslOptions.CertificateChainPolicy.CustomTrustStore.ImportFromPemFile(CaFile);
+            var client = new HttpClient(handler) { BaseAddress = new Uri($"https://{StackHost}:{ClickHousePort}") };
             client.DefaultRequestHeaders.Add("X-ClickHouse-User", "admin");
             client.DefaultRequestHeaders.Add("X-ClickHouse-Key", Secret("CLICKHOUSE_ADMIN_PASSWORD"));
             return client;

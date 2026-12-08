@@ -381,7 +381,7 @@ namespace Juice.Observability.Tests.CoreServices
         {
             LocalStack.RequireAvailable();
             await using var database = await LocalStack.CreateDatabaseAsync();
-            await using var host = await HostAsync(database, settings: Settings(("ClickHouse:ConnectionString", LocalStack.ClickHouseReader)));
+            await using var host = await HostAsync(database, settings: Settings(("ClickHouse:ConnectionString", LocalStack.ClickHouseReader), ("ClickHouse:CaFile", LocalStack.CaFile)));
             var factory = host.App.Services.GetRequiredKeyedService<ITemplateTelemetryFactory>(External.Name);
             var now = DateTimeOffset.UtcNow;
             var telemetry = factory.Create(new TemplateWindow(now.AddMinutes(-5), now, 100));

@@ -15,7 +15,7 @@
 #                           and DRILL_OUT in its environment. It must exit 0, or the drill stops before the upgrade.
 #   EXPECT_MODULES="a b"    after the upgrade /api/v1/modules lists exactly these external modules (set and empty: core only).
 #   EXPECT_UNCLAIMED="x y"  after the upgrade its unclaimed list is exactly these (the core-only path).
-#   EXPECT_WORKERS=N        the workers passing after the upgrade: 8 (the core's), or more with modules that run their own.
+#   EXPECT_WORKERS=N        the workers passing after the upgrade: 10 (the core's, from 2.2: SourceTokenWorker, G2), or more with modules that run their own.
 # From 2.0 (gate 5 of docs/acceptance-2.1.md): FROM=api-2.0.0. The table sums then allow only tests/upgrade-changed-tables-2.0.txt, and every
 # migration 2.1 adds must be applied (Phase3aAssessments, and RuleBaselines with Phase 2a, which also adds the baselines worker: EXPECT_WORKERS=9).
 # The tenant: 2.0 refuses a tenant name, so FROM is installed with the tenant's Id: the one the shared Keycloak's tokens name (the upgraded stack
@@ -246,7 +246,7 @@ live="enabled AND seen_at > now() - interval '1 minute' AND (held OR NOT leased)
 workers=$(pg "SELECT count(DISTINCT worker) FROM worker_heartbeats WHERE $live")
 failing=$(pg "SELECT count(*) FROM worker_heartbeats WHERE $live AND NOT (coalesce(last_outcome IN ('success', 'partial'), false)
   AND coalesce(last_ended_at > now() - greatest(interval_seconds * 3, 60) * interval '1 second', false))")
-expect_workers=${EXPECT_WORKERS:-8}
+expect_workers=${EXPECT_WORKERS:-10}
 check "every worker running and passing since the upgrade ($workers of $expect_workers, $failing rows failing)" '[[ "$workers" == "$expect_workers" && "$failing" == 0 ]]'
 status=""
 for _ in $(seq 1 24); do

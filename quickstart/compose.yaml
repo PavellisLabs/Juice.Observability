@@ -18,9 +18,14 @@ services:
 
   clickhouse-access:
     extends: { file: ../deploy/local/docker-compose.yml, service: clickhouse-access }
+    # Plaintext, like the quickstart's ClickHouse: without the client's TLS settings.
+    volumes: !override
+      - ../deploy/local/clickhouse/init-users.sh:/init-users.sh:ro
 
   clickhouse-columns:
     extends: { file: ../deploy/local/docker-compose.yml, service: clickhouse-columns }
+    volumes: !override
+      - ../deploy/local/clickhouse/resource-columns.sh:/resource-columns.sh:ro
 
   otel-collector:
     extends: { file: ../deploy/local/docker-compose.yml, service: otel-collector }
@@ -68,6 +73,9 @@ services:
     environment:
       Auth__Authority: http://keycloak:8080/realms/juice
       ConnectionStrings__Platform: Host=postgres;Port=5432;Database=juice_observability;Username=juice_app;Password=${POSTGRES_APP_PASSWORD}
+      ClickHouse__ConnectionString: Host=clickhouse;Port=8123;Username=platform_reader;Password=${CLICKHOUSE_PLATFORM_PASSWORD};Database=otel
+      ClickHouse__MonitorConnectionString: Host=clickhouse;Port=8123;Username=platform_monitor;Password=${CLICKHOUSE_MONITOR_PASSWORD}
+      ClickHouse__CaFile: ""
       Telemetry__Otlp__Endpoint: http://otel-collector:4319
       Telemetry__Otlp__CaFile: ""
       Notifications__ConsoleUrl: http://localhost:${QS_CONSOLE_PORT}

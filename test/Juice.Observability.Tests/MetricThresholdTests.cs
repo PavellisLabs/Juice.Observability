@@ -15,7 +15,7 @@ namespace Juice.Observability.Tests
         private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
         private static RuleTemplates Templates()
-            => new(new ClickHouseTelemetrySource(Options.Create(new ClickHouseOptions { ConnectionString = LocalStack.ClickHouseReader })));
+            => new(new ClickHouseTelemetrySource(Options.Create(new ClickHouseOptions { ConnectionString = LocalStack.ClickHouseReader, CaFile = LocalStack.CaFile })));
 
         private static readonly DateTimeOffset Now = DateTimeOffset.UtcNow;
 

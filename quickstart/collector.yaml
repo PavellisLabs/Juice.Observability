@@ -1,4 +1,4 @@
-# DEMO ONLY: the quickstart's plaintext OTLP, merged over deploy/local/collector/config.yaml (null drops the TLS block; the bearer token stays).
+# DEMO ONLY: the quickstart's plaintext OTLP and ClickHouse, merged over deploy/local/collector/config.yaml (null drops the TLS block; the bearer token stays).
 # Only the HTTP receiver is published, on 127.0.0.1.
 receivers:
   otlp:
@@ -11,3 +11,8 @@ receivers:
   otlp/integrations:
     protocols:
       http: { tls: null }
+# ClickHouse plaintext too, like the quickstart's ClickHouse (its tls.xml isn't mounted).
+exporters:
+  clickhouse/traces: { endpoint: "tcp://clickhouse:9000", tls: null }
+  clickhouse/metrics: { endpoint: "tcp://clickhouse:9000", tls: null }
+  clickhouse/logs: { endpoint: "tcp://clickhouse:9000", tls: null }

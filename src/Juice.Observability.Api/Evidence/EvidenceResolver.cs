@@ -31,7 +31,7 @@ namespace Juice.Observability.Api.Evidence
             {
                 try
                 {
-                    await using var connection = new ClickHouseConnection(options.Value.MonitorConnectionString);
+                    await using var connection = options.Value.Open(options.Value.MonitorConnectionString);
                     await connection.OpenAsync(ct);
                     await using var command = connection.CreateCommand();
                     command.CommandText = """SELECT toInt32OrNull(extract(engine_full, 'toIntervalDay\\((\\d+)\\)')) FROM system.tables WHERE database = 'otel' AND name = 'otel_metrics_gauge'""";

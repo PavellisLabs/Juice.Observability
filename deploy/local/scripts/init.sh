@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# One-time setup of the local stack: writes .env with random secrets, a local CA and the Collector's and PostgreSQL's TLS
-# certificates, and the OTLP token file. Safe to re-run: existing files are kept.
+# One-time setup of the local stack: writes .env with random secrets, a local CA and the Collector's, PostgreSQL's and ClickHouse's
+# TLS certificates, and the OTLP token file. Safe to re-run: existing files are kept.
 #   scripts/init.sh                  create what is missing
-#   scripts/init.sh --reissue-cert   new Collector and PostgreSQL certificates from the same CA, for a changed PUBLIC_HOST
+#   scripts/init.sh --reissue-cert   new Collector, PostgreSQL and ClickHouse certificates from the same CA, for a changed PUBLIC_HOST
 #   scripts/init.sh --force          regenerate everything, secrets and CA included
 # The tenant (its Id) comes from JUICE_PLATFORM_TENANT_ID, or a prompt in a terminal, or defaults to the local stacks' tenant. It is set once,
 # when .env is created.
@@ -149,15 +149,20 @@ if $force || [[ ! -f secrets/tls/server.crt ]]; then
   echo "wrote the local CA"
   issue_cert server otel-collector
   issue_cert postgres postgres
+  issue_cert clickhouse clickhouse
 elif $reissue; then
   [[ -f secrets/tls/ca.key ]] || { echo "no secrets/tls/ca.key: this certificate comes from another CA" >&2; exit 1; }
   issue_cert server otel-collector
   issue_cert postgres postgres
-  echo "restart the Collector and PostgreSQL to use them: docker compose restart otel-collector postgres"
-elif [[ ! -f secrets/tls/postgres.crt ]]; then
-  # An install from before PostgreSQL's TLS (2.2, G1).
-  [[ -f secrets/tls/ca.key ]] || { echo "no secrets/tls/ca.key: put PostgreSQL's certificate from your CA in secrets/tls/postgres.crt and .key" >&2; exit 1; }
-  issue_cert postgres postgres
+  issue_cert clickhouse clickhouse
+  echo "restart the Collector, PostgreSQL and ClickHouse to use them: docker compose restart otel-collector postgres clickhouse"
+else
+  # An install from before PostgreSQL's and ClickHouse's TLS (2.2, G1).
+  for service in postgres clickhouse; do
+    [[ ! -f secrets/tls/$service.crt ]] || continue
+    [[ -f secrets/tls/ca.key ]] || { echo "no secrets/tls/ca.key: put $service's certificate from your CA in secrets/tls/$service.crt and .key" >&2; exit 1; }
+    issue_cert $service $service
+  done
 fi
 
 ensure JUICE_UID "$(id -u)"

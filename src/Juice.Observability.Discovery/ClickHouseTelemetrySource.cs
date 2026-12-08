@@ -391,7 +391,7 @@ namespace Juice.Observability.Discovery
         private async Task<IReadOnlyList<T>> RunAsync<T>(string sql, TelemetryWindow window, Func<DbDataReader, T> map,
             IReadOnlyDictionary<string, object>? parameters, string caller, bool api, Action<ClickHouseCommand> created, CancellationToken cancellationToken)
         {
-            await using var connection = new ClickHouseConnection(options.Value.ConnectionString);
+            await using var connection = options.Value.Open(options.Value.ConnectionString);
             try
             {
                 await connection.OpenAsync(cancellationToken);

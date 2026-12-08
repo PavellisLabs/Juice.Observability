@@ -1,0 +1,13 @@
+<!-- `clickhouse client` in the containers that reach ClickHouse over the network: native TLS, verified against the local CA. -->
+<config>
+    <secure>true</secure>
+    <port>9440</port>
+    <openSSL>
+        <client>
+            <caConfig>/tls/ca.crt</caConfig>
+            <verificationMode>strict</verificationMode>
+            <!-- The host name too: without it, any certificate from the CA is accepted. -->
+            <extendedVerification>true</extendedVerification>
+        </client>
+    </openSSL>
+</config>

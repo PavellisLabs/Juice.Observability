@@ -328,7 +328,10 @@ exporters:
   # One exporter per signal so each signal has its own retention (requirements §5.1). Default exporter tables; the
   # tenant lives in ResourceAttributes['juice.platform_tenant_id'] (the approach recorded in README.md).
   clickhouse/traces: &clickhouse
-    endpoint: tcp://clickhouse:9000
+    # Native TLS (G1), verified against the local CA and the name clickhouse.
+    endpoint: tcp://clickhouse:9440
+    tls:
+      ca_file: /etc/otelcol/tls/ca.crt
     database: otel
     username: otel_writer
     password: ${env:CLICKHOUSE_OTEL_PASSWORD}

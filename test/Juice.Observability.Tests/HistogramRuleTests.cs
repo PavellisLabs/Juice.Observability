@@ -23,7 +23,7 @@ namespace Juice.Observability.Tests
         private static DateTimeOffset At(int minutes) => From.AddMinutes(minutes);
         private static TelemetryWindow Window(string tenant = LocalStack.TenantKey) => new(tenant, From, From.AddMinutes(10), 100);
 
-        private static readonly RuleTemplates Templates = new(new ClickHouseTelemetrySource(Options.Create(new ClickHouseOptions { ConnectionString = LocalStack.ClickHouseReader })));
+        private static readonly RuleTemplates Templates = new(new ClickHouseTelemetrySource(Options.Create(new ClickHouseOptions { ConnectionString = LocalStack.ClickHouseReader, CaFile = LocalStack.CaFile })));
 
         private static RuleDefinition Rule(string service, MetricAggregation aggregation, params MetricFilter[] filters) => new()
         {

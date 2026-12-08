@@ -26,6 +26,7 @@ namespace Juice.Observability.Tests.M5Seams
         private static Dictionary<string, string?> With(Dictionary<string, string?> settings)
         {
             settings["ClickHouse:ConnectionString"] = LocalStack.ClickHouseReader;
+            settings["ClickHouse:CaFile"] = LocalStack.CaFile;
             return settings;
         }
 

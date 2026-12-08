@@ -1,3 +1,5 @@
+using ClickHouse.Driver.ADO;
+
 namespace Juice.Observability.Discovery
 {
     /// <summary>Configuration section <c>Discovery</c>.</summary>
@@ -112,8 +114,13 @@ namespace Juice.Observability.Discovery
     {
         public const string Section = "ClickHouse";
 
-        /// <summary>For example <c>Host=localhost;Port=8123;Username=platform_reader;Password=...;Database=otel</c>.</summary>
+        /// <summary>For example <c>Host=clickhouse;Port=8443;Protocol=https;Username=platform_reader;Password=...;Database=otel</c>.</summary>
         public string ConnectionString { get; set; } = "";
+
+        /// <summary>
+        /// The CA (PEM) that ClickHouse's certificate chains to, trusted for these connections only (2.2, G1). Empty: the system's trust store.
+        /// </summary>
+        public string CaFile { get; set; } = "";
 
         /// <summary>
         /// The platform sampler's ClickHouse user (Phase 11 R5), <c>platform_monitor</c>: a few system tables, no otel data. Empty: ClickHouse
@@ -123,6 +130,10 @@ namespace Juice.Observability.Discovery
 
         /// <summary>The API's own queries (searches, series, operations, the Console's pages): <c>ClickHouse:Api</c> (Phase 11 R11).</summary>
         public ClickHouseApiOptions Api { get; set; } = new();
+
+        /// <summary>A connection with <paramref name="connectionString"/>, trusting <see cref="CaFile"/> when one is set.</summary>
+        public ClickHouseConnection Open(string connectionString)
+            => CaFile.Length == 0 ? new(connectionString) : new(connectionString, ClickHouseCa.For(CaFile), ClickHouseCa.ClientName);
     }
 
     /// <summary>

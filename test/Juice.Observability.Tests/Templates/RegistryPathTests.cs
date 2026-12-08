@@ -17,7 +17,7 @@ namespace Juice.Observability.Tests.Templates
 
         private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-        private static ClickHouseTelemetrySource ClickHouse() => new(Options.Create(new ClickHouseOptions { ConnectionString = LocalStack.ClickHouseReader }));
+        private static ClickHouseTelemetrySource ClickHouse() => new(Options.Create(new ClickHouseOptions { ConnectionString = LocalStack.ClickHouseReader, CaFile = LocalStack.CaFile }));
 
         private static async Task WaitForRowsAsync(string table, string where, int expected)
         {

@@ -1,0 +1,24 @@
+<!-- TLS only on the network (G1): HTTPS 8443 and native 9440 with the certificate scripts/init.sh issues. The plain ports answer on the
+     container's loopback only, for its own tools (the health check, the backup scripts' `clickhouse client`), as PostgreSQL's socket does.
+     The image's MySQL, PostgreSQL and interserver listeners aren't used here and are closed. -->
+<clickhouse>
+    <http_port remove="1"/>
+    <tcp_port remove="1"/>
+    <mysql_port remove="1"/>
+    <postgresql_port remove="1"/>
+    <interserver_http_port remove="1"/>
+    <https_port>8443</https_port>
+    <tcp_port_secure>9440</tcp_port_secure>
+    <protocols>
+        <http_loopback><type>http</type><host>127.0.0.1</host><port>8123</port></http_loopback>
+        <tcp_loopback><type>tcp</type><host>127.0.0.1</host><port>9000</port></tcp_loopback>
+    </protocols>
+    <openSSL>
+        <server>
+            <certificateFile>/tls/clickhouse.crt</certificateFile>
+            <privateKeyFile>/tls/clickhouse.key</privateKeyFile>
+            <verificationMode>none</verificationMode>
+            <disableProtocols>sslv2,sslv3,tlsv1,tlsv1_1</disableProtocols>
+        </server>
+    </openSSL>
+</clickhouse>

@@ -182,7 +182,7 @@ namespace Juice.Observability.Tests
         public async Task Every_template_measures_real_telemetry_Async()
         {
             LocalStack.RequireAvailable();
-            var templates = new RuleTemplates(new ClickHouseTelemetrySource(Options.Create(new ClickHouseOptions { ConnectionString = LocalStack.ClickHouseReader })));
+            var templates = new RuleTemplates(new ClickHouseTelemetrySource(Options.Create(new ClickHouseOptions { ConnectionString = LocalStack.ClickHouseReader, CaFile = LocalStack.CaFile })));
             var now = DateTimeOffset.UtcNow;
             var window = new TelemetryWindow(LocalStack.TenantKey, now.AddMinutes(-5), now, 100);
             var (slow, gone, delivery) = ($"rules-{_run}-slow", $"rules-{_run}-gone", $"rules-{_run}-delivery");
@@ -231,7 +231,7 @@ namespace Juice.Observability.Tests
         public async Task Delivery_failures_are_read_as_juice_delivery_and_the_old_names_only_without_them_Async()
         {
             LocalStack.RequireAvailable();
-            var templates = new RuleTemplates(new ClickHouseTelemetrySource(Options.Create(new ClickHouseOptions { ConnectionString = LocalStack.ClickHouseReader })));
+            var templates = new RuleTemplates(new ClickHouseTelemetrySource(Options.Create(new ClickHouseOptions { ConnectionString = LocalStack.ClickHouseReader, CaFile = LocalStack.CaFile })));
             var now = DateTimeOffset.UtcNow;
             var window = new TelemetryWindow(LocalStack.TenantKey, now.AddMinutes(-5), now, 100);
             var (start, before, last) = (now.AddMinutes(-10), now.AddMinutes(-7), now.AddMinutes(-1));
@@ -259,7 +259,7 @@ namespace Juice.Observability.Tests
         public async Task Count_templates_measure_counter_increases_Async()
         {
             LocalStack.RequireAvailable();
-            var templates = new RuleTemplates(new ClickHouseTelemetrySource(Options.Create(new ClickHouseOptions { ConnectionString = LocalStack.ClickHouseReader })));
+            var templates = new RuleTemplates(new ClickHouseTelemetrySource(Options.Create(new ClickHouseOptions { ConnectionString = LocalStack.ClickHouseReader, CaFile = LocalStack.CaFile })));
             var now = DateTimeOffset.UtcNow;
             var window = new TelemetryWindow(LocalStack.TenantKey, now.AddMinutes(-5), now, 100);
             var (start, before, inside, last) = (now.AddMinutes(-20), now.AddMinutes(-7), now.AddMinutes(-3), now.AddMinutes(-1));

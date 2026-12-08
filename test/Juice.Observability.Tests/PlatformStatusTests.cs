@@ -465,6 +465,7 @@ namespace Juice.Observability.Tests
             await using var factory = new ApiTests.ApiFactory(database, settings: new Dictionary<string, string>
             {
                 ["ClickHouse:MonitorConnectionString"] = LocalStack.ClickHouseMonitor,
+                ["ClickHouse:CaFile"] = LocalStack.CaFile,
                 // The holds worker takes its lease at its first tick, one interval after the start (15 s by default).
                 ["Notifications:HoldPassInterval"] = "00:00:01",
             });
