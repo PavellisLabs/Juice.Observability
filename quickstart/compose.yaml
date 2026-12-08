@@ -26,16 +26,25 @@ services:
     extends: { file: ../deploy/local/docker-compose.yml, service: otel-collector }
     # The second file turns the receivers' TLS off (collector.yaml).
     command: !override ["--config=/etc/otelcol-contrib/config.yaml", "--config=/etc/otelcol-contrib/quickstart.yaml"]
-    # One demo token for the three token files: 4319 is not published, and a bare token has no jit_ shape, so the integration pipeline drops it.
+    # One demo token for the token files: 4319 is not published, and a bare token has no jit_ shape, so the integration pipeline drops it.
+    # The app tokens are the API's file in the source-tokens volume (ZT-1 G2), which starts with the demo token as the shared one.
     volumes: !override
       - ../deploy/local/collector/config.yaml:/etc/otelcol-contrib/config.yaml:ro
       - ./collector.yaml:/etc/otelcol-contrib/quickstart.yaml:ro
-      - ./demo-otlp-token:/etc/otelcol/secrets/otlp-tokens:ro
+      - source-tokens:/etc/otelcol/source-tokens:ro
       - ./demo-otlp-token:/etc/otelcol/secrets/platform-otlp-token:ro
       - ./demo-otlp-token:/etc/otelcol/secrets/integration-otlp-tokens:ro
       - /:/hostfs:ro
     ports: !override
       - "127.0.0.1:${QS_OTLP_PORT}:4318"
+
+  # The app token volume, as in deploy/local, with the demo token as the shared (legacy) one.
+  source-tokens-init:
+    extends: { file: ../deploy/local/docker-compose.yml, service: source-tokens-init }
+    volumes: !override
+      - ../deploy/local/scripts/source-tokens-init.sh:/source-tokens-init.sh:ro
+      - source-tokens:/source-tokens
+      - ./demo-otlp-token:/legacy/otlp-tokens:ro
 
   postgres:
     extends: { file: ../deploy/local/docker-compose.yml, service: postgres }
@@ -54,6 +63,8 @@ services:
       - ../deploy/local/rules.json:/config/rules.json:ro
       - ../deploy/local/notifications-provisioning.json:/config/notifications-provisioning.json:ro
       - ./demo-otlp-token:/secrets/platform-otlp-token:ro
+      - source-tokens:/source-tokens
+      - ./demo-otlp-token:/secrets/otlp-tokens:ro
     environment:
       Auth__Authority: http://keycloak:8080/realms/juice
       ConnectionStrings__Platform: Host=postgres;Port=5432;Database=juice_observability;Username=juice_app;Password=${POSTGRES_APP_PASSWORD}
@@ -139,3 +150,4 @@ configs:
 volumes:
   clickhouse-data:
   postgres-data:
+  source-tokens:
