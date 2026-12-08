@@ -161,6 +161,8 @@ with `resource_detection` so application telemetry never gets the Collector's ho
 - **ClickHouse over TLS only** (2.2, G1). `clickhouse/tls.xml` opens HTTPS 8443 and native TLS 9440 to the network, the plain ports on
   the container's loopback only (health check, backups); the certificate is `secrets/tls/clickhouse.crt` from the local CA, and the API,
   the Collector, Grafana, the access containers, the scripts and the tests verify it and the host name.
+- **Keycloak's back channel over TLS** (2.2, G1, #319). The API and Grafana reach the shared Keycloak at `https://keycloak:8443`,
+  verified with dev-infra's `secrets/tls/ca.crt` (`KEYCLOAK_CA_FILE` in `.env` to use another); the issuer stays `http://PUBLIC_HOST:8080`.
 - **Backups.** `scripts/backup.sh` (PostgreSQL) and `scripts/backup-telemetry.sh` (ClickHouse `otel`) write to
   `backups/`, which git ignores. Each run is a full backup and nothing prunes old ones. See the runbook.
 - **Integration test tenant.** `--profile test` adds `otel-collector-test` on `127.0.0.1:14318`, the same configuration
@@ -204,7 +206,7 @@ Keycloak admin console and assign a `grafana` client role.
   carries only its own roles (`fullScopeAllowed: false`). Without that, Keycloak adds the audience of every client
   whose roles a user holds, and a Grafana token would carry `aud: juice-platform`. `tests/verify.sh` checks this.
 - **Two URLs for one issuer.** The browser reaches Keycloak at `localhost:8080`, and Grafana calls the token and
-  userinfo endpoints at `keycloak:8080` on the compose network. `KC_HOSTNAME` keeps the issuer as
+  userinfo endpoints at `https://keycloak:8443` on the compose network (verified with Keycloak's CA). `KC_HOSTNAME` keeps the issuer as
   `http://localhost:8080/realms/juice` for both.
 - **The local `admin` account remains.** Its password is `GRAFANA_ADMIN_PASSWORD`. Use it for the API (basic auth),
   the test scripts, and break-glass access. Password sign-in through `/login` is refused (`auth.client.notConfigured`); only

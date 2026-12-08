@@ -164,6 +164,8 @@ names=(CLICKHOUSE OTLP_GRPC OTLP_HTTP PLATFORM_OTLP COLLECTOR_METRICS COLLECTOR_
   for i in "${!names[@]}"; do echo "E2E_${names[$i]}_PORT=${ports[$i]}"; done
   echo "E2E_REPO=$repo_native"
   echo "E2E_UNUSED_SECRET=$(openssl rand -hex 16)"
+  # Its own Keycloak's certificate is from this stack's CA (init.sh issues keycloak.crt), not dev-infra's.
+  echo "KEYCLOAK_CA_FILE=./secrets/tls/ca.crt"
 } >> "$run/.env"
 set -a; source "$run/.env"; set +a
 
@@ -310,7 +312,7 @@ if [[ "$run_oidc2" == 1 ]]; then
   trap 'exit 130' INT
   trap 'exit 143' TERM
   if stack "${profiles[@]}" up -d oidc2 >"$logs/oidc2-up.log" 2>&1 \
-    && E2E_API_AUTHORITY="$issuer" E2E_API_ROLE_CLAIM=groups E2E_API_NAME_CLAIM=email \
+    && E2E_API_AUTHORITY="$issuer" E2E_API_REQUIRE_HTTPS_METADATA=false E2E_API_ROLE_CLAIM=groups E2E_API_NAME_CLAIM=email \
        up_api "${profiles[@]}" >>"$logs/oidc2-up.log" 2>&1; then
     OIDC2_ISSUER="$issuer" OIDC2_PORT="$E2E_OIDC2_PORT" timeout 900 node e2e/oidc-portability.mjs >"$logs/oidc-portability.log" 2>&1
     code=$?

@@ -250,7 +250,7 @@ services:
       GF_USERS_ALLOW_SIGN_UP: "false"
       GF_AUTH_DISABLE_LOGIN_FORM: "true"
       # OIDC login (Keycloak realm juice, client grafana). The browser uses PUBLIC_HOST:8080; Grafana's own calls use
-      # the keycloak service name. Roles come from the grafana client roles in the "roles" claim; a user with none of
+      # https://keycloak:8443, verified with Keycloak's CA. Roles come from the grafana client roles in the "roles" claim; a user with none of
       # them is refused (strict), and no OIDC user becomes Grafana server admin.
       GF_AUTH_GENERIC_OAUTH_ENABLED: "true"
       GF_AUTH_GENERIC_OAUTH_NAME: Keycloak
@@ -261,8 +261,9 @@ services:
       GF_AUTH_GENERIC_OAUTH_USE_PKCE: "true"
       GF_AUTH_GENERIC_OAUTH_USE_REFRESH_TOKEN: "true"
       GF_AUTH_GENERIC_OAUTH_AUTH_URL: http://${PUBLIC_HOST:-localhost}:8080/realms/juice/protocol/openid-connect/auth
-      GF_AUTH_GENERIC_OAUTH_TOKEN_URL: http://keycloak:8080/realms/juice/protocol/openid-connect/token
-      GF_AUTH_GENERIC_OAUTH_API_URL: http://keycloak:8080/realms/juice/protocol/openid-connect/userinfo
+      GF_AUTH_GENERIC_OAUTH_TOKEN_URL: https://keycloak:8443/realms/juice/protocol/openid-connect/token
+      GF_AUTH_GENERIC_OAUTH_API_URL: https://keycloak:8443/realms/juice/protocol/openid-connect/userinfo
+      GF_AUTH_GENERIC_OAUTH_TLS_CLIENT_CA: /etc/grafana/keycloak-ca.crt
       GF_AUTH_GENERIC_OAUTH_LOGIN_ATTRIBUTE_PATH: preferred_username
       GF_AUTH_GENERIC_OAUTH_EMAIL_ATTRIBUTE_PATH: email
       GF_AUTH_GENERIC_OAUTH_NAME_ATTRIBUTE_PATH: name
@@ -278,6 +279,7 @@ services:
       - ./grafana/provisioning:/etc/grafana/provisioning:ro
       - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
       - ./secrets/tls/ca.crt:/etc/grafana/clickhouse-ca.crt:ro
+      - ${KEYCLOAK_CA_FILE:-../../../dev-infra/secrets/tls/ca.crt}:/etc/grafana/keycloak-ca.crt:ro
     ports:
       - "3000:3000"
     depends_on:
@@ -288,7 +290,7 @@ services:
       # Grafana's row policy reads the tenant column (clickhouse/resource-columns.sh).
       clickhouse-columns:
         condition: service_healthy
-    # Keycloak is the shared one (dev-infra), reached as keycloak:8080 on the juice-dev network.
+    # Keycloak is the shared one (dev-infra), reached as https://keycloak:8443 on the juice-dev network.
     networks: [default, juice-dev]
 
   postgres:
@@ -347,9 +349,10 @@ services:
       Platform__TenantKey: ${JUICE_PLATFORM_TENANT_ID}
       # Set while the deployment moves from its old tenant name to its Id (scripts/rekey-tenant.sh); empty otherwise.
       Platform__PreviousTenantKey: ${JUICE_PLATFORM_PREVIOUS_TENANT_ID:-}
-      # Metadata and keys over the compose network; the issuer stays http://PUBLIC_HOST:8080/realms/juice (KC_HOSTNAME).
-      Auth__Authority: http://keycloak:8080/realms/juice
-      Auth__RequireHttpsMetadata: "false"
+      # Metadata and keys over TLS on the compose network (#319): the issuer stays http://PUBLIC_HOST:8080/realms/juice (KC_HOSTNAME), and with
+      # the dynamic back channel the metadata names 8443 for the keys.
+      Auth__Authority: https://keycloak:8443/realms/juice
+      Auth__CaFile: /secrets/keycloak-ca.crt
       Rules__File: /config/rules.json
       # Endpoints, routes and the allowlist of the notification pipeline: a file keyed by this deployment's tenant Id (docs/deployment.md).
       Notifications__Provisioning__Path: /config/notifications-provisioning.json
@@ -369,6 +372,8 @@ services:
       - ./notifications-provisioning.json:/config/notifications-provisioning.json:ro
       - ./secrets/platform-otlp-token:/secrets/platform-otlp-token:ro
       - ./secrets/tls/ca.crt:/secrets/ca.crt:ro
+      # The CA of Keycloak's back channel: the shared dev-infra one's (its scripts/init.sh), or KEYCLOAK_CA_FILE in .env.
+      - ${KEYCLOAK_CA_FILE:-../../../dev-infra/secrets/tls/ca.crt}:/secrets/keycloak-ca.crt:ro
     configs:
       - source: console-config
         target: /app/wwwroot/config.json
@@ -389,7 +394,7 @@ services:
       # The token folder is its to write.
       source-tokens-init:
         condition: service_healthy
-    # Keycloak is the shared one (dev-infra), reached as keycloak:8080 on the juice-dev network.
+    # Keycloak is the shared one (dev-infra), reached as https://keycloak:8443 on the juice-dev network.
     networks: [default, juice-dev]
 
   # The migrator (G3, whitebook W-70): the API's image and settings, as the schema's owner, applies every migration (the platform's, the
