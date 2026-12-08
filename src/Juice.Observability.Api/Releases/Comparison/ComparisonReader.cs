@@ -22,7 +22,7 @@ namespace Juice.Observability.Api.Releases.Comparison
 
         private sealed record Stats(long Requests, long Errors, double P95Ms, long Minutes);
 
-        private sealed record Edge(Dependency Dependency, Service Source, Service? Target, Resource? Resource);
+        internal sealed record Edge(Dependency Dependency, Service Source, Service? Target, Resource? Resource);
 
         public async Task<ReleaseComparison?> ReadAsync(string tenantKey, Guid tenantId, Release release, TimeSpan window, CancellationToken ct)
         {
@@ -125,8 +125,18 @@ namespace Juice.Observability.Api.Releases.Comparison
             var resourceIds = kept.Select(d => d.TargetResourceId).OfType<Guid>().ToList();
             var targets = await db.Services.AsNoTracking().Where(s => s.TenantId == tenantId && targetIds.Contains(s.Id)).ToDictionaryAsync(s => s.Id, ct);
             var resources = await db.Resources.AsNoTracking().Where(r => r.TenantId == tenantId && resourceIds.Contains(r.Id)).ToDictionaryAsync(r => r.Id, ct);
-            return (kept.Select(d => new Edge(d, service, d.TargetServiceId is { } t ? targets[t] : null, d.TargetServiceId is null ? resources[d.TargetResourceId!.Value] : null)).ToList(), found.Count > MaxDependencies);
+            return (Ends(kept, service, targets, resources), found.Count > MaxDependencies);
         }
+
+        /// <summary>
+        /// Each dependency with its ends. One whose target was retired after the dependencies were read (the reads share no transaction, and
+        /// its row goes with the target by cascade) is left out rather than failing the comparison (#337).
+        /// </summary>
+        internal static List<Edge> Ends(IEnumerable<Dependency> dependencies, Service source, IReadOnlyDictionary<Guid, Service> targets, IReadOnlyDictionary<Guid, Resource> resources) =>
+            dependencies.Select(d => d.TargetServiceId is { } t
+                    ? targets.TryGetValue(t, out var target) ? new Edge(d, source, target, null) : null
+                    : resources.TryGetValue(d.TargetResourceId!.Value, out var resource) ? new Edge(d, source, null, resource) : null)
+                .OfType<Edge>().ToList();
 
         /// <summary>Queries 2 and 3: the service's entry spans and each edge's calling spans in one window, in one query. <paramref name="versions"/> keeps only those raw versions.</summary>
         private async Task<Stats[]> StatsAsync(string tenantKey, Service service, string environment, List<Edge> edges, DateTimeOffset from, DateTimeOffset to,
