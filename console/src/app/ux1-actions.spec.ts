@@ -83,6 +83,8 @@ async function openSilences(role: 'viewer' | 'operator', api: Handlers = {}, inp
   const fixture = TestBed.createComponent(SilencesPage);
   for (const [k, v] of Object.entries(inputs)) fixture.componentRef.setInput(k, v);
   await flush(fixture);
+  // The New form is behind its header button (page composition): open it, as a user would.
+  if (!fixture.nativeElement.querySelector('[data-testid="silence-form"]')) { (fixture.nativeElement.querySelector('[data-testid="silence-new"]') as HTMLElement | null)?.click(); await flush(fixture); }
   return { fixture, ...s };
 }
 
@@ -140,6 +142,8 @@ describe('viewer controls (UX1 B)', () => {
     const { calls } = setup({ incidents: () => of({ items: [], nextCursor: null }) }, 'viewer');
     const fixture = TestBed.createComponent(IncidentsPage);
     await flush(fixture);
+    q(fixture, 'incident-new')!.click();
+    await flush(fixture);
     expect(btn(fixture, 'incident-save').disabled).toBe(true);
     expect(fixture.nativeElement.querySelector(`#${btn(fixture, 'incident-save').getAttribute('aria-describedby')}`)!.textContent).toContain(REASON);
     (q(fixture, 'incident-form') as HTMLFormElement).dispatchEvent(new Event('submit'));
@@ -173,6 +177,8 @@ describe('viewer controls (UX1 B)', () => {
     const { calls } = setup({ incidents: () => of({ items: [], nextCursor: null }) }, 'operator');
     TestBed.overrideProvider(OBSERVABILITY_CAN_OPERATE, { useValue: () => operator });
     const fixture = TestBed.createComponent(IncidentsPage);
+    await flush(fixture);
+    q(fixture, 'incident-new')!.click();
     await flush(fixture);
     expect(btn(fixture, 'incident-save').disabled).toBe(false);
     operator = false;
@@ -230,6 +236,10 @@ describe('silence scope (UX1 B)', () => {
     expect(body.ruleKeys).toEqual([]);
     expect(body.service).toBe('shop');
 
+    // A saved silence closes the form; opened again, it keeps the scope it came with.
+    expect(q(fixture, 'silence-form')).toBeNull();
+    q(fixture, 'silence-new')!.click();
+    await flush(fixture);
     (q(fixture, 'silence-scope-rule')!.querySelector('input') as HTMLInputElement).click();
     await flush(fixture);
     expect((fixture.nativeElement.querySelector('input[name="rules"]') as HTMLInputElement).value).toBe('error-rate');

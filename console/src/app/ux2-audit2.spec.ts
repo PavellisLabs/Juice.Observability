@@ -129,6 +129,8 @@ describe('r2-incident-title-required: the New incident title', () => {
     setup({ incidents: () => of({ items: [], nextCursor: null }), createIncident: ((b: unknown) => { created.push(b); return of({ id: 'i9' }); }) as never });
     const f = TestBed.createComponent(IncidentsPage);
     await flush(f);
+    q(f, 'incident-new')!.click();   // the form is behind its header button
+    await flush(f);
     return { f, created };
   };
   const submit = async (f: Fx) => { (q(f, 'incident-form') as HTMLFormElement).dispatchEvent(new Event('submit')); await flush(f); };
@@ -347,6 +349,8 @@ describe('r2-platform-internal and r2-select-clipped', () => {
   it('the New incident severity says "From its alerts" in a field wide enough for it', async () => {
     setup({ incidents: () => of({ items: [], nextCursor: null }) });
     const f = TestBed.createComponent(IncidentsPage);
+    await flush(f);
+    q(f, 'incident-new')!.click();
     await flush(f);
     const field = f.nativeElement.querySelector('[data-testid="incident-severity"]')!.closest('.jc-field-md')!;
     expect(field).not.toBeNull();

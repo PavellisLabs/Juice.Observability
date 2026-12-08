@@ -55,6 +55,8 @@ describe('silences form (M56)', () => {
     const calls = setup({ silences: list([]), ...extra });
     const fixture = TestBed.createComponent(SilencesPage);
     await flush(fixture);
+  // The New form is behind its header button (page composition): open it, as a user would.
+  if (!fixture.nativeElement.querySelector('[data-testid="silence-form"]')) { (fixture.nativeElement.querySelector('[data-testid="silence-new"]') as HTMLElement | null)?.click(); await flush(fixture); }
     return { fixture, calls };
   }
 

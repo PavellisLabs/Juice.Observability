@@ -104,6 +104,7 @@ let tenant;
   });
   await s('silence-saved', async () => {
     await admin.page.goto(`${base}/silences`);
+    await admin.page.getByTestId('silence-new').click({ timeout: 15000 });   // the New silence form is behind its header button
     await admin.page.getByTestId('silence-form').waitFor({ timeout: 15000 });
     await admin.page.getByTestId('silence-comment').fill(comment);
     await admin.page.getByTestId('silence-hours').fill('1');
