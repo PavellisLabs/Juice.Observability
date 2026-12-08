@@ -52,7 +52,8 @@ for `postgres`, `localhost`, `127.0.0.1` and `PUBLIC_HOST`), and every client ch
 (`SSL Mode=VerifyFull;Root Certificate=...` for Npgsql, `PGSSLMODE=verify-full` for psql): the API, the migrator, `postgres-access`,
 `scripts/run-api.sh` and the integration tests. A tool of yours that connects to the published port does the same. With your own PKI,
 put PostgreSQL's certificate and key in `secrets/tls/postgres.crt` and `.key`, and your CA in `secrets/tls/ca.crt`. The quickstart
-stays plaintext, like the rest of that demo.
+stays plaintext, like the rest of that demo. `tools/tls-groups.sh <project>` reports the key exchange each hop the API opens
+negotiates. The API offers post-quantum X25519MLKEM768 first, but PostgreSQL 17 settles on classical `prime256v1`.
 
 The Juice.Notifications pipeline is embedded in the API, and it is the only way the platform sends (2.0): its tables are the platform
 database's `notifications` schema, migrated right after the platform's when `Database:Migrate` is on (`Notifications:Database:Migrate`
