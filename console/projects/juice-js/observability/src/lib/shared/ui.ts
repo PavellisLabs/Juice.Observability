@@ -121,6 +121,8 @@ export function consoleFont(el: Element): string {
 export interface ChartSeries { name: string; points: { at: string; value: number | null }[]; unit?: string; }
 /** A change on a chart's time axis: its glyph names the kind (with the label beside it, never the shape alone). */
 export interface ChartMarker { at: string; kind: string; label: string; }
+/** A shaded stretch of the time axis, named on the chart and in its summary ("Before", "After"). */
+export interface ChartSpan { from: string; to: string; label: string; }
 
 /** One glyph per change kind (phase-2a-console-design §5): a second cue beside the label, never the only one. */
 export const MARKER_GLYPHS: Record<string, string> = {
@@ -132,6 +134,11 @@ export const markerGlyph = (kind: string) => MARKER_GLYPHS[kind] ?? '○';
  * The API returns no point for a bucket without data; give each missing bucket a null so the chart shows a gap
  * instead of drawing a line across it (no data is not zero).
  */
+/** A chart's band: the first baseline rule (by key) whose template watches its signal. */
+export function bandFor(bands: readonly BaselineBand[] | null | undefined, template: string): BaselineBand | null {
+  return (bands ?? []).filter(b => b.template === template).sort((a, b) => a.ruleKey.localeCompare(b.ruleKey))[0] ?? null;
+}
+
 export function withGaps(points: { at: string; value: number | null }[], from: string, to: string, stepSeconds: number) {
   const step = stepSeconds * 1000;
   const byTime = new Map(points.map(p => [new Date(p.at).getTime(), p.value]));
@@ -197,6 +204,7 @@ export class Chart implements OnDestroy {
   readonly markers = input<ChartMarker[]>([]);
   /** A change to show thickened (its `at`), as when its row in a list outside the chart has the focus. */
   readonly highlight = input<string | null>(null);
+  readonly spans = input<ChartSpan[]>([]);
   /** The marker button under the pointer or with the focus. */
   protected readonly hovered = signal<string | null>(null);
   /** The marker groups' buttons: where each sits on the axis, its glyph and its changes. */
@@ -222,6 +230,7 @@ export class Chart implements OnDestroy {
       const side = last.value! > normal.upper ? 'above the normal range' : last.value! < normal.lower ? 'below the normal range' : 'within the normal range';
       lines.push(`normal ${format(normal.lower)} to ${format(normal.upper)}, ${side}`);
     }
+    for (const s of this.spans()) lines.push(`${s.label} ${formatTime(s.from, 'minute')} to ${formatTime(s.to, 'minute')}`);
     if (this.markers().length) lines.push(`${this.markers().length} change${this.markers().length === 1 ? '' : 's'} in this window`);
     return lines.filter(Boolean).join('; ');
   });
@@ -256,7 +265,7 @@ export class Chart implements OnDestroy {
       void this.init();
     });
     // A theme or accent switch repaints: ECharts cannot read CSS, chartTheme() resolves the tokens for it.
-    effect(() => { this.series(); this.marks(); this.band(); this.markers(); this.highlight(); this.hovered(); this.theme.resolved(); this.theme.accent(); this.render(); });
+    effect(() => { this.series(); this.marks(); this.band(); this.markers(); this.highlight(); this.spans(); this.hovered(); this.theme.resolved(); this.theme.accent(); this.render(); });
   }
 
   private async init() {
@@ -264,7 +273,7 @@ export class Chart implements OnDestroy {
     const [echarts, charts, components, renderers] = await Promise.all([
       import('echarts/core'), import('echarts/charts'), import('echarts/components'), import('echarts/renderers')]);
     echarts.use([charts.LineChart, charts.ScatterChart, components.GridComponent, components.TooltipComponent, components.LegendComponent,
-      components.MarkLineComponent, renderers.SVGRenderer]);
+      components.MarkLineComponent, components.MarkAreaComponent, renderers.SVGRenderer]);
     this.chart = echarts.init(this.host().nativeElement, undefined, { renderer: 'svg' });
     this.observer = new ResizeObserver(() => { this.chart?.resize(); this.render(); });
     this.observer.observe(this.host().nativeElement);
@@ -354,6 +363,8 @@ export class Chart implements OnDestroy {
         name: s.name, type: 'line', showSymbol: false, connectNulls: false,
         data: s.points.map(p => [p.at, p.value]),
         ...(i === 0 && lines.length ? { markLine: { silent: true, symbol: 'none', data: lines } } : {}),
+        ...(i === 0 && this.spans().length ? { markArea: { silent: true, itemStyle: { color: theme.grid, opacity: 0.35 },
+          label: { color: theme.text, position: 'insideTop' as const }, data: this.spans().map(p => [{ name: p.label, xAxis: p.from }, { xAxis: p.to }]) } } : {}),
       })),
     };
     (option.series as unknown[]).unshift(...band);

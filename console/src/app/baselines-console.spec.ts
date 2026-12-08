@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
-import { of } from 'rxjs';
+import { NEVER, of } from 'rxjs';
 import { ApiService, BaselineBand, ContextService } from '@juice-js/observability';
 import { Chart } from '../../projects/juice-js/observability/src/lib/shared/ui';
 import { ServiceStatsCharts } from '../../projects/juice-js/observability/src/lib/shared/telemetry';
@@ -11,7 +11,7 @@ import { ServiceStatsCharts } from '../../projects/juice-js/observability/src/li
 const echart = vi.hoisted(() => ({ setOption: vi.fn(), convertToPixel: (_: unknown, t: number) => (t % 3_600_000) / 10_000, resize: () => undefined, dispose: () => undefined }));
 vi.mock('echarts/core', () => ({ use: () => undefined, init: () => echart }));
 vi.mock('echarts/charts', () => ({ LineChart: {}, ScatterChart: {} }));
-vi.mock('echarts/components', () => ({ GridComponent: {}, TooltipComponent: {}, LegendComponent: {}, MarkLineComponent: {} }));
+vi.mock('echarts/components', () => ({ GridComponent: {}, TooltipComponent: {}, LegendComponent: {}, MarkLineComponent: {}, MarkAreaComponent: {} }));
 vi.mock('echarts/renderers', () => ({ SVGRenderer: {} }));
 // The chart starts ECharts after a test's own work; jsdom has no ResizeObserver. For the whole file (Vitest isolates files).
 vi.stubGlobal('ResizeObserver', class { observe() { /* none */ } disconnect() { /* none */ } unobserve() { /* none */ } });
@@ -141,6 +141,9 @@ describe('a baseline alert\'s evidence rows (2a)', () => {
 
 import { ReleaseList } from '../../projects/juice-js/observability/src/lib/shared/releases';
 import { ReleasePage } from '../../projects/juice-js/observability/src/lib/pages/release.page';
+import { ReleaseComparisonSection } from '../../projects/juice-js/observability/src/lib/shared/release-comparison';
+import { Router } from '@angular/router';
+import { By } from '@angular/platform-browser';
 import { OBSERVABILITY_OPTIONS, Release } from '@juice-js/observability';
 
 describe('releases and rollout (2a, the 3a release read)', () => {
@@ -172,7 +175,7 @@ describe('releases and rollout (2a, the 3a release read)', () => {
 
   it('the page: the rollout, the instances still on the old version, and the ways on', async () => {
     TestBed.resetTestingModule();
-    TestBed.configureTestingModule({ providers: providers({ release: () => of(release({})), environments: () => of({ items: [] }) }) });
+    TestBed.configureTestingModule({ providers: providers({ release: () => of(release({})), environments: () => of({ items: [] }), releaseComparison: () => NEVER }) });
     const f = TestBed.createComponent(ReleasePage);
     f.componentRef.setInput('id', 'r1');
     f.detectChanges();
@@ -181,6 +184,24 @@ describe('releases and rollout (2a, the 3a release read)', () => {
     expect(text(f.nativeElement.querySelector('[data-testid="release-title"]'))).toContain('1.4.2 → 1.5.0 Rolling');
     expect(text(f.nativeElement.querySelector('[data-testid="release-rollout"]'))).toContain('3 of 10 instances on 1.5.0 · 7 on 1.4.2');
     expect(f.nativeElement.querySelector('[data-testid="release-timeline"]').getAttribute('href')).toContain('service=s1');
+  });
+  it('?window= picks the comparison window, an unknown one falls back to 30m, and a choice navigates with the others kept', async () => {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: providers({ release: () => of(release({})), environments: () => of({ items: [] }), releaseComparison: () => NEVER }) });
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const f = TestBed.createComponent(ReleasePage);
+    f.componentRef.setInput('id', 'r1');
+    f.componentRef.setInput('window', '6h');
+    f.detectChanges();
+    await settle();
+    f.detectChanges();
+    const section = () => f.debugElement.query(By.directive(ReleaseComparisonSection)).componentInstance as ReleaseComparisonSection;
+    expect(section().window()).toBe('6h');
+    f.componentRef.setInput('window', '2d');
+    f.detectChanges();
+    expect(section().window()).toBe('30m');
+    section().windowChange.emit('1h');
+    expect(navigate).toHaveBeenCalledWith([], { queryParams: { window: '1h' }, queryParamsHandling: 'merge', replaceUrl: true });
   });
 });
 

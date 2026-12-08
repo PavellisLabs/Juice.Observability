@@ -28,7 +28,7 @@ vi.mock('cytoscape', () => {
 // module transform charged to a 5-second test (the Service charts test timed out under load).
 vi.mock('echarts/core', () => ({ use: () => undefined, init: () => ({ setOption: () => undefined, resize: () => undefined, dispose: () => undefined }) }));
 vi.mock('echarts/charts', () => ({ LineChart: {}, ScatterChart: {} }));
-vi.mock('echarts/components', () => ({ GridComponent: {}, TooltipComponent: {}, LegendComponent: {}, MarkLineComponent: {} }));
+vi.mock('echarts/components', () => ({ GridComponent: {}, TooltipComponent: {}, LegendComponent: {}, MarkLineComponent: {}, MarkAreaComponent: {} }));
 vi.mock('echarts/renderers', () => ({ SVGRenderer: {} }));
 
 // UX audit 2, core fixes: one describe per finding id.

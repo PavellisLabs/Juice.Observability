@@ -11,7 +11,7 @@ import { DurationPipe, TimeText, formatTime, formatUnit, humanise, PluralPipe } 
 import { cursorList } from './paging';
 import { LoadError } from './load-error';
 import { LogBody } from './log-body';
-import { Chart, ChartMarker, markerGlyph, withGaps } from './ui';
+import { Chart, ChartMarker, bandFor, markerGlyph, withGaps } from './ui';
 import { BaselineBand, Span, TraceSummary } from '../core/models';
 import { map } from 'rxjs';
 
@@ -405,10 +405,7 @@ export class ServiceStatsCharts {
   /** The change whose row is under the pointer: its line thickens on every chart. */
   protected readonly lit = signal<string | null>(null);
 
-  /** A chart's band: the first baseline rule (by key) whose template watches its signal. */
-  bandFor(template: string): BaselineBand | null {
-    return (this.baselines.value() ?? []).filter(b => b.template === template).sort((a, b) => a.ruleKey.localeCompare(b.ruleKey))[0] ?? null;
-  }
+  bandFor(template: string): BaselineBand | null { return bandFor(this.baselines.value(), template); }
 
   /** Requests and messages are separate lines; a service with only one of them shows only that one. */
   rates() {

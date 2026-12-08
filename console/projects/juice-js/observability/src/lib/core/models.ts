@@ -250,3 +250,30 @@ export interface EvidenceSectionDto {
   key: string; module: string; state: string; title?: string | null; note?: string | null; truncated: boolean; items: EvidenceItem[];
 }
 export interface EvidenceSectionsDto { items: EvidenceSectionDto[] }
+
+/** A release's before/after comparison (`GET /releases/{id}/comparison`, phase-2b-api-comparison §3): measured around the release, never a verdict. */
+export interface ReleaseComparison {
+  release: EvidenceRefDto;
+  window: ComparisonWindow;
+  state: 'waiting-half' | 'stalled' | 'rolled-back' | 'superseded' | 'open' | 'closed';
+  halfAt: string | null;
+  afterScope: 'new-version' | 'all-instances';
+  before: WindowSpan;
+  after: WindowSpan | null;
+  finalAt: string | null;
+  overlaps: { window: 'before' | 'after'; releaseId: string; toVersion: string; startedAt: string; completedAt: string | null }[];
+  rows: ComparisonRow[];
+  dependenciesTruncated: boolean;
+}
+export type ComparisonWindow = '15m' | '30m' | '1h' | '6h';
+export interface WindowSpan { from: string; to: string }
+export interface ComparisonRow {
+  signal: 'errorRate' | 'latencyP95' | 'throughput';
+  subject: { kind: 'service' | 'dependency'; id: string; name: string };
+  unit: 'ratio' | 'ms' | '{request}/min';
+  before: ComparisonMeasure | null;
+  after: ComparisonMeasure | null;
+  minimumSamples: number;
+  state: 'ready' | 'insufficient' | 'pending' | 'no-data';
+}
+export interface ComparisonMeasure { value: number; samples: number; ref: EvidenceRefDto }

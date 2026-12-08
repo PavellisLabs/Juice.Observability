@@ -3,6 +3,7 @@
 //   2. The API reads the release as rolling, 3 of 10 instances on 1.5.0.
 //   3. The service's Releases tab lists it; its page shows "1.4.0 → 1.5.0", the rollout bar at 3 of 10 and "3 of 10 instances on 1.5.0 · 7 on 1.4.0",
 //      and at 390 px nothing runs off the screen.
+//   4. (2b, #233) Before and after reads the comparison endpoint: a table with signal rows, no load error.
 //   node e2e/releases-2a.mjs                 (BASE=http://localhost:5180 by default)
 // Sends its telemetry to the stack's Collector (console/e2e/stack.mjs), as service e2e/e2e-release-<run> in environment production.
 import { request } from 'node:https';
@@ -95,6 +96,14 @@ try {
         .map(e => `${e.tagName.toLowerCase()}${e.className && typeof e.className === 'string' ? '.' + e.className.trim().split(/s+/).join('.') : ''}`),
     }));
     expect(over <= 1, `the release page is ${over} px wider than a 390 px screen: ${wide.join(', ')}`);
+  });
+  await s('release-page-comparison', async () => {
+    // 2b (#233): Before and after reads the real endpoint (#234), with no load error and a row per measured signal.
+    const section = alice.getByTestId('release-comparison');
+    await section.getByTestId('comparison-table').waitFor({ timeout: 30000 });
+    expect(await section.locator('jc-load-error').count() === 0, 'the comparison shows a load error');
+    const rows = await section.locator('[data-testid^="comparison-row-"]').count();
+    expect(rows > 0, 'the comparison table has no signal rows');
   });
 } finally {
   await browser.close();
