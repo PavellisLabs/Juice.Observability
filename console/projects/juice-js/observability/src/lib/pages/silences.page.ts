@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, computed, effect, inject, input, linkedSignal, signal, untracked } from '@angular/core';
 import { JuiceRadio, JuiceRadioGroup, JuiceCheckbox, JuiceOption, JuiceSelect, JuiceInput, JuiceField, JuiceFieldError, JuiceButton, JuiceProgress, JuiceTable, JuiceCard } from '@juice-js/ui';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
@@ -14,6 +14,7 @@ import { FieldError, FormMarks, SILENCE_FIELDS, ruleFieldErrors } from '../share
 import { apiResource } from '../shared/resource';
 import { loadErrorText, problemText } from '../shared/telemetry';
 import { ContextBar } from '../shared/ui';
+import { FilterToolbar } from '../shared/filter-toolbar';
 
 /**
  * Silences and maintenance windows. Alerts go on firing and resolving under one: only what is sent changes, and what was held is sent when it ends if it still matters. Every
@@ -21,21 +22,25 @@ import { ContextBar } from '../shared/ui';
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [JuiceCheckbox, JuiceOption, JuiceSelect, JuiceInput, JuiceField, JuiceFieldError, JuiceButton, JuiceTable, JuiceCard, TimePipe, FormsModule, JuiceProgress, JuiceRadio, JuiceRadioGroup, ContextBar, FieldError, LoadError, InlineConfirm, NeedsRole],
+  imports: [FilterToolbar, JuiceCheckbox, JuiceOption, JuiceSelect, JuiceInput, JuiceField, JuiceFieldError, JuiceButton, JuiceTable, JuiceCard, TimePipe, FormsModule, JuiceProgress, JuiceRadio, JuiceRadioGroup, ContextBar, FieldError, LoadError, InlineConfirm, NeedsRole],
   template: `
-    <jc-context-bar>
-      <h1>Silences</h1>
-      <span class="jc-spacer"></span>
-      <label class="jc-check" data-testid="silences-all"><input type="checkbox" juiceCheckbox [ngModel]="showAll()" (ngModelChange)="showAll.set($event)"> Include ended</label>
+    <jc-context-bar><h1>Silences</h1><span class="jc-spacer"></span>
+      @if (roles.has('operator')) {
+        <button juiceButton variant="primary" type="button" data-testid="silence-new" aria-controls="silence-new-form" [attr.aria-expanded]="creating()"
+          (click)="creating.set(!creating())">New silence</button>
+      }
     </jc-context-bar>
+    <jc-filter-toolbar label="Filter silences">
+      <label class="jc-check" data-testid="silences-all"><input type="checkbox" juiceCheckbox [ngModel]="showAll()" (ngModelChange)="showAll.set($event)"> Include ended</label>
+    </jc-filter-toolbar>
     @if (silences.isLoading()) { <juice-progress class="jc-loading-bar" label="Loading" /> }
     @if (silences.error()) { <jc-load-error what="silences" [detail]="error()" (retry)="silences.reload()" /> }
 
     @if (!roles.has('operator')) {
       <p class="jc-muted" data-testid="silence-viewer-note">Creating a silence needs the operator or admin role. Existing silences are listed below.</p>
-    } @else {
-    <section juiceCard class="jc-card">
-      <h2>New</h2>
+    } @else if (creating()) {
+    <section juiceCard class="jc-card" id="silence-new-form">
+      <h2>New silence</h2>
       <form class="jc-form jc-form-grid" data-testid="silence-form" (ngSubmit)="create()" novalidate>
         <div class="jc-field"><juice-field label="Kind">
           <juice-select name="kind" data-testid="silence-kind" data-field="kind" [(ngModel)]="kind"><juice-option value="Silence">Silence, from now</juice-option><juice-option value="Maintenance">Maintenance window</juice-option></juice-select>
@@ -69,11 +74,13 @@ import { ContextBar } from '../shared/ui';
         <div class="jc-form-actions">
           <button juiceButton variant="primary" type="submit" data-testid="silence-save" [disabled]="saving() || !roles.has('operator')" [attr.aria-describedby]="roles.has('operator') ? null : 'silence-save-needs-role'">{{ kind === 'Silence' ? 'Silence' : 'Schedule' }}</button>
           <jc-needs-role role="operator" [id]="'silence-save-needs-role'" />
-          @if (cancelError()) { <span class="jc-error" data-testid="silence-cancel-error">{{ cancelError() }}</span> }
+          <button juiceButton variant="ghost" type="button" data-testid="silence-cancel" (click)="creating.set(false)">Cancel</button>
         </div>
       </form>
     </section>
     }
+    <!-- Ending a silence happens in the list, so its error shows above the list whether or not the New silence form is open. -->
+    @if (cancelError()) { <p class="jc-error" role="alert" data-testid="silence-cancel-error">{{ cancelError() }}</p> }
 
     <table juiceTable class="jc-table" data-testid="silences">
       <thead><tr><th>Why</th><th>Holds</th><th>When</th><th>Holding</th><th>By</th><th><span class="jc-sr-only">Actions</span></th></tr></thead>
@@ -111,6 +118,8 @@ export class SilencesPage {
   readonly rule = input<string>();
   readonly subject = input<string>();
 
+  /** The New silence form: open when the page is reached with a scope to silence ("Silence this"), otherwise behind its button. */
+  protected readonly creating = linkedSignal(() => !!(this.service() || this.environment() || this.host() || this.rule() || this.subject()));
   protected readonly showAll = signal(false);
   protected readonly saving = signal(false);
   private readonly el = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -225,7 +234,7 @@ export class SilencesPage {
       ruleKeys: this.all ? [] : this.rules.split(',').map(r => r.trim()).filter(Boolean), maximumSeverity: this.all ? undefined : this.maximum || undefined,
       subjectKeys: this.all ? [] : parseSubjectKeys(this.subjects),
     }).subscribe({
-      next: () => { this.saving.set(false); this.comment = ''; this.silences.reload(); },
+      next: () => { this.saving.set(false); this.comment = ''; this.creating.set(false); this.silences.reload(); },
       error: e => {
         this.saving.set(false);
         // A 403, a 412 or a failed connection says one thing about the whole form; a 400 or 422 is placed by its paths.

@@ -75,8 +75,9 @@ try {
   const pages = [
     { name: 'alert', url: `/alerts/${alertA.id}`, ready: 'alert-silence', controls: ['alert-open-incident', 'alert-silence', 'alert-acknowledge'] },
     // A viewer gets no New form, only a note (and End now on each row, disabled with its reason beside it); an operator gets the form.
-    { name: 'silences', url: '/silences', ready: 'silence-save', viewerReady: 'silence-viewer-note', controls: ['silence-save'], viewerControls: [] },
-    { name: 'incidents', url: '/incidents', ready: 'incident-save', controls: ['incident-save'] },
+    // The New forms are behind their header buttons (`open`): a viewer has no New silence button, and New incident opens a form whose save is disabled.
+    { name: 'silences', url: '/silences', open: 'silence-new', ready: 'silence-save', viewerReady: 'silence-viewer-note', controls: ['silence-save'], viewerControls: [] },
+    { name: 'incidents', url: '/incidents', open: 'incident-new', ready: 'incident-save', controls: ['incident-save'] },
     { name: 'incident', url: `/incidents/${incident.id}`, ready: 'incident-assign', controls: ['incident-assign', 'incident-assign-me', 'incident-note', 'incident-move-Mitigated', 'incident-move-Resolved', `incident-remove-${alertA.id}`] },
   ];
   // A silence for the viewer's End now.
@@ -89,11 +90,13 @@ try {
       await vs(`${label}-${p.name}-viewer-disabled`, async () => {
         await victor.setViewportSize({ width, height: 1100 });
         await victor.goto(`${base}${p.url}`);
+        if (p.open && p.name !== 'silences') await victor.getByTestId(p.open).click({ timeout: 20000 });
         await victor.locator(`[data-testid=${p.viewerReady ?? p.ready}]`).first().waitFor({ timeout: 20000 });
         const controls = p.name === 'silences' ? [...(p.viewerControls ?? p.controls), `silence-cancel-${forViewer.id}`] : p.controls;
         if (p.name === 'silences') {
           await victor.locator(`[data-testid=silence-cancel-${forViewer.id}]`).waitFor({ timeout: 20000 });
-          expect(await victor.locator('[data-testid=silence-form]').count() === 0 && await victor.locator('[data-testid=silence-save]').count() === 0, 'a viewer gets no New silence form');
+          expect(await victor.locator('[data-testid=silence-form]').count() === 0 && await victor.locator('[data-testid=silence-save]').count() === 0
+            && await victor.locator('[data-testid=silence-new]').count() === 0, 'a viewer gets no New silence button or form');
           expect((await victor.locator('[data-testid=silence-viewer-note]').innerText()).includes('operator or admin role'), 'the viewer note says which role creates a silence');
           // the reason of End now sits in its own row, beside the button
           const endDescribed = await victor.locator(`[data-testid=silence-cancel-${forViewer.id}]`).getAttribute('aria-describedby');
@@ -118,6 +121,7 @@ try {
     await es(`${p.name}-operator-enabled`, async () => {
       await erin.setViewportSize({ width: 1500, height: 1100 });
       await erin.goto(`${base}${p.url}`);
+      if (p.open) await erin.getByTestId(p.open).click({ timeout: 20000 });
       await erin.locator(`[data-testid=${p.ready}]`).first().waitFor({ timeout: 20000 });
       if (p.name === 'incident') {
         // Resolving needs a comment (#274): Mark resolved waits for one and says so, then opens up.

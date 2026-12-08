@@ -20,7 +20,7 @@ const TOLERANCE = 2;
 
 /** Each form: where it is, how it is opened, and what to do before measuring (a checkbox that only shows in some state). */
 const forms = {
-  silences: { path: 'silences', form: 'silence-form', prepare: async page => {
+  silences: { path: 'silences', open: 'silence-new', form: 'silence-form', prepare: async page => {
     await page.getByTestId('silence-kind').click();
     await page.getByRole('option', { name: 'Maintenance window' }).click();
   } },

@@ -265,6 +265,8 @@ async function openSilences(role: Role, api: Handlers = {}, inputs: Record<strin
   const fixture = TestBed.createComponent(SilencesPage);
   for (const [k, v] of Object.entries(inputs)) fixture.componentRef.setInput(k, v);
   await flush(fixture);
+  // The New form is behind its header button (page composition): open it, as a user would.
+  if (!fixture.nativeElement.querySelector('[data-testid="silence-form"]')) { (fixture.nativeElement.querySelector('[data-testid="silence-new"]') as HTMLElement | null)?.click(); await flush(fixture); }
   return { fixture, ...s };
 }
 const field = (f: Fx, name: string) => (f.nativeElement.querySelector(`input[name="${name}"]`) as HTMLInputElement).value;
