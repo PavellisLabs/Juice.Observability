@@ -248,9 +248,15 @@ if docker compose ps --status running --services 2>/dev/null | grep -qx platform
     juice.observability.health.evidence_age juice.observability.rules.duration
     juice.observability.rules.lag juice.observability.rules.evaluations
     http.server.request.duration dotnet.process.cpu.time db.client.connection.count"
-  seen=$(ch "SELECT arrayStringConcat(groupUniqArray(MetricName), ' ') FROM merge('otel', '^otel_metrics_') WHERE $platform AND ServiceName = 'juice-observability-platform' AND TimeUnix > now() - INTERVAL 60 SECOND")
-  missing=""
-  for name in $always; do [[ " $seen " == *" $name "* ]] || missing+="$name "; done
+  # Up to a minute for what's missing: right after an API restart (run-all's oidc-portability restore), clickhouse.cpu has no rate until
+  # the sampler's second reading, 15 s later (#235).
+  for (( i = 0; i < 12; i++ )); do
+    seen=$(ch "SELECT arrayStringConcat(groupUniqArray(MetricName), ' ') FROM merge('otel', '^otel_metrics_') WHERE $platform AND ServiceName = 'juice-observability-platform' AND TimeUnix > now() - INTERVAL 60 SECOND")
+    missing=""
+    for name in $always; do [[ " $seen " == *" $name "* ]] || missing+="$name "; done
+    [[ -z "$missing" ]] && break
+    sleep 5
+  done
   check "every always-reporting platform instrument arrived in the last minute" "$missing" ""
   check "none of the platform's metrics under $JUICE_PLATFORM_TENANT_ID" \
     "$(ch "SELECT count() FROM merge('otel', '^otel_metrics_') WHERE ServiceName IN ('juice-observability-platform', 'otelcol-contrib') AND ResourceAttributes['juice.platform_tenant_id'] != 'juice-platform' AND $recent")" "0"
