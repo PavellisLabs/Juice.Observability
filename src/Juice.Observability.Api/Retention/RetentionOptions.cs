@@ -33,6 +33,9 @@ namespace Juice.Observability.Api.Retention
 
         /// <summary>Days an assessment is kept after its <c>at</c>: 30 to 3650.</summary>
         public int AssessmentsDays { get; set; } = 180;
+
+        /// <summary>Days a refusal (an audit record with the outcome Denied, W-72) is kept: 7 to 3650. They hold the caller's address.</summary>
+        public int SecurityEventsDays { get; set; } = 90;
     }
 
     /// <summary>Refuses an out-of-range setting at startup, naming the key and its range.</summary>
@@ -49,6 +52,7 @@ namespace Juice.Observability.Api.Retention
             Range(errors, nameof(RetentionOptions.IncidentsDays), o.IncidentsDays, 30, 3650);
             Range(errors, nameof(RetentionOptions.NotificationHoldsDays), o.NotificationHoldsDays, 7, 3650);
             Range(errors, nameof(RetentionOptions.AssessmentsDays), o.AssessmentsDays, 30, 3650);
+            Range(errors, nameof(RetentionOptions.SecurityEventsDays), o.SecurityEventsDays, 7, 3650);
             return errors.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(errors);
         }
 

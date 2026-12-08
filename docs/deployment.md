@@ -207,7 +207,7 @@ What the platform would have sent is kept and sent once a restart brings the pip
 | Links in notifications | `Notifications:ConsoleUrl` | optional; unset means no links; checked at start; required when the inbox is on |
 | The Console's bell | `Notifications:Inbox:Enabled` (off), `Notifications:Inbox:Roles` (`operator`, `admin`), and `"inbox": true` in the Console's `config.json` | opt-in; people recorded from their own sign-in; see [the Console's bell](#the-consoles-bell-the-embedded-inbox) |
 | Health policy | `Health` section (environment `Health__…`) | grace, thresholds, critical dependencies, service weights |
-| Retention of finished rows | `Retention` section (environment `Retention__…`): `Enabled` (**off until enabled**), `Interval` (1 h), `Batch` (500), `MaxBatchesPerPass` (200), `SilencesDays` (90), `IncidentsDays` (365), `NotificationHoldsDays` (30) | see [Retention](#retention-of-finished-rows); out-of-range values refuse the start, naming the key |
+| Retention of finished rows | `Retention` section (environment `Retention__…`): `Enabled` (**off until enabled**), `Interval` (1 h), `Batch` (500), `MaxBatchesPerPass` (200), `SilencesDays` (90), `IncidentsDays` (365), `NotificationHoldsDays` (30), `SecurityEventsDays` (90) | see [Retention](#retention-of-finished-rows); out-of-range values refuse the start, naming the key |
 | Incident notices | `Incidents:Notifications` section: `Enabled` (true), `PollInterval` (5 s), `MaxAge` (24 h), `Batch` (100) | core `observability.incident.opened`, `assigned` and `resolved` notices, sent from the incident's own events by a leased worker; they hold no note text and have no actions. Escalating an incident is not a core feature |
 | Users and roles | the IdP | Console and API: client `juice-console` (public, PKCE) issuing tokens for `juice-platform` with roles `admin`, `operator`, `viewer` and the `platform_tenant` claim; Grafana (optional): client `grafana` roles `admin`, `editor`, `viewer` |
 | Console sign-in | `wwwroot/config.json` in the API image | `{"apiBase": "", "auth": {"issuer": "<IdP>", "clientId": "juice-console", "scope": "openid profile email"}}`; mount your own file over it. `auth.requireHttps` (default `"remoteOnly"`: plain HTTP only for localhost) is `false` only for a local stack. `auth.roleClaim` must match the API's `Auth:RoleClaim`; see [Identity provider](#identity-provider) |
@@ -286,6 +286,7 @@ worker, `retention` (one replica at a time), deletes only what is finished and u
 | Incidents | resolved that long ago (their alert links and events go with them) | `IncidentsDays` 365 |
 | Holds | decided that long ago | `NotificationHoldsDays` 30 |
 | Parked calls | replayed that long ago | `NotificationHoldsDays` 30 |
+| Security events | refusals (audit records with the outcome Denied, which hold the caller's address) that long ago; the other audit records stay | `SecurityEventsDays` 90 |
 
 - **Never deleted:** active, future or weekly-repeating silences (until cancelled), a silence an undecided or recent hold names, open
   incidents, undecided holds and unreplayed parked calls. The engine's own deliveries keep `Notifications:Retention` (90 days, in-flight ones never purged).

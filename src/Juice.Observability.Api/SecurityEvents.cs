@@ -6,7 +6,7 @@ using Microsoft.IdentityModel.Tokens;
 namespace Juice.Observability.Api
 {
     /// <summary>
-    /// Refusals at the API's own enforcement points as security events (ZT-1 G5, W-70): a token that failed validation, a role the endpoint's policy
+    /// Refusals at the API's own enforcement points as security events (ZT-1 G5, W-72): a token that failed validation, a role the endpoint's policy
     /// doesn't grant, and a tenant the caller isn't authorized for. Each is an audit record with the outcome Denied, which the database counts as
     /// <c>juice.security.refusals</c>. Never the token or anything read from it: a token that failed validation names nobody, so its actor is
     /// <c>anonymous</c>. The target is the endpoint's route pattern, never the caller's path. Singleton.
