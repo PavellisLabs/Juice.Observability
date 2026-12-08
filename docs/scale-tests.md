@@ -1197,12 +1197,18 @@ is one window per rule per pass.
 |---|---|
 | `config.mjs --baselines --out <dir>` | Writes `<dir>/rules.json`: the stock 50 and the 100 baseline rules, and prints their count (150). Not committed |
 | `seed-baselines.mjs [<dir>]` | Creates the 100 through the rules API on a running scale stack (a rule that exists is left alone), then checks the cap: a 101st enabled baseline rule must be refused with `409` "Too many baseline rules". If it is accepted, the script disables it and fails |
+| `seed-history.sh [<dir>]` | Gives the rules history to learn ([#290](https://github.com/PavellisLabs/Juice.Observability/issues/290)). It runs 6 minutes of steady load (`generate.mjs --steady 1`, no failure cycle), then copies its last 5 minutes back into every 5-minute window of the last 8 days (`HISTORY_DAYS`). It copies every server span of payments and shipping (the failure cycle's services, so all their rule kinds learn real values), a fresh 5 % sample per window of the other services' (about 60 a window at 1×, above the rules' `MinimumSamples` of 20), and all the hosts' CPU points. Then it runs `seed-baselines.mjs` and waits until every rule has caught up and learned at least 7 days |
+| `run.sh` | With baseline rules on the stack, two more parts. The backfill probe: 5 minutes in, every cursor goes 30 minutes back, and the pass that catches them up is timed (`baseline-probe.csv`). Then each baseline rule template's alerts fired and resolved in the window (`baseline-alerts.csv`). The report has a line for each |
 
 The stack's own rules file is the stock one; the baseline rules reach it through the API, not through the file.
 
 **How the lead runs it.** Serially, never beside another suite or run: `node scale/config.mjs --baselines --out ../../build/scale/baselines-config`, a stack start with
-`Baselines__Interval=00:05:00`, `node scale/seed-baselines.mjs`, then `scale/run.sh 1` and `scale/run.sh 5`. The backfill probe is by hand: set `rule_baseline_cursors.sampled_to`
-30 minutes back for the rules, time the catch-up, and extrapolate it to the 2,000 windows of one pass.
+`Baselines__Interval=00:05:00` and `Baselines__WindowsPerPass=500000` (the first backfill is 4,032 windows a rule; at the default 2,000 a pass it takes hours, and the
+setting doesn't change the steady pass), `scale/seed-history.sh` at least 2 hours before the run (the 100 rules' backfill reads about 400,000 windows at about 55 a second; `LEARN_TIMEOUT` defaults to 3 hours), then `scale/run.sh 1` and `scale/run.sh 5`, each for its default 30 measured minutes or more: on the failure cycle a
+baseline ErrorRate rule fires about 5 minutes after the payments errors start (minute 3) and the LatencyP95 rule about 5 minutes after shipping slows (minute 9), and both resolve after
+their failure ends, so a shorter run can't show the resolving. The backfill probe and fire and resolve are lines of each report.
+`ThroughputAbsent` on the other services learns the 5 % sample's request count, far below the live load's, so it doesn't fire in the run; HostCpu learns the hosts' steady CPU (the generator sends `system.cpu.utilization` per `state`, idle included, as the
+hostmetrics receiver does: HostCpu reads 1 − idle, and a source that names the attribute `cpu.mode` isn't read, [#310](https://github.com/PavellisLabs/Juice.Observability/issues/310)).
 
 **What is measured.** The report's existing lines at 1× and 5×, and, by hand, from `worker_heartbeats` for the `baselines` worker (`running_since` while a pass runs, `last_ended_at`
 after): the pass time and its lag past its interval. `SCALE_EXTRA_LAGS` can add the worker's lag to the report as a line (`[{ "label": "Baselines", "worker": "baselines", "lineSeconds": 60 }]`).
@@ -1216,6 +1222,10 @@ ClickHouse's CPU and the size of the three baseline tables in PostgreSQL are rec
 - the cap holds: the 101st baseline rule is refused: **met**;
 - baseline rules fire on the failure cycle (payments errors, shipping latency) and resolve: **not measured**. A baseline needs 7 days of
   history before its rule can fire, and a fresh stack has only the run's telemetry.
+
+**Dry run of the harness (8 December, [#290](https://github.com/PavellisLabs/Juice.Observability/issues/290)):** a scratch stack, 5 of the baseline rules (one per template), 13 measured minutes at 1×. Seeding copied
+38 million spans into 8 days in about 4 minutes, and the 5 rules learned in 395 s. The probe caught up 35 windows in a 12.3 s pass (702 s for 2,000, extrapolated). Both ErrorRate
+rules fired 5 minutes after the breach. The run ended before they resolved and before the latency rule fired, as the run-length note above expects. The full step is still to run.
 
 ClickHouse CPU in the window: mean 122.6 % and max 731 % of one vCPU at 1×; mean 366.8 % and max 1,925 % at 5× (24 available). The baseline tables' size wasn't recorded.
 

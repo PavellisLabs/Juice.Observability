@@ -1,6 +1,7 @@
 // Scale-test telemetry (docs/phase-10-plan.md P3, milestone 2): a 10-service shop, 10 instances each on 20 hosts, sending OTLP protobuf
 // (gzip) to a Collector at a multiple of the requirements §9 reference rates: 1,000 spans/s, 10,000 metric points/s, 1,000 logs/s.
-//   node scale/generate.mjs --multiplier 1 --duration 1800 [--endpoint https://localhost:4318] [--out dir] [--workers n] [--stop-file path]
+//   node scale/generate.mjs --multiplier 1 --duration 1800 [--endpoint https://localhost:4318] [--out dir] [--workers n] [--stop-file path] [--steady 1]
+// --steady 1 leaves out the failure cycle below: healthy load only (seed-history.sh copies it back in time as baseline history).
 // It stops at --duration, or when --stop-file appears (a signal from Git Bash would kill it without its summary).
 // What it models, so discovery, health, rules and topology all have work:
 // - traces that cross services (client span → server span, parent and child), with database and messaging spans, so dependencies
@@ -51,7 +52,7 @@ if (isMainThread) {
   const endpoint = args.endpoint ?? 'https://localhost:4318';
   // About 1.5 workers per 1×, from 2 up to the host's cores less 4 (the VM shares them); --workers overrides it.
   const workers = Number(args.workers ?? Math.min(Math.max(4, (await import('node:os')).cpus().length - 4), Math.max(2, Math.ceil(multiplier * 1.5))));
-  const out = args.out, stopFile = args['stop-file'];
+  const out = args.out, stopFile = args['stop-file'], steady = args.steady === '1';
   if (out) { mkdirSync(out, { recursive: true }); writeFileSync(`${out}/generator.csv`, 'time,spans,points,logs,requests,failed,refused,pending,cpu_pct\n'); }
   const token = readFileSync(`${local}secrets/otlp-tokens`, 'utf8').split(/\s/)[0];
   const ca = readFileSync(`${local}secrets/tls/ca.crt`);
@@ -64,7 +65,7 @@ if (isMainThread) {
   const errors = new Map();
   let done = 0;
   const threads = Array.from({ length: workers }, (_, index) => {
-    const w = new Worker(fileURLToPath(import.meta.url), { workerData: { index, workers, multiplier, duration, endpoint, token, ca, started } });
+    const w = new Worker(fileURLToPath(import.meta.url), { workerData: { index, workers, multiplier, duration, endpoint, token, ca, started, steady } });
     w.on('message', m => {
       if (m.error) errors.set(m.error, (errors.get(m.error) ?? 0) + 1);
       else {
@@ -107,7 +108,7 @@ if (isMainThread) {
 
 // ─── a worker: its share of requests and of instances ───────────────────────
 
-async function work({ index, workers, multiplier, duration, endpoint, token, ca, started }) {
+async function work({ index, workers, multiplier, duration, endpoint, token, ca, started, steady }) {
   const url = new URL(endpoint);
   const agent = new Agent({ keepAlive: true, maxSockets: 8, ca });
   // skipped: spans given up while the platform held requests up (backpressure); skippedLocal: while this worker was simply too slow (a
@@ -159,7 +160,7 @@ async function work({ index, workers, multiplier, duration, endpoint, token, ca,
   const hostRes = Array.from({ length: HOSTS }, (_, h) => otlp.resource({ 'host.name': `host-${String(h).padStart(2, '0')}`, 'os.type': 'linux' }));
 
   // The 15-minute cycle.
-  const minute = () => Math.floor((Date.now() - started) / 60000) % 15;
+  const minute = () => (steady ? 0 : Math.floor((Date.now() - started) / 60000) % 15);
   const errorRate = (svc, n) => (svc === 'payments' && minute() >= 3 && minute() < 8 ? 0.15 : svc === 'inventory' && n === 7 ? 0.02 : 0.002);
   const slow = svc => (svc === 'shipping' && minute() >= 9 ? 1500 : 0);
 
@@ -301,7 +302,11 @@ async function work({ index, workers, multiplier, duration, endpoint, token, ca,
     return list;
   }
   function hostMetrics(h) {
-    const cpus = Array.from({ length: 8 }, (_, c) => ['user', 'system'].map(st => ({ attributes: otlp.attrs({ 'cpu.logical_number': c, 'cpu.mode': st }), value: rand() * 0.4 }))).flat();
+    // As the Collector's hostmetrics receiver sends it: a share per state, idle the rest. HostCpu reads 1 - idle (and wait) from this gauge.
+    const cpus = Array.from({ length: 8 }, (_, c) => {
+      const user = rand() * 0.25, system = rand() * 0.15;
+      return Object.entries({ user, system, idle: 1 - user - system }).map(([st, value]) => ({ attributes: otlp.attrs({ cpu: `cpu${c}`, state: st }), value }));
+    }).flat();
     return [
       { name: 'system.cpu.utilization', unit: '1', type: 'gauge', points: cpus },
       { name: 'system.memory.usage', unit: 'By', type: 'sum', monotonic: false, points: ['used', 'free', 'cached', 'buffered'].map(st => ({ attributes: otlp.attrs({ 'system.memory.state': st }), value: (st === 'used' ? 9e9 : 2e9) + rand() * 1e9, int: true })) },

@@ -74,6 +74,21 @@ fi
   skips breach && { echo "breach runs skipped (ceiling $CEILING)"; exit 0; }
   while (( $(date +%s) + 240 < end_epoch )) && [[ ! -e "$out/stop" ]]; do tests/breach-to-alert.sh 1 & run_pid=$!; wait $run_pid; done ) > "$out/breach.log" 2>&1 &
 breach=$!
+# The baseline backfill probe (#290), when the stack has baseline rules: 5 minutes in, every cursor goes 30 minutes back (6 windows a rule), and the
+# pass that catches them all up again is timed (worker_heartbeats.pass_seconds), with the windows it sampled. The report extrapolates it to the 2,000 windows of a full pass.
+( n=$(pg "SELECT count(*) FROM rule_baseline_cursors"); (( ${n:-0} > 0 )) || exit 0
+  sleep 300 & wait $!
+  target=$(pg "SELECT min(sampled_to) FROM rule_baseline_cursors")
+  IFS=, read -r moved_at moved_sum < <(pg "WITH u AS (UPDATE rule_baseline_cursors SET sampled_to = sampled_to - interval '30 minutes' RETURNING sampled_to)
+    SELECT now(), sum(extract(epoch FROM sampled_to)) FROM u")
+  # Timed: the first pass that started after the move and left every cursor caught up. A cursor moves before its pass ends, so an earlier pass's time would do.
+  timed() { pg "SELECT pass_seconds FROM worker_heartbeats WHERE worker = 'baselines' AND last_ended_at - pass_seconds * interval '1 second' > '$moved_at'
+    AND (SELECT min(sampled_to) FROM rule_baseline_cursors) >= '$target' ORDER BY last_ended_at LIMIT 1"; }
+  while (( $(date +%s) < end_epoch )) && [[ -z "$(timed)" ]]; do sleep 5 & wait $!; done
+  echo "rules,windows,pass_seconds"
+  s=$(timed); [[ -n "$s" ]] && echo "$n,$(pg "SELECT round((sum(extract(epoch FROM sampled_to)) - $moved_sum) / 300) FROM rule_baseline_cursors"),$s"
+) > "$out/baseline-probe.csv" 2>&1 &
+baseline_probe=$!
 
 # Ingestion freshness: every 10 s one log record through the main Collector, timed until ClickHouse answers for it (over HTTP: a
 # docker exec per poll would add a second of its own). 60 s without it counts as 60 s.
@@ -100,6 +115,7 @@ done
 wait "$sampler"; echo "sampler $?" > "$out/exits"
 [[ -n "$mix" ]] && { wait "$mix"; echo "query-mix $?" >> "$out/exits"; }
 wait "$breach"; echo "breach $?" >> "$out/exits"
+wait "$baseline_probe"
 # The load has done its job once the last breach run is over.
 touch "$out/stop"; wait "$gen"; echo "generator $?" >> "$out/exits"
 start=$(cat "$out/start") stop=$(cat "$out/end")
@@ -139,6 +155,10 @@ pg "WITH waits AS (
       round(max(s)::numeric, 2), count(*) FILTER (WHERE delivered), count(*) FILTER (WHERE unplanned)
     FROM waits" > "$out/dispatch.csv"
 pg "SELECT count(*) FROM alert_transitions WHERE at >= '$start' AND at < '$stop'" > "$out/transitions.csv"
+# The baseline rules (those with a cursor), per template: how many, how many alerts they fired in the window, and how many of those resolved in it (#290).
+pg "SELECT r.template, count(DISTINCT r.id), count(a.id) FILTER (WHERE a.fired_at >= '$start' AND a.fired_at < '$stop'),
+      count(a.id) FILTER (WHERE a.fired_at >= '$start' AND a.fired_at < '$stop' AND a.resolved_at < '$stop')
+    FROM rules r JOIN rule_baseline_cursors c ON c.rule_id = r.id LEFT JOIN alerts a ON a.rule_id = r.id GROUP BY r.template ORDER BY r.template" > "$out/baseline-alerts.csv"
 # Outbox deliveries created in the window and given up for good (Failed with no next attempt: MaxRetryAttempts used): dropped.
 pg "SELECT count(*) FROM outbox_deliveries WHERE state = 3 AND next_attempt_on IS NULL AND creation_time >= '$start' AND creation_time < '$stop'" > "$out/outbox.csv"
 # What reached ClickHouse from the shop in the window, per signal.

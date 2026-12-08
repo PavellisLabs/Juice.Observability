@@ -193,6 +193,20 @@ const targets = [
   ['Console journey (no §9 target)', null,
     queries.page?.skipped ? `skipped (${queries.page.skipped})` : journey.length ? `page p95 ${f(pct(pageMs, 0.95), 0)} ms, max ${f(max(pageMs), 0)} ms; ${journey.filter(r => r.ok !== 'true').length} of ${journey.length} pages failed (navigation timed out, a page error or an API answer ≥ 400)` : 'no journey ran'],
 ];
+// The baseline rules scenario (#290), when the stack has baseline rules (seed-baselines.mjs): the backfill probe, and fire and resolve on the
+// failure cycle (payments errors, shipping latency), which need the history seed-history.sh puts in first.
+const probe = csv('baseline-probe.csv')[0];
+if (read('baseline-probe.csv')) {
+  const per2000 = probe ? (num(probe.pass_seconds) * 2000) / num(probe.windows) : null;
+  targets.push(['Baselines: backfill probe, extrapolated to 2,000 windows ≤ 15 min', probe ? within(per2000, 900) : false,
+    probe ? `${probe.windows} windows (${probe.rules} rules, each 30 minutes back) caught up in a ${f(num(probe.pass_seconds), 1)} s pass: ${f(per2000, 0)} s for 2,000` : 'the cursors were not caught up by the window\'s end']);
+}
+const baselineAlerts = read('baseline-alerts.csv').trim().split(/\r?\n/).filter(Boolean).map(l => { const [template, rules, fired, resolved] = l.split(','); return { template, rules, fired: num(fired), resolved: num(resolved) }; });
+if (baselineAlerts.length) {
+  const firedAndResolved = t => baselineAlerts.some(b => b.template === t && b.fired > 0 && b.resolved > 0);
+  targets.push(['Baselines: ErrorRate and LatencyP95 baseline rules fire on the failure cycle and resolve', firedAndResolved('ErrorRate') && firedAndResolved('LatencyP95'),
+    baselineAlerts.map(b => `${b.template} (${b.rules} rules): ${b.fired} fired, ${b.resolved} resolved`).join('; ')]);
+}
 // A component ceiling (docs/phase-11-plan.md R19) judges only the lines of what it runs; the others show, unjudged. Its own lines: the
 // Collector's queue not growing (ingest backs up there before it refuses), and for the search ceiling a search p95 ≤ 2 s (no §9
 // target exists; 2 s is the ceiling's line, Phase 11 milestone 4).
