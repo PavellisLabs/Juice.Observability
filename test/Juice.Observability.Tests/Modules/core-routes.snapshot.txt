@@ -56,6 +56,7 @@ GET /api/v1/tenants/{tenantId:guid}/telemetry/service-stats | platform.read | -
 GET /api/v1/tenants/{tenantId:guid}/telemetry/sources | platform.read | -
 GET /api/v1/tenants/{tenantId:guid}/telemetry/traces | platform.read | -
 GET /api/v1/tenants/{tenantId:guid}/telemetry/traces/{traceId} | platform.read | -
+GET /api/v1/tenants/{tenantId:guid}/telemetry/traces/{traceId}/findings | platform.read | -
 GET /api/v1/tenants/{tenantId:guid}/timeline | platform.read | -
 GET /api/v1/tenants/{tenantId:guid}/topology | platform.read | -
 GET /health/platform |  | anonymous

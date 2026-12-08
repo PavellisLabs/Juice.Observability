@@ -1,0 +1,57 @@
+{
+ "traceId": "2b3c4d5e6f708192a3b4c5d6e7f8091a",
+ "baseline": {},
+ "spans": [],
+ "logs": [
+  {
+   "atMs": 0,
+   "spanId": "c000000000000001",
+   "service": "orders-api",
+   "severity": "Information",
+   "template": "Start processing HTTP request {HttpMethod} {Uri}",
+   "attributes": {
+    "HttpMethod": "GET",
+    "Uri": "https://identity-api.example.test/health"
+   },
+   "sampled": false
+  },
+  {
+   "atMs": 4800,
+   "spanId": "c000000000000002",
+   "service": "identity-api",
+   "severity": "Information",
+   "template": "Request starting {Method} {Path}",
+   "attributes": {
+    "Method": "GET",
+    "Path": "/health"
+   },
+   "sampled": false
+  }
+ ],
+ "expect": [
+  {
+   "kind": "not-sampled",
+   "severity": "info"
+  }
+ ],
+ "variants": [
+  {
+   "note": "set the second log sampled:true -> spans-missing (warning)",
+   "expect": [
+    {
+     "kind": "spans-missing",
+     "severity": "warning"
+    }
+   ]
+  },
+  {
+   "note": "set every log sampled:null (source sends no flags) -> spans-missing (warning), never not-sampled",
+   "expect": [
+    {
+     "kind": "spans-missing",
+     "severity": "warning"
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,143 @@
+{
+ "traceId": "1a2b3c4d5e6f708192a3b4c5d6e7f809",
+ "instanceFirstSeenMs": -3600000,
+ "baseline": {
+  "root": 700
+ },
+ "spans": [
+  {
+   "spanId": "b000000000000001",
+   "parentSpanId": null,
+   "service": "shop-web",
+   "name": "GET /dashboard",
+   "kind": "Server",
+   "startMs": 0,
+   "durationMs": 720,
+   "status": "Unset",
+   "attributes": {
+    "http.response.status_code": "200",
+    "url.path": "/dashboard"
+   },
+   "instanceId": "web-1"
+  },
+  {
+   "spanId": "b000000000000002",
+   "parentSpanId": "b000000000000001",
+   "service": "shop-web",
+   "name": "POST",
+   "kind": "Client",
+   "startMs": 460,
+   "durationMs": 43,
+   "status": "Error",
+   "attributes": {
+    "http.response.status_code": "400",
+    "server.address": "auth.example.test",
+    "url.full": "https://auth.example.test/connect/token"
+   },
+   "instanceId": "web-1"
+  },
+  {
+   "spanId": "b000000000000003",
+   "parentSpanId": "b000000000000001",
+   "service": "shop-web",
+   "name": "POST",
+   "kind": "Client",
+   "startMs": 511,
+   "durationMs": 33,
+   "status": "Error",
+   "attributes": {
+    "http.response.status_code": "401",
+    "server.address": "orders-api.example.test",
+    "url.full": "https://orders-api.example.test/orders.OrderService/Find"
+   },
+   "instanceId": "web-1"
+  },
+  {
+   "spanId": "b000000000000004",
+   "parentSpanId": "b000000000000003",
+   "service": "orders-api",
+   "name": "POST /orders.OrderService/Find",
+   "kind": "Server",
+   "startMs": 518,
+   "durationMs": 25,
+   "status": "Unset",
+   "attributes": {
+    "http.response.status_code": "401"
+   },
+   "instanceId": "orders-1"
+  },
+  {
+   "spanId": "b000000000000005",
+   "parentSpanId": "b000000000000001",
+   "service": "shop-web",
+   "name": "POST",
+   "kind": "Client",
+   "startMs": 636,
+   "durationMs": 22,
+   "status": "Unset",
+   "attributes": {
+    "http.response.status_code": "200",
+    "server.address": "identity-api.example.test",
+    "url.full": "https://identity-api.example.test/menu.MenuService/GetMenu"
+   },
+   "instanceId": "web-1"
+  },
+  {
+   "spanId": "b000000000000006",
+   "parentSpanId": "b000000000000005",
+   "service": "identity-api",
+   "name": "POST /menu.MenuService/GetMenu",
+   "kind": "Server",
+   "startMs": 642,
+   "durationMs": 15,
+   "status": "Unset",
+   "attributes": {
+    "http.response.status_code": "200"
+   },
+   "instanceId": "id-1"
+  }
+ ],
+ "logs": [
+  {
+   "atMs": 507,
+   "spanId": "b000000000000002",
+   "service": "shop-web",
+   "severity": "Warning",
+   "template": "Token refresh failed: token endpoint returned {StatusCode}. Response: {Error}",
+   "attributes": {
+    "StatusCode": "400",
+    "Error": "{\"error\":\"invalid_grant\"}"
+   },
+   "sampled": true
+  },
+  {
+   "atMs": 509,
+   "spanId": "b000000000000001",
+   "service": "shop-web",
+   "severity": "Warning",
+   "template": "{Method} has no access token, sending call unauthenticated",
+   "attributes": {
+    "Method": "/orders.OrderService/Find"
+   },
+   "sampled": true
+  }
+ ],
+ "expect": [
+  {
+   "kind": "error-origin",
+   "severity": "error"
+  },
+  {
+   "kind": "hidden-failure",
+   "severity": "error"
+  },
+  {
+   "kind": "log",
+   "severity": "warning"
+  },
+  {
+   "kind": "opaque",
+   "severity": "warning"
+  }
+ ]
+}
