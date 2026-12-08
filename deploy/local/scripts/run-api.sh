@@ -14,7 +14,7 @@ export ClickHouse__ConnectionString="Host=127.0.0.1;Port=8443;Protocol=https;Use
 export ClickHouse__CaFile="$(pwd -W 2>/dev/null || pwd)/secrets/tls/ca.crt"
 export Platform__TenantKey=$JUICE_PLATFORM_TENANT_ID
 export Auth__Authority=http://localhost:8080/realms/juice
-export Auth__RequireHttpsMetadata=false   # local Keycloak serves plain HTTP
+export Auth__RequireHttpsMetadata=false   # Keycloak's published port is plain HTTP (its TLS back channel, 8443, is on juice-dev only); loopback
 export Database__Migrate=true
 export Rules__File="$(pwd -W 2>/dev/null || pwd)/rules.json"
 export Notifications__Provisioning__Path="$(pwd -W 2>/dev/null || pwd)/notifications-provisioning.json"

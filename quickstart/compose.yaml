@@ -72,6 +72,8 @@ services:
       - ./demo-otlp-token:/secrets/otlp-tokens:ro
     environment:
       Auth__Authority: http://keycloak:8080/realms/juice
+      Auth__RequireHttpsMetadata: "false"
+      Auth__CaFile: ""
       ConnectionStrings__Platform: Host=postgres;Port=5432;Database=juice_observability;Username=juice_app;Password=${POSTGRES_APP_PASSWORD}
       ClickHouse__ConnectionString: Host=clickhouse;Port=8123;Username=platform_reader;Password=${CLICKHOUSE_PLATFORM_PASSWORD};Database=otel
       ClickHouse__MonitorConnectionString: Host=clickhouse;Port=8123;Username=platform_monitor;Password=${CLICKHOUSE_MONITOR_PASSWORD}

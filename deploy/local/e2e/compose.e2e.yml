@@ -65,9 +65,13 @@ services:
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: admin
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD}
-      # Tokens are issued for http://localhost:<port>/realms/juice; the API reaches Keycloak as http://keycloak:8080 (back channel, dynamic).
+      # Tokens are issued for http://localhost:<port>/realms/juice; the API and Grafana reach Keycloak as https://keycloak:8443 (back channel,
+      # dynamic), as dev-infra's: with this stack's certificate, and the management port (the health check's) kept on plain HTTP.
       KC_HOSTNAME: http://${PUBLIC_HOST:-localhost}:${E2E_KEYCLOAK_PORT}
       KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      KC_HTTPS_CERTIFICATE_FILE: /tls/keycloak.crt
+      KC_HTTPS_CERTIFICATE_KEY_FILE: /tls/keycloak.key
+      KC_HTTP_MANAGEMENT_SCHEME: http
       KC_HEALTH_ENABLED: "true"
       PUBLIC_HOST: ${PUBLIC_HOST:-localhost}
       JUICE_PLATFORM_TENANT_ID: ${JUICE_PLATFORM_TENANT_ID}
@@ -80,6 +84,8 @@ services:
       PEOPLE_TEST_PASSWORD: ${E2E_UNUSED_SECRET}
     volumes:
       - ./e2e-keycloak/juice-realm.json:/opt/keycloak/data/import/juice-realm.json:ro
+      - ./secrets/tls/keycloak.crt:/tls/keycloak.crt:ro
+      - ./secrets/tls/keycloak.key:/tls/keycloak.key:ro
     ports:
       - "127.0.0.1:${E2E_KEYCLOAK_PORT}:8080"
     networks:
@@ -140,7 +146,8 @@ services:
       SampleJobs__E2eFixture: "true"
       # The identity provider: Keycloak, unless run-all.sh's second phase (console/e2e/oidc-portability.mjs, W-31) recreates this service with the
       # second provider's settings in these variables, then recreates it again without them.
-      Auth__Authority: ${E2E_API_AUTHORITY:-http://keycloak:8080/realms/juice}
+      Auth__Authority: ${E2E_API_AUTHORITY:-https://keycloak:8443/realms/juice}
+      Auth__RequireHttpsMetadata: ${E2E_API_REQUIRE_HTTPS_METADATA:-true}
       Auth__RoleClaim: ${E2E_API_ROLE_CLAIM:-roles}
       Auth__NameClaim: ${E2E_API_NAME_CLAIM:-preferred_username}
     ports: !override

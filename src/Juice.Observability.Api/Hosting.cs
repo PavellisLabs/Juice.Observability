@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using System.Security.Cryptography.X509Certificates;
 using System.Text.RegularExpressions;
 using Juice.Observability.Data;
 using Juice.Observability.Discovery;
@@ -22,6 +23,12 @@ namespace Juice.Observability.Api
 
         /// <summary>Only for a local identity provider over plain HTTP.</summary>
         public bool RequireHttpsMetadata { get; set; } = true;
+
+        /// <summary>
+        /// A PEM file of the CA that signed the provider's certificate, trusted for its metadata and keys only (2.2, G1, #319). Empty: the system's
+        /// trust store.
+        /// </summary>
+        public string CaFile { get; set; } = "";
 
         /// <summary>The claim naming the platform tenant the caller belongs to.</summary>
         public string TenantClaim { get; set; } = "platform_tenant";
@@ -154,6 +161,18 @@ namespace Juice.Observability.Api
                     options.Authority = auth.Authority;
                     options.Audience = auth.Audience;
                     options.RequireHttpsMetadata = auth.RequireHttpsMetadata;
+                    if (auth.CaFile.Length > 0)
+                    {
+                        var handler = new SocketsHttpHandler();
+                        handler.SslOptions.CertificateChainPolicy = new X509ChainPolicy
+                        {
+                            TrustMode = X509ChainTrustMode.CustomRootTrust,
+                            // A private CA publishes no revocation list.
+                            RevocationMode = X509RevocationMode.NoCheck,
+                        };
+                        handler.SslOptions.CertificateChainPolicy.CustomTrustStore.ImportFromPemFile(auth.CaFile);
+                        options.BackchannelHttpHandler = handler;
+                    }
                     options.MapInboundClaims = false;
                     options.TokenValidationParameters.NameClaimType = auth.EffectiveNameClaim;
                     options.TokenValidationParameters.RoleClaimType = auth.EffectiveRoleClaim;

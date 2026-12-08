@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# One-time setup of the local stack: writes .env with random secrets, a local CA and the Collector's, PostgreSQL's and ClickHouse's
-# TLS certificates, and the OTLP token file. Safe to re-run: existing files are kept.
+# One-time setup of the local stack: writes .env with random secrets, a local CA and the Collector's, PostgreSQL's, ClickHouse's and
+# Keycloak's TLS certificates (Keycloak's for a stack that runs its own, as the e2e one does), and the OTLP token file. Safe to re-run:
+# existing files are kept.
 #   scripts/init.sh                  create what is missing
-#   scripts/init.sh --reissue-cert   new Collector, PostgreSQL and ClickHouse certificates from the same CA, for a changed PUBLIC_HOST
+#   scripts/init.sh --reissue-cert   new Collector, PostgreSQL, ClickHouse and Keycloak certificates from the same CA, for a changed PUBLIC_HOST
 #   scripts/init.sh --force          regenerate everything, secrets and CA included
 # The tenant (its Id) comes from JUICE_PLATFORM_TENANT_ID, or a prompt in a terminal, or defaults to the local stacks' tenant. It is set once,
 # when .env is created.
@@ -149,12 +150,14 @@ if $force || [[ ! -f secrets/tls/server.crt ]]; then
   issue_cert server otel-collector
   issue_cert postgres postgres
   issue_cert clickhouse clickhouse
+  issue_cert keycloak keycloak
 elif $reissue; then
   [[ -f secrets/tls/ca.key ]] || { echo "no secrets/tls/ca.key: this certificate comes from another CA" >&2; exit 1; }
   issue_cert server otel-collector
   issue_cert postgres postgres
   issue_cert clickhouse clickhouse
-  echo "restart the Collector, PostgreSQL and ClickHouse to use them: docker compose restart otel-collector postgres clickhouse"
+  issue_cert keycloak keycloak
+  echo "restart the Collector, PostgreSQL and ClickHouse to use them: docker compose restart otel-collector postgres clickhouse (keycloak.crt: a stack's own Keycloak)"
 else
   # An install from before PostgreSQL's and ClickHouse's TLS (2.2, G1).
   for service in postgres clickhouse; do

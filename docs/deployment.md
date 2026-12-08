@@ -64,6 +64,12 @@ and `ClickHouse:CaFile`, which it trusts for ClickHouse only), the Collector's e
 published port, now `127.0.0.1:8443`. With your own PKI, put ClickHouse's certificate and key in `secrets/tls/clickhouse.crt` and
 `.key`. The quickstart stays plaintext here too.
 
+**Keycloak's back channel over TLS (2.2, G1, #319).** The API and Grafana fetch Keycloak's metadata, signing keys, tokens and userinfo from
+`https://keycloak:8443` on the `juice-dev` network, and check its certificate and host name against Keycloak's CA: the shared dev-infra
+Keycloak's `secrets/tls/ca.crt` (its `scripts/init.sh` issues both), or the file `KEYCLOAK_CA_FILE` in `.env` names. The API trusts that CA
+for the provider's calls only (`Auth:CaFile`), and requires HTTPS metadata again. The issuer and the browser's address stay
+`http://PUBLIC_HOST:8080`: the sign-in page itself over TLS is a separate step (G4). The quickstart keeps its own Keycloak on plain HTTP.
+
 The Juice.Notifications pipeline is embedded in the API, and it is the only way the platform sends (2.0): its tables are the platform
 database's `notifications` schema, migrated right after the platform's when `Database:Migrate` is on (`Notifications:Database:Migrate`
 overrides it). Alert transitions and acknowledgements become its requests, in the same transaction (an action request's notices are the agents module's); silences hold
@@ -366,6 +372,10 @@ SLOs are the `slos` module's now, not the core's: the core keeps their tables an
   and the CA (`curl --cacert secrets/tls/ca.crt`). A host layered over `platform-api` inherits its connection strings, `ClickHouse:CaFile`
   and CA mount; anything else on the compose network needs `Port=8443;Protocol=https` and the CA, or native `clickhouse:9440` with TLS.
   **Rolling back:** an older build's compose file starts ClickHouse with its plain ports, as before.
+- **Upgrading to Keycloak's TLS back channel** (2.2, G1, #319): the shared Keycloak must serve 8443 first (dev-infra after its PR #7: `git
+  pull`, `scripts/init.sh`, `docker compose up -d --wait`). Then start the stack: the API and Grafana move to `https://keycloak:8443`. With
+  another provider, set `Auth:Authority` to its HTTPS address and `Auth:CaFile` (or `KEYCLOAK_CA_FILE`) to its CA, or leave it empty when
+  the system trusts it. **Rolling back:** an older build's compose file goes back to `http://keycloak:8080`, which the shared Keycloak still serves.
 
 ### A webhook endpoint
 
@@ -621,6 +631,7 @@ the same way for every provider; the settings below only say which claims to rea
 | What | Setting | Rule |
 |---|---|---|
 | Provider | `Auth:Authority` | the issuer URL. The API reads `<Authority>/.well-known/openid-configuration` and the signing keys from it, and the token's `iss` must equal the document's `issuer` exactly (mind a trailing slash). HTTPS is required; `Auth:RequireHttpsMetadata=false` is only for a local stack |
+| Provider's CA | `Auth:CaFile` (empty) | a PEM file of the CA that signed the provider's certificate, trusted for its metadata and keys only; empty: the system's trust store |
 | Audience | `Auth:Audience` (`juice-platform`) | the token's `aud` must contain it (a string or an array). Most providers need an API or resource registered with this identifier |
 | Roles | `Auth:RoleClaim` (`roles`) | a top-level claim holding `viewer`, `operator` or `admin`, as one string or an array. The value is compared case-insensitively and exactly: `Admin` is `admin`, `administrator` is nothing. There is no mapping table, so a provider whose groups are named otherwise renames or maps them on its side. A nested claim (for example Keycloak's `realm_access.roles`) is not read |
 | User name | `Auth:NameClaim` (`preferred_username`) | the name recorded as the actor of every change in the audit trail and shown on incidents. Without it the token's `sub` is used. **It must be unique per user and controlled by the provider**: never a value users can edit themselves (a display name, a profile field) and never an unverified email, or one user could appear in the audit trail as another |
