@@ -24,13 +24,16 @@ from=$(( load + 45 )); to=$(( from + 300 ))
 # Each source row goes to the windows it is copied to (o = 1..N windows back): all of them for payments and shipping, its own 5 % sample of them
 # otherwise (at 1× about 60 server spans a service a window, above MinimumSamples 20; at 1 % a window held about 12 and was stored as no data).
 started=$SECONDS
+# The slice is chosen in a subquery: ClickHouse lets WHERE see a SELECT alias, so beside REPLACE (... AS Timestamp) it would filter on the shifted time.
 chl "INSERT INTO otel.otel_traces SELECT * REPLACE (Timestamp - toIntervalSecond(300 * o) AS Timestamp)
-     FROM otel.otel_traces ARRAY JOIN arrayFilter(o -> ServiceName IN ('payments', 'shipping') OR cityHash64(SpanId, o) % 100 < 5, range(1, $windows + 1)) AS o
-     WHERE ResourceAttributes['service.namespace'] = 'shop' AND SpanKind IN ('Server', 'Consumer') AND Timestamp >= toDateTime($from) AND Timestamp < toDateTime($to)"
+     FROM (SELECT * FROM otel.otel_traces WHERE ResourceAttributes['service.namespace'] = 'shop' AND SpanKind IN ('Server', 'Consumer')
+       AND Timestamp >= toDateTime($from) AND Timestamp < toDateTime($to))
+     ARRAY JOIN arrayFilter(o -> ServiceName IN ('payments', 'shipping') OR cityHash64(SpanId, o) % 100 < 5, range(1, $windows + 1)) AS o"
 chl "INSERT INTO otel.otel_metrics_gauge SELECT * REPLACE (TimeUnix - toIntervalSecond(300 * o) AS TimeUnix)
-     FROM otel.otel_metrics_gauge ARRAY JOIN range(1, $windows + 1) AS o
-     WHERE startsWith(ResourceAttributes['host.name'], 'host-') AND MetricName = 'system.cpu.utilization' AND TimeUnix >= toDateTime($from) AND TimeUnix < toDateTime($to)"
-copied=$(ch "SELECT count() FROM otel.otel_traces WHERE ResourceAttributes['service.namespace'] = 'shop' AND Timestamp < toDateTime($load)")
+     FROM (SELECT * FROM otel.otel_metrics_gauge WHERE startsWith(ResourceAttributes['host.name'], 'host-') AND MetricName = 'system.cpu.utilization'
+       AND TimeUnix >= toDateTime($from) AND TimeUnix < toDateTime($to))
+     ARRAY JOIN range(1, $windows + 1) AS o"
+copied=$(ch "SELECT count() FROM otel.otel_traces WHERE ResourceAttributes['service.namespace'] = 'shop' AND Timestamp < toDateTime($load) - 300")
 (( ${copied:-0} > 0 )) || { echo "no spans were copied back before the load" >&2; exit 1; }
 echo "seeded $days days ($windows windows) in $(( SECONDS - started )) s: $copied spans before the load"
 
