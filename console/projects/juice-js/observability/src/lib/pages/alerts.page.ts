@@ -18,11 +18,13 @@ import { loadErrorText, problemText } from '../shared/telemetry';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [PluralPipe, JuiceButton, JuiceTable, LinkPipe, RouterLink, JuiceProgress, ContextBar, TimeText, LoadError, SeverityBadge, SubjectPipe],
   template: `
-    <jc-context-bar><h1>Alerts</h1>
+    <jc-context-bar><h1>Alerts</h1></jc-context-bar>
+    <nav class="jc-ft" aria-label="Alerts by state">
       @for (s of states; track s) {
-        <a class="jc-chip" [class.jc-selected]="s === (state() ?? 'firing')" [routerLink]="['alerts'] | jcLink" [queryParams]="ctx.keep({ state: s })">{{ s }}</a>
+        <a class="jc-chip" [class.jc-selected]="s === (state() ?? 'firing')" [attr.aria-current]="s === (state() ?? 'firing') ? 'page' : null"
+          [routerLink]="['alerts'] | jcLink" [queryParams]="ctx.keep({ state: s })">{{ s }}</a>
       }
-    </jc-context-bar>
+    </nav>
     @if (alerts.first.isLoading()) { <juice-progress class="jc-loading-bar" label="Loading" /> }
     @if (alerts.first.error()) { <jc-load-error what="alerts" [detail]="error()" (retry)="alerts.first.reload()" /> }
     <table juiceTable class="jc-table">

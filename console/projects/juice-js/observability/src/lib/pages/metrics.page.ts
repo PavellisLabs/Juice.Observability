@@ -7,28 +7,25 @@ import { map } from 'rxjs';
 import { ApiService } from '../core/api.service';
 import { ContextService } from '../core/context.service';
 import { ContextBar } from '../shared/ui';
+import { FilterToolbar } from '../shared/filter-toolbar';
 import { MetricExplorer } from '../shared/telemetry';
 
 /** Metrics of a service or a host (Console requirements §7): pick a scope, then a metric. */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [JuiceOption, JuiceSelect, JuiceField, FormsModule, ContextBar, MetricExplorer],
+  imports: [JuiceOption, JuiceSelect, FormsModule, ContextBar, MetricExplorer, FilterToolbar],
   template: `
     <jc-context-bar><h1>Metrics</h1></jc-context-bar>
-    <div class="jc-filter-form">
-      <juice-field label="Service">
-        <juice-select [ngModel]="service() ?? ''" (ngModelChange)="scope({ service: $event || null, resource: null })">
-          <juice-option value="">Any</juice-option>
+    <jc-filter-toolbar label="Scope of the metrics">
+        <juice-select label="Service" [ngModel]="service() ?? ''" (ngModelChange)="scope({ service: $event || null, resource: null })">
+          <juice-option value="">Any service</juice-option>
           @for (s of services.value() ?? []; track s.id) { <juice-option [value]="s.id">{{ s.key }}</juice-option> }
         </juice-select>
-      </juice-field>
-      <juice-field label="Host">
-        <juice-select [ngModel]="resource() ?? ''" (ngModelChange)="scope({ resource: $event || null, service: null })">
-          <juice-option value="">Any</juice-option>
+        <juice-select label="Host" [ngModel]="resource() ?? ''" (ngModelChange)="scope({ resource: $event || null, service: null })">
+          <juice-option value="">Any host</juice-option>
           @for (h of hosts.value() ?? []; track h.id) { <juice-option [value]="h.id">{{ h.displayName }}</juice-option> }
         </juice-select>
-      </juice-field>
-    </div>
+    </jc-filter-toolbar>
     <jc-metric-explorer [scope]="query()" [initial]="metric() ?? null" />`,
 })
 export class MetricsPage {

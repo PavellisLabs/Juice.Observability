@@ -1,8 +1,8 @@
 import { LinkPipe } from '../core/options';
-import { JuiceField, JuiceInput, JuicePaginator, JuiceProgress, JuiceTable } from '@juice-js/ui';
+import { JuiceCheckbox, JuiceInput, JuicePaginator, JuiceProgress, JuiceTable } from '@juice-js/ui';
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { apiResource } from '../shared/resource';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { forkJoin, map, of, switchMap } from 'rxjs';
 import { LoadError } from '../shared/load-error';
 import { ApiService } from '../core/api.service';
@@ -12,6 +12,7 @@ import { ReasonPipe, TimePipe, TimeText } from '../shared/format';
 import { ContextBar, HealthBadge } from '../shared/ui';
 import { loadErrorText } from '../shared/telemetry';
 import { screenPages } from '../shared/paging';
+import { FilterChip, FilterToolbar } from '../shared/filter-toolbar';
 
 const SEVERITY: HealthState[] = ['Critical', 'Unhealthy', 'Degraded', 'Offline', 'Unknown', 'Healthy'];
 
@@ -21,15 +22,15 @@ const SEVERITY: HealthState[] = ['Critical', 'Unhealthy', 'Degraded', 'Offline',
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [JuiceField, JuiceInput, JuiceTable, LinkPipe, RouterLink, JuicePaginator, JuiceProgress, ContextBar, HealthBadge, TimePipe, TimeText, LoadError],
+  imports: [JuiceCheckbox, FilterToolbar, JuiceInput, JuiceTable, LinkPipe, RouterLink, JuicePaginator, JuiceProgress, ContextBar, HealthBadge, TimePipe, TimeText, LoadError],
   template: `
-    <jc-context-bar><h1>Services</h1>
-      <juice-field class="jc-page-filter" label="Filter services"><input juiceInput type="search" data-testid="page-filter" [value]="filter()" (input)="onFilter($event)"></juice-field>
-      @if (state()) { <span class="jc-chip">{{ state() }} <a [routerLink]="['services'] | jcLink" [queryParams]="ctx.keep({ retired: showRetired() || null })">×</a></span> }
-      <a class="jc-small jc-touch" data-testid="services-retired" [routerLink]="['services'] | jcLink"
-         [queryParams]="ctx.keep({ state: state() || null, retired: showRetired() ? null : 'true' })"
-         title="Discovery retires a service after Discovery:ServiceRetireAfter without telemetry (14 days by default)">{{ showRetired() ? 'Hide retired' : 'Show retired' }}</a>
-    </jc-context-bar>
+    <jc-context-bar><h1>Services</h1></jc-context-bar>
+    <jc-filter-toolbar label="Filter services" [chips]="chips()" (remove)="go($event.key === 'state' ? { state: null } : { retired: null })" (clear)="clearAll()">
+      <input jcFilterSearch juiceInput type="search" data-testid="page-filter" aria-label="Filter services" placeholder="Filter services by name…" [value]="filter()" (input)="onFilter($event)">
+      <label class="jc-check" data-testid="services-retired"
+        title="Discovery retires a service after Discovery:ServiceRetireAfter without telemetry (14 days by default)">
+        <input type="checkbox" juiceCheckbox [checked]="showRetired()" (change)="go({ retired: showRetired() ? null : 'true' })"> Show retired</label>
+    </jc-filter-toolbar>
     @if (data.isLoading()) { <juice-progress class="jc-loading-bar" label="Loading" /> }
     @if (data.error()) { <jc-load-error what="services" [detail]="error()" (retry)="data.reload()" /> }
     @if (capped()) { <p class="jc-notice">Showing the first 5,000 only. Narrow the list with the filter field or a state.</p> }
@@ -114,4 +115,13 @@ export class ServicesPage {
   protected readonly pages = screenPages(this.rows);
 
   protected onFilter(event: Event) { this.filter.set((event.target as HTMLInputElement).value); }
+
+  private readonly router = inject(Router);
+  /** The state comes in from the Overview's tiles; Show retired is the checkbox. */
+  protected readonly chips = computed<FilterChip[]>(() => [
+    ...(this.state() ? [{ key: 'state', label: `State: ${this.state()}` }] : []),
+    ...(this.showRetired() ? [{ key: 'retired', label: 'Retired shown' }] : []),
+  ]);
+  protected go(change: Record<string, string | null>) { void this.router.navigate([], { queryParams: change, queryParamsHandling: 'merge' }); }
+  protected clearAll() { this.filter.set(''); void this.router.navigate([], { queryParams: this.ctx.keep() }); }
 }

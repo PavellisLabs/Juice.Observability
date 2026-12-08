@@ -104,6 +104,7 @@
   .jc-ft { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px;
     > juice-select { min-width: 9rem; max-width: 16rem; } }
   .jc-ft-search { flex: 1 1 18rem; min-width: 0; display: flex; > * { flex: 1; } }
+  .jc-ft-search:empty { display: none; }
   .jc-ft-count { color: var(--jc-muted); }
   .jc-ft-more { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; margin-bottom: 8px;
     juice-field { flex: 1 1 11rem; min-width: 0; max-width: 24rem; } juice-field:has([placeholder]) { flex-basis: 20rem; max-width: none; } }

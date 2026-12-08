@@ -19,7 +19,7 @@ beforeAll(async () => {
 });
 
 describe('touch targets', () => {
-  it('breadcrumbs, state chips, the chip close link and the Show retired link are 24 px at least', () => {
+  it('breadcrumbs, state chips and the chip close link are 24 px at least', () => {
     expect(compact).toMatch(/\.jc-crumb, a\.jc-chip, \.jc-chip > a, a\.jc-touch \{[^}]*display: inline-flex[^}]*min-height: 24px/);
   });
 
@@ -28,7 +28,8 @@ describe('touch targets', () => {
     expect(phone).toMatch(/^@media \(max-width: 600px\) \{ \.jc-crumb, a\.jc-chip, \.jc-chip > a, a\.jc-touch \{ min-height: 44px/);
   });
 
-  it('the Show retired link carries the class', () => {
-    expect(services).toMatch(/class="jc-small jc-touch" data-testid="services-retired"/);
+  it('Show retired is a juice checkbox (which owns its touch size), no longer a small link', () => {
+    expect(services).toMatch(/data-testid="services-retired"[\s\S]*?<input type="checkbox" juiceCheckbox/);
+    expect(services).not.toContain('jc-small jc-touch');
   });
 });

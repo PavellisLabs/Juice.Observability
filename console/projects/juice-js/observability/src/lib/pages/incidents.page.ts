@@ -16,22 +16,20 @@ import { ConsoleRoles, NeedsRole } from '../shared/roles';
 import { SeverityBadge } from '../shared/severity';
 import { loadErrorText, problemText } from '../shared/telemetry';
 import { ContextBar } from '../shared/ui';
+import { FilterToolbar } from '../shared/filter-toolbar';
 
 /** Operational work grouped across alerts: what's being handled, by state, and starting a new one, usually from an alert. */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [JuiceCheckbox, JuiceOption, JuiceSelect, JuiceInput, JuiceField, JuiceButton, JuiceTable, JuiceCard, LinkPipe, RouterLink, TimePipe, PlainTextPipe, FormsModule, JuiceProgress, ContextBar, FieldError, LoadError, NeedsRole, SeverityBadge],
+  imports: [FilterToolbar, JuiceCheckbox, JuiceOption, JuiceSelect, JuiceInput, JuiceField, JuiceButton, JuiceTable, JuiceCard, LinkPipe, RouterLink, TimePipe, PlainTextPipe, FormsModule, JuiceProgress, ContextBar, FieldError, LoadError, NeedsRole, SeverityBadge],
   template: `
-    <jc-context-bar>
-      <h1>Incidents</h1>
-      <span class="jc-spacer"></span>
-      <juice-field class="jc-field-sm" label="State">
-        <juice-select [ngModel]="state()" (ngModelChange)="state.set($event)" name="state">
-          <juice-option value="">Any</juice-option><juice-option value="open">Open</juice-option><juice-option value="investigating">Investigating</juice-option><juice-option value="mitigated">Mitigated</juice-option><juice-option value="resolved">Resolved</juice-option>
+    <jc-context-bar><h1>Incidents</h1></jc-context-bar>
+    <jc-filter-toolbar label="Filter incidents">
+        <juice-select label="State" [ngModel]="state()" (ngModelChange)="state.set($event)" name="state">
+          <juice-option value="">Any state</juice-option><juice-option value="open">Open</juice-option><juice-option value="investigating">Investigating</juice-option><juice-option value="mitigated">Mitigated</juice-option><juice-option value="resolved">Resolved</juice-option>
         </juice-select>
-      </juice-field>
-      <label class="jc-check" data-testid="incidents-mine"><input type="checkbox" juiceCheckbox [ngModel]="mine()" (ngModelChange)="mine.set($event)" name="mine"> Mine</label>
-    </jc-context-bar>
+      <label class="jc-check" data-testid="incidents-mine"><input type="checkbox" juiceCheckbox [ngModel]="mine()" (ngModelChange)="mine.set($event)" name="mine"> Assigned to me</label>
+    </jc-filter-toolbar>
     @if (incidents.isLoading()) { <juice-progress class="jc-loading-bar" label="Loading" /> }
     @if (incidents.error()) { <jc-load-error what="incidents" [detail]="error()" (retry)="incidents.reload()" /> }
     <section juiceCard class="jc-card">
