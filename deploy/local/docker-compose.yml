@@ -281,13 +281,18 @@ services:
   postgres:
     image: postgres:17.10-alpine
     # The platform and its embedded notification pipeline each keep a pool; the integration suite runs hosts in parallel (as notifications' stack).
-    command: ["postgres", "-c", "max_connections=300"]
+    # TLS only over the network (G1): postgres/pg_hba.conf, and the certificate init.sh issues. PostgreSQL refuses a key others can read, and a
+    # bind mount from Windows reads as mode 777, so the key is copied first, the server's own with mode 600.
+    command: ["sh", "-c", "install -o postgres -g postgres -m 600 /tls/postgres.key /var/lib/postgresql/server.key && exec docker-entrypoint.sh postgres -c max_connections=300 -c ssl=on -c ssl_cert_file=/tls/postgres.crt -c ssl_key_file=/var/lib/postgresql/server.key -c hba_file=/etc/postgresql/pg_hba.conf"]
     environment:
       POSTGRES_DB: juice_observability
       POSTGRES_USER: juice
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run scripts/init.sh}
     volumes:
       - postgres-data:/var/lib/postgresql/data
+      - ./postgres/pg_hba.conf:/etc/postgresql/pg_hba.conf:ro
+      - ./secrets/tls/postgres.crt:/tls/postgres.crt:ro
+      - ./secrets/tls/postgres.key:/tls/postgres.key:ro
     ports:
       - "127.0.0.1:5433:5432"
     healthcheck:
@@ -310,7 +315,8 @@ services:
     restart: unless-stopped
     environment: &platform-env
       # The runtime role: rows only, no schema changes (postgres/runtime-role.sh, G3). platform-migrate migrates as the owner before it starts.
-      ConnectionStrings__Platform: Host=postgres;Port=5432;Database=juice_observability;Username=juice_app;Password=${POSTGRES_APP_PASSWORD:?run scripts/init.sh}
+      # Over TLS, the server checked against the local CA (G1).
+      ConnectionStrings__Platform: Host=postgres;Port=5432;Database=juice_observability;Username=juice_app;Password=${POSTGRES_APP_PASSWORD:?run scripts/init.sh};SSL Mode=VerifyFull;Root Certificate=/secrets/ca.crt
       ClickHouse__ConnectionString: Host=clickhouse;Port=8123;Username=platform_reader;Password=${CLICKHOUSE_PLATFORM_PASSWORD};Database=otel
       # The platform's own metrics (Phase 11, docs/platform-metrics.md): ClickHouse sampled through platform_monitor, and everything
       # exported to the Collector's platform pipeline, under the reserved tenant juice-platform.
@@ -381,11 +387,13 @@ services:
     restart: "no"
     environment:
       <<: *platform-env
-      ConnectionStrings__Platform: Host=postgres;Port=5432;Database=juice_observability;Username=juice;Password=${POSTGRES_PASSWORD}
+      ConnectionStrings__Platform: Host=postgres;Port=5432;Database=juice_observability;Username=juice;Password=${POSTGRES_PASSWORD};SSL Mode=VerifyFull;Root Certificate=/secrets/ca.crt
       Database__MigrateOnly: "true"
       # Read while the host is built, and not needed to migrate: the migrator has neither the rules file nor the platform's OTLP token.
       Rules__File: ""
       Telemetry__Otlp__TokenFile: ""
+    volumes:
+      - ./secrets/tls/ca.crt:/secrets/ca.crt:ro
     depends_on:
       postgres:
         condition: service_healthy
@@ -403,11 +411,14 @@ services:
       PGUSER: juice
       PGPASSWORD: ${POSTGRES_PASSWORD}
       PGDATABASE: juice_observability
+      PGSSLMODE: verify-full
+      PGSSLROOTCERT: /tls/ca.crt
       RUNTIME_ROLE: juice_app
       RUNTIME_PASSWORD: ${POSTGRES_APP_PASSWORD:?run scripts/init.sh}
     volumes:
       # The folder, not the file: a missing script then fails the run instead of mounting as an empty directory.
       - ./postgres:/postgres:ro
+      - ./secrets/tls/ca.crt:/tls/ca.crt:ro
     depends_on:
       platform-migrate:
         condition: service_completed_successfully

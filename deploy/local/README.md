@@ -155,6 +155,9 @@ with `resource_detection` so application telemetry never gets the Collector's ho
   `juice_app` (password `POSTGRES_APP_PASSWORD`) to: SELECT, INSERT, UPDATE and DELETE on every table of every schema, SELECT on the
   migration histories, nothing else. The API connects as `juice_app`. Both run each time the stack starts, so an upgrade, or a schema a
   module's migration adds, is granted before the API starts ([deployment guide](../../docs/deployment.md)).
+- **PostgreSQL over TLS only** (2.2, G1). `postgres/pg_hba.conf` allows the network only with TLS and a password; the certificate is
+  `secrets/tls/postgres.crt` from the local CA (`scripts/init.sh`), and the API, the migrator, `postgres-access` and the tests verify it
+  and the host name. Inside the container, the socket stays open (health check, backups).
 - **Backups.** `scripts/backup.sh` (PostgreSQL) and `scripts/backup-telemetry.sh` (ClickHouse `otel`) write to
   `backups/`, which git ignores. Each run is a full backup and nothing prunes old ones. See the runbook.
 - **Integration test tenant.** `--profile test` adds `otel-collector-test` on `127.0.0.1:14318`, the same configuration
