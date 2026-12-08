@@ -64,9 +64,9 @@ namespace Juice.Observability.Api.Endpoints
         /// <summary>
         /// The usual times from the 24 hours before the trace, within <see cref="BaselineBudget"/> (else none, and the findings say so): the p50
         /// per (service, span name) in at most 5,000 traces with the same root, the p50 of the trace's client calls over all routes, and when the
-        /// root's instance sent its first span.
+        /// root's instance sent its first span. Optional: past the budget, or with no query slot free, the findings go on without them.
         /// </summary>
-        private static async Task<FindingBaselines> BaselinesAsync(ClickHouseTelemetrySource clickHouse, string tenantKey, IReadOnlyList<FindingSpan> spans,
+        internal static async Task<FindingBaselines> BaselinesAsync(ClickHouseTelemetrySource clickHouse, string tenantKey, IReadOnlyList<FindingSpan> spans,
             CancellationToken ct)
         {
             if (spans.Count == 0) return FindingBaselines.None;
@@ -111,7 +111,8 @@ namespace Juice.Observability.Api.Endpoints
                 return new FindingBaselines(route.ToDictionary(r => r.Key, r => r.Ms), allRoutes.ToDictionary(r => r.Key, r => r.Ms),
                     firstSeen.FirstOrDefault());
             }
-            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+            // Past the budget a query may surface as other than a cancellation (cut while its answer was being read).
+            catch (Exception e) when (!ct.IsCancellationRequested && (budget.IsCancellationRequested || e is TelemetryBusyException))
             {
                 return FindingBaselines.None with { Skipped = true };
             }

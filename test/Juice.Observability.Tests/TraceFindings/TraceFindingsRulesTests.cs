@@ -1,7 +1,11 @@
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Juice.Observability.Api.Endpoints;
 using Juice.Observability.Api.Traces;
+using Juice.Observability.Data;
+using Juice.Observability.Discovery;
+using Microsoft.Extensions.Options;
 
 namespace Juice.Observability.Tests.TraceFindings
 {
@@ -280,6 +284,30 @@ namespace Juice.Observability.Tests.TraceFindings
             DateTimeOffset? first = fixture["instanceFirstSeenMs"] is { } f ? T0.AddMilliseconds(f.GetValue<double>()) : null;
             return Api.Traces.TraceFindings.Analyze(fixture["traceId"]!.GetValue<string>(), spans, logs,
                 new FindingBaselines(route, new Dictionary<(string, string), double>(), first));
+        }
+
+        [Fact]
+        public async Task Baselines_are_skipped_not_failed_when_no_query_slot_is_free_Async()
+        {
+            // The one API slot is held by a query to a server that accepts and never answers; the baselines find no slot free.
+            using var silent = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+            silent.Start();
+            var source = new ClickHouseTelemetrySource(Options.Create(new ClickHouseOptions
+            {
+                ConnectionString = $"Host=127.0.0.1;Port={((System.Net.IPEndPoint)silent.LocalEndpoint).Port}",
+                Api = new ClickHouseApiOptions { MaxConcurrent = 1, QueueTimeout = TimeSpan.Zero },
+            }));
+            PlatformCaller.Set("api:/telemetry/traces/{traceId}/findings");
+            using var hold = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+            var holding = source.QueryAsync("SELECT 1", new TelemetryWindow("tenant", DateTimeOffset.UtcNow.AddMinutes(-1), DateTimeOffset.UtcNow, 1),
+                r => 1, hold.Token);
+            (await silent.AcceptTcpClientAsync(TestContext.Current.CancellationToken)).Dispose();
+
+            var baselines = await TelemetryEndpoints.BaselinesAsync(source, "tenant", [Span("root", null, 0, 100)], TestContext.Current.CancellationToken);
+
+            Assert.True(baselines.Skipped);
+            hold.Cancel();
+            await Assert.ThrowsAnyAsync<Exception>(() => holding);
         }
 
         private static JsonNode Fixture(string name, [CallerFilePath] string source = "")
