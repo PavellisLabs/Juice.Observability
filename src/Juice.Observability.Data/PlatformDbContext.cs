@@ -93,6 +93,8 @@ namespace Juice.Observability.Data
         public DbSet<RuleBaselineCursor> RuleBaselineCursors => Set<RuleBaselineCursor>();
         public DbSet<RuleBaselineSample> RuleBaselineSamples => Set<RuleBaselineSample>();
         public DbSet<RuleBaseline> RuleBaselines => Set<RuleBaseline>();
+        public DbSet<TelemetrySource> TelemetrySources => Set<TelemetrySource>();
+        public DbSet<SourceToken> SourceTokens => Set<SourceToken>();
 
         /// <summary>Applies the snake_case naming used by every table. Call it when configuring the context.</summary>
         public static void Configure(DbContextOptionsBuilder options, string connectionString)
@@ -250,6 +252,7 @@ namespace Juice.Observability.Data
             ConfigureNotifications(model);
             ConfigureIncidents(model);
             ConfigureAssessments(model);
+            ConfigureSources(model);
 
             model.Entity<HealthSnapshot>(e =>
             {
@@ -380,6 +383,30 @@ namespace Juice.Observability.Data
                 e.HasIndex(x => new { x.IncidentId, x.At });
                 e.HasIndex(x => x.At).HasFilter("noticed_at IS NULL AND type IN ('created','state','assigned')").HasDatabaseName("ix_incident_events_unnoticed");
                 e.HasOne<Incident>().WithMany().HasForeignKey(x => x.IncidentId).OnDelete(DeleteBehavior.Cascade);
+            });
+        }
+
+        private static void ConfigureSources(ModelBuilder model)
+        {
+            model.Entity<TelemetrySource>(e =>
+            {
+                e.ToTable("telemetry_sources");
+                Tenant(e);
+                e.Property(x => x.Name).HasMaxLength(100);
+                e.Property(x => x.CreatedBy).HasMaxLength(256);
+                e.HasIndex(x => new { x.TenantId, x.Name }).IsUnique();
+            });
+            model.Entity<SourceToken>(e =>
+            {
+                e.ToTable("source_tokens");
+                Tenant(e);
+                e.Property(x => x.Hash).HasMaxLength(64);
+                e.Property(x => x.Last4).HasMaxLength(4);
+                e.Property(x => x.CreatedBy).HasMaxLength(256);
+                e.Property(x => x.RevokedBy).HasMaxLength(256);
+                e.HasIndex(x => x.Hash).IsUnique();
+                e.HasIndex(x => new { x.TenantId, x.SourceId });
+                e.HasOne<TelemetrySource>().WithMany().HasForeignKey(x => x.SourceId).OnDelete(DeleteBehavior.Restrict);
             });
         }
 

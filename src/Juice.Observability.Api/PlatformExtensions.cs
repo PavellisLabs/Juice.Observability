@@ -7,6 +7,7 @@ using Juice.Observability.Api.Endpoints;
 using Juice.Observability.Api.Evidence;
 using Juice.Observability.Api.Modules;
 using Juice.Observability.Api.Retention;
+using Juice.Observability.Api.Sources;
 using Juice.Observability.Data;
 using Juice.Observability.Rules.Notifications;
 using Juice.Observability.Discovery;
@@ -71,6 +72,8 @@ namespace Juice.Observability.Api
             services.AddPlatformAssessments();
             // Off until Retention:Enabled (H1, W-30): finished silences, incidents and notification rows are purged in audited batches.
             services.AddRetention(configuration);
+            // Per-source OTLP tokens (ZT-1 G2): off until Otlp:SourceTokens:File names the Collector's token file.
+            services.AddSourceTokens(configuration);
             // The integrations module, in the slot it always had: composed through the module contract (docs/extensibility.md), registering the same services.
             services.AddInternalModules(configuration);
             services.Configure<IntegrationOptions>(configuration.GetSection(IntegrationOptions.Section));

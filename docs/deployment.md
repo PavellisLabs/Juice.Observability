@@ -197,7 +197,7 @@ What the platform would have sent is kept and sent once a restart brings the pip
 | What | Where | Notes |
 |---|---|---|
 | Tenant | `.env` `JUICE_PLATFORM_TENANT_ID` | the tenant's Id (a GUID); stamped by the Collector, provisioned by the API; a deployment named before the tenant pattern moves to its Id once (below) |
-| OTLP clients | `secrets/otlp-tokens`, one token per line | restart the Collector after a change (runbook) |
+| OTLP clients | a source and its tokens, issued by the API (`telemetry-sources.md`); shared tokens in `secrets/otlp-tokens` still accepted in 2.2 | the Collector stamps `juice.source.id`; issuing and revoking need no restart |
 | Integration instances | `secrets/integration-otlp-tokens`, one `jit_<plugin>_<instance>_<secret>` per line (`scripts/integration-token.sh`) | the Collector reads the instance and kind from the token on port 4320; restart after a change (runbook, `integrations-ingest.md`) |
 | Rules | `rules.json` (`Rules:File`), or the API and Console | validated at start; an invalid rule stops the API; every change audited |
 | Endpoints, routes and allowlist | the provisioning file (`Notifications:Provisioning:Path`), or the Notifications admin pages | secrets as `env:NAME` or `file:/path`, never in the file; the file's rows are read-only on the pages |
@@ -554,8 +554,8 @@ The Console shows log, span and span-event attributes and exception stack traces
 **The host Collector.** The HostMemory, HostCpu and HostDisk rules read what a Collector's `hostmetrics` receiver sends. The platform's own
 Collector scrapes its machine; for every other machine run the shipped one, `deploy/host-collector/config.yaml` (the `memory`, `cpu` and
 `filesystem` scrapers), which forwards over OTLP to the platform Collector. The platform Collector stamps the tenant, so the host
-Collector needs only an endpoint, the CA and a token. Give it **its own token**: add a line to `secrets/otlp-tokens` (restart the platform
-Collector) and put just that token in a file for the host Collector, so one machine's token can be revoked alone. The host Collector mounts
+Collector needs only an endpoint, the CA and a token. Give it **its own token**: a source per machine with its token (`telemetry-sources.md`), put in a file for the host Collector, so one
+machine's token can be revoked alone. The host Collector mounts
 the host's root filesystem **read-only** (`/:/hostfs:ro`); it needs nothing else from the machine and runs as the image's non-root user.
 `deploy/host-collector/README.md` has the `docker run` line, the variables and the filesystems it leaves out. A host appears under the name
 the operating system gives it (or `JUICE_HOST_NAME`), the name the agent on that machine reports, so the two link.

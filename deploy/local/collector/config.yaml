@@ -4,6 +4,8 @@
 #
 # Security order in every OTLP pipeline (a security property, do not reorder):
 #   memory_limiter → transform/strip_untrusted_tenant → resource/stamp_tenant → transform/redact → exporter
+# The app pipelines (receiver otlp) also stamp the sender: after the strip, resource/source_bearer → transform/source_identity set
+# juice.source.id from the authenticated token (ZT-1 G2, docs/telemetry-sources.md), as the integration pipelines below do.
 #
 # The platform's own telemetry (Phase 11 R1, R5) has a pipeline of its own: the platform's exporter on otlp/platform (port 4319, its own
 # token) and this Collector's own metrics (scraped from :8888). It is stamped with the reserved tenant juice-platform instead of the
@@ -19,11 +21,13 @@
 # runs after the strip and stamp steps. There is no batch processor.
 
 extensions:
-  # Static tokens, one per line, in a mounted file (scripts/init.sh writes it). Clients send `Authorization: Bearer <token>`.
+  # Static tokens, one per line. Clients send `Authorization: Bearer <token>`. The platform API writes the file (per-source tokens, ZT-1 G2) in a
+  # volume shared with this Collector, so a change reaches the file watch and applies without a restart; it also copies init.sh's shared tokens
+  # (secrets/otlp-tokens) in while Otlp:SourceTokens:AllowLegacy is true.
   # auth.* keys this authenticator provides: none beyond the authenticated request; the tenant is a static value (§4 step 4).
   bearertokenauth/otlp:
     scheme: Bearer
-    filename: /etc/otelcol/secrets/otlp-tokens
+    filename: /etc/otelcol/source-tokens/otlp-tokens
   # The platform's own exporter: a token of its own, so an application token can't write as the platform (scripts/init.sh writes it).
   bearertokenauth/platform:
     scheme: Bearer
@@ -37,10 +41,12 @@ extensions:
     endpoint: 0.0.0.0:13133
 
 receivers:
+  # include_metadata keeps the request headers for the source step (transform/source_identity).
   otlp:
     protocols:
       grpc:
         endpoint: 0.0.0.0:4317
+        include_metadata: true
         tls: &tls
           cert_file: /etc/otelcol/tls/server.crt
           key_file: /etc/otelcol/tls/server.key
@@ -52,6 +58,7 @@ receivers:
         # Above the 60 s that clients commonly keep an idle connection for (.NET's pool, the OTel SDK's export interval): at the
         # Collector's default 60 s, a client could reuse a connection as it closed, and the export failed (#287).
         idle_timeout: 120s
+        include_metadata: true
         tls: *tls
         auth:
           authenticator: bearertokenauth/otlp
@@ -126,6 +133,7 @@ processors:
           - delete_key(attributes, "platform.tenant.id")
           - delete_key(attributes, "tenant.id")
           - delete_matching_keys(attributes, "^juice\\.integration\\..*")
+          - delete_matching_keys(attributes, "^juice\\.source\\..*")
       - context: scope
         statements: *strip
       - context: span
@@ -146,6 +154,31 @@ processors:
         statements: *strip
       - context: log
         statements: *strip
+
+  # ZT-1 G2 step 1: the authenticated request's bearer value into a temporary resource attribute, as E12 step 1 below does (the strip
+  # above removed any sender-set juice.source.*).
+  resource/source_bearer:
+    attributes:
+      - key: juice.source.bearer
+        from_context: metadata.authorization
+        action: upsert
+
+  # ZT-1 G2 step 2: juice.source.id, the source Id from a per-source token (jot_<source>_<secret>), or legacy for a shared token of
+  # init.sh's, so what still uses one shows. Then the temporary attribute is deleted (transform/redact deletes any *bearer* key too).
+  transform/source_identity:
+    error_mode: ignore
+    trace_statements:
+      - context: resource
+        statements: &source_identity
+          - set(attributes["juice.source.id"], "legacy")
+          - set(attributes["juice.source.id"], ExtractPatterns(attributes["juice.source.bearer"], "^Bearer jot_(?P<source>[0-9a-f]{32})_[0-9a-f]{64}$")["source"]) where IsMatch(attributes["juice.source.bearer"], "^Bearer jot_[0-9a-f]{32}_[0-9a-f]{64}$")
+          - delete_key(attributes, "juice.source.bearer")
+    metric_statements:
+      - context: resource
+        statements: *source_identity
+    log_statements:
+      - context: resource
+        statements: *source_identity
 
   # E12 step 1: the bearer value of the authenticated request into a temporary resource attribute. The strip step above already removed any
   # sender-set value, and from_context upserts, so this is the request's own header (several Authorization headers are joined with ';',
@@ -330,11 +363,11 @@ service:
   pipelines:
     traces:
       receivers: [otlp]
-      processors: [memory_limiter, transform/strip_untrusted_tenant, resource/stamp_tenant, transform/redact]
+      processors: [memory_limiter, transform/strip_untrusted_tenant, resource/source_bearer, transform/source_identity, resource/stamp_tenant, transform/redact]
       exporters: [clickhouse/traces]
     metrics:
       receivers: [otlp]
-      processors: [memory_limiter, transform/strip_untrusted_tenant, resource/stamp_tenant, transform/redact]
+      processors: [memory_limiter, transform/strip_untrusted_tenant, resource/source_bearer, transform/source_identity, resource/stamp_tenant, transform/redact]
       exporters: [clickhouse/metrics]
     metrics/host:
       receivers: [host_metrics]
@@ -350,7 +383,7 @@ service:
       exporters: [clickhouse/metrics]
     logs:
       receivers: [otlp]
-      processors: [memory_limiter, transform/strip_untrusted_tenant, resource/stamp_tenant, transform/redact]
+      processors: [memory_limiter, transform/strip_untrusted_tenant, resource/source_bearer, transform/source_identity, resource/stamp_tenant, transform/redact]
       exporters: [clickhouse/logs]
     # Integration telemetry: identity from the authenticated token (see the order comment at the top).
     traces/integrations:

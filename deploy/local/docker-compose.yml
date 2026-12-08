@@ -61,7 +61,9 @@ services:
       - ./collector/config.yaml:/etc/otelcol-contrib/config.yaml:ro
       - ./secrets/tls/server.crt:/etc/otelcol/tls/server.crt:ro
       - ./secrets/tls/server.key:/etc/otelcol/tls/server.key:ro
-      - ./secrets/otlp-tokens:/etc/otelcol/secrets/otlp-tokens:ro
+      # The app tokens: written by the platform API in a volume, not a bind mount, so a change reaches the file watch (Docker Desktop doesn't
+      # pass a host file's changes into a container's) and applies without a restart (ZT-1 G2, docs/telemetry-sources.md).
+      - source-tokens:/etc/otelcol/source-tokens:ro
       - ./secrets/platform-otlp-token:/etc/otelcol/secrets/platform-otlp-token:ro
       - ./secrets/integration-otlp-tokens:/etc/otelcol/secrets/integration-otlp-tokens:ro
       - /:/hostfs:ro
@@ -78,6 +80,29 @@ services:
       # Its password applied (a password rotated in .env reaches ClickHouse through clickhouse/init-users.sh).
       clickhouse-access:
         condition: service_healthy
+      # Its token file exists.
+      source-tokens-init:
+        condition: service_healthy
+
+  # Prepares the app token volume each time it starts (scripts/source-tokens-init.sh, ZT-1 G2), then idles healthy, like clickhouse-access.
+  # An image the stack already has; the script needs only sh.
+  source-tokens-init:
+    image: *clickhouse-image
+    entrypoint: ["sh", "-c", "rm -f /tmp/applied && sh /source-tokens-init.sh && touch /tmp/applied && exec sleep infinity"]
+    init: true
+    environment:
+      JUICE_UID: ${JUICE_UID:-1654}
+      ALLOW_LEGACY: ${JUICE_ALLOW_LEGACY_OTLP_TOKENS:-true}
+    volumes:
+      - ./scripts/source-tokens-init.sh:/source-tokens-init.sh:ro
+      - source-tokens:/source-tokens
+      - ./secrets/otlp-tokens:/legacy/otlp-tokens:ro
+    healthcheck:
+      test: ["CMD", "test", "-f", "/tmp/applied"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+    restart: "no"
 
   # Only with --profile host: the host Collector (Phase 12 R7), the shipped ../host-collector/config.yaml. It scrapes this machine's CPU, memory and disks
   # and sends them over OTLP to the Collector above, as a host elsewhere would. The host root is mounted read-only.
@@ -312,7 +337,13 @@ services:
       Notifications__Inbox__Enabled: "true"
       Notifications__ConsoleUrl: http://${PUBLIC_HOST:-localhost}:5180
       Integrations__Grafana__BaseUrl: http://${PUBLIC_HOST:-localhost}:3000
+      # Per-source OTLP tokens (ZT-1 G2): the API writes the Collectors' token file. JUICE_ALLOW_LEGACY_OTLP_TOKENS=false refuses init.sh's shared tokens.
+      Otlp__SourceTokens__File: /source-tokens/otlp-tokens
+      Otlp__SourceTokens__LegacyFile: /secrets/otlp-tokens
+      Otlp__SourceTokens__AllowLegacy: ${JUICE_ALLOW_LEGACY_OTLP_TOKENS:-true}
     volumes:
+      - source-tokens:/source-tokens
+      - ./secrets/otlp-tokens:/secrets/otlp-tokens:ro
       - ./rules.json:/config/rules.json:ro
       - ./notifications-provisioning.json:/config/notifications-provisioning.json:ro
       - ./secrets/platform-otlp-token:/secrets/platform-otlp-token:ro
@@ -333,6 +364,9 @@ services:
         condition: service_healthy
       # Its queries read the resource columns (clickhouse/resource-columns.sh).
       clickhouse-columns:
+        condition: service_healthy
+      # The token folder is its to write.
+      source-tokens-init:
         condition: service_healthy
     # Keycloak is the shared one (dev-infra), reached as keycloak:8080 on the juice-dev network.
     networks: [default, juice-dev]
@@ -400,6 +434,7 @@ volumes:
   clickhouse-data:
   grafana-data:
   postgres-data:
+  source-tokens:
 
 configs:
   # The Console sign-in, replacing the image's wwwroot/config.json: the issuer must be Keycloak's public address.
