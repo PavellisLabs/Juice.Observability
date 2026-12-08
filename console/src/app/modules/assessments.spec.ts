@@ -119,6 +119,16 @@ describe('Assessment view (core 2.1)', () => {
 const CORE = (capabilities?: ServerCapability[]): ServerModule => ({ name: 'core', displayName: 'core', kind: 'core', console: null, ...(capabilities ? { capabilities } : {}) });
 const cap = (state: string, enabled = true, reason: string | null = null): ServerCapability => ({ key: 'core.assessments', enabled, state, reason });
 
+// A lazy import resolves in its own time, slower on a busy CI runner: wait for its request, not a fixed tick count.
+async function lazyRequest(http: HttpTestingController, url: string) {
+  for (let i = 0; i < 500; i++) {
+    const [req] = http.match(url);   // match() takes the request off the pending list, so hand it back
+    if (req) return req;
+    await settle(1);
+  }
+  return http.expectOne(url);   // fails with the usual message
+}
+
 function slots(modules: readonly ServerModule[], kind: 'alert' | 'service' | 'incident' | 'overview' = 'alert') {
   TestBed.configureTestingModule({
     providers: [
@@ -168,8 +178,7 @@ describe('Assessment slot and its capability (core 2.1)', () => {
 
   it('shows the assessments of the page subject when the capability is available, and empty_list_renders_nothing', async () => {
     const { http, fixture, dom } = slots([CORE([cap('available')])]);
-    await settle(30);   // the slot's component is a lazy import
-    http.expectOne('/api/v1/tenants').flush(TENANT);
+    (await lazyRequest(http, '/api/v1/tenants')).flush(TENANT);
     await settle(4);
     http.expectOne(r => r.url === '/api/v1/tenants/t1/assessments' && r.params.get('target') === 'alert' && r.params.get('subjectId') === ALERT).flush({ items: [], nextCursor: null });
     await settle(4);
@@ -180,8 +189,7 @@ describe('Assessment slot and its capability (core 2.1)', () => {
 
   it('confirm_sends_if_match_and_reloads_on_412', async () => {
     const { http, fixture, dom } = slots([CORE([cap('available')])]);
-    await settle(30);   // the slot's component is a lazy import
-    http.expectOne('/api/v1/tenants').flush(TENANT);
+    (await lazyRequest(http, '/api/v1/tenants')).flush(TENANT);
     await settle(4);
     const list = () => http.expectOne(r => r.url === '/api/v1/tenants/t1/assessments');
     list().flush({ items: [assessment()], nextCursor: null });
