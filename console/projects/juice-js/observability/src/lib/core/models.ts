@@ -131,6 +131,8 @@ export interface LogRecord {
   timestamp: string; severity: string; severityNumber: number; service: string; environment: string | null;
   instance: string | null; body: string; bodyTruncated: boolean; traceId: string | null; spanId: string | null;
   attributes: Record<string, string>;
+  /** False when the app's sampler dropped the request (trace flags without the sampled bit): it has no spans. Null when unknown. */
+  sampled?: boolean | null;
 }
 
 export interface Operation {
