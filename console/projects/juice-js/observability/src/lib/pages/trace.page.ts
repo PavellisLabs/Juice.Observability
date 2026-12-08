@@ -11,7 +11,7 @@ import { Span } from '../core/models';
 import { DurationPipe, TimeText, formatDuration, plainTraceId, preciseTime, PluralPipe } from '../shared/format';
 import { LoadError } from '../shared/load-error';
 import { ContextBar, KeyValueTable } from '../shared/ui';
-import { InstanceMetric, LogTable, loadErrorText, logSeverityClass, logSeverityName } from '../shared/telemetry';
+import { InstanceMetric, LogTable, TargetMax, loadErrorText, logSeverityClass, logSeverityName, requestPath } from '../shared/telemetry';
 import { LogBody } from '../shared/log-body';
 
 interface Row { span: Span; depth: number; children: number; offset: number; selfError: boolean; slowest: boolean; }
@@ -33,10 +33,10 @@ const UsageMetrics = [
 ];
 
 const HttpMethods = /^(GET|HEAD|POST|PUT|DELETE|PATCH|OPTIONS|CONNECT|TRACE)$/;
-const TargetMax = 200;
 
-/** Where a client span named just `POST` went: the RPC service and method, else the URL's host and path (never its query or user info). */
+/** Where a client span named just `POST` went: the RPC service and method, else the URL's host and path (never its query or user info). A server span with a route-template name: its request path. */
 export function spanTarget(span: Span): string | null {
+  if (span.kind === 'Server') return requestPath(span.name, span.attributes['url.path']);
   if ((span.kind !== 'Client' && span.kind !== 'Producer') || !HttpMethods.test(span.name)) return null;
   const a = span.attributes;
   let target = [a['rpc.service'], a['rpc.method']].filter(Boolean).join('/');
@@ -282,7 +282,7 @@ export class TracePage {
   protected readonly total = computed(() =>
     Math.max(0.001, Math.max(...this.spans().map(s => preciseTime(s.startedAt) + s.durationMs)) - this.start()));
   /** What the page is called: the root span as "service · operation"; the trace's id (shown beside it) until the spans are known. */
-  protected readonly title = computed(() => { const r = this.root(); return r ? `${r.service} · ${r.name}` : this.id(); });
+  protected readonly title = computed(() => { const r = this.root(); return r ? `${r.service} · ${r.name} ${spanTarget(r) ?? ''}`.trim() : this.id(); });
   protected readonly root = computed(() => this.spans().find(s => !s.parentSpanId) ?? this.spans()[0]);
   protected readonly services = computed(() => [...new Set(this.spans().map(s => s.service))]);
   protected readonly errors = computed(() => this.spans().filter(s => s.status === 'Error').length);

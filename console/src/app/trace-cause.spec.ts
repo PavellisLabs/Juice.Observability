@@ -5,6 +5,7 @@ import { EMPTY, of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { ApiService, OBSERVABILITY_OPTIONS } from '@juice-js/observability';
 import { Span } from '../../projects/juice-js/observability/src/lib/core/models';
+import { requestPath } from '../../projects/juice-js/observability/src/lib/shared/telemetry';
 import { TracePage, deepestFailed, spanTarget } from '../../projects/juice-js/observability/src/lib/pages/trace.page';
 
 const span = (spanId: string, parentSpanId: string | null, over: Partial<Span> = {}): Span => ({
@@ -26,6 +27,29 @@ describe('deepestFailed', () => {
     expect(deepestFailed([bad('r', null), bad('x', 'gone'), bad('y', 'r')])!.spanId).toBe('y');
   });
   it('is null when nothing failed', () => { expect(deepestFailed([span('r', null), span('a', 'r')])).toBeNull(); });
+});
+
+describe('#251: the request path of a route-template server span', () => {
+  const server = (name: string, attributes: Record<string, string>) => span('s', null, { name, attributes });
+  const template = 'GET {area:exists}/{controller}/{action}/{id?}';
+  it('shows url.path beside a templated name, and only for a server span', () => {
+    expect(spanTarget(server(template, { 'url.path': '/MAM/Content/GetChannels' }))).toBe('/MAM/Content/GetChannels');
+    expect(spanTarget(client({ 'url.path': '/x' }, { name: template }))).toBeNull();
+  });
+  it('shows nothing for a plain route or when there is no url.path', () => {
+    expect(spanTarget(server('GET /orders', { 'url.path': '/orders' }))).toBeNull();
+    expect(spanTarget(server(template, {}))).toBeNull();
+  });
+  it('cuts a long path', () => {
+    const t = spanTarget(server(template, { 'url.path': '/' + 'p'.repeat(300) }))!;
+    expect(t.length).toBe(201);
+    expect(t.endsWith('…')).toBe(true);
+  });
+  it('does the same for the trace list through requestPath', () => {
+    expect(requestPath(template, '/Account/Users/Index')).toBe('/Account/Users/Index');
+    expect(requestPath('GET /orders', '/orders')).toBeNull();
+    expect(requestPath(template, null)).toBeNull();
+  });
 });
 
 describe('spanTarget', () => {

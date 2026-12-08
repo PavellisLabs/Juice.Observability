@@ -31,7 +31,7 @@ namespace Juice.Observability.Tests
             (string, string)[] shopResource = [("service.name", shop), ("service.instance.id", "shop-1"), ("deployment.environment.name", "production")];
             (string, string)[] payResource = [("service.name", payments), ("service.instance.id", "pay-2"), ("deployment.environment.name", "production")];
             await LocalStack.SendAsync("traces", Otlp.Traces(shopResource,
-                Otlp.Failed(Otlp.Span(trace, root, null, "POST /checkout", Otlp.Server, at)),
+                Otlp.Failed(Otlp.Span(trace, root, null, "POST /checkout", Otlp.Server, at, ("url.path", "/checkout/cart"))),
                 Otlp.Failed(Otlp.Span(trace, call, root, "POST payments/charge", Otlp.Client, at, ("http.request.method", "POST")))));
             await LocalStack.SendAsync("traces", Otlp.Traces(payResource,
                 [Otlp.Failed(Otlp.Lasting(Otlp.Span(trace, charge, call, "POST /charge", Otlp.Server, at), TimeSpan.FromMilliseconds(90))),
@@ -83,6 +83,7 @@ namespace Juice.Observability.Tests
             Assert.Equal(shop, summary.GetProperty("rootService").GetString());
             Assert.Equal("POST /checkout", summary.GetProperty("rootOperation").GetString());
             Assert.Equal("shop-1", summary.GetProperty("rootInstance").GetString());
+            Assert.Equal("/checkout/cart", summary.GetProperty("rootPath").GetString());
             Assert.Equal(4, summary.GetProperty("spanCount").GetInt64());
 
             // 5–6. The waterfall: hierarchy, the failing downstream span with its instance.

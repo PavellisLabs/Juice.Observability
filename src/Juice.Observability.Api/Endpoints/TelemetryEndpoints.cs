@@ -13,7 +13,7 @@ namespace Juice.Observability.Api.Endpoints
 {
     public sealed record TraceSummaryDto(string TraceId, DateTimeOffset StartedAt, double DurationMs, string RootService,
         string RootOperation, string? Environment, string? RootInstance, string? RootHost, long SpanCount, long ErrorCount,
-        IReadOnlyList<string> Services);
+        IReadOnlyList<string> Services, string? RootPath = null);
 
     public sealed record SpanEventDto(string Name, DateTimeOffset At, IReadOnlyDictionary<string, string> Attributes);
 
@@ -398,8 +398,17 @@ namespace Juice.Observability.Api.Endpoints
                 sliced: filter.TraceId is not { Length: > 0 } && filter.SpanId is not { Length: > 0 });
             var page = rows.Take(take).ToList();
             var next = rows.Count > take ? page[^1].Position.Encode() : null;
+            var traces = page.Select(r => r.Trace).Where(t => status != "ok" || t.ErrorCount == 0).ToList();
+            // The roots' paths are read apart from the summaries: inside the GROUP BY they'd read the whole attributes column of every span.
+            var paths = traces.Count == 0 ? [] : await clickHouse.QueryAsync($"""
+                SELECT TraceId, SpanAttributes['url.path'] FROM otel.otel_traces
+                WHERE {Tenant} AND Timestamp >= {From} - INTERVAL 1 HOUR AND Timestamp < {To} + INTERVAL 1 HOUR
+                  AND TraceId IN {"{ids:Array(String)}"} AND ParentSpanId = '' AND SpanAttributes['url.path'] != ''
+                """, scope.Window, r => (TraceId: r.GetString(0), Path: r.GetString(1)), ct,
+                new Dictionary<string, object> { ["ids"] = traces.Select(t => t.TraceId).ToArray() });
+            var rootPaths = paths.GroupBy(p => p.TraceId).ToDictionary(g => g.Key, g => g.First().Path);
             return Results.Ok(new TelemetryPage<TraceSummaryDto>(
-                page.Select(r => r.Trace).Where(t => status != "ok" || t.ErrorCount == 0).ToList(), next is not null, next));
+                traces.Select(t => t with { RootPath = rootPaths.GetValueOrDefault(t.TraceId) }).ToList(), next is not null, next));
         });
 
         /// <summary>

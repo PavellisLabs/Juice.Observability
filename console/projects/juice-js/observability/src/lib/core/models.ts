@@ -113,6 +113,7 @@ export interface TraceSummary {
   traceId: string; startedAt: string; durationMs: number; rootService: string; rootOperation: string;
   environment: string | null; rootInstance: string | null; rootHost: string | null; spanCount: number; errorCount: number;
   services: string[];
+  rootPath: string | null;
 }
 export interface SpanEvent { name: string; at: string; attributes: Record<string, string>; }
 export interface SpanTarget { kind: 'service' | 'resource'; id: string; name: string; }
