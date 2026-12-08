@@ -46,6 +46,14 @@ does the same in order: the host with `Database:MigrateOnly=true` and the owner'
 then the host with the runtime role's. To rotate `juice_app`'s password, change `POSTGRES_APP_PASSWORD` and start the stack: the script sets
 it again. `scripts/run-api.sh` (the API outside Docker, for development) still migrates on start as the owner (`Database:Migrate`).
 
+**PostgreSQL takes TLS only (2.2, G1).** Over the network, PostgreSQL accepts a connection only with TLS and a password
+(`postgres/pg_hba.conf`); one without TLS is refused. Its certificate, `secrets/tls/postgres.crt`, comes from the local CA (`scripts/init.sh`,
+for `postgres`, `localhost`, `127.0.0.1` and `PUBLIC_HOST`), and every client checks it against `secrets/tls/ca.crt` and the host name
+(`SSL Mode=VerifyFull;Root Certificate=...` for Npgsql, `PGSSLMODE=verify-full` for psql): the API, the migrator, `postgres-access`,
+`scripts/run-api.sh` and the integration tests. A tool of yours that connects to the published port does the same. With your own PKI,
+put PostgreSQL's certificate and key in `secrets/tls/postgres.crt` and `.key`, and your CA in `secrets/tls/ca.crt`. The quickstart
+stays plaintext, like the rest of that demo.
+
 The Juice.Notifications pipeline is embedded in the API, and it is the only way the platform sends (2.0): its tables are the platform
 database's `notifications` schema, migrated right after the platform's when `Database:Migrate` is on (`Notifications:Database:Migrate`
 overrides it). Alert transitions and acknowledgements become its requests, in the same transaction (an action request's notices are the agents module's); silences hold
@@ -334,6 +342,14 @@ SLOs are the `slos` module's now, not the core's: the core keeps their tables an
   usual: `platform-migrate` migrates, `postgres-access` creates `juice_app` and grants it what exists, and the API starts as it. Nothing in the
   data changes. A host layered over `platform-api` needs its `platform-migrate` in the same step (above). **Rolling back:** an older build's
   compose file connects as `juice` again and migrates on start; `juice_app` can stay, or `DROP OWNED BY juice_app; DROP ROLE juice_app;`.
+- **Upgrading to PostgreSQL's TLS** (2.2, G1): run `scripts/init.sh`, which issues `secrets/tls/postgres.crt` from the local CA (an install
+  whose CA came from elsewhere is told to put one there), then start the stack: PostgreSQL restarts with TLS on and the clients connect with
+  it. Nothing in the data changes. A client without TLS is refused from then on, so upgrade every
+  client in the same step. A host layered over `platform-api` inherits its connection string and CA mount; anything else that reaches this
+  PostgreSQL over the compose network (another stack's API on its database, say) needs `Host=postgres` (a name the certificate holds),
+  `SSL Mode=VerifyFull;Root Certificate=<the CA>` in its connection string and `secrets/tls/ca.crt`
+  mounted; a tool that connects to the published port, `sslmode=verify-full` and the CA. **Rolling back:** an older build's compose file
+  starts PostgreSQL without TLS and with the data folder's own `pg_hba.conf`, as before.
 
 ### A webhook endpoint
 

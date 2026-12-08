@@ -40,6 +40,10 @@ services:
   postgres:
     extends: { file: ../deploy/local/docker-compose.yml, service: postgres }
     ports: !reset []
+    # Plaintext, like the rest of the demo: no CA here. deploy/local's PostgreSQL takes TLS only (G1).
+    command: !override ["postgres", "-c", "max_connections=300"]
+    volumes: !override
+      - postgres-data:/var/lib/postgresql/data
 
   platform-api:
     extends: { file: ../deploy/local/docker-compose.yml, service: platform-api }
@@ -52,6 +56,7 @@ services:
       - ./demo-otlp-token:/secrets/platform-otlp-token:ro
     environment:
       Auth__Authority: http://keycloak:8080/realms/juice
+      ConnectionStrings__Platform: Host=postgres;Port=5432;Database=juice_observability;Username=juice_app;Password=${POSTGRES_APP_PASSWORD}
       Telemetry__Otlp__Endpoint: http://otel-collector:4319
       Telemetry__Otlp__CaFile: ""
       Notifications__ConsoleUrl: http://localhost:${QS_CONSOLE_PORT}
@@ -68,10 +73,17 @@ services:
     profiles: !reset []
     build: !override
       context: ..
+    environment:
+      ConnectionStrings__Platform: Host=postgres;Port=5432;Database=juice_observability;Username=juice;Password=${POSTGRES_PASSWORD}
+    volumes: !reset []
 
   postgres-access:
     extends: { file: ../deploy/local/docker-compose.yml, service: postgres-access }
     profiles: !reset []
+    environment:
+      PGSSLMODE: disable
+    volumes: !override
+      - ../deploy/local/postgres:/postgres:ro
 
   # The demo app: Python with the stock OpenTelemetry SDK, sending traces, four metrics and a log record per order as service sample-orders.
   sample-service:

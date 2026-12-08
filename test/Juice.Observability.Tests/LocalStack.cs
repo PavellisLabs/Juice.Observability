@@ -186,10 +186,11 @@ namespace Juice.Observability.Tests
         /// <summary>
         /// A database of the stack's PostgreSQL. Each pool is capped (<see cref="MaxPoolSize"/>): a host keeps one for the platform and one for its
         /// embedded notification pipeline, and the suite runs hosts in parallel on a server shared with other runs; past the cap a test waits for a
-        /// connection rather than taking the server's last ones.
+        /// connection rather than taking the server's last ones. Over TLS, as the stack accepts no other, the server checked against its CA.
         /// </summary>
         public static string PostgresConnection(string database)
-            => $"Host={StackHost};Port={PostgresPort};Database={database};Username=juice;Password={Secret("POSTGRES_PASSWORD")};Maximum Pool Size={MaxPoolSize}";
+            => $"Host={StackHost};Port={PostgresPort};Database={database};Username=juice;Password={Secret("POSTGRES_PASSWORD")};Maximum Pool Size={MaxPoolSize};" +
+               $"SSL Mode=VerifyFull;Root Certificate={Path.Combine(DeployDirectory ?? "", "secrets", "tls", "ca.crt")}";
 
         public const int MaxPoolSize = 50;
 

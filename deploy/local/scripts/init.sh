@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# One-time setup of the local stack: writes .env with random secrets, a local CA and the Collector's TLS
-# certificate, and the OTLP token file. Safe to re-run: existing files are kept.
+# One-time setup of the local stack: writes .env with random secrets, a local CA and the Collector's and PostgreSQL's TLS
+# certificates, and the OTLP token file. Safe to re-run: existing files are kept.
 #   scripts/init.sh                  create what is missing
-#   scripts/init.sh --reissue-cert   new Collector certificate from the same CA, for a changed PUBLIC_HOST
+#   scripts/init.sh --reissue-cert   new Collector and PostgreSQL certificates from the same CA, for a changed PUBLIC_HOST
 #   scripts/init.sh --force          regenerate everything, secrets and CA included
 # The tenant (its Id) comes from JUICE_PLATFORM_TENANT_ID, or a prompt in a terminal, or defaults to the local stacks' tenant. It is set once,
 # when .env is created.
@@ -38,26 +38,29 @@ choose_tenant() {
   echo "$tenant"
 }
 
-# The Collector's certificate, for the addresses clients use: PUBLIC_HOST included, so other machines can send to it.
-issue_server_cert() {
-  local host san=DNS:localhost,DNS:otel-collector,DNS:otel-collector-test,IP:127.0.0.1
+# issue_cert <file> <service>: secrets/tls/<file>.crt and .key from the local CA, for the service's name and the addresses clients use
+# (PUBLIC_HOST included, so other machines can reach it).
+issue_cert() {
+  local file=$1 service=$2 host san
+  san=DNS:$service,DNS:localhost,IP:127.0.0.1
+  [[ $service != otel-collector ]] || san+=,DNS:otel-collector-test
   host=$(grep '^PUBLIC_HOST=' .env | cut -d= -f2- | tr -d '\r')
   if [[ "$host" =~ ^[0-9.]+$ ]]; then
     san+=,IP:$host
   elif [[ -n "$host" && "$host" != localhost ]]; then
     san+=,DNS:$host
   fi
-  openssl req -newkey rsa:2048 -nodes -subj "/CN=otel-collector" \
-    -keyout secrets/tls/server.key.new -out secrets/tls/server.csr 2>/dev/null
-  printf 'subjectAltName=%s\nextendedKeyUsage=serverAuth\n' "$san" > secrets/tls/server.ext
-  openssl x509 -req -in secrets/tls/server.csr -CA secrets/tls/ca.crt -CAkey secrets/tls/ca.key -CAcreateserial \
-    -days 825 -extfile secrets/tls/server.ext -out secrets/tls/server.crt.new 2>/dev/null
-  # The Collector image runs as a non-root user; it must be able to read the key.
-  chmod 644 secrets/tls/server.key.new
-  mv secrets/tls/server.key.new secrets/tls/server.key
-  mv secrets/tls/server.crt.new secrets/tls/server.crt
-  rm -f secrets/tls/server.csr secrets/tls/server.ext secrets/tls/ca.srl
-  echo "wrote the Collector certificate for $san"
+  openssl req -newkey rsa:2048 -nodes -subj "/CN=$service" \
+    -keyout secrets/tls/$file.key.new -out secrets/tls/$file.csr 2>/dev/null
+  printf 'subjectAltName=%s\nextendedKeyUsage=serverAuth\n' "$san" > secrets/tls/$file.ext
+  openssl x509 -req -in secrets/tls/$file.csr -CA secrets/tls/ca.crt -CAkey secrets/tls/ca.key -CAcreateserial \
+    -days 825 -extfile secrets/tls/$file.ext -out secrets/tls/$file.crt.new 2>/dev/null
+  # The Collector image runs as a non-root user; it must be able to read the key (PostgreSQL copies its own to mode 600).
+  chmod 644 secrets/tls/$file.key.new
+  mv secrets/tls/$file.key.new secrets/tls/$file.key
+  mv secrets/tls/$file.crt.new secrets/tls/$file.crt
+  rm -f secrets/tls/$file.csr secrets/tls/$file.ext secrets/tls/ca.srl
+  echo "wrote the $service certificate for $san"
 }
 
 mkdir -p secrets/tls backups/clickhouse
@@ -144,11 +147,17 @@ if $force || [[ ! -f secrets/tls/server.crt ]]; then
   openssl req -x509 -newkey rsa:2048 -nodes -days 825 -subj "/CN=Juice Observability local CA" \
     -keyout secrets/tls/ca.key -out secrets/tls/ca.crt 2>/dev/null
   echo "wrote the local CA"
-  issue_server_cert
+  issue_cert server otel-collector
+  issue_cert postgres postgres
 elif $reissue; then
   [[ -f secrets/tls/ca.key ]] || { echo "no secrets/tls/ca.key: this certificate comes from another CA" >&2; exit 1; }
-  issue_server_cert
-  echo "restart the Collector to use it: docker compose restart otel-collector"
+  issue_cert server otel-collector
+  issue_cert postgres postgres
+  echo "restart the Collector and PostgreSQL to use them: docker compose restart otel-collector postgres"
+elif [[ ! -f secrets/tls/postgres.crt ]]; then
+  # An install from before PostgreSQL's TLS (2.2, G1).
+  [[ -f secrets/tls/ca.key ]] || { echo "no secrets/tls/ca.key: put PostgreSQL's certificate from your CA in secrets/tls/postgres.crt and .key" >&2; exit 1; }
+  issue_cert postgres postgres
 fi
 
 ensure JUICE_UID "$(id -u)"
