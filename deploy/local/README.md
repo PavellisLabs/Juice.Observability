@@ -257,7 +257,8 @@ runs every `console/e2e/*.mjs` journey and the `HostCollector_*` and `SampleServ
 `scripts/init.sh` writes a new random one, which the shared Keycloak does not know: every token then fails and the report says "no data" for the API reads and
 the breach-to-alert runs. Put dev-infra's value in this checkout's `.env` (`KEYCLOAK_DEMO_PASSWORD=` in `../../../dev-infra/.env`), and run `npm ci` in `console/`
 once, for the query mix (it needs `playwright-core`). `SCALE_PORT_OFFSET=<n>` runs the scale stack beside the working stack (every port n higher; the shared
-Keycloak stays on 8080).
+Keycloak stays on 8080). `steps.sh`, `run.sh` and `seed-history.sh` refuse to start (exit 2) without either, and `seed-history.sh` also without the
+baselines config (`node scale/config.mjs --baselines --out ../../build/scale/baselines-config`).
 
 ### Measured (2026-10-30)
 

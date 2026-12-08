@@ -1,6 +1,20 @@
 # Sourced by the scale scripts, from deploy/local: the scale stack's compose command and quick ClickHouse and PostgreSQL queries.
 export MSYS_NO_PATHCONV=1
-source .env
+# Sourcing stays free of refusals (scale/*.test.mjs source this file with no .env): preflight refuses.
+[[ -f .env ]] && source .env
+# What a fresh checkout lacks (#290 dry run 8; README, "The scale steps, in a fresh checkout"), refused before a stack starts: .env, console's packages
+# (the query mix signs in through console/e2e/lib.mjs) and dev-infra's demo password, which every demo user of the shared Keycloak shares (init.sh
+# writes a random one). One sign-in, as alice, checks it.
+preflight() {
+  [[ -f .env ]] || { echo "no .env: run scripts/init.sh, then put dev-infra's KEYCLOAK_DEMO_PASSWORD (../../../dev-infra/.env) in it" >&2; exit 2; }
+  [[ -d ../../console/node_modules/playwright-core ]] || { echo "console/ has no packages: run npm ci in console/" >&2; exit 2; }
+  local code token_url="${KEYCLOAK:-http://localhost:8080}/realms/juice/protocol/openid-connect/token"
+  # The status is the last line (no -o /dev/null: with MSYS_NO_PATHCONV set, a Windows curl can't open that path); a refused connection prints 000.
+  code=$(printf %s "${KEYCLOAK_DEMO_PASSWORD:-}" | curl -s -w "\n%{http_code}" --max-time 10 \
+    -d grant_type=password -d client_id=juice-platform-cli -d username=alice --data-urlencode password@- "$token_url" | tail -n 1) || true
+  [[ $code != 000 ]] || { echo "the shared Keycloak doesn't answer at $token_url" >&2; exit 2; }
+  [[ $code == 200 ]] || { echo "alice can't sign in to the shared Keycloak (HTTP $code): .env needs dev-infra's KEYCLOAK_DEMO_PASSWORD (../../../dev-infra/.env), not init.sh's" >&2; exit 2; }
+}
 SCALE_PROJECT=${SCALE_PROJECT:-juice-scale}
 # CEILING=ingest|search|workers adds that ceiling's overlay (scale/compose.ceiling-<name>.yml: which workers are off, or for workers the
 # rule files), for docs/phase-11-plan.md R19.
