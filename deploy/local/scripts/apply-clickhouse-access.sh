@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Applies clickhouse/init-users.sh to the running ClickHouse now: the users, their grants and Grafana's tenant row policy; then
-# clickhouse/resource-columns.sh, the resource columns on the Collector's tables.
+# clickhouse/resource-columns.sh, the resource columns on the Collector's tables and their retention (JUICE_*_TTL).
 # The stack does this by itself on every start (the clickhouse-access service); this is for applying a change without a
 # restart, and prints the policies in place. Every statement in the script is idempotent.
 #   scripts/apply-clickhouse-access.sh

@@ -4,8 +4,9 @@
 # tables are created): the exporter creates its tables with them, telemetry is sent, and once it is older than its TTL ClickHouse removes
 # it by itself, table by table, the trace index included. The load's rows (the generated shop, namespace shop) are watched until gone;
 # the Collector's own host and self metrics keep arriving meanwhile, so the tables never empty: every row of any source must also be
-# gone once past its TTL.
-#   tests/retention-drill.sh [--keep]          TTL=4m (each signal's, in whole minutes), MINUTES=2 (of 1× load)
+# gone once past its TTL. Then the TTLs change in .env on the same volume and the stack restarts: every table must take the new
+# one (#315: the exporter writes it only at CREATE; the clickhouse-columns step brings existing tables to .env).
+#   tests/retention-drill.sh [--keep]          TTL=4m (each signal's, in whole minutes), MINUTES=2 (of 1× load), NEW_TTL=2h
 # ClickHouse applies a TTL in a merge, at most every merge_with_ttl_timeout (4 hours by default) per partition: the drill lowers that to
 # 60 s on its scratch tables only, so it waits minutes, not hours; the deletion itself is ClickHouse's, nothing forces it.
 # Needs the stack's ports free (the working stack stopped). Writes build/retention-drill-<time>/: drill.log, rows.tsv, result.md.
@@ -24,6 +25,8 @@ log="$out/drill.log"
 source tests/drill-lib.sh
 [[ "$ttl" =~ ^[1-9][0-9]*m$ ]] || { say "TTL is whole minutes, such as 4m (the exporter then writes toIntervalMinute)"; exit 2; }
 ttl_minutes=${ttl%m}
+new_ttl=${NEW_TTL:-2h}
+[[ "$new_ttl" =~ ^[1-9][0-9]*h$ ]] || { say "NEW_TTL is whole hours, such as 2h (the exporter then writes toIntervalHour)"; exit 2; }
 export COMPOSE_PROJECT_NAME=juice-retention
 
 require_free_ports "$(stack_ports)" juice-retention
@@ -113,11 +116,20 @@ check "the load's rows deleted by their TTL, with nothing forcing it (${left:-al
 old=$(past_ttl)
 check "no row of any source left past its TTL (the Collector's own metrics included: $old)" '[[ "$old" == 0 ]]'
 
+say "changing every TTL to $new_ttl in .env, on the same volume"
+sed -i "s/^JUICE_TRACES_TTL=.*/JUICE_TRACES_TTL=$new_ttl/; s/^JUICE_METRICS_TTL=.*/JUICE_METRICS_TTL=$new_ttl/; s/^JUICE_LOGS_TTL=.*/JUICE_LOGS_TTL=$new_ttl/" .env
+docker compose up -d --wait >> "$log" 2>&1 || { say "the stack didn't restart: see $log"; exit 1; }
+docker compose logs --no-color clickhouse-columns >> "$log" 2>&1
+ttls=$(ch "SELECT name, extract(engine_full, 'TTL (.*?) SETTINGS') FROM system.tables WHERE database = 'otel' AND name IN ($listed) ORDER BY name FORMAT TSV")
+say "TTLs: $(echo "$ttls" | tr '\t\n' '  ')"
+changed=$(echo "$ttls" | grep -c "toIntervalHour(${new_ttl%h})")
+check "a TTL changed in .env reached every existing table, the trace index included ($changed of 8 at $new_ttl)" '[[ "$changed" == 8 ]]'
+
 {
   echo "# Retention drill, $stamp UTC, ${to:0:7}"
   echo
   echo "TTL $ttl on every signal (JUICE_*_TTL in .env before the tables were created), merge_with_ttl_timeout 60 s on the scratch tables,"
-  echo "${minutes} min of 1× load; every row of it gone $gone_after s after the load ended."
+  echo "${minutes} min of 1× load; every row of it gone $gone_after s after the load ended. Then $new_ttl in .env on the same volume."
   echo
   echo "| When | Stage | Table | Rows of the load |"; echo "|---|---|---|--:|"
   awk -F'\t' '{ printf "| %s | %s | %s | %s |\n", $1, $2, $3, $4 }' "$out/rows.tsv"
