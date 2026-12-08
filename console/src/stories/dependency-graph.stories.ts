@@ -33,6 +33,8 @@ const meta: Meta<GraphStory> = {
   title: 'Observability/Dependency graph',
   component: GraphStory,
   parameters: { layout: 'fullscreen' },
+  // The toolbar's mode goes to ThemeService, as the Console's theme switch does.
+  render: (args, context) => ({ props: { ...args, mode: context.globals['mode'] } }),
   decorators: [story => ({ ...story(), styles: [':host { display: block; padding: 12px 20px; }'] })],
 };
 export default meta;
