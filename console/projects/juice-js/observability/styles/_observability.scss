@@ -30,7 +30,7 @@
   // Keyboard focus: a 2 px ring in the accent colour (5:1 on the surface in light, 8:1 in dark), 2 px off the control. The pages' own buttons, links,
   // selects and inputs only: the shell (toolbar, menu) is juice-layout's. Material draws its buttons and fields without an outline.
   // Every container of a page that holds buttons, links or selects outside a card: the summary and action rows, the filter rows, the waterfall's side panes and so on.
-  $_ring: '.jc-context, .jc-card, .jc-form, .jc-filter-form, .jc-table, .jc-more, .jc-load-error, .jc-topology, .jc-trace, .jc-tiles, .jc-health-strip, .jc-page-header, .jc-actions-row, .jc-summary, .jc-summary-actions, .jc-actions, .jc-filters, .jc-page-filter, .jc-envs, .jc-confirm, .jc-row, .jc-list-row, .jc-wrap, .jc-side, .jc-span-detail, .jc-legend, .jc-evidence, .jc-facts, .jc-module-slot, .jc-field-filters, .jc-waterfall';
+  $_ring: '.jc-context, .jc-ft, .jc-ft-chips, .jc-ft-more, .jc-card, .jc-form, .jc-filter-form, .jc-table, .jc-more, .jc-load-error, .jc-topology, .jc-trace, .jc-tiles, .jc-health-strip, .jc-page-header, .jc-actions-row, .jc-summary, .jc-summary-actions, .jc-actions, .jc-filters, .jc-page-filter, .jc-envs, .jc-confirm, .jc-row, .jc-list-row, .jc-wrap, .jc-side, .jc-span-detail, .jc-legend, .jc-evidence, .jc-facts, .jc-module-slot, .jc-field-filters, .jc-waterfall';
   :is(#{$_ring}) {
     // The juice controls draw their own focus ring; links, summaries and plain buttons get this one.
     :is(a, summary, [role='button'], button:not([juiceButton], [juiceIconButton])):focus-visible { outline: 2px solid var(--jc-accent); outline-offset: 2px; }
@@ -93,12 +93,25 @@
   .jc-chip > a { justify-content: center; min-width: 24px; }
   @media (max-width: 600px) {
     .jc-crumb, a.jc-chip, .jc-chip > a, a.jc-touch { min-height: 44px; }
-    .jc-chip > a { min-width: 44px; }
+    .jc-chip > a, .jc-ft-chips .jc-chip > button { min-width: 44px; min-height: 44px; }
   }
   .jc-actions .juice-button__label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .jc-filter-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
   .jc-filters { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
   .jc-chip { display: inline-flex; gap: 6px; align-items: center; border: 1px solid var(--jc-border); border-radius: var(--jc-radius-pill); padding: 2px 10px; font-size: var(--jc-font-md); color: var(--jc-text); }
+  // The filter toolbar: the search field widest, then the inline filters and More filters on one wrapping row; the active
+  // filters as chips under it. No box around it: the table below is the content.
+  .jc-ft { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px;
+    > juice-select { min-width: 9rem; max-width: 16rem; } }
+  .jc-ft-search { flex: 1 1 18rem; min-width: 0; display: flex; > * { flex: 1; } }
+  .jc-ft-count { color: var(--jc-muted); }
+  .jc-ft-more { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; margin-bottom: 8px;
+    juice-field { flex: 1 1 11rem; min-width: 0; max-width: 24rem; } juice-field:has([placeholder]) { flex-basis: 20rem; max-width: none; } }
+  .jc-ft-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 12px;
+    .jc-chip > button { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; min-height: 24px; margin: -2px -8px -2px 0;
+      border: 0; background: none; color: var(--jc-muted); font: inherit; cursor: pointer; border-radius: var(--jc-radius-pill);
+      &:hover { color: var(--jc-text); background: var(--jc-select); } } }
+  @media (width < 48em) { .jc-ft > juice-select { flex: 1 1 9rem; max-width: none; } }
   .jc-chip.jc-selected { background: var(--jc-select); border-color: var(--jc-accent); }
 
   .jc-badge { display: inline-block; padding: 1px 8px; border-radius: var(--jc-radius-pill); font-size: var(--jc-font-sm); font-weight: 500; white-space: nowrap; background: var(--jc-none-bg); color: var(--jc-none-fg, var(--jc-none)); }
