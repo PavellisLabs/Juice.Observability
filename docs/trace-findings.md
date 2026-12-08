@@ -32,8 +32,8 @@ type Evidence = { span: string } | { log: { timestamp: string; spanId: string | 
 **Usual times** come from the 24 hours before the trace:
 
 - The p50 per service and span name, in at most 5,000 traces with the same root service and name, needing at least 5 traces.
-- A client call may fall back to its p50 over all routes, labelled as such; other spans may not.
-- These baselines must be read within 1.5 s. Otherwise they're dropped, and a `telemetry` finding says so.
+- A client call may fall back to its p50 over all routes, labelled as such; other spans may not. That p50 is of the first 50,000 matching rows ClickHouse reads, not a random sample.
+- These baselines must be read within 1.5 s and only when a query slot is free. Otherwise they're dropped, and a `telemetry` finding says so; the request doesn't fail.
 
 | Kind | Severity | When |
 |---|---|---|
