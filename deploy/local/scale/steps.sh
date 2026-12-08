@@ -30,6 +30,7 @@ while [[ "${1:-}" == --* ]]; do
 done
 steps=("$@"); (( ${#steps[@]} )) || steps=(1 3 5 10 15 20 30 40)
 source scale/lib.sh
+preflight
 root=$(cd ../.. && { pwd -W 2>/dev/null || pwd; })
 stamp=$(date -u +%Y%m%dT%H%M)
 log="$root/build/scale/steps-$stamp.log"

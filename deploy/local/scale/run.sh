@@ -8,6 +8,7 @@
 set -uo pipefail
 cd "$(dirname "$0")/.."
 source scale/lib.sh
+preflight
 MULTIPLIER=${1:?multiplier}; SECONDS_RUN=${2:-1800}; WARMUP=${WARMUP:-180}
 # Component ceilings (docs/phase-11-plan.md R19), with CEILING set (scale/steps.sh and stack.sh pass it on):
 #   ingest   the ClickHouse-reading workers off (overlay), no query mix and no breach runs: the step is the load's multiplier

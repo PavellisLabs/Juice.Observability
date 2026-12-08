@@ -10,6 +10,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 source scale/lib.sh
+preflight
+config=${1:-../../build/scale/baselines-config}
+[[ -f $config/rules.json ]] || { echo "no $config/rules.json: node scale/config.mjs --baselines --out $config" >&2; exit 2; }
 days=${HISTORY_DAYS:-8}
 windows=$(( days * 288 ))
 # The copy runs longer than ch()'s 20 s.
@@ -43,7 +46,7 @@ echo "seeded $days days ($windows windows) in $(( SECONDS - started )) s: $copie
 # Then the 100 baseline rules, and the wait until each has learned its history (every cursor caught up, every rule with a learned day count of at
 # least 7). Their first pass backfills 14 days a rule (4,032 windows): start the stack with Baselines__WindowsPerPass=500000 (SCALE_OVERRIDE), or it
 # takes hours at 2,000 windows a pass. The steady pass samples one window a rule either way.
-node scale/seed-baselines.mjs "${1:-../../build/scale/baselines-config}"
+node scale/seed-baselines.mjs "$config"
 started=$SECONDS; deadline=$(( SECONDS + ${LEARN_TIMEOUT:-10800} ))
 learned() { pg "SELECT count(*) FILTER (WHERE c.sampled_to >= now() - interval '15 minutes' AND b.days >= 7) FROM rule_baseline_cursors c
                 LEFT JOIN (SELECT rule_id, max(learned_days) AS days FROM rule_baselines GROUP BY rule_id) b ON b.rule_id = c.rule_id"; }
