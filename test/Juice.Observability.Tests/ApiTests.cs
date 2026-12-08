@@ -49,6 +49,42 @@ namespace Juice.Observability.Tests
                 using var client = other.CreateClient();
                 Assert.Equal(HttpStatusCode.Unauthorized, (await Get(client, "/api/v1/tenants", token)).StatusCode);
             }
+
+            // Each refusal is a security event (ZT-1 G5): who is unknown, why is a fixed name, and nothing of the token is kept.
+            await using var db = database.Context();
+            var events = await db.AuditRecords.Where(a => a.Operation == "auth.authenticate").OrderBy(a => a.OccurredAt).ToListAsync(Ct);
+            Assert.Equal(["signature", "audience"], events.Select(a => a.Metadata["reason"]));
+            Assert.All(events, a =>
+            {
+                Assert.Equal(AuditOutcome.Denied, a.Outcome);
+                Assert.Equal("anonymous", a.Actor);
+                Assert.Equal("GET /api/v1/tenants", a.TargetId);
+                Assert.DoesNotContain(token[..20], JsonSerializer.Serialize(a));
+            });
+        }
+
+        [Fact]
+        public async Task Refusals_are_counted_by_kind_and_reason_Async()
+        {
+            LocalStack.RequireAvailable();
+            await using var database = await LocalStack.CreateDatabaseAsync();
+            await using var factory = new ApiFactory(database);
+            using var client = factory.CreateClient();
+            var counted = 0L;
+            using var listener = new System.Diagnostics.Metrics.MeterListener();
+            listener.InstrumentPublished = (instrument, l) =>
+            {
+                if (instrument.Meter.Name == WorkerPulse.MeterName && instrument.Name == "juice.security.refusals") l.EnableMeasurementEvents(instrument);
+            };
+            listener.SetMeasurementEventCallback<long>((_, value, tags, _) =>
+            {
+                var t = tags.ToArray();
+                if (t.Contains(new("kind", "auth.authorize")) && t.Contains(new("reason", "role"))) Interlocked.Add(ref counted, value);
+            });
+            listener.Start();
+
+            Assert.Equal(HttpStatusCode.Forbidden, (await Get(client, "/api/v1/tenants", await LocalStack.TokenAsync("nora"))).StatusCode);
+            Assert.True(Interlocked.Read(ref counted) >= 1);
         }
 
         [Fact]
@@ -62,6 +98,10 @@ namespace Juice.Observability.Tests
             using var response = await Get(client, "/api/v1/tenants", await LocalStack.TokenAsync("nora"));
             Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
             Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+
+            await using var db = database.Context();
+            var refused = await db.AuditRecords.SingleAsync(a => a.Operation == "auth.authorize", Ct);
+            Assert.Equal((AuditOutcome.Denied, "nora", "role"), (refused.Outcome, refused.Actor, refused.Metadata["reason"]));
         }
 
         [Fact]
@@ -93,6 +133,12 @@ namespace Juice.Observability.Tests
                 using var response = await Get(client, $"/api/v1/tenants/{tenantId}/resources", token);
                 Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
                 Assert.Equal("Tenant not authorized", (await ProblemAsync(response)).GetProperty("title").GetString());
+            }
+            await using (var db = database.Context())
+            {
+                // Two refusals within a minute from one caller: one record (the second is only counted).
+                var refused = await db.AuditRecords.SingleAsync(a => a.Operation == "auth.authorize", Ct);
+                Assert.Equal(("victor", "tenant", "GET /api/v1/tenants/{tenantId:guid}/resources"), (refused.Actor, refused.Metadata["reason"], refused.TargetId));
             }
         }
 

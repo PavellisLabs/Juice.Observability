@@ -4,6 +4,7 @@ using Juice.Observability.Data;
 using Juice.Observability.Discovery;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
 
@@ -145,6 +146,8 @@ namespace Juice.Observability.Api
                 services.AddSingleton<IHostedService>(sp => new MachineClaimsWarning(sp.GetRequiredService<ILogger<MachineClaimsWarning>>(), auth.DroppedMachineClaims));
             }
             var inbox = NotificationsInboxExtensions.IsEnabled(configuration);
+            services.TryAddSingleton(TimeProvider.System);
+            services.AddSingleton<SecurityEvents>();
             services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
                 .AddJwtBearer(options =>
                 {
@@ -162,6 +165,10 @@ namespace Juice.Observability.Api
                     {
                         OnMessageReceived = inbox ? NotificationsInboxExtensions.ReadHubToken : _ => Task.CompletedTask,
                         OnTokenValidated = context => { LowerCaseRoles(context.Principal, auth.EffectiveRoleClaim); return Task.CompletedTask; },
+                        // Refusals are security events (ZT-1 G5). A request with no token is not one: it is challenged, not refused.
+                        OnAuthenticationFailed = context => SecurityEvents.RecordAsync(context.HttpContext, SecurityEvents.Authenticate,
+                            SecurityEvents.Reason(context.Exception), "anonymous"),
+                        OnForbidden = context => SecurityEvents.RecordAsync(context.HttpContext, SecurityEvents.Authorize, "role", context.HttpContext.User.Actor()),
                     };
                 });
             services.AddAuthorizationBuilder()

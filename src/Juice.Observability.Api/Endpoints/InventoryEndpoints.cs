@@ -427,6 +427,7 @@ namespace Juice.Observability.Api.Endpoints
                 .SingleOrDefaultAsync(t => t.Id == tenantId && t.Key == claim && t.Status == TenantStatus.Active, http.RequestAborted);
             if (tenant is null)
             {
+                await SecurityEvents.RecordAsync(http, SecurityEvents.Authorize, "tenant", http.User.Actor());
                 return Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: "Tenant not authorized",
                     detail: "The caller is not authorized for this tenant.");
             }
