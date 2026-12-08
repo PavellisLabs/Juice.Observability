@@ -77,6 +77,18 @@ namespace Juice.Observability.Tests
         private static List<string> Items(Dictionary<string, object> node, params string[] path) => (List<string>)Child(node, path)["-"];
 
         [Fact]
+        public void Every_OTLP_HTTP_receiver_keeps_idle_connections_past_the_clients_60_s()
+        {
+            var receivers = Child(ParseYaml(File.ReadAllText(Path.Combine(Repo(), "deploy", "local", "collector", "config.yaml"))), "receivers");
+
+            var http = receivers.Values.Cast<Dictionary<string, object>>()
+                .Where(r => r.TryGetValue("protocols", out var p) && ((Dictionary<string, object>)p).ContainsKey("http"))
+                .Select(r => Child(r, "protocols", "http")).ToList();
+            Assert.Equal(3, http.Count);
+            Assert.All(http, h => Assert.Equal("120s", Child(h, "idle_timeout")["="]));
+        }
+
+        [Fact]
         public void Host_collector_config_parses()
         {
             var config = ParseYaml(File.ReadAllText(Path.Combine(Repo(), "deploy", "host-collector", "config.yaml")));

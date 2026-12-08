@@ -49,6 +49,9 @@ receivers:
           authenticator: bearertokenauth/otlp
       http:
         endpoint: 0.0.0.0:4318
+        # Above the 60 s that clients commonly keep an idle connection for (.NET's pool, the OTel SDK's export interval): at the
+        # Collector's default 60 s, a client could reuse a connection as it closed, and the export failed (#287).
+        idle_timeout: 120s
         tls: *tls
         auth:
           authenticator: bearertokenauth/otlp
@@ -59,6 +62,7 @@ receivers:
     protocols:
       http:
         endpoint: 0.0.0.0:4319
+        idle_timeout: 120s
         tls: *tls
         auth:
           authenticator: bearertokenauth/platform
@@ -79,6 +83,7 @@ receivers:
       http:
         endpoint: 0.0.0.0:4320
         include_metadata: true
+        idle_timeout: 120s
         tls: *tls
         auth:
           authenticator: bearertokenauth/integrations
