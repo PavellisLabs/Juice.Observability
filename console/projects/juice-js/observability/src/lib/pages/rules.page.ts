@@ -1,5 +1,5 @@
 import { LinkPipe } from '../core/options';
-import { JuiceBadge, JuiceButton, JuiceProgress, JuiceTable } from '@juice-js/ui';
+import { JuiceBadge, JuiceButton, JuiceTable } from '@juice-js/ui';
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { apiResource } from '../shared/resource';
@@ -14,7 +14,7 @@ import { MetricInfo, Rule } from '../core/models';
 import { SubjectPipe, TimeText, formatSpan, formatValue, templateLabel, templateUnit } from '../shared/format';
 import { ConsoleRoles, NeedsRole } from '../shared/roles';
 import { ContextBar } from '../shared/ui';
-import { loadErrorText, problemText } from '../shared/telemetry';
+import { loadErrorText, problemText, Loading } from '../shared/telemetry';
 import { RuleEditor, TEMPLATES } from './rule-editor';
 
 /** Templates no one makes in the editor: the rules file's, and the platform's own. */
@@ -32,7 +32,7 @@ const CONDITION_WORDS: Record<string, { threshold: string; recoveryThreshold: st
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [JuiceBadge, JuiceButton, JuiceTable, LinkPipe, RouterLink, JuiceProgress, ContextBar, TimeText, NeedsRole, RuleEditor, LoadError, SeverityBadge, InlineConfirm, SubjectPipe],
+  imports: [JuiceBadge, JuiceButton, JuiceTable, LinkPipe, RouterLink, ContextBar, TimeText, NeedsRole, RuleEditor, LoadError, SeverityBadge, InlineConfirm, SubjectPipe, Loading],
   template: `
     <jc-context-bar>
       <h1>Rules</h1>
@@ -41,7 +41,7 @@ const CONDITION_WORDS: Record<string, { threshold: string; recoveryThreshold: st
       <jc-needs-role role="admin" id="rule-new-needs" />
       <jc-needs-role role="operator" id="rule-silence-needs" />
     </jc-context-bar>
-    @if (data.isLoading()) { <juice-progress class="jc-loading-bar" label="Loading" /> }
+    @if (data.isLoading()) { <jc-loading [refresh]="data.hasValue()" /> }
     @if (data.error()) { <jc-load-error what="rules" [detail]="error()" (retry)="data.reload()" /> }
     @if (actionError()) { <p class="jc-error" role="alert" data-testid="rule-action-error">{{ actionError() }}</p> }
     @if (open(); as o) {

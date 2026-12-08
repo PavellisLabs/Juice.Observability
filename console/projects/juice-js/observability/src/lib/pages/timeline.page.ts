@@ -1,5 +1,5 @@
 import { LinkPipe } from '../core/options';
-import { JuiceProgress, JuiceTable } from '@juice-js/ui';
+import { JuiceTable } from '@juice-js/ui';
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { LoadError } from '../shared/load-error';
@@ -8,7 +8,7 @@ import { ApiService } from '../core/api.service';
 import { ContextService } from '../core/context.service';
 import { isIncidentEntry } from '../core/incident-assignment-api';
 import { apiResource } from '../shared/resource';
-import { ServiceStatsCharts, loadErrorText } from '../shared/telemetry';
+import { ServiceStatsCharts, loadErrorText, Loading } from '../shared/telemetry';
 import { ContextBar, markerGlyph } from '../shared/ui';
 
 /**
@@ -17,13 +17,13 @@ import { ContextBar, markerGlyph } from '../shared/ui';
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [JuiceTable, LinkPipe, RouterLink, TimeText, JuiceProgress, ContextBar, ServiceStatsCharts, LoadError],
+  imports: [JuiceTable, LinkPipe, RouterLink, TimeText, ContextBar, ServiceStatsCharts, LoadError, Loading],
   template: `
     <jc-context-bar>
       @if (service()) { <a [routerLink]="['services', service()] | jcLink" [queryParams]="ctx.keep()" class="jc-crumb">Service</a><span class="jc-crumb-sep">›</span> }
       <h1>Timeline</h1>
     </jc-context-bar>
-    @if (timeline.isLoading()) { <juice-progress class="jc-loading-bar" label="Loading" /> }
+    @if (timeline.isLoading()) { <jc-loading [refresh]="timeline.hasValue()" /> }
     @if (timeline.error()) { <jc-load-error what="the timeline" [detail]="error()" (retry)="timeline.reload()" /> }
     @if (service(); as id) { <jc-service-stats [query]="{ serviceId: id }" /> }
     @if (timeline.value(); as t) {

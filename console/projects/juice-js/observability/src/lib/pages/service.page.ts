@@ -1,7 +1,7 @@
 import { LinkPipe, ObservabilityLinks } from '../core/options';
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { apiResource } from '../shared/resource';
-import { JuiceButton, JuiceProgress, JuiceTable, JuiceCard, JuiceTab, JuiceTabs } from '@juice-js/ui';
+import { JuiceButton, JuiceTable, JuiceCard, JuiceTab, JuiceTabs } from '@juice-js/ui';
 import { Router, RouterLink } from '@angular/router';
 import { ApiService } from '../core/api.service';
 import { ContextService } from '../core/context.service';
@@ -10,7 +10,7 @@ import { catchError, map, of } from 'rxjs';
 import { DurationPipe, PercentPipe, ReasonPipe, TimeText } from '../shared/format';
 import { LoadError } from '../shared/load-error';
 import { ConfidenceBadge, ContextBar, HealthBadge } from '../shared/ui';
-import { LogTable, MetricExplorer, ServiceStatsCharts, TraceTable, loadErrorText, problemText } from '../shared/telemetry';
+import { LogTable, MetricExplorer, ServiceStatsCharts, TraceTable, loadErrorText, problemText, Loading } from '../shared/telemetry';
 import { ReleaseList } from '../shared/releases';
 import { ModuleSlots } from '../modules/module-slots';
 import { EvidenceSections } from '../shared/evidence-sections';
@@ -26,7 +26,7 @@ const TABS = ['overview', 'operations', 'dependencies', 'traces', 'logs', 'metri
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [JuiceButton, JuiceTable, JuiceCard, LinkPipe, RouterLink, JuiceTabs, JuiceTab, JuiceProgress, ContextBar, ReleaseList, HealthBadge, ConfidenceBadge, TraceTable, LogTable, MetricExplorer, ServiceStatsCharts, TimeText, DurationPipe, PercentPipe, ReasonPipe, ModuleSlots, EvidenceSections, LoadError, SeverityBadge],
+  imports: [JuiceButton, JuiceTable, JuiceCard, LinkPipe, RouterLink, JuiceTabs, JuiceTab, ContextBar, ReleaseList, HealthBadge, ConfidenceBadge, TraceTable, LogTable, MetricExplorer, ServiceStatsCharts, TimeText, DurationPipe, PercentPipe, ReasonPipe, ModuleSlots, EvidenceSections, LoadError, SeverityBadge, Loading],
   template: `
     <jc-context-bar>
       <a [routerLink]="['services'] | jcLink" [queryParams]="ctx.keep()" class="jc-crumb">Services</a>
@@ -35,7 +35,7 @@ const TABS = ['overview', 'operations', 'dependencies', 'traces', 'logs', 'metri
       @if (service.value()?.signalPacks?.includes('juice')) { <span class="jc-badge jc-health-none" data-testid="service-juice" title="Sends Juice signals: the Juice rule templates and outbox figures apply">Juice</span> }
       @for (l of service.value()?.links ?? []; track l.url) { <a juiceButton variant="ghost" [href]="l.url" target="_blank" rel="noopener">{{ l.title }} ↗</a> }
     </jc-context-bar>
-    @if (service.isLoading()) { <juice-progress class="jc-loading-bar" label="Loading" /> }
+    @if (service.isLoading()) { <jc-loading [refresh]="service.hasValue()" /> }
     @if (service.error()) { <jc-load-error what="the service" [detail]="error()" (retry)="service.reload()" /> }
 
     @if (service.value(); as s) {
@@ -123,7 +123,7 @@ const TABS = ['overview', 'operations', 'dependencies', 'traces', 'logs', 'metri
 
         <juice-tab value="operations" label="Operations">
           @if (current() === 'operations') {
-            @if (operations.isLoading()) { <juice-progress class="jc-loading-bar" label="Loading" /> }
+            @if (operations.isLoading()) { <jc-loading [refresh]="operations.hasValue()" /> }
             <table juiceTable class="jc-table">
               <thead><tr><th>Operation</th><th>Kind</th><th juiceNum>Requests</th><th juiceNum title="Average over the selected time range. The chart shows each moment, so a burst reads higher there.">Avg/s</th><th juiceNum>Errors</th><th juiceNum>p50</th><th juiceNum>p95</th><th juiceNum>p99</th><th>Last seen</th><th><span class="jc-sr-only">Links</span></th></tr></thead>
               <tbody>

@@ -1,5 +1,5 @@
 import { LinkPipe } from '../core/options';
-import { JuiceCheckbox, JuiceInput, JuicePaginator, JuiceProgress, JuiceTable } from '@juice-js/ui';
+import { JuiceCheckbox, JuiceInput, JuicePaginator, JuiceTable } from '@juice-js/ui';
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { apiResource } from '../shared/resource';
 import { Router, RouterLink } from '@angular/router';
@@ -10,7 +10,7 @@ import { ContextService } from '../core/context.service';
 import { Health, HealthState } from '../core/models';
 import { ReasonPipe, TimePipe, TimeText } from '../shared/format';
 import { ContextBar, HealthBadge } from '../shared/ui';
-import { loadErrorText } from '../shared/telemetry';
+import { loadErrorText, Loading } from '../shared/telemetry';
 import { screenPages } from '../shared/paging';
 import { FilterChip, FilterToolbar } from '../shared/filter-toolbar';
 
@@ -22,7 +22,7 @@ const SEVERITY: HealthState[] = ['Critical', 'Unhealthy', 'Degraded', 'Offline',
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [JuiceCheckbox, FilterToolbar, JuiceInput, JuiceTable, LinkPipe, RouterLink, JuicePaginator, JuiceProgress, ContextBar, HealthBadge, TimePipe, TimeText, LoadError],
+  imports: [JuiceCheckbox, FilterToolbar, JuiceInput, JuiceTable, LinkPipe, RouterLink, JuicePaginator, ContextBar, HealthBadge, TimePipe, TimeText, LoadError, Loading],
   template: `
     <jc-context-bar><h1>Services</h1></jc-context-bar>
     <jc-filter-toolbar label="Filter services" [chips]="chips()" (remove)="go($event.key === 'state' ? { state: null } : { retired: null })" (clear)="clearAll()">
@@ -31,7 +31,7 @@ const SEVERITY: HealthState[] = ['Critical', 'Unhealthy', 'Degraded', 'Offline',
         title="Discovery retires a service after Discovery:ServiceRetireAfter without telemetry (14 days by default)">
         <input type="checkbox" juiceCheckbox [checked]="showRetired()" (change)="go({ retired: showRetired() ? null : 'true' })"> Show retired</label>
     </jc-filter-toolbar>
-    @if (data.isLoading()) { <juice-progress class="jc-loading-bar" label="Loading" /> }
+    @if (data.isLoading()) { <jc-loading [refresh]="data.hasValue()" /> }
     @if (data.error()) { <jc-load-error what="services" [detail]="error()" (retry)="data.reload()" /> }
     @if (capped()) { <p class="jc-notice">Showing the first 5,000 only. Narrow the list with the filter field or a state.</p> }
     <table juiceTable class="jc-table">

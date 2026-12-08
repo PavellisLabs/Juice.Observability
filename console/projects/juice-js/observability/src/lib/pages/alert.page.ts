@@ -1,6 +1,6 @@
 import { LinkPipe, ObservabilityLinks } from '../core/options';
 import { JuiceGrid } from '@juice-js/layout';
-import { JuiceInput, JuiceField, JuiceButton, JuiceProgress, JuiceTable, JuiceCard } from '@juice-js/ui';
+import { JuiceInput, JuiceField, JuiceButton, JuiceTable, JuiceCard } from '@juice-js/ui';
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { apiResource } from '../shared/resource';
 import { FormsModule } from '@angular/forms';
@@ -13,7 +13,7 @@ import { SeverityBadge } from '../shared/severity';
 import { ConsoleRoles, NeedsRole } from '../shared/roles';
 import { LoadError } from '../shared/load-error';
 import { ContextBar, HealthBadge } from '../shared/ui';
-import { loadErrorText, problemText } from '../shared/telemetry';
+import { loadErrorText, problemText, Loading } from '../shared/telemetry';
 import { ModuleSlots } from '../modules/module-slots';
 import { AlertBaseline } from '../shared/alert-baseline';
 import { EvidenceSections } from '../shared/evidence-sections';
@@ -24,13 +24,13 @@ import { EvidenceSections } from '../shared/evidence-sections';
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [AlertBaseline, JuiceInput, JuiceField, JuiceButton, JuiceTable, JuiceGrid, JuiceCard, LinkPipe, RouterLink, SubjectPipe, PlainTextPipe, ReasonTextPipe, FormsModule, JuiceProgress, ContextBar, HealthBadge, SeverityBadge, TimePipe, TimeText, ReasonPipe, ModuleSlots, EvidenceSections, LoadError, NeedsRole],
+  imports: [AlertBaseline, JuiceInput, JuiceField, JuiceButton, JuiceTable, JuiceGrid, JuiceCard, LinkPipe, RouterLink, SubjectPipe, PlainTextPipe, ReasonTextPipe, FormsModule, ContextBar, HealthBadge, SeverityBadge, TimePipe, TimeText, ReasonPipe, ModuleSlots, EvidenceSections, LoadError, NeedsRole, Loading],
   template: `
     <jc-context-bar>
       <a [routerLink]="['alerts'] | jcLink" [queryParams]="ctx.keep()" class="jc-crumb">Alerts</a><span class="jc-crumb-sep">›</span>
       <h1 data-testid="alert-title">{{ rule()?.name ?? detail.value()?.alert?.rule ?? '…' }}</h1>
     </jc-context-bar>
-    @if (detail.isLoading()) { <juice-progress class="jc-loading-bar" label="Loading" /> }
+    @if (detail.isLoading()) { <jc-loading [refresh]="detail.hasValue()" /> }
     @if (detail.error()) { <jc-load-error what="the alert" [detail]="error()" (retry)="detail.reload()" /> }
     @if (detail.value(); as d) {
       <div class="jc-summary">

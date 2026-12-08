@@ -252,13 +252,14 @@ describe('ux-audit-b: stale health on the Overview cards', () => {
 // ---------------------------------------------------------------- layout shift
 
 describe('layout-shift: room is kept for what is still loading', () => {
-  it('the page-level loading bar carries the class the overlap rule is scoped to (no other progress bar is touched)', async () => {
+  it('a first load is one spinner in the zero-height loading area the overlap rule is scoped to, and no bar', async () => {
     setup({ health: () => new Subject(), allAlerts: () => new Subject() });
     const f = TestBed.createComponent(OverviewPage);
     await tick(f);
-    const bars = all(f, '[role="progressbar"]');
-    expect(bars.length).toBe(1);
-    expect(bars[0].classList.contains('jc-loading-bar')).toBe(true);
+    expect(all(f, '[role="progressbar"]').length).toBe(0);
+    const spinners = all(f, 'juice-spinner');
+    expect(spinners.length).toBe(1);
+    expect(spinners[0].parentElement!.classList.contains('jc-loading-area')).toBe(true);
   });
 
   it('Overview: the four health tiles, the alerts rows and the attention card have their room before the data arrives', async () => {

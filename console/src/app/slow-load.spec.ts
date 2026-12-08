@@ -1,15 +1,29 @@
 import { TestBed } from '@angular/core/testing';
 import { Loading } from '../../projects/juice-js/observability/src/lib/shared/telemetry';
 
-// #211: a telemetry read in flight is a bar, and after 5 s also a status line, not a silent bar for the whole time limit.
+// #211: a telemetry read in flight says after 5 s that the store is slow, not silent for the whole time limit.
+// Loaders: a first load (nothing on screen) is the spinner; a refresh above shown data keeps the thin bar.
 describe('#211: jc-loading', () => {
   afterEach(() => vi.useRealTimers());
-  it('says nothing for 5 s, then "Still working" in a status line; the bar is there throughout', () => {
-    vi.useFakeTimers();
+  it('a first load is the centred spinner and a refresh the bar; only a telemetry read (given its request) has the status line', () => {
     const f = TestBed.createComponent(Loading);
     f.detectChanges();
-    const status = () => (f.nativeElement as HTMLElement).querySelector('[role="status"]')!.textContent!.trim();
-    expect(f.nativeElement.querySelector('.jc-loading-bar')).not.toBeNull();
+    const el = f.nativeElement as HTMLElement;
+    expect(el.querySelector('.jc-loading-area juice-spinner')!.getAttribute('data-size')).toBe('lg');
+    expect(el.querySelector('juice-progress')).toBeNull();
+    expect(el.querySelector('[data-testid="loading-status"]')).toBeNull();
+    f.componentRef.setInput('refresh', true);
+    f.detectChanges();
+    expect(el.querySelector('.jc-loading-bar')).not.toBeNull();
+    expect(el.querySelector('juice-spinner')).toBeNull();
+  });
+  it('says nothing for 5 s, then "Still working" in a status line, whichever loader shows', () => {
+    vi.useFakeTimers();
+    const f = TestBed.createComponent(Loading);
+    f.componentRef.setInput('request', { q: 1 });
+    f.detectChanges();
+    const status = () => (f.nativeElement as HTMLElement).querySelector('[data-testid="loading-status"]')!.textContent!.trim();
+    expect(f.nativeElement.querySelector('juice-spinner')).not.toBeNull();
     vi.advanceTimersByTime(4999);
     f.detectChanges();
     expect(status()).toBe('');
@@ -17,12 +31,12 @@ describe('#211: jc-loading', () => {
     f.detectChanges();
     expect(status()).toContain('Still working');
   });
-  it('a new request while the bar is up starts the 5 s again', () => {
+  it('a new request while still loading starts the 5 s again', () => {
     vi.useFakeTimers();
     const f = TestBed.createComponent(Loading);
     f.componentRef.setInput('request', { q: 1 });
     f.detectChanges();
-    const status = () => (f.nativeElement as HTMLElement).querySelector('[role="status"]')!.textContent!.trim();
+    const status = () => (f.nativeElement as HTMLElement).querySelector('[data-testid="loading-status"]')!.textContent!.trim();
     vi.advanceTimersByTime(4000);
     f.componentRef.setInput('request', { q: 2 });
     f.detectChanges();

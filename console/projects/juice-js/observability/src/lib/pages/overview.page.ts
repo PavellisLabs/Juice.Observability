@@ -1,6 +1,6 @@
 import { LinkPipe } from '../core/options';
 import { JuiceGrid } from '@juice-js/layout';
-import { JuiceProgress, JuiceCard } from '@juice-js/ui';
+import { JuiceCard } from '@juice-js/ui';
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { apiResource } from '../shared/resource';
 import { RouterLink } from '@angular/router';
@@ -11,7 +11,7 @@ import { HealthState } from '../core/models';
 import { ReasonPipe, SubjectPipe, TimeText, PluralPipe } from '../shared/format';
 import { ContextBar, HealthBadge } from '../shared/ui';
 import { SeverityBadge } from '../shared/severity';
-import { loadErrorText } from '../shared/telemetry';
+import { loadErrorText, Loading } from '../shared/telemetry';
 import { PlatformPanel } from '../shared/platform-panel';
 import { LoadError } from '../shared/load-error';
 import { ModuleSlots } from '../modules/module-slots';
@@ -27,10 +27,10 @@ const SHOWN = 10;
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PluralPipe, JuiceGrid, JuiceCard, LinkPipe, RouterLink, JuiceProgress, ContextBar, HealthBadge, SeverityBadge, TimeText, PlatformPanel, ModuleSlots, LoadError, SubjectPipe],
+  imports: [PluralPipe, JuiceGrid, JuiceCard, LinkPipe, RouterLink, ContextBar, HealthBadge, SeverityBadge, TimeText, PlatformPanel, ModuleSlots, LoadError, SubjectPipe, Loading],
   template: `
     <jc-context-bar><h1>Overview</h1></jc-context-bar>
-    @if (health.isLoading() || alerts.isLoading()) { <juice-progress class="jc-loading-bar" label="Loading" /> }
+    @if (health.isLoading() || alerts.isLoading()) { <jc-loading [refresh]="health.hasValue()" /> }
 
     @if (health.error()) {
       <section juiceCard class="jc-card"><jc-load-error what="service health" [detail]="error()" (retry)="health.reload()" /></section>

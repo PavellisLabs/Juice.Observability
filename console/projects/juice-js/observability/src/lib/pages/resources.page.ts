@@ -1,5 +1,5 @@
 import { LinkPipe } from '../core/options';
-import { JuiceInput, JuicePaginator, JuiceProgress, JuiceTable } from '@juice-js/ui';
+import { JuiceInput, JuicePaginator, JuiceTable } from '@juice-js/ui';
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { apiResource } from '../shared/resource';
 import { RouterLink } from '@angular/router';
@@ -9,7 +9,7 @@ import { ContextService } from '../core/context.service';
 import { TimeText } from '../shared/format';
 import { ContextBar } from '../shared/ui';
 import { FilterToolbar } from '../shared/filter-toolbar';
-import { loadErrorText } from '../shared/telemetry';
+import { loadErrorText, Loading } from '../shared/telemetry';
 import { screenPages } from '../shared/paging';
 
 const TYPES = ['host', 'container', 'k8s-pod', 'database', 'messaging-destination'];
@@ -20,7 +20,7 @@ const TYPES = ['host', 'container', 'k8s-pod', 'database', 'messaging-destinatio
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FilterToolbar, JuiceInput, JuiceTable, LinkPipe, RouterLink, JuicePaginator, JuiceProgress, ContextBar, TimeText, LoadError],
+  imports: [FilterToolbar, JuiceInput, JuiceTable, LinkPipe, RouterLink, JuicePaginator, ContextBar, TimeText, LoadError, Loading],
   template: `
     <jc-context-bar><h1>Resources</h1></jc-context-bar>
     <jc-filter-toolbar label="Filter resources">
@@ -32,7 +32,7 @@ const TYPES = ['host', 'container', 'k8s-pod', 'database', 'messaging-destinatio
         }
       </nav>
     </jc-filter-toolbar>
-    @if (resources.isLoading()) { <juice-progress class="jc-loading-bar" label="Loading" /> }
+    @if (resources.isLoading()) { <jc-loading [refresh]="resources.hasValue()" /> }
     @if (resources.error()) { <jc-load-error what="resources" [detail]="error()" (retry)="resources.reload()" /> }
     @if (capped()) { <p class="jc-notice">Showing the first 5,000 only. Narrow the list with the filter field or a type.</p> }
     <table juiceTable class="jc-table">

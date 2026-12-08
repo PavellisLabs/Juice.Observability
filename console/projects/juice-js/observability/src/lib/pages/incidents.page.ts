@@ -1,5 +1,5 @@
 import { LinkPipe } from '../core/options';
-import { JuiceCheckbox, JuiceOption, JuiceSelect, JuiceInput, JuiceField, JuiceButton, JuiceProgress, JuiceTable, JuiceCard } from '@juice-js/ui';
+import { JuiceCheckbox, JuiceOption, JuiceSelect, JuiceInput, JuiceField, JuiceButton, JuiceTable, JuiceCard } from '@juice-js/ui';
 import { ChangeDetectionStrategy, Component, ElementRef, OnInit, computed, inject, input, linkedSignal, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
@@ -14,14 +14,14 @@ import { PlainTextPipe, TimePipe } from '../shared/format';
 import { apiResource } from '../shared/resource';
 import { ConsoleRoles, NeedsRole } from '../shared/roles';
 import { SeverityBadge } from '../shared/severity';
-import { loadErrorText, problemText } from '../shared/telemetry';
+import { loadErrorText, problemText, Loading } from '../shared/telemetry';
 import { ContextBar } from '../shared/ui';
 import { FilterToolbar } from '../shared/filter-toolbar';
 
 /** Operational work grouped across alerts: what's being handled, by state, and starting a new one, usually from an alert. */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FilterToolbar, JuiceCheckbox, JuiceOption, JuiceSelect, JuiceInput, JuiceField, JuiceButton, JuiceTable, JuiceCard, LinkPipe, RouterLink, TimePipe, PlainTextPipe, FormsModule, JuiceProgress, ContextBar, FieldError, LoadError, NeedsRole, SeverityBadge],
+  imports: [FilterToolbar, JuiceCheckbox, JuiceOption, JuiceSelect, JuiceInput, JuiceField, JuiceButton, JuiceTable, JuiceCard, LinkPipe, RouterLink, TimePipe, PlainTextPipe, FormsModule, ContextBar, FieldError, LoadError, NeedsRole, SeverityBadge, Loading],
   template: `
     <jc-context-bar><h1>Incidents</h1><span class="jc-spacer"></span>
       <button juiceButton variant="primary" type="button" data-testid="incident-new" aria-controls="incident-new-form" [attr.aria-expanded]="creating()"
@@ -33,7 +33,7 @@ import { FilterToolbar } from '../shared/filter-toolbar';
         </juice-select>
       <label class="jc-check" data-testid="incidents-mine"><input type="checkbox" juiceCheckbox [ngModel]="mine()" (ngModelChange)="mine.set($event)" name="mine"> Assigned to me</label>
     </jc-filter-toolbar>
-    @if (incidents.isLoading()) { <juice-progress class="jc-loading-bar" label="Loading" /> }
+    @if (incidents.isLoading()) { <jc-loading [refresh]="incidents.hasValue()" /> }
     @if (incidents.error()) { <jc-load-error what="incidents" [detail]="error()" (retry)="incidents.reload()" /> }
     @if (creating()) {
     <section juiceCard class="jc-card" id="incident-new-form">

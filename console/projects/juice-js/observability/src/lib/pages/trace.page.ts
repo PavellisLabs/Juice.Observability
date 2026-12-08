@@ -1,7 +1,7 @@
 import { LinkPipe, ObservabilityLinks } from '../core/options';
 import { OBSERVABILITY_ICON_PROVIDERS } from '../shared/icons';
 import { JuiceIcon } from '@juice-js/icons';
-import { JuiceIconButton, JuiceButton, JuiceProgress, JuiceTable, JuiceCard } from '@juice-js/ui';
+import { JuiceIconButton, JuiceButton, JuiceTable, JuiceCard } from '@juice-js/ui';
 import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, effect, inject, input, signal } from '@angular/core';
 import { apiResource } from '../shared/resource';
 import { Router, RouterLink } from '@angular/router';
@@ -11,7 +11,7 @@ import { Span } from '../core/models';
 import { DurationPipe, TimeText, formatDuration, plainTraceId, preciseTime, PluralPipe } from '../shared/format';
 import { LoadError } from '../shared/load-error';
 import { ContextBar, KeyValueTable } from '../shared/ui';
-import { InstanceMetric, LogTable, TargetMax, loadErrorText, logSeverityClass, logSeverityName, readableName, redirectTarget, requestPath, spanStatusCode } from '../shared/telemetry';
+import { InstanceMetric, LogTable, TargetMax, loadErrorText, logSeverityClass, logSeverityName, readableName, redirectTarget, requestPath, spanStatusCode, Loading } from '../shared/telemetry';
 import { LogBody } from '../shared/log-body';
 import { TraceFindingsPanel } from '../shared/trace-findings';
 
@@ -80,7 +80,7 @@ export function deepestFailed(spans: Span[]): Span | null {
   // Fills the window; the waterfall and the span scroll on their own (styles.scss).
   host: { class: 'jc-fill-page' },
   providers: OBSERVABILITY_ICON_PROVIDERS,
-  imports: [PluralPipe, JuiceIcon, JuiceIconButton, JuiceButton, JuiceTable, JuiceCard, LinkPipe, RouterLink, TimeText, JuiceProgress, ContextBar, KeyValueTable, LogTable, LogBody, DurationPipe, InstanceMetric, LoadError, TraceFindingsPanel],
+  imports: [PluralPipe, JuiceIcon, JuiceIconButton, JuiceButton, JuiceTable, JuiceCard, LinkPipe, RouterLink, TimeText, ContextBar, KeyValueTable, LogTable, LogBody, DurationPipe, InstanceMetric, LoadError, TraceFindingsPanel, Loading],
   template: `
     <jc-context-bar>
       <a [routerLink]="['traces'] | jcLink" [queryParams]="ctx.keep()" class="jc-crumb">Traces</a>
@@ -88,7 +88,7 @@ export function deepestFailed(spans: Span[]): Span | null {
       <h1 data-testid="trace-title">{{ title() }}</h1>
       <span class="jc-mono jc-muted" data-testid="trace-id">{{ id() }}</span>
     </jc-context-bar>
-    @if (trace.isLoading()) { <juice-progress class="jc-loading-bar" label="Loading" /> }
+    @if (trace.isLoading()) { <jc-loading [refresh]="trace.hasValue()" /> }
     @if (noSpans(); as f) {
       <!-- No span has this id, but logs carry it: the findings say why (not sampled, or spans missing), and the logs are what there is. -->
       <jc-trace-findings [findings]="f" (log)="showLog($event)" />
@@ -120,7 +120,7 @@ export function deepestFailed(spans: Span[]): Span | null {
 
       @if (showLogs()) {
         <section id="jc-trace-logs" juiceCard class="jc-card jc-trace-logs" aria-label="Logs of this trace" data-testid="trace-logs">
-          @if (logs.isLoading()) { <juice-progress class="jc-loading-bar" label="Loading" /> }
+          @if (logs.isLoading()) { <jc-loading [refresh]="logs.hasValue()" /> }
           @if (logs.error()) { <jc-load-error what="the logs of this trace" [detail]="logsError()" (retry)="logs.reload()" /> }
           @else if (logs.hasValue()) {
             @if (logRows().length === 0) {

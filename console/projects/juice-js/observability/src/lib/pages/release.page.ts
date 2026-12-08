@@ -10,7 +10,7 @@ import { ComparisonWindow } from '../core/models';
 import { COMPARISON_WINDOWS, ReleaseComparisonSection, stalledOut } from '../shared/release-comparison';
 import { ReleaseState, rolloutText } from '../shared/releases';
 import { apiResource } from '../shared/resource';
-import { loadErrorText } from '../shared/telemetry';
+import { loadErrorText, Loading } from '../shared/telemetry';
 import { ContextBar } from '../shared/ui';
 
 /**
@@ -20,12 +20,12 @@ import { ContextBar } from '../shared/ui';
 @Component({
   selector: 'jc-release-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [JuiceCard, JuiceProgress, RouterLink, LinkPipe, TimeText, LoadError, ReleaseState, ContextBar, ReleaseComparisonSection],
+  imports: [JuiceCard, JuiceProgress, RouterLink, LinkPipe, TimeText, LoadError, ReleaseState, ContextBar, ReleaseComparisonSection, Loading],
   template: `
     <jc-context-bar>
       <a [routerLink]="['services'] | jcLink" [queryParams]="ctx.keep()" class="jc-crumb">Services</a><span class="jc-crumb-sep">›</span>
     </jc-context-bar>
-    @if (release.isLoading()) { <juice-progress class="jc-loading-bar" label="Loading" /> }
+    @if (release.isLoading()) { <jc-loading [refresh]="release.hasValue()" /> }
     @if (release.error()) { <jc-load-error what="the release" [detail]="error()" (retry)="release.reload()" /> }
     @if (release.value(); as r) {
       <h1 data-testid="release-title">@if (r.fromVersion) { {{ r.fromVersion }} → }{{ r.toVersion }} <jc-release-state [release]="r" /></h1>

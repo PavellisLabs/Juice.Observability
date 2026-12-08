@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
-import { JuiceButton, JuiceProgress, JuiceTable, JuiceCard } from '@juice-js/ui';
+import { JuiceButton, JuiceTable, JuiceCard } from '@juice-js/ui';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Observable, distinctUntilChanged, forkJoin, map, skip } from 'rxjs';
 import { Router, RouterLink } from '@angular/router';
@@ -12,7 +12,7 @@ import { TimeText } from '../shared/format';
 import { IntegrationForm } from '../shared/integration-form';
 import { LoadError } from '../shared/load-error';
 import { apiResource } from '../shared/resource';
-import { loadErrorText, problemText } from '../shared/telemetry';
+import { loadErrorText, problemText, Loading } from '../shared/telemetry';
 import { ContextBar } from '../shared/ui';
 import { InstanceReferences } from './external-ref.page';
 import { integrationHealthText, integrationStateClass } from './integrations.page';
@@ -46,7 +46,7 @@ export function destinationErrors(error: unknown): string[] {
 @Component({
   selector: 'jc-instance-destinations',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [JuiceButton, JuiceTable, JuiceCard, LoadError],
+  imports: [JuiceButton, JuiceTable, JuiceCard, LoadError, Loading],
   template: `
     <section juiceCard class="jc-card" data-testid="destinations">
       <h2>Destinations</h2>
@@ -175,7 +175,7 @@ export class InstanceDestinations {
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [JuiceButton, JuiceTable, JuiceCard, LinkPipe, RouterLink, JuiceProgress, ContextBar, TimeText, IntegrationForm, InstanceReferences, InstanceDestinations, InlineConfirm, LoadError],
+  imports: [JuiceButton, JuiceTable, JuiceCard, LinkPipe, RouterLink, ContextBar, TimeText, IntegrationForm, InstanceReferences, InstanceDestinations, InlineConfirm, LoadError, Loading],
   template: `
     <jc-context-bar>
       <h1>{{ item()?.name ?? 'Integration' }}</h1>
@@ -185,7 +185,7 @@ export class InstanceDestinations {
       }
       <a juiceButton variant="ghost" [routerLink]="['integrations'] | jcLink">All integrations</a>
     </jc-context-bar>
-    @if (data.isLoading()) { <juice-progress class="jc-loading-bar" label="Loading" /> }
+    @if (data.isLoading()) { <jc-loading [refresh]="data.hasValue()" /> }
     @if (data.error()) { <jc-load-error what="the integration" [detail]="error()" (retry)="data.reload()" /> }
 
     @if (item(); as i) {

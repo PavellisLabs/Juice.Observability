@@ -1,5 +1,5 @@
 import { LinkPipe } from '../core/options';
-import { JuiceOption, JuiceSelect, JuiceField, JuiceButton, JuiceProgress, JuiceTable } from '@juice-js/ui';
+import { JuiceOption, JuiceSelect, JuiceField, JuiceButton, JuiceProgress, JuiceSpinner, JuiceTable } from '@juice-js/ui';
 import { JuiceGrid } from '@juice-js/layout';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, linkedSignal, signal } from '@angular/core';
 import { apiResource } from './resource';
@@ -84,19 +84,25 @@ function bareStatusText(status: number | undefined): string {
 }
 
 /**
- * A telemetry read in flight: the bar, and after 5 s a status line, so a slow or unreachable store isn't a silent bar for the
- * query's whole time limit (#211). Nothing is said before then, so a quick read doesn't flash text.
+ * A read in flight. With nothing on screen yet it is the spinner, centred over the area without taking room; a refresh above
+ * what is already shown keeps the thin bar. A telemetry read (one given its request) also says, after 5 s, that the store is slow,
+ * so a slow or unreachable store isn't silent for the query's whole time limit (#211); nothing is said before then.
  */
 @Component({
   selector: 'jc-loading',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [JuiceProgress],
-  template: `<juice-progress class="jc-loading-bar" label="Loading" />
-    <p class="jc-muted jc-small jc-loading-status" role="status" data-testid="loading-status">@if (slow()) { Still working: the telemetry store is slow to answer. }</p>`,
+  imports: [JuiceProgress, JuiceSpinner],
+  template: `@if (refresh()) { <juice-progress class="jc-loading-bar" label="Loading" /> }
+    @else { <div class="jc-loading-area"><juice-spinner size="lg" label="Loading" /></div> }
+    @if (request() !== undefined) {
+      <p class="jc-muted jc-small jc-loading-status" role="status" data-testid="loading-status">@if (slow()) { Still working: the telemetry store is slow to answer. }</p>
+    }`,
 })
 export class Loading {
-  /** The request in flight: a new one, while the bar is still up, starts the 5 s again. */
+  /** The telemetry request in flight: a new one, while still loading, starts the 5 s again. */
   readonly request = input<unknown>();
+  /** Something is already on screen, so this is a refresh: the bar, not the spinner. */
+  readonly refresh = input(false);
   protected readonly slow = signal(false);
   constructor() {
     effect(onCleanup => {
@@ -117,7 +123,7 @@ export class Loading {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [PluralPipe, JuiceButton, JuiceTable, LinkPipe, RouterLink, TimeText, DurationPipe, LoadError, Loading],
   template: `
-    @if (traces.first.isLoading()) { <jc-loading [request]="request()" /> }
+    @if (traces.first.isLoading()) { <jc-loading [request]="request()" [refresh]="traces.first.hasValue()" /> }
     @if (traces.first.error()) { <jc-load-error what="traces" [detail]="error()" (retry)="traces.first.reload()" /> }
     @if (traces.first.hasValue()) {
       @if (rows().length === 0) { <p class="jc-muted">No traces match in this window.</p> }
@@ -183,7 +189,7 @@ export class TraceTable {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [PluralPipe, JuiceButton, JuiceTable, LinkPipe, RouterLink, TimeText, LoadError, LogBody, Loading],
   template: `
-    @if (logs.first.isLoading()) { <jc-loading [request]="request()" /> }
+    @if (logs.first.isLoading()) { <jc-loading [request]="request()" [refresh]="logs.first.hasValue()" /> }
     @if (logs.first.error()) { <jc-load-error what="logs" [detail]="error()" (retry)="logs.first.reload()" /> }
     @if (logs.first.hasValue()) {
       @if (rows().length === 0) { <p class="jc-muted">No log records match in this window.</p> }
@@ -251,7 +257,7 @@ export class LogTable {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [JuiceOption, JuiceSelect, JuiceField, FormsModule, Chart, LoadError, Loading],
   template: `
-    @if (metrics.isLoading()) { <jc-loading [request]="request()" /> }
+    @if (metrics.isLoading()) { <jc-loading [request]="request()" [refresh]="metrics.hasValue()" /> }
     @if (metrics.error()) { <jc-load-error what="metrics" [detail]="metricsError()" (retry)="metrics.reload()" /> }
     @if (metrics.hasValue()) {
       @if (names().length === 0) { <p class="jc-muted">No metrics reported in this window.</p> }
@@ -348,7 +354,7 @@ export class InstanceMetric {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [JuiceGrid, Chart, Loading],
   template: `
-    @if (stats.isLoading()) { <jc-loading [request]="request()" /> }
+    @if (stats.isLoading()) { <jc-loading [request]="request()" [refresh]="stats.hasValue()" /> }
     @if (!stats.error()) {
       <!-- loading, the frames keep the charts' height: the content below doesn't move when the figures arrive -->
       <juice-grid min="18.75rem">
