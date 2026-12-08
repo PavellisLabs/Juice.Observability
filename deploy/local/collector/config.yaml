@@ -132,6 +132,8 @@ processors:
           - delete_key(attributes, "juice.platform_tenant_id")
           - delete_key(attributes, "platform.tenant.id")
           - delete_key(attributes, "tenant.id")
+          # Only the scrape pipeline says a resource was scraped (W-66): an OTLP sender can't claim it.
+          - delete_key(attributes, "juice.scrape")
           - delete_matching_keys(attributes, "^juice\\.integration\\..*")
           - delete_matching_keys(attributes, "^juice\\.source\\..*")
       - context: scope

@@ -8,7 +8,7 @@
 # single-tenant deployment: a host with several tenants must not use it (it would put every target in the one tenant).
 #
 # Security order (do not reorder):
-#   memory_limiter → transform/strip_scraped → resource/stamp_tenant → transform/redact_integrations → exporter
+#   memory_limiter → transform/strip_scraped → resource/stamp_tenant → resource/mark_scraped → transform/redact_integrations → exporter
 # (redact_integrations covers the resource as well as the data points)
 # transform/strip_scraped runs first and removes every juice.* attribute (and juice_*, the spelling a Prometheus name escaping gives it) and the
 # tenant spellings from the resource, the scope and each data point, so a target that exposes one (as a label, or in target_info, which becomes resource attributes) cannot set the tenant or any other
@@ -57,9 +57,16 @@ processors:
       - context: datapoint
         statements: *strip_scraped
 
+  # After the strip, as the tenant is: discovery reads juice.scrape to link the target to the process on its host (W-66, docs/prometheus.md).
+  resource/mark_scraped:
+    attributes:
+      - key: juice.scrape
+        value: "true"
+        action: upsert
+
 service:
   pipelines:
     metrics/prometheus-site:
       receivers: [prometheus/site]
-      processors: [memory_limiter, transform/strip_scraped, resource/stamp_tenant, transform/redact_integrations]
+      processors: [memory_limiter, transform/strip_scraped, resource/stamp_tenant, resource/mark_scraped, transform/redact_integrations]
       exporters: [clickhouse/metrics]

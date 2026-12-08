@@ -71,6 +71,7 @@ namespace Juice.Observability.Discovery
                 {
                     var known = _instances.ContainsKey((service.Id, environment.Id, instanceKey.Key));
                     var instance = UpsertInstance(tenantId, service, environment, instanceKey, o.FirstSeen, o.LastSeen);
+                    if (o.Scraped) instance.Scraped = true;
                     if (o.LastSeen >= instance.LastSeen)
                     {
                         var version = normalizer.Value(o.ServiceVersion);
@@ -119,6 +120,7 @@ namespace Juice.Observability.Discovery
                 UpsertDependency(tenantId, environment, from, relation, null, resource.Id, DependencyConfidence.Inferred, o.Spans, o.FreshSpans, o.FirstSeen, o.LastSeen);
             }
             RecordVersionChanges(tenantId, versions);
+            await LinkScrapedAsync(tenantId, cancellationToken);
 
             await db.SaveChangesAsync(cancellationToken);
 
@@ -333,6 +335,35 @@ namespace Juice.Observability.Discovery
                 _applications[key] = application;
             }
             return application;
+        }
+
+        // #253 (W-66): a scraped instance is the metrics endpoint of the active process, in the same service and environment, whose host.name is the
+        // target's host. If several match (a restart's overlap), the newest: a port is bound by one process. Recomputed each pass; display and counting only.
+        private async Task LinkScrapedAsync(Guid tenantId, CancellationToken cancellationToken)
+        {
+            var scraped = _instances.Values.Where(i => i.Scraped).ToList();
+            if (scraped.Count == 0) return;
+            var activeAfter = clock.GetUtcNow() - options.InstanceInactiveAfter;
+            var processes = _instances.Values.Where(i => !i.Scraped && i.HostResourceId is not null && i.LastSeen >= activeAfter).ToList();
+            var hostIds = processes.Select(p => p.HostResourceId!.Value).ToHashSet();
+            var hosts = _resources.Values.Where(r => hostIds.Contains(r.Id)).ToDictionary(r => r.Id, r => r.Attributes.GetValueOrDefault("host.name", ""));
+            var unloaded = hostIds.Where(id => !hosts.ContainsKey(id)).ToList();
+            foreach (var r in await db.Resources.AsNoTracking().Where(r => r.TenantId == tenantId && unloaded.Contains(r.Id)).ToListAsync(cancellationToken))
+                hosts[r.Id] = r.Attributes.GetValueOrDefault("host.name", "");
+            foreach (var s in scraped)
+            {
+                var host = TargetHost(s.InstanceKey);
+                s.ProcessInstanceId = host.Length == 0 ? null : processes
+                    .Where(p => p.ServiceId == s.ServiceId && p.EnvironmentId == s.EnvironmentId && hosts.GetValueOrDefault(p.HostResourceId!.Value) == host)
+                    .MaxBy(p => p.FirstSeen)?.Id;
+            }
+        }
+
+        /// <summary>The host of a scrape target's <c>host:port</c> (an IPv6 address without its brackets), lowercase as discovery keeps host names.</summary>
+        internal static string TargetHost(string target)
+        {
+            var colon = target.LastIndexOf(':');
+            return (colon > 0 && !target.EndsWith(']') ? target[..colon] : target).Trim('[', ']').ToLowerInvariant();
         }
 
         private ServiceInstance UpsertInstance(Guid tenantId, Service service, DeploymentEnvironment environment,

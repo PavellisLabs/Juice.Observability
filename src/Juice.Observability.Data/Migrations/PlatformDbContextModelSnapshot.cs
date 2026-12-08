@@ -1815,6 +1815,14 @@ namespace Juice.Observability.Data.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("last_seen");
 
+                    b.Property<Guid?>("ProcessInstanceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("process_instance_id");
+
+                    b.Property<bool>("Scraped")
+                        .HasColumnType("boolean")
+                        .HasColumnName("scraped");
+
                     b.Property<Guid>("ServiceId")
                         .HasColumnType("uuid")
                         .HasColumnName("service_id");
@@ -1842,6 +1850,9 @@ namespace Juice.Observability.Data.Migrations
 
                     b.HasIndex("HostResourceId")
                         .HasDatabaseName("ix_service_instances_host_resource_id");
+
+                    b.HasIndex("ProcessInstanceId")
+                        .HasDatabaseName("ix_service_instances_process_instance_id");
 
                     b.HasIndex("ServiceId")
                         .HasDatabaseName("ix_service_instances_service_id");
@@ -2550,6 +2561,12 @@ namespace Juice.Observability.Data.Migrations
                         .HasForeignKey("HostResourceId")
                         .OnDelete(DeleteBehavior.SetNull)
                         .HasConstraintName("fk_service_instances_resources_host_resource_id");
+
+                    b.HasOne("Juice.Observability.Data.ServiceInstance", null)
+                        .WithMany()
+                        .HasForeignKey("ProcessInstanceId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_service_instances_service_instances_process_instance_id");
 
                     b.HasOne("Juice.Observability.Data.Service", null)
                         .WithMany()

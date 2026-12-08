@@ -101,6 +101,13 @@ namespace Juice.Observability.Data
         public InstanceState State { get; set; } = InstanceState.Active;
         public DateTimeOffset FirstSeen { get; set; }
         public DateTimeOffset LastSeen { get; set; }
+        /// <summary>Seen through a Prometheus scrape (the Collector's <c>juice.scrape</c>, W-66): the key is the target's host:port.</summary>
+        public bool Scraped { get; set; }
+        /// <summary>
+        /// For a scraped instance: the process it is the metrics endpoint of, in the same service and environment, which discovery recomputes
+        /// each pass (#253, W-66). Display and counting only; null when no process matches.
+        /// </summary>
+        public Guid? ProcessInstanceId { get; set; }
     }
 
     public enum ResourceType { Host, Container, KubernetesPod, MessagingDestination, Database }

@@ -56,6 +56,14 @@ are fresh (and Offline when they stop), it can be the Service of a MetricThresho
 
 **When a `job` matches an OpenTelemetry `service.name`, both land on one service.** A site that instruments `shop` with OpenTelemetry and also has a
 Prometheus job named `shop` sees one service `shop` with the traces and the OTLP metrics from one and the scraped metrics from the other.
+
+**A scrape target on the host of an OpenTelemetry process is that process's metrics endpoint (2.2, #253).** The scrape pipeline marks what it
+stores with `juice.scrape` (after the strip, so a target can't set it; the OTLP pipelines strip it, so an app can't claim it). Discovery links a
+scraped instance to the active process of the same service and environment whose `host.name` is the target's host (the newest, during a
+restart's overlap), and the process is listed once, with "metrics: scrape <target>"; its Metrics tab includes the scraped series. The match is by
+name only, with no DNS lookup: **name the target by the host name the process reports** (`web-1:9100`, not its IP address). A target with no
+such process is listed as "(scrape target)". The link affects display and counting only, never which tenant, service or environment data belongs
+to (W-66). After upgrading, use this release's `prometheus-site.yaml` (it adds `resource/mark_scraped`); until then scrapes are listed as before.
 **When the names differ, they are two services**, for example `shop` and `shop-exporter`, until the mappings of the SRC track exist. Name the `job`
 as the service is named in OpenTelemetry (`JUICE_PROMETHEUS_JOB`, or `job_name`) if you want one. Two services that are the same thing can also
 be joined by an alias (see the resource model in the [roadmap](observability-platform-roadmap.md)).
