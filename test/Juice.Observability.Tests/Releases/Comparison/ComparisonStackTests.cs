@@ -58,7 +58,7 @@ namespace Juice.Observability.Tests.Releases.Comparison
             => comparison.GetProperty("rows").EnumerateArray().Single(r => r.GetProperty("signal").GetString() == signal && r.GetProperty("subject").GetProperty("kind").GetString() == kind);
 
         private static Task<ModuleTestHost> HostAsync(ScratchDatabase database)
-            => ModuleTestHost.StartAsync(database: database, hostedServices: true, settings: new Dictionary<string, string?> { ["ClickHouse:ConnectionString"] = LocalStack.ClickHouseReader });
+            => ModuleTestHost.StartAsync(database: database, hostedServices: true, settings: new Dictionary<string, string?> { ["ClickHouse:ConnectionString"] = LocalStack.ClickHouseReader, ["ClickHouse:CaFile"] = LocalStack.CaFile });
 
         [Fact]
         public async Task New_version_scope_excludes_old_instances_and_the_refs_resolve()

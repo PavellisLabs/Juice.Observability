@@ -40,7 +40,7 @@ namespace Juice.Observability.Tests.Releases.Comparison
 
         private static Task<ModuleTestHost> HostAsync(ScratchDatabase database, bool clickHouse = true)
             => ModuleTestHost.StartAsync(database: database, hostedServices: true,
-                settings: clickHouse ? new Dictionary<string, string?> { ["ClickHouse:ConnectionString"] = LocalStack.ClickHouseReader } : null);
+                settings: clickHouse ? new Dictionary<string, string?> { ["ClickHouse:ConnectionString"] = LocalStack.ClickHouseReader, ["ClickHouse:CaFile"] = LocalStack.CaFile } : null);
 
         private static async Task<string> BodyWithoutTraceAsync(HttpResponseMessage response)
         {
