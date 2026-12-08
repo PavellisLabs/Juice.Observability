@@ -1,0 +1,128 @@
+{
+ "traceId": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+ "instanceFirstSeenMs": -4000,
+ "baseline": {
+  "root": 63,
+  "shop-web|GET /orders/{id}": 63,
+  "shop-web|SELECT orders": 1.2
+ },
+ "spans": [
+  {
+   "spanId": "a000000000000001",
+   "parentSpanId": null,
+   "service": "shop-web",
+   "name": "GET /orders/{id}",
+   "kind": "Server",
+   "startMs": 0,
+   "durationMs": 18800,
+   "status": "Unset",
+   "attributes": {
+    "http.response.status_code": "200",
+    "url.path": "/orders/42"
+   },
+   "instanceId": "web-1"
+  },
+  {
+   "spanId": "a000000000000002",
+   "parentSpanId": "a000000000000001",
+   "service": "shop-web",
+   "name": "Invoke",
+   "kind": "Internal",
+   "startMs": 400,
+   "durationMs": 18200,
+   "status": "Unset",
+   "attributes": {},
+   "instanceId": "web-1"
+  },
+  {
+   "spanId": "a000000000000003",
+   "parentSpanId": "a000000000000002",
+   "service": "shop-web",
+   "name": "SELECT orders",
+   "kind": "Client",
+   "startMs": 500,
+   "durationMs": 2,
+   "status": "Unset",
+   "attributes": {
+    "db.system.name": "mssql"
+   },
+   "instanceId": "web-1"
+  },
+  {
+   "spanId": "a000000000000004",
+   "parentSpanId": "a000000000000002",
+   "service": "shop-web",
+   "name": "SELECT order_lines",
+   "kind": "Client",
+   "startMs": 3500,
+   "durationMs": 3,
+   "status": "Unset",
+   "attributes": {
+    "db.system.name": "mssql"
+   },
+   "instanceId": "web-1"
+  },
+  {
+   "spanId": "a000000000000005",
+   "parentSpanId": "a000000000000002",
+   "service": "shop-web",
+   "name": "POST",
+   "kind": "Client",
+   "startMs": 14400,
+   "durationMs": 900,
+   "status": "Unset",
+   "attributes": {
+    "http.response.status_code": "200",
+    "server.address": "auth.example.test",
+    "url.full": "https://auth.example.test/connect/token"
+   },
+   "instanceId": "web-1"
+  },
+  {
+   "spanId": "a000000000000006",
+   "parentSpanId": "a000000000000002",
+   "service": "shop-web",
+   "name": "SELECT products",
+   "kind": "Client",
+   "startMs": 16000,
+   "durationMs": 2,
+   "status": "Unset",
+   "attributes": {
+    "db.system.name": "mssql"
+   },
+   "instanceId": "web-1"
+  }
+ ],
+ "logs": [
+  {
+   "atMs": 3450,
+   "spanId": "a000000000000002",
+   "service": "shop-web",
+   "severity": "Warning",
+   "template": "Compiling a query which loads related collections without a splitting behaviour",
+   "attributes": {},
+   "sampled": true
+  },
+  {
+   "atMs": 3503,
+   "spanId": "a000000000000002",
+   "service": "shop-web",
+   "severity": "Information",
+   "template": "Executed DbCommand ({elapsed}ms)",
+   "attributes": {
+    "elapsed": "2"
+   },
+   "sampled": true
+  }
+ ],
+ "expect": [
+  {
+   "kind": "gap",
+   "severity": "warning"
+  },
+  {
+   "kind": "cold-start",
+   "severity": "warning"
+  }
+ ]
+}

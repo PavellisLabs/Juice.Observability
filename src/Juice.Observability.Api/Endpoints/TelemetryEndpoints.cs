@@ -67,7 +67,7 @@ namespace Juice.Observability.Api.Endpoints
     /// parameters, and runs as <c>platform_reader</c> with its caps. Services, instances, resources and dependencies are
     /// named by their platform ids; the API maps them to telemetry attributes.
     /// </summary>
-    public static class TelemetryEndpoints
+    public static partial class TelemetryEndpoints
     {
         public const string TenantKeyItem = "juice.tenant_key";
         public static readonly TimeSpan DefaultRange = TimeSpan.FromHours(1);
@@ -99,6 +99,7 @@ namespace Juice.Observability.Api.Endpoints
             var telemetry = tenant.MapGroup("/telemetry");
             telemetry.MapGet("/traces", SearchTracesAsync);
             telemetry.MapGet("/traces/{traceId}", GetTraceAsync);
+            telemetry.MapGet("/traces/{traceId}/findings", GetTraceFindingsAsync);
             telemetry.MapGet("/logs", SearchLogsAsync);
             telemetry.MapGet("/operations", ListOperationsAsync);
             telemetry.MapGet("/metrics", ListMetricsAsync);

@@ -1,0 +1,11 @@
+{"traceId":"3c4d5e6f708192a3b4c5d6e7f8091a2b","instanceFirstSeenMs":-3600000,
+ "baseline":{"root":900},
+ "spans":[
+  {"spanId":"d000000000000001","parentSpanId":null,"service":"shop-web","name":"POST /tasks/{id}/state","kind":"Server","startMs":0,"durationMs":950,"status":"Unset","attributes":{"http.response.status_code":"200","url.path":"/tasks/7/state"},"instanceId":"web-1"},
+  {"spanId":"d000000000000002","parentSpanId":"d000000000000001","service":"shop-web","name":"POST","kind":"Client","startMs":100,"durationMs":700,"status":"Error","attributes":{"http.response.status_code":"200","server.address":"orders-api.example.test","url.full":"https://orders-api.example.test/orders.TaskService/SetState"},"instanceId":"web-1"},
+  {"spanId":"d000000000000003","parentSpanId":"d000000000000002","service":"orders-api","name":"POST /orders.TaskService/SetState","kind":"Server","startMs":110,"durationMs":680,"status":"Error","attributes":{"rpc.grpc.status_code":"14"},"instanceId":"orders-1"},
+  {"spanId":"d000000000000004","parentSpanId":"d000000000000003","service":"orders-api","name":"POST","kind":"Client","startMs":150,"durationMs":600,"status":"Error","attributes":{"http.response.status_code":"503","server.address":"iam.example.test","url.full":"https://iam.example.test/iam.ScopeService/GetScopes"},"instanceId":"orders-1"}],
+ "logs":[
+  {"atMs":760,"spanId":"d000000000000003","service":"orders-api","severity":"Error","template":"Command {Command} failed: {Status}","attributes":{"Command":"SetState","Status":"Unavailable"},"sampled":true},
+  {"atMs":820,"spanId":"d000000000000001","service":"shop-web","severity":"Warning","template":"Task state update failed, continuing: {Reason}","attributes":{"Reason":"Unavailable"},"sampled":true}],
+ "expect":[{"kind":"error-origin","severity":"error"},{"kind":"hidden-failure","severity":"error"},{"kind":"opaque","severity":"warning"}]}
