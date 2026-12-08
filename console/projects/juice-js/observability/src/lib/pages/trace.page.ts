@@ -6,13 +6,14 @@ import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRend
 import { apiResource } from '../shared/resource';
 import { Router, RouterLink } from '@angular/router';
 import { ApiService } from '../core/api.service';
-import { ContextService } from '../core/context.service';
+import { ContextService, MAX_SEARCH_MS } from '../core/context.service';
 import { Span } from '../core/models';
 import { DurationPipe, TimeText, formatDuration, plainTraceId, preciseTime, PluralPipe } from '../shared/format';
 import { LoadError } from '../shared/load-error';
 import { ContextBar, KeyValueTable } from '../shared/ui';
 import { InstanceMetric, LogTable, TargetMax, loadErrorText, logSeverityClass, logSeverityName, readableName, redirectTarget, requestPath, spanStatusCode } from '../shared/telemetry';
 import { LogBody } from '../shared/log-body';
+import { TraceFindingsPanel } from '../shared/trace-findings';
 
 interface Row { span: Span; depth: number; children: number; offset: number; selfError: boolean; slowest: boolean; }
 
@@ -79,7 +80,7 @@ export function deepestFailed(spans: Span[]): Span | null {
   // Fills the window; the waterfall and the span scroll on their own (styles.scss).
   host: { class: 'jc-fill-page' },
   providers: OBSERVABILITY_ICON_PROVIDERS,
-  imports: [PluralPipe, JuiceIcon, JuiceIconButton, JuiceButton, JuiceTable, JuiceCard, LinkPipe, RouterLink, TimeText, JuiceProgress, ContextBar, KeyValueTable, LogTable, LogBody, DurationPipe, InstanceMetric, LoadError],
+  imports: [PluralPipe, JuiceIcon, JuiceIconButton, JuiceButton, JuiceTable, JuiceCard, LinkPipe, RouterLink, TimeText, JuiceProgress, ContextBar, KeyValueTable, LogTable, LogBody, DurationPipe, InstanceMetric, LoadError, TraceFindingsPanel],
   template: `
     <jc-context-bar>
       <a [routerLink]="['traces'] | jcLink" [queryParams]="ctx.keep()" class="jc-crumb">Traces</a>
@@ -88,7 +89,11 @@ export function deepestFailed(spans: Span[]): Span | null {
       <span class="jc-mono jc-muted" data-testid="trace-id">{{ id() }}</span>
     </jc-context-bar>
     @if (trace.isLoading()) { <juice-progress class="jc-loading-bar" label="Loading" /> }
-    @if (trace.error()) { <jc-load-error what="the trace" [detail]="error()" (retry)="trace.reload()" /> }
+    @if (noSpans(); as f) {
+      <!-- No span has this id, but logs carry it: the findings say why (not sampled, or spans missing), and the logs are what there is. -->
+      <jc-trace-findings [findings]="f" (log)="showLog($event)" />
+      <section id="jc-trace-logs" juiceCard class="jc-card" aria-label="Logs of this trace" data-testid="trace-logs"><jc-log-table [query]="orphanLogs()" /></section>
+    } @else if (trace.error() && !(missing() && findings.isLoading())) { <jc-load-error what="the trace" [detail]="error()" (retry)="trace.reload()" /> }
 
     @if (trace.value(); as t) {
       <div class="jc-summary">
@@ -111,6 +116,7 @@ export function deepestFailed(spans: Span[]): Span | null {
       </div>
       <div class="jc-legend">@for (s of busiest().slice(0, 5); track s) { <span><i [style.background]="color(s)"></i>{{ s }}</span> }
         @if (busiest().length > 5) { <span><i [style.background]="color('')"></i>Other: {{ busiest().slice(5).join(', ') }}</span> }</div>
+      @if (findings.value(); as f) { <jc-trace-findings [findings]="f" [spans]="t.spans" (span)="select($event)" (log)="showLog($event)" /> }
 
       @if (showLogs()) {
         <section id="jc-trace-logs" juiceCard class="jc-card jc-trace-logs" aria-label="Logs of this trace" data-testid="trace-logs">
@@ -124,7 +130,7 @@ export function deepestFailed(spans: Span[]): Span | null {
                 <thead><tr><th>Time</th><th>Service</th><th>Severity</th><th>Span</th><th>Message</th></tr></thead>
                 <tbody>
                   @for (r of logView(); track $index) {
-                    <tr data-testid="trace-log-row" [class.jc-selected]="!!r.span && r.span.spanId === selectedId()" [class.jc-clickable]="!!r.span" (click)="selectLog(r.span)">
+                    <tr data-testid="trace-log-row" [attr.data-log-at]="r.log.timestamp" [class.jc-selected]="(!!r.span && r.span.spanId === selectedId()) || isLogAt(r.log.timestamp)" [class.jc-clickable]="!!r.span" (click)="selectLog(r.span)">
                       <td class="jc-nowrap"><jc-time [at]="r.log.timestamp" precision="millisecond" /></td>
                       <td class="jc-nowrap"><i class="jc-dot" [style.background]="color(r.log.service)"></i> {{ r.log.service }}</td>
                       <td><span class="jc-badge" [class]="severityClass(r.log.severityNumber)" [attr.title]="r.log.severity || null">{{ severityName(r.log.severityNumber, r.log.severity) }}</span></td>
@@ -266,6 +272,16 @@ export class TracePage {
       const failed = this.span() ? null : this.deepestRendered();
       if (failed) { this.select(failed.spanId); this.reveal(failed.spanId, false); }
     });
+    // A finding's log line: once the logs are on screen, scroll to it (or to the logs, when the line isn't among those shown).
+    effect(() => {
+      const at = this.logAt();
+      if (!at || (!this.logs.hasValue() && !this.noSpans())) return;
+      afterNextRender(() => {
+        const rows = [...this.host.nativeElement.querySelectorAll<HTMLElement>('[data-log-at]')];
+        const row = rows.find(r => preciseTime(r.dataset['logAt']!) === preciseTime(at));
+        (row ?? this.host.nativeElement.querySelector('#jc-trace-logs'))?.scrollIntoView({ block: 'center' });
+      }, { injector: this.injector });
+    });
   }
 
   /** A trace id, or a W3C traceparent such as a Juice.Audit record before 10.4 holds; links from either open the trace. */
@@ -277,6 +293,22 @@ export class TracePage {
   protected readonly id = computed(() => plainTraceId(this.traceId()));
   protected readonly trace = apiResource({ params: () => this.id(), stream: ({ params }) => this.api.trace(params) });
   protected readonly error = computed(() => loadErrorText(this.trace.error()));
+  /** Trace findings (#267): never in the way, so a failed call only leaves the panel out. */
+  protected readonly findings = apiResource({
+    params: () => ({ id: this.id(), window: this.ctx.absolute() }),
+    stream: ({ params }) => this.api.traceFindings(params.id, params.window),
+  });
+  protected readonly missing = computed(() => (this.trace.error() as { status?: number } | undefined)?.status === 404);
+  /** No span has this id, but logs carry it: the findings, with the not-sampled or spans-missing finding. */
+  protected readonly noSpans = computed(() => (this.missing() && this.findings.value()?.summary.spans === 0 ? this.findings.value()! : null));
+  protected readonly orphanLogs = computed(() => ({ traceId: this.id(), ...this.ctx.window(MAX_SEARCH_MS) }));
+  private readonly logAt = signal<string | null>(null);
+  protected isLogAt(at: string) { const t = this.logAt(); return !!t && preciseTime(t) === preciseTime(at); }
+  protected showLog(e: { timestamp: string; spanId: string | null }) {
+    this.showLogs.set(true);
+    this.logAt.set(e.timestamp);
+    if (e.spanId && this.spanById().has(e.spanId)) this.select(e.spanId);
+  }
   /** The host's audit records of this trace (`auditLink`): the requests it served and the data they changed. */
   protected readonly auditLink = computed(() => this.links.audit(this.id()));
   protected readonly collapsed = signal(new Set<string>());

@@ -127,6 +127,19 @@ export interface Span {
 }
 export interface Trace { traceId: string; spans: Span[]; truncated: boolean; }
 
+/** What a trace shows, found by fixed rules (trace findings, Layer 1, #267). Each finding points at its spans or log lines. */
+export interface TraceFindings {
+  traceId: string;
+  summary: { rootService: string | null; rootName: string | null; status: string | null; durationMs: number | null;
+             usualMs: number | null; usualScope: 'route' | 'all-routes' | null; spans: number; services: number; logs: number };
+  /** Ordered: error, warning, info. */
+  findings: TraceFinding[];
+}
+export type FindingKind = 'time' | 'slow' | 'gap' | 'cold-start' | 'opaque' | 'error-origin' | 'call-failed' | 'hidden-failure'
+  | 'log' | 'secret' | 'not-sampled' | 'spans-missing' | 'telemetry';
+export interface TraceFinding { kind: FindingKind; severity: 'info' | 'warning' | 'error'; text: string; evidence: FindingEvidence[]; }
+export type FindingEvidence = { span: string } | { log: { timestamp: string; spanId: string | null } };
+
 export interface LogRecord {
   timestamp: string; severity: string; severityNumber: number; service: string; environment: string | null;
   instance: string | null; body: string; bodyTruncated: boolean; traceId: string | null; spanId: string | null;
