@@ -14,6 +14,7 @@ import { ConfidenceBadge, ContextBar, HealthBadge, consoleFont } from '../shared
 import { LoadError } from '../shared/load-error';
 import { loadErrorText } from '../shared/telemetry';
 import { themeColor } from '../shared/theme';
+import { layeredPositions, segmentsOf } from '../shared/layered-layout';
 import { ThemeService } from '@juice-js/ui/theme';
 
 /** A service's health → its --jc-* colour from the app's theme (observability.colors). */
@@ -48,13 +49,17 @@ export function relationLabel(edge: { relation: string; confidence: string }): s
   return edge.confidence.toLowerCase() === 'inferred' ? `${text} (inferred)` : text;
 }
 
+/** The type mark before a node's name, as the legend shows it. */
+const TYPE_MARKS: Record<string, string> = { service: '■', database: '◆', 'messaging-destination': '⬣' };
+
 /** The error rates of the health policy's defaults (phase 0 decision D4). */
 const EDGE_WARN_ERROR_RATE = 0.01;
 const EDGE_BAD_ERROR_RATE = 0.05;
 
 /**
  * Dependency topology (Console requirements §9): services, databases and destinations; zoom, pan and selection.
- * Observed edges are solid, inferred ones dashed and labelled, so an inference never reads as a confirmed call. A
+ * Drawn left to right in layers, callers before what they call, as GitHub Actions draws jobs. Observed edges are solid, inferred
+ * ones dashed, so an inference never reads as a confirmed call; an edge's relation shows when it or one of its nodes is selected. A
  * selected edge shows its evidence and representative traces; the selection is in the URL. Edges are coloured by their error
  * rate in the selected window, and fade when they had no calls in it.
  */
@@ -213,29 +218,47 @@ export class TopologyPage implements OnDestroy {
     effect(() => { this.edgeStats.value(); this.colourEdges(); });
     effect(() => {
       const id = this.edge() ?? this.node();
-      this.cy?.elements().unselect();
-      if (id) this.cy?.getElementById(id).select();
+      this.select(id);
     });
   }
 
   private draw(topology: Topology | undefined) {
     if (!this.cy || !topology) return;
     this.cy.elements().remove();
-    this.cy.add([
-      ...topology.nodes.map(n => ({ data: {
-        id: n.id, label: n.displayName, type: n.type,
-        color: this.color(n.type === 'service' ? HEALTH_TOKENS[n.health ?? 'Unknown'] ?? 'none' : 'muted') } })),
+    const edges: { data: Record<string, unknown> & { source: string; target: string } }[] = [
       ...topology.edges.filter(e => this.nodes().has(e.source) && this.nodes().has(e.target)).map(e => ({ data: {
         id: e.id, source: e.source, target: e.target, confidence: e.confidence.toLowerCase(),
         label: relationLabel(e) } })),
       ...integrationEdgeElements(topology, new Set(topology.nodes.map(n => n.id))),
+    ];
+    const layout = layeredPositions(topology.nodes.map(n => n.id), edges.map(e => e.data));
+    // An edge that skips columns goes through the lanes kept for it, never behind a card.
+    edges.forEach((e, i) => {
+      const bends = layout.bends[i];
+      if (bends) Object.assign(e.data, { routed: 'y', ...segmentsOf(layout.nodes.get(e.data.source)!, layout.nodes.get(e.data.target)!, bends) });
+    });
+    this.cy.add([
+      ...topology.nodes.map(n => ({ data: {
+        id: n.id, label: `${TYPE_MARKS[n.type] ?? '●'} ${n.displayName}`, type: n.type,
+        color: this.color(n.type === 'service' ? HEALTH_TOKENS[n.health ?? 'Unknown'] ?? 'none' : 'muted') } })),
+      ...edges,
     ]);
     this.cy.resize();
-    this.cy.layout({ name: 'breadthfirst', directed: true, padding: 30, spacingFactor: 1.2 }).run();
+    this.cy.layout({ name: 'preset', positions: Object.fromEntries(layout.nodes), padding: 30 }).run();
     this.cy.fit(undefined, 30);
-    const id = this.edge() ?? this.node();
-    if (id) this.cy.getElementById(id).select();
+    this.select(this.edge() ?? this.node());
     this.colourEdges();
+  }
+
+  /** Selects the edge or node of the URL; a node's edges are marked so their relations show. */
+  private select(id: string | undefined) {
+    if (!this.cy) return;
+    this.cy.elements().unselect();
+    this.cy.edges().removeClass('jc-near');
+    if (!id) return;
+    const element = this.cy.getElementById(id);
+    element.select();
+    if (element.isNode()) element.connectedEdges().addClass('jc-near');
   }
 
   /** Separate from drawing, so a new time range doesn't move the graph. An edge with no figures keeps the plain look. */
@@ -258,16 +281,21 @@ export class TopologyPage implements OnDestroy {
     this.graph().nativeElement.dataset['font'] = font;
     const size = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--jc-font-xs')) || 11;
     return [
+      // A card with the name inside, its border in the service's health colour (muted for a database or destination).
       { selector: 'node', style: {
-        label: 'data(label)', 'font-family': font, 'font-size': size, color: text, 'text-valign': 'bottom', 'text-margin-y': 4,
-        'background-color': 'data(color)', width: 26, height: 26, 'border-width': 2, 'border-color': surface } },
-      { selector: 'node[type = "database"]', style: { shape: 'diamond' } },
-      { selector: 'node[type = "messaging-destination"]', style: { shape: 'hexagon' } },
-      { selector: 'node[type = "service"]', style: { shape: 'round-rectangle' } },
+        shape: 'round-rectangle', width: 180, height: 34, 'background-color': surface, 'border-width': 2, 'border-color': 'data(color)',
+        label: 'data(label)', 'font-family': font, 'font-size': size, color: text, 'text-valign': 'center', 'text-halign': 'center',
+        'text-wrap': 'ellipsis', 'text-max-width': '164px' } },
+      // Right-angled connectors out of a card's right side into the next's left, as the columns read.
       { selector: 'edge', style: {
-        width: 2, 'curve-style': 'bezier', 'target-arrow-shape': 'triangle', 'line-color': muted,
-        'target-arrow-color': muted, label: 'data(label)', 'font-family': font, 'font-size': size, color: muted, 'text-rotation': 'autorotate',
-        'text-background-color': surface, 'text-background-opacity': 0.8, 'text-background-padding': '1px' } },
+        width: 2, 'curve-style': 'taxi', 'taxi-direction': 'rightward', 'taxi-turn': '50%', 'taxi-radius': 8,
+        'target-arrow-shape': 'triangle', 'line-color': muted, 'target-arrow-color': muted,
+        'font-family': font, 'font-size': size, color: muted,
+        'text-background-color': surface, 'text-background-opacity': 0.9, 'text-background-padding': '2px' } },
+      { selector: 'edge[routed = "y"]', style: {
+        'curve-style': 'segments', 'edge-distances': 'node-position', 'segment-weights': 'data(weights)', 'segment-distances': 'data(distances)',
+        'segment-radius': 8 } },
+      { selector: 'edge:selected, edge.jc-near', style: { label: 'data(label)' } },
       // The dash alone says "inferred"; the colour stays the text-muted one (a border colour is 1.3:1 on the surface, below the 3:1 a graphic needs).
       { selector: 'edge[confidence = "inferred"]', style: { 'line-style': 'dashed', 'line-color': muted, 'target-arrow-color': muted } },
       { selector: 'edge[kind = "integration"]', style: {
@@ -276,6 +304,7 @@ export class TopologyPage implements OnDestroy {
       { selector: 'edge[traffic = "bad"]', style: { 'line-color': this.color('bad'), 'target-arrow-color': this.color('bad'), width: 3 } },
       { selector: 'edge[traffic = "idle"]', style: { opacity: 0.35 } },
       { selector: ':selected', style: { 'line-color': selected, 'target-arrow-color': selected, 'border-color': selected, 'border-width': 3 } },
+      { selector: 'edge.jc-near', style: { 'z-index': 10 } },
     ] as StylesheetJson;
   }
 
