@@ -248,7 +248,11 @@ processors:
     trace_statements:
       - context: resource
         statements: &secrets
+          # A flag about a credential isn't one (#313): hasAuthorization, is_token_expired, authorization.present are kept through the deletion.
+          - merge_maps(cache, attributes, "upsert")
+          - keep_matching_keys(cache, "^(?:[Hh]as|[Ii]s)[A-Z_.-]|(?i:[._-]present)$")
           - delete_matching_keys(attributes, "(?i).*(password|passwd|secret|api[_.-]?key|authorization|cookie|bearer|access[_.-]?token|refresh[_.-]?token|connection[_.-]?string).*")
+          - merge_maps(attributes, cache, "insert")
           # A credential under an ordinary name (an app logging its Authorization header as {auth}): mask the value itself (#265).
           - replace_all_patterns(attributes, "value", "(?i)bearer\\s+[A-Za-z0-9._~+/=-]{8,}", "Bearer ***")
           - replace_all_patterns(attributes, "value", "eyJ[A-Za-z0-9_-]+\\.eyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]*", "***jwt***")
@@ -264,7 +268,11 @@ processors:
         statements: *secrets
       - context: log
         statements:
+          # A flag about a credential isn't one (#313): hasAuthorization, is_token_expired, authorization.present are kept through the deletion.
+          - merge_maps(cache, attributes, "upsert")
+          - keep_matching_keys(cache, "^(?:[Hh]as|[Ii]s)[A-Z_.-]|(?i:[._-]present)$")
           - delete_matching_keys(attributes, "(?i).*(password|passwd|secret|api[_.-]?key|authorization|cookie|bearer|access[_.-]?token|refresh[_.-]?token|connection[_.-]?string).*")
+          - merge_maps(attributes, cache, "insert")
           - delete_key(attributes, "Payload") where IsMatch(instrumentation_scope.name, "^Juice\\.")
           - replace_all_patterns(attributes, "value", "(?i)bearer\\s+[A-Za-z0-9._~+/=-]{8,}", "Bearer ***")
           - replace_all_patterns(attributes, "value", "eyJ[A-Za-z0-9_-]+\\.eyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]*", "***jwt***")
@@ -278,7 +286,11 @@ processors:
     trace_statements:
       - context: resource
         statements: &secrets_integrations
+          # A flag about a credential isn't one (#313): hasAuthorization, is_token_expired, authorization.present are kept through the deletion.
+          - merge_maps(cache, attributes, "upsert")
+          - keep_matching_keys(cache, "^(?:[Hh]as|[Ii]s)[A-Z_.-]|(?i:[._-]present)$")
           - delete_matching_keys(attributes, "(?i).*(password|passwd|secret|api[_.-]?key|authorization|cookie|bearer|access[_.-]?token|refresh[_.-]?token|connection[_.-]?string).*")
+          - merge_maps(attributes, cache, "insert")
           - replace_all_patterns(attributes, "value", "(?i)bearer\\s+[A-Za-z0-9._~+/=-]{8,}", "Bearer ***")
           - replace_all_patterns(attributes, "value", "eyJ[A-Za-z0-9_-]+\\.eyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]*", "***jwt***")
       - context: span
@@ -295,7 +307,11 @@ processors:
         statements: *secrets_integrations
       - context: log
         statements:
+          # A flag about a credential isn't one (#313): hasAuthorization, is_token_expired, authorization.present are kept through the deletion.
+          - merge_maps(cache, attributes, "upsert")
+          - keep_matching_keys(cache, "^(?:[Hh]as|[Ii]s)[A-Z_.-]|(?i:[._-]present)$")
           - delete_matching_keys(attributes, "(?i).*(password|passwd|secret|api[_.-]?key|authorization|cookie|bearer|access[_.-]?token|refresh[_.-]?token|connection[_.-]?string).*")
+          - merge_maps(attributes, cache, "insert")
           - delete_key(attributes, "Payload") where IsMatch(instrumentation_scope.name, "^Juice\\.")
           - replace_all_patterns(attributes, "value", "(?i)bearer\\s+[A-Za-z0-9._~+/=-]{8,}", "Bearer ***")
           - replace_all_patterns(attributes, "value", "eyJ[A-Za-z0-9_-]+\\.eyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]*", "***jwt***")
