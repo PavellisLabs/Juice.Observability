@@ -222,6 +222,28 @@ namespace Juice.Observability.Tests
 
         // ─── OTLP through the Collector ───────────────────────────────────────
 
+        /// <summary>
+        /// Sends a request again, for up to 30 s, while it can't connect: IngestStack restarts the test Collector to load the tokens it issues,
+        /// and a test class sending beside it could meet the restart (#292). The request never reached the Collector, so nothing is sent twice.
+        /// </summary>
+        internal sealed class ReconnectHandler(HttpMessageHandler inner) : DelegatingHandler(inner)
+        {
+            protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            {
+                for (var deadline = DateTime.UtcNow.AddSeconds(30); ; await Task.Delay(500, cancellationToken))
+                {
+                    try
+                    {
+                        return await base.SendAsync(request, cancellationToken);
+                    }
+                    catch (HttpRequestException e) when (e.HttpRequestError is HttpRequestError.ConnectionError or HttpRequestError.SecureConnectionError
+                        && DateTime.UtcNow < deadline)
+                    {
+                    }
+                }
+            }
+        }
+
         private static readonly Lazy<HttpClient> Otlp = new(() =>
         {
             var ca = X509CertificateLoader.LoadCertificateFromFile(Path.Combine(Directory.Value!, "secrets", "tls", "ca.crt"));
@@ -244,7 +266,7 @@ namespace Juice.Observability.Tests
                     },
                 },
             };
-            var client = new HttpClient(handler) { BaseAddress = new Uri($"https://localhost:{TestCollectorPort}") };
+            var client = new HttpClient(new ReconnectHandler(handler)) { BaseAddress = new Uri($"https://localhost:{TestCollectorPort}") };
             var token = File.ReadAllText(Path.Combine(Directory.Value!, "secrets", "otlp-tokens")).Split(' ', '\n')[0].Trim();
             client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
             return client;

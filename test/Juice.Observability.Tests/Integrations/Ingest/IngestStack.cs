@@ -70,7 +70,7 @@ namespace Juice.Observability.Tests.Integrations.Ingest
         private static readonly Lazy<HttpClient> Http = new(() =>
         {
             var ca = X509CertificateLoader.LoadCertificateFromFile(Path.Combine(Deploy!, "secrets", "tls", "ca.crt"));
-            return new HttpClient(new SocketsHttpHandler
+            return new HttpClient(new LocalStack.ReconnectHandler(new SocketsHttpHandler
             {
                 SslOptions = new SslClientAuthenticationOptions
                 {
@@ -84,7 +84,7 @@ namespace Juice.Observability.Tests.Integrations.Ingest
                         return chain.Build(new X509Certificate2(certificate));
                     },
                 },
-            });
+            }));
         });
 
         /// <summary>Posts OTLP/JSON with the given bearer (none when null); returns the HTTP status.</summary>
