@@ -64,7 +64,7 @@
   juice-field.jc-field-wide { min-width: 320px; flex: 1 1 320px; }
   // Go to an ID: as tall and bordered as the selects beside it; narrow until used, wider while typing.
   .jc-lookup { box-sizing: border-box; display: flex; align-items: center; gap: 6px; min-height: var(--juice-field-height); padding: 0 var(--juice-field-padding-x);
-    border: 1px solid var(--juice-field-border); border-radius: var(--juice-field-radius); background: var(--juice-field-bg);
+    border: 1px solid var(--juice-field-border); border-radius: var(--jc-radius); background: var(--juice-field-bg);
     input { border: 0; outline: 0; background: transparent; color: inherit; width: 7.5rem; font: inherit; font-size: var(--juice-field-font-size); padding: 0;
       transition: width var(--juice-duration-fast, 120ms) ease; }
     &:focus-within input, input:not(:placeholder-shown) { width: 16rem; }

@@ -55,12 +55,12 @@ export class LogsPage {
 
   protected readonly levels = [{ value: '5', name: 'Debug' }, { value: '9', name: 'Info' }, { value: '13', name: 'Warn' }, { value: '17', name: 'Error' }, { value: '21', name: 'Fatal' }];
   protected readonly moreCount = computed(() => [this.trace(), this.spanId()].filter(Boolean).length);
+  /** The filters set, as chips; the main search shows in its own field (an echo of it as page text would be a second copy). */
   protected readonly chips = computed<FilterChip[]>(() => {
     const name = (id: string) => this.services.value()?.find(s => s.id === id)?.key ?? id;
     const short = (id: string) => (id.length > 12 ? `${id.slice(0, 8)}…` : id);
     const level = this.levels.find(l => l.value === this.severity())?.name ?? this.severity();
     return [
-      ...(this.q() ? [{ key: 'q', label: `Contains “${this.q()}”` }] : []),
       ...(this.service() ? [{ key: 'service', label: `Service: ${name(this.service()!)}` }] : []),
       ...(this.severity() ? [{ key: 'severity', label: `${level} and above` }] : []),
       ...(this.trace() ? [{ key: 'trace', label: `Trace ${short(this.trace()!)}` }] : []),

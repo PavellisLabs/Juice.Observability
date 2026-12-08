@@ -79,12 +79,12 @@ export class TracesPage {
 
   /** The filters under More filters that are set. */
   protected readonly moreCount = computed(() => [this.http(), this.min(), this.max(), this.trace(), this.spanId()].filter(Boolean).length + (this.attributes().length ? 1 : 0));
-  /** Every filter in the URL, as a chip: those inline and under More filters, and the scopes other pages link in with (an instance, say). */
+  /** Every filter in the URL, as a chip: those inline and under More filters, and the scopes other pages link in with (an instance, say).
+   *  The main search shows in its own field, not as a chip as well. */
   protected readonly chips = computed<FilterChip[]>(() => {
     const name = (id: string) => this.services.value()?.find(s => s.id === id)?.key ?? id;
     const short = (id: string) => (id.length > 12 ? `${id.slice(0, 8)}…` : id);
     return [
-      ...(this.op() ? [{ key: 'op', label: `Operation: ${this.op()}` }] : []),
       ...(this.service() ? [{ key: 'service', label: `Service: ${name(this.service()!)}` }] : []),
       ...(this.status() ? [{ key: 'status', label: this.status() === 'error' ? 'Errors only' : 'No errors' }] : []),
       ...(this.http() ? [{ key: 'http', label: `HTTP ${this.http()}` }] : []),

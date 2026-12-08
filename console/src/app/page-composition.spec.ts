@@ -59,7 +59,7 @@ describe('filter toolbar: Traces', () => {
 
   it('every filter in the URL is a chip, under More filters too, with its count on the button', async () => {
     const { f } = await open({ op: 'GET /orders', service: 's1', http: '5xx', min: '200', attr: ['http.route=/orders', 'k=v'], instance: 'i1' });
-    expect(chips(f)).toEqual(['Operation: GET /orders', 'Service: shop/payments', 'HTTP 5xx', '≥ 200 ms', 'http.route=/orders', 'k=v', 'One instance']);
+    expect(chips(f)).toEqual(['Service: shop/payments', 'HTTP 5xx', '≥ 200 ms', 'http.route=/orders', 'k=v', 'One instance']);
     expect(q(f, 'filters-more')!.textContent).toContain('· 3');
   });
 
@@ -89,7 +89,7 @@ describe('filter toolbar: Logs', () => {
     f.componentRef.setInput('severity', '17');
     f.componentRef.setInput('q', 'timeout');
     await flush(f);
-    expect(chips(f)).toEqual(['Contains “timeout”', 'Error and above']);
+    expect(chips(f)).toEqual(['Error and above']);   // the text is in the search field, not a chip as well
     (f.nativeElement.querySelector('[aria-label="Remove Error and above"]') as HTMLButtonElement).click();
     expect(navigate).toHaveBeenLastCalledWith([], { queryParams: { severity: null }, queryParamsHandling: 'merge' });
   });
