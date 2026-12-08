@@ -38,7 +38,7 @@ lists what a deployment does.
 ## Breaking for hosts
 
 - **juice-layout 3 required.** `@juice-js/observability` 2.1 peers `@juice-js/core`, `layout`, `ui` and `icons` at
-  `^3.0.0-alpha.34` and `lucide` at `^1.0.0`. A host on layout 2.5 stays on `@juice-js/observability` 2.0.x until it moves.
+  `^3.0.0` and `lucide` at `^1.0.0`. A host on layout 2.5 stays on `@juice-js/observability` 2.0.x until it moves.
 - **No Angular Material in the library.** The pages use the Juice UI parts (buttons, fields, selects, tables, tabs, paginators,
   progress, icons). The library no longer peers `@angular/material` or `@angular/cdk`.
 - **`colors($theme)` is removed.** The pages' `--jc-*` colours now follow layout's `--juice-color-*` tokens, so they take the
@@ -52,7 +52,7 @@ lists what a deployment does.
 
 ## Host steps
 
-1. **Packages:** `@juice-js/layout`, `core`, `ui`, `icons` and `design-tokens` (3.0.0-alpha.34 or later), `lucide`,
+1. **Packages:** `@juice-js/layout`, `core`, `ui`, `icons` and `design-tokens` (3.0.0 or later), `lucide`,
    `@angular/cdk` (a layout 3 peer), and the fonts layout's tokens name, `@fontsource-variable/inter` and
    `@fontsource-variable/jetbrains-mono`.
 2. **Global styles**, in place of `layout.theme()` and the Material theme:
@@ -129,7 +129,7 @@ lists what a deployment does.
 
 ## 2.1 adoption order
 
-1. **Juice UI:** the layout 3 alphas (3.0.0-alpha.34 or later).
+1. **Juice UI:** juice-layout 3.0.0 or later.
 2. **Notifications:** `@juice-js/notifications` 3.x and `@juice-js/notifications-admin` 0.5.0, whose peers accept layout and
    core `^2.5.0 || ^3.0.0-alpha.0`.
 3. **Core:** the Console and `@juice-js/observability` 2.1 (this release). The core Console pins notifications-admin 0.5.0, which
