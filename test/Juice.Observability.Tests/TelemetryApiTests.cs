@@ -220,6 +220,31 @@ namespace Juice.Observability.Tests
         }
 
         [Fact]
+        public async Task A_log_says_whether_its_trace_was_sampled_Async()
+        {
+            LocalStack.RequireAvailable();
+            await using var database = await LocalStack.CreateDatabaseAsync();
+            var (service, marker) = ($"tel-{_run}-sampling", $"sampling-{_run}");
+            // Flags 3: sampled (and random). 2: the random bit only, so the app's sampler dropped the request (#312).
+            // 0: also what a source without flags writes, so unknown. No trace: nothing to say.
+            foreach (var (body, trace, flags) in new[] { ("sampled", Otlp.TraceId(), 3), ("dropped", Otlp.TraceId(), 2), ("unknown", Otlp.TraceId(), 0), ("none", "", 0) })
+            {
+                await LocalStack.ClickHouseAsync($"""
+                    INSERT INTO otel.otel_logs (Timestamp, TraceId, SpanId, TraceFlags, ServiceName, Body, SeverityNumber, ResourceAttributes)
+                    VALUES (now64(9) - INTERVAL 1 MINUTE, '{trace}', '', {flags}, '{service}', '{marker} {body}', 9, map('juice.platform_tenant_id', '{LocalStack.TenantKey}'))
+                    """);
+            }
+
+            await using var factory = new ApiFactory(database);
+            using var client = factory.CreateClient();
+            var token = await LocalStack.TokenAsync("victor");
+            var tenant = (await JsonAsync(await Get(client, "/api/v1/tenants", token))).GetProperty("items")[0].GetProperty("id").GetGuid();
+            var items = (await JsonAsync(await Get(client, $"/api/v1/tenants/{tenant}/telemetry/logs?q={marker}", token))).GetProperty("items").EnumerateArray()
+                .ToDictionary(l => l.GetProperty("body").GetString()!.Split(' ')[1], l => l.GetProperty("sampled") is { ValueKind: JsonValueKind.True or JsonValueKind.False } s ? s.GetBoolean() : (bool?)null);
+            Assert.Equal(new Dictionary<string, bool?> { ["sampled"] = true, ["dropped"] = false, ["unknown"] = null, ["none"] = null }, items);
+        }
+
+        [Fact]
         public async Task Paging_returns_every_trace_and_log_once_even_with_equal_timestamps_Async()
         {
             LocalStack.RequireAvailable();

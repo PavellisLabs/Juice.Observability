@@ -198,8 +198,11 @@ export class TraceTable {
                 @if (!compact()) { <td class="jc-nowrap">{{ l.service }}@if (l.instance) {<div class="jc-muted jc-small">{{ l.instance }}</div>}</td> }
                 <td><jc-log-body [body]="l.body" [truncated]="l.bodyTruncated" [attributes]="l.attributes" /></td>
                 @if (!compact()) { <td class="jc-nowrap">
-                  @if (l.traceId) {
-                    <a class="jc-target" [routerLink]="['traces', l.traceId] | jcLink" [queryParams]="ctx.keep(l.spanId ? { span: l.spanId } : {})">{{ l.spanId ? 'span' : 'trace' }} ↗</a>
+                  @if (l.traceId && l.sampled === false) {
+                    <a class="jc-muted" [routerLink]="['logs'] | jcLink" [queryParams]="{ ...ctx.around(l.timestamp, 0, hour), trace: l.traceId }" data-testid="log-not-sampled"
+                      title="The app's sampler dropped this request, so it has no trace. Its logs are kept: this shows them.">Not sampled</a>
+                  } @else if (l.traceId) {
+                    <a class="jc-target" [routerLink]="['traces', l.traceId] | jcLink" [queryParams]="{ ...ctx.around(l.timestamp, 0, hour), span: l.spanId }">{{ l.spanId ? 'span' : 'trace' }} ↗</a>
                   } @else { <span class="jc-muted">—</span> }
                 </td> }
               </tr>
@@ -218,6 +221,8 @@ export class TraceTable {
 })
 export class LogTable {
   protected readonly ctx = inject(ContextService);
+  /** Links from a line carry an hour either side of it: a trace found only by its logs (not sampled) is looked for there. */
+  protected readonly hour = 3_600_000;
   private readonly api = inject(ApiService);
   readonly query = input<Query>({});
   /** Inside a span: its service and trace are already on screen, so only time, severity and message. */

@@ -29,8 +29,11 @@ namespace Juice.Observability.Api.Endpoints
 
     public sealed record TraceDto(string TraceId, IReadOnlyList<SpanDto> Spans, bool Truncated);
 
+    /// <summary>A log line. <c>Sampled</c> (#312): false when its trace flags are set without the sampled bit, so the app's sampler dropped the
+    /// request and it has no spans; null without a trace or flags (a source that doesn't carry them).</summary>
     public sealed record LogDto(DateTimeOffset Timestamp, string Severity, int SeverityNumber, string Service, string? Environment,
-        string? Instance, string Body, bool BodyTruncated, string? TraceId, string? SpanId, IReadOnlyDictionary<string, string> Attributes);
+        string? Instance, string Body, bool BodyTruncated, string? TraceId, string? SpanId, IReadOnlyDictionary<string, string> Attributes,
+        bool? Sampled = null);
 
     public sealed record OperationDto(string Name, string Kind, long Count, double RequestsPerSecond, double ErrorRate,
         double P50Ms, double P95Ms, double P99Ms, DateTimeOffset LastSeen);
@@ -341,6 +344,9 @@ namespace Juice.Observability.Api.Endpoints
 
         private static string? NonEmpty(string value) => value.Length == 0 ? null : value;
 
+        /// <summary>Flags 0 are also what a source without flags writes, so only set flags without the sampled bit (W3C 0x01) say "not sampled".</summary>
+        private static bool? Sampled(string traceId, int flags) => traceId.Length == 0 || flags == 0 ? null : (flags & 1) == 1;
+
         private static double Ms(object nanos) => Convert.ToDouble(nanos) / 1_000_000d;
 
         // ─── traces ───
@@ -555,14 +561,14 @@ namespace Juice.Observability.Api.Endpoints
             var rows = await clickHouse.QueryNewestFirstAsync($"""
                 SELECT Timestamp, SeverityText, SeverityNumber, ServiceName, {Environment}, {Instance},
                        substringUTF8(Body, 1, {MaxBody}), lengthUTF8(Body) > {MaxBody}, TraceId, SpanId, LogAttributes,
-                       toUnixTimestamp64Nano(Timestamp), {Tie} AS tie
+                       toUnixTimestamp64Nano(Timestamp), {Tie} AS tie, TraceFlags
                 FROM otel.otel_logs
                 WHERE {scope.Where("Timestamp")} AND Timestamp >= {SliceFrom} AND toStartOfFiveMinutes(Timestamp) >= toStartOfFiveMinutes({SliceFrom})
                 ORDER BY Timestamp DESC, tie DESC
                 LIMIT {ClickHouseTelemetrySource.Limit}
                 """, scope.Window, x => (Log: new LogDto(Utc(x.GetValue(0)), x.GetString(1), Convert.ToInt32(x.GetValue(2)), x.GetString(3),
                     NonEmpty(x.GetString(4)), NonEmpty(x.GetString(5)), x.GetString(6), Convert.ToBoolean(x.GetValue(7)),
-                    NonEmpty(x.GetString(8)), NonEmpty(x.GetString(9)), Bounded(x.GetValue(10))),
+                    NonEmpty(x.GetString(8)), NonEmpty(x.GetString(9)), Bounded(x.GetValue(10)), Sampled(x.GetString(8), Convert.ToInt32(x.GetValue(13)))),
                     Position: new Position(Convert.ToInt64(x.GetValue(11)), Convert.ToUInt64(x.GetValue(12)).ToString())),
                 scope.Window.Limit, ct, scope.Parameters, after?.Time,
                 sliced: traceId is not { Length: > 0 } && spanId is not { Length: > 0 });
