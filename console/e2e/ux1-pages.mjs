@@ -147,6 +147,13 @@ await step('graph-draws-inside-its-canvas-after-load-and-resize', async () => {
   g = await graphInk();
   expect(g.ink > 0, 'the graph still draws after the resize to 390');
   expect(g.left >= 0 && g.right <= 390, `the graph's box is inside the viewport (${g.left}..${g.right})`);
+  // #249: when fitting the whole graph would shrink its labels below a readable size, the graph shows part of it at a readable
+  // size and says so; Fit then shows all of it, inside the canvas.
+  if ((await page.locator('[data-testid=graph-status]').innerText()).includes('Shown at a readable size')) {
+    await page.click('[data-testid=graph-fit]');
+    await page.waitForTimeout(500);
+    g = await graphInk();
+  }
   expect(g.edge === 0, `after 1440 -> 390 ${g.edge} drawn pixels touch the canvas edge (nodes cut off)`);
   await expectFits('topology after the resize');
 });

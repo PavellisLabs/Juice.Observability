@@ -78,7 +78,7 @@ const CONFIDENCE_WORDS: Record<string, string> = {
           </juice-segmented>
         }
       </fieldset>
-      <button juiceButton variant="ghost" (click)="fit()">Fit</button>
+      <button juiceButton variant="ghost" data-testid="graph-fit" (click)="fit()">Fit</button>
       <button juiceButton variant="ghost" data-testid="graph-reset" (click)="reset()">Reset view</button>
     </div>
     <p class="jc-dg-status jc-muted jc-small" data-testid="graph-status">{{ status() }}</p>
