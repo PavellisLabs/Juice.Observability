@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" role="img" aria-labelledby="title">
+  <title id="title">Pavellis favicon</title>
+  <rect width="64" height="64" rx="15" fill="#10243A"/>
+  <g transform="translate(-10 -2)" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M22 53V11h20c12 0 20 7 20 18s-8 18-20 18H22" stroke="#F4F5F1" stroke-width="7"/>
+    <path d="M22 37h20c4 0 7-3 7-8s-3-8-7-8H22" stroke="#57E0C4" stroke-width="7"/>
+    <circle cx="59" cy="53" r="4" fill="#D9F36A" stroke="none"/>
+  </g>
+</svg>
