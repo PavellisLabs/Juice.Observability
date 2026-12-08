@@ -32,6 +32,12 @@ import { TraceTable } from '../shared/telemetry';
           <juice-option value="">Any</juice-option><juice-option value="error">Error</juice-option><juice-option value="ok">No error</juice-option>
         </juice-select>
       </juice-field>
+      <juice-field class="jc-field-sm" label="HTTP status">
+        <juice-select name="http" [ngModel]="http() ?? ''">
+          <juice-option value="">Any</juice-option>
+          @for (c of httpClasses; track c) { <juice-option [value]="c">{{ c }}</juice-option> }
+        </juice-select>
+      </juice-field>
       <juice-field class="jc-field-md" label="Min duration (ms)"><input juiceInput type="number" min="0" name="min" [ngModel]="min() ?? ''"></juice-field>
       <juice-field class="jc-field-md" label="Max duration (ms)"><input juiceInput type="number" min="0" name="max" [ngModel]="max() ?? ''"></juice-field>
       <juice-field label="Trace ID"><input juiceInput name="trace" [ngModel]="trace() ?? ''"></juice-field>
@@ -56,6 +62,7 @@ export class TracesPage {
   readonly service = input<string>();
   readonly op = input<string>();
   readonly status = input<string>();
+  readonly http = input<string>();
   readonly min = input<string>();
   readonly max = input<string>();
   readonly trace = input<string>();
@@ -65,6 +72,7 @@ export class TracesPage {
   readonly resource = input<string>();
   readonly dependency = input<string>();
 
+  protected readonly httpClasses = ['2xx', '3xx', '4xx', '5xx'];
   protected readonly services = apiResource({ stream: () => this.api.resources('service').pipe(map(p => p.items)) });
   protected readonly scopeText = computed(() =>
     [this.instance() && 'an instance', this.resource() && 'a resource', this.dependency() && 'a dependency'].filter(x => !!x).join(', '));
@@ -73,7 +81,7 @@ export class TracesPage {
     return a === undefined ? [] : Array.isArray(a) ? a : [a];
   });
   protected readonly query = computed(() => ({
-    serviceId: this.service(), operation: this.op(), status: this.status(), minDurationMs: this.min(), maxDurationMs: this.max(),
+    serviceId: this.service(), operation: this.op(), status: this.status(), httpStatus: this.http(), minDurationMs: this.min(), maxDurationMs: this.max(),
     traceId: this.trace(), spanId: this.spanId(), attribute: this.attributes(), instanceId: this.instance(),
     resourceId: this.resource(), dependencyId: this.dependency(),
   }));

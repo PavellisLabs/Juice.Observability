@@ -57,10 +57,10 @@ async function batch() {
     const at = now - 2000 + i * 100;
     const [trace, root, call, charge] = [hex(16), hex(8), hex(8), hex(8)];
     spans.checkout.push(
-      span(trace, root, null, 'POST /checkout', 2, ok, at, 40, { 'http.request.method': 'POST', 'http.route': '/checkout' }),
-      span(trace, call, root, 'POST payments/charge', 3, ok, at + 5, 30, { 'http.request.method': 'POST', 'server.address': 'payments' }));
+      span(trace, root, null, 'POST /checkout', 2, ok, at, 40, { 'http.request.method': 'POST', 'http.route': '/checkout', 'http.response.status_code': ok ? '200' : '502' }),
+      span(trace, call, root, 'POST payments/charge', 3, ok, at + 5, 30, { 'http.request.method': 'POST', 'server.address': 'payments', 'http.response.status_code': ok ? '200' : '500' }));
     spans[instance].push(
-      span(trace, charge, call, 'POST /charge', 2, ok, at + 8, 24, { 'http.route': '/charge' }),
+      span(trace, charge, call, 'POST /charge', 2, ok, at + 8, 24, { 'http.route': '/charge', 'http.response.status_code': ok ? '200' : '500' }),
       span(trace, hex(8), charge, 'INSERT charges', 3, true, at + 10, 8, { 'db.system.name': 'postgresql', 'db.namespace': 'payments', 'server.address': 'payments-db' }));
     charges[instance]++;
     if (!ok) {

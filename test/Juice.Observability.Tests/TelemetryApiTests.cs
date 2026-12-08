@@ -24,14 +24,14 @@ namespace Juice.Observability.Tests
         {
             LocalStack.RequireAvailable();
             await using var database = await LocalStack.CreateDatabaseAsync();
-            var (shop, payments) = ($"tel-{_run}-shop", $"tel-{_run}-payments");
+            var (shop, payments, legacy) = ($"tel-{_run}-shop", $"tel-{_run}-payments", $"tel-{_run}-legacy");
             var at = DateTimeOffset.UtcNow.AddMinutes(-2);
             // shop POST /checkout → client call → payments POST /charge (fails) → database client span.
             var (trace, root, call, charge) = (Otlp.TraceId(), Otlp.SpanId(), Otlp.SpanId(), Otlp.SpanId());
             (string, string)[] shopResource = [("service.name", shop), ("service.instance.id", "shop-1"), ("deployment.environment.name", "production")];
             (string, string)[] payResource = [("service.name", payments), ("service.instance.id", "pay-2"), ("deployment.environment.name", "production")];
             await LocalStack.SendAsync("traces", Otlp.Traces(shopResource,
-                Otlp.Failed(Otlp.Span(trace, root, null, "POST /checkout", Otlp.Server, at, ("url.path", "/checkout/cart"))),
+                Otlp.Failed(Otlp.Span(trace, root, null, "POST /checkout", Otlp.Server, at, ("url.path", "/checkout/cart"), ("http.response.status_code", "502"))),
                 Otlp.Failed(Otlp.Span(trace, call, root, "POST payments/charge", Otlp.Client, at, ("http.request.method", "POST")))));
             await LocalStack.SendAsync("traces", Otlp.Traces(payResource,
                 [Otlp.Failed(Otlp.Lasting(Otlp.Span(trace, charge, call, "POST /charge", Otlp.Server, at), TimeSpan.FromMilliseconds(90))),
@@ -44,6 +44,11 @@ namespace Juice.Observability.Tests
                 (at.AddSeconds(-60), 10), (at.AddSeconds(-30), 40), (at, 70)));
             await LocalStack.SendAsync("metrics", Otlp.Histogram(payResource, $"tel_{_run}_latency", at.AddMinutes(-1),
                 (at.AddSeconds(-60), 10, 100), (at.AddSeconds(-30), 40, 400), (at, 70, 700)));
+            // An instrumentation from before semantic conventions 1.23: the status code under its old key (#263).
+            var legacyTrace = Otlp.TraceId();
+            await LocalStack.SendAsync("traces", Otlp.Traces([("service.name", legacy), ("deployment.environment.name", "production")],
+                Otlp.Span(legacyTrace, Otlp.SpanId(), null, "GET /old", Otlp.Server, at, ("http.status_code", "404"))));
+            await LocalStack.WaitForSpansAsync(legacy, 1);
             await LocalStack.WaitForSpansAsync(payments, 7);
             await LocalStack.WaitForSpansAsync(shop, 2);
             for (var i = 0; i < 50 && int.Parse(await LocalStack.ClickHouseAsync($"SELECT count() FROM otel.otel_logs WHERE ServiceName = '{payments}'")) < 2; i++)
@@ -85,6 +90,20 @@ namespace Juice.Observability.Tests
             Assert.Equal("shop-1", summary.GetProperty("rootInstance").GetString());
             Assert.Equal("/checkout/cart", summary.GetProperty("rootPath").GetString());
             Assert.Equal(4, summary.GetProperty("spanCount").GetInt64());
+            // #263: the root's HTTP status, from the same root lookup, and the status-class filter on the root.
+            Assert.Equal(502, summary.GetProperty("rootStatusCode").GetInt32());
+            Assert.Equal([trace], (await Api($"/telemetry/traces?serviceId={shopId}&httpStatus=5xx&{window}")).GetProperty("items").EnumerateArray().Select(t => t.GetProperty("traceId").GetString()));
+            Assert.Empty((await Api($"/telemetry/traces?serviceId={shopId}&httpStatus=2xx&{window}")).GetProperty("items").EnumerateArray());
+            Assert.Equal(HttpStatusCode.BadRequest, (await Get(client, $"/api/v1/tenants/{tenant}/telemetry/traces?httpStatus=404&{window}", token)).StatusCode);
+            // The class is the trace's root's, whichever span the operation names: here a child span in another service.
+            Assert.Equal([trace], (await Api($"/telemetry/traces?operation={Uri.EscapeDataString("POST /charge")}&httpStatus=5xx&{window}")).GetProperty("items").EnumerateArray().Select(t => t.GetProperty("traceId").GetString()));
+            // The old key: shown and filtered alike.
+            var old = Assert.Single((await Api($"/telemetry/traces?operation={Uri.EscapeDataString("GET /old")}&httpStatus=4xx&{window}")).GetProperty("items").EnumerateArray());
+            Assert.Equal((legacyTrace, 404), (old.GetProperty("traceId").GetString(), old.GetProperty("rootStatusCode").GetInt32()));
+            // A root without an HTTP status shows none.
+            var plain = (await Api($"/telemetry/traces?serviceId={paymentsId}&operation={Uri.EscapeDataString("GET /orders")}&{window}")).GetProperty("items").EnumerateArray().ToList();
+            Assert.NotEmpty(plain);
+            Assert.All(plain, t => Assert.Equal(JsonValueKind.Null, t.GetProperty("rootStatusCode").ValueKind));
 
             // 5–6. The waterfall: hierarchy, the failing downstream span with its instance.
             var spans = (await Api($"/telemetry/traces/{trace}")).GetProperty("spans").EnumerateArray().ToList();
