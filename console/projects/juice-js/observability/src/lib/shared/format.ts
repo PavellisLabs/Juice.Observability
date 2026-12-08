@@ -90,7 +90,7 @@ export class AgoPipe implements PipeTransform {
 export class ReasonPipe implements PipeTransform {
   transform(code: string) {
     const [what, subject] = code.split(/:(.*)/s);
-    const text = what.replace(/_/g, ' ');
+    const text = reasonWords(what);
     return subject ? `${text}: ${subject}` : text;
   }
 }
@@ -298,6 +298,10 @@ const REASON_CODES = new Set([
   'insufficient_coverage', 'insufficient_evidence', 'services_unhealthy', 'memory_high', 'no_data',
 ]);
 
+/** A code's words: its own phrase where the code's words are jargon (#218: "instance quorum" read oddly for a one-instance service), else the code with spaces. */
+const REASON_PHRASES: Record<string, string> = { instance_quorum_unhealthy: 'too many unhealthy instances' };
+function reasonWords(code: string): string { return REASON_PHRASES[code] ?? code.replace(/_/g, ' '); }
+
 /** The explainer's own times (`since 2026-12-04 22:44 UTC`, always that shape) in the viewer's zone, like every other time on the page. */
 function localTimes(text: string): string {
   return text.replace(/\b(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}) UTC\b/g, (_, day: string, clock: string) => formatTime(`${day}T${clock}:00Z`, 'minute'));
@@ -305,7 +309,7 @@ function localTimes(text: string): string {
 
 /** Server-written reason text: subject keys as {@link plainKeys}, times in the viewer's zone, and the known reason codes (`instance_quorum_unhealthy`) with spaces. Never for text a person typed. */
 export function reasonText(text: string | null | undefined): string {
-  return localTimes(plainKeys(text)).replace(/\b[a-z]+(?:_[a-z]+)+\b/g, code => (REASON_CODES.has(code) ? code.replace(/_/g, ' ') : code));
+  return localTimes(plainKeys(text)).replace(/\b[a-z]+(?:_[a-z]+)+\b/g, code => (REASON_CODES.has(code) ? reasonWords(code) : code));
 }
 
 @Pipe({ name: 'jcSubject' })
