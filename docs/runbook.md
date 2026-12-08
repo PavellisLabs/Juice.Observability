@@ -106,13 +106,11 @@ GROUP BY replica, MetricName, Attributes ORDER BY MetricName, replica
 The platform's own token (`secrets/platform-otlp-token`, one line) is read by the Collector and the API: write the new one and restart
 both (`docker compose --profile platform restart otel-collector platform-api`). Its metrics pause for that minute.
 
-For the application tokens:
+For an application's token (a source's, `telemetry-sources.md`): issue a second token of its source, switch the sender to it, then revoke
+the old one. No restart: the Collector applies each change within a second or two.
 
-1. Add the new token on a new line of `secrets/otlp-tokens`, then run `docker compose restart otel-collector`.
-2. Switch clients to the new token.
-3. Remove the old line and restart the Collector again.
-
-Token changes need the restart; this was tested.
+The shared tokens of `secrets/otlp-tokens` (legacy, 2.2) are copied into the Collector's file by the API within a minute of a change, or at
+once by `docker compose up -d --force-recreate source-tokens-init`. Move their senders to sources of their own.
 
 ## Integration tokens (issue, rotate, revoke)
 

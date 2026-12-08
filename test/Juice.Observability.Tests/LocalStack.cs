@@ -245,6 +245,10 @@ namespace Juice.Observability.Tests
         }
 
         private static readonly Lazy<HttpClient> Otlp = new(() =>
+            OtlpClient(TestCollectorPort, File.ReadAllText(Path.Combine(Directory.Value!, "secrets", "otlp-tokens")).Split(' ', '\n')[0].Trim()));
+
+        /// <summary>An OTLP/HTTP client of a Collector port that trusts only the stack's CA and sends <paramref name="token"/>.</summary>
+        public static HttpClient OtlpClient(int port, string token)
         {
             var ca = X509CertificateLoader.LoadCertificateFromFile(Path.Combine(Directory.Value!, "secrets", "tls", "ca.crt"));
             var handler = new SocketsHttpHandler
@@ -266,11 +270,10 @@ namespace Juice.Observability.Tests
                     },
                 },
             };
-            var client = new HttpClient(new ReconnectHandler(handler)) { BaseAddress = new Uri($"https://localhost:{TestCollectorPort}") };
-            var token = File.ReadAllText(Path.Combine(Directory.Value!, "secrets", "otlp-tokens")).Split(' ', '\n')[0].Trim();
+            var client = new HttpClient(new ReconnectHandler(handler)) { BaseAddress = new Uri($"https://localhost:{port}") };
             client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
             return client;
-        });
+        }
 
         /// <summary>Posts OTLP/JSON to the Collector (<c>traces</c>, <c>metrics</c> or <c>logs</c>).</summary>
         public static async Task SendAsync(string signal, JsonObject body)

@@ -1,0 +1,64 @@
+# Telemetry sources: per-source OTLP tokens
+
+Each app or host that sends telemetry is a **source** with tokens of its own (ZT-1 G2, whitebook W-71). The Collector reads the source from
+the token and stamps it as `juice.source.id`, so one sender can't pass its data off as another's, and one token can be revoked alone.
+
+## The rules
+
+- **Bound at issue.** A token is `jot_<source Id, 32 hex>_<64 hex>`. It belongs to one source of the deployment's tenant. The Collector takes
+  the source Id from the token of the authenticated request, never from an attribute the sender set (it deletes any `juice.source.*` first).
+- **The deployment's tenant only.** The Collector stamps every request with the deployment's tenant (`Platform:TenantKey`, the
+  `JUICE_PLATFORM_TENANT_ID` it is given), whatever tenant a token was issued under. So the API refuses (409) to list, create or issue for
+  any other tenant: an admin of a second tenant can't get a token that writes into this one. The tenant moves into the token with multi-tenant Cloud.
+- **Expires.** At most a year (`Otlp:SourceTokens:MaxDays`, 365 by default and at most). A token past its expiry stops working within a
+  minute, and its expiry is audited.
+- **Two at a time.** A source has at most two active tokens, so a rotation overlaps: issue the new one, move the sender, revoke the old one.
+  A third is refused (409).
+- **Shown once.** The API returns the token only in the response that issues it. The database keeps its SHA-256 and last four characters.
+- **Revocation needs no restart.** Issuing and revoking rewrite the Collector's token file before they commit; its file watch applies the
+  change within a second or two.
+- **Admin only**, every change audited (`telemetry-source.create`, `source-token.issue`, `.rotate`, `.revoke`, `.expire`) with the source
+  and last four, never the token.
+
+## The API
+
+All under `/api/v1/tenants/{tenantId}/telemetry/sources`, admin only:
+
+| Call | What it does |
+|---|---|
+| `GET` | The sources and their tokens (no secrets), whether source tokens are on, and how many shared tokens are still accepted |
+| `POST {"name": "shop"}` | A source |
+| `POST /{sourceId}/tokens {"expiresInDays": 90}` | A token; the body may be `{}` for the longest lifetime. The response holds the token, once |
+| `DELETE /{sourceId}/tokens/{tokenId}` | Revokes it now |
+
+A sender uses the token as before: `OTEL_EXPORTER_OTLP_HEADERS="Authorization=Bearer jot_…"`.
+
+## How the file reaches the Collector
+
+The API writes the token file; the Collectors read it. On the local stack (`deploy/local/docker-compose.yml`) it lives in the `source-tokens`
+volume, not a bind mount: Docker Desktop doesn't pass a host file's changes into a container, so the Collector's file watch would never see
+them (#292). The `source-tokens-init` service prepares the volume each time it starts (`scripts/source-tokens-init.sh`): the API's user owns
+the folder, the Collectors read through its group.
+
+The database keeps hashes only, so a rewrite keeps the lines of the file whose token is still active, adds the one being issued, and
+replaces the file by rename (the Collector never reads half of one). Every writer takes one lock in its transaction, and writes before it
+commits: a failed write rolls the change back. The other way round, if the commit fails after an issue wrote the file, the Collector accepts
+a token the database doesn't know until the next rewrite: the worker rewrites the file every `Otlp:SourceTokens:Interval` (a minute).
+
+Without `Otlp:SourceTokens:File` (`scripts/run-api.sh`, an API outside the stack) the feature is off: `GET` says so and issuing is refused.
+
+## Shared tokens (legacy)
+
+`secrets/otlp-tokens`, written by `scripts/init.sh` (the sample's and the host Collector's are there too), is still accepted in 2.2: the API
+and `source-tokens-init` copy it into the volume's file. What it sends is stamped `juice.source.id=legacy`, so what still uses a shared token
+shows in the data, and `GET …/telemetry/sources` counts them. Move each sender to a source of its own; then set
+`JUICE_ALLOW_LEGACY_OTLP_TOKENS=false` in `.env` (the API's `Otlp:SourceTokens:AllowLegacy`) and recreate the stack. Shared tokens are
+planned to be removed in 2.3.
+
+## Not yet
+
+- **Refusals aren't visible.** The Collector refuses an unknown or revoked token before its pipelines, and neither its metrics nor the API
+  see it (#296).
+- **The source doesn't limit `service.name`.** The stamp records who sent what; a rule that alerts when a source sends as a service it
+  doesn't own is a follow-up.
+- **Integration tokens** (`secrets/integration-otlp-tokens`) still need a Collector restart after a change; they move to this store next.

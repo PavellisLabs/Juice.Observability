@@ -5,6 +5,7 @@ DELETE /api/v1/tenants/{tenantId:guid}/integrations/external-refs/{refId:guid}/m
 DELETE /api/v1/tenants/{tenantId:guid}/integrations/instances/{id:guid} | platform.read | -
 DELETE /api/v1/tenants/{tenantId:guid}/resources/{resourceId:guid} | platform.read | -
 DELETE /api/v1/tenants/{tenantId:guid}/silences/{silenceId:guid} | platform.read | -
+DELETE /api/v1/tenants/{tenantId:guid}/telemetry/sources/{sourceId:guid}/tokens/{tokenId:guid} | platform.read | -
 DELETE /notifications/api/v1/tenants/{tenantId:guid}/allowlist | (authenticated) | -
 DELETE /notifications/api/v1/tenants/{tenantId:guid}/integrations/{key} | (authenticated) | -
 DELETE /notifications/api/v1/tenants/{tenantId:guid}/integrations/{key}/targets/{targetKey} | (authenticated) | -
@@ -52,6 +53,7 @@ GET /api/v1/tenants/{tenantId:guid}/telemetry/metrics | platform.read | -
 GET /api/v1/tenants/{tenantId:guid}/telemetry/metrics/series | platform.read | -
 GET /api/v1/tenants/{tenantId:guid}/telemetry/operations | platform.read | -
 GET /api/v1/tenants/{tenantId:guid}/telemetry/service-stats | platform.read | -
+GET /api/v1/tenants/{tenantId:guid}/telemetry/sources | platform.read | -
 GET /api/v1/tenants/{tenantId:guid}/telemetry/traces | platform.read | -
 GET /api/v1/tenants/{tenantId:guid}/telemetry/traces/{traceId} | platform.read | -
 GET /api/v1/tenants/{tenantId:guid}/timeline | platform.read | -
@@ -90,6 +92,8 @@ POST /api/v1/tenants/{tenantId:guid}/integrations/instances/{id:guid}/validate |
 POST /api/v1/tenants/{tenantId:guid}/rules | platform.read | -
 POST /api/v1/tenants/{tenantId:guid}/rules/preview | platform.read | -
 POST /api/v1/tenants/{tenantId:guid}/silences | platform.read | -
+POST /api/v1/tenants/{tenantId:guid}/telemetry/sources | platform.read | -
+POST /api/v1/tenants/{tenantId:guid}/telemetry/sources/{sourceId:guid}/tokens | platform.read | -
 POST /notifications/api/v1/tenants/{tenantId:guid}/correlations/{key}/acknowledge | (authenticated) | -
 POST /notifications/api/v1/tenants/{tenantId:guid}/correlations/{key}/cancel | (authenticated) | -
 POST /notifications/api/v1/tenants/{tenantId:guid}/correlations/{key}/resolve | (authenticated) | -

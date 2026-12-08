@@ -35,7 +35,7 @@ once: docs/deployment.md, "Moving to a tenant Id".
 
 | Endpoint | Address |
 |---|---|
-| OTLP gRPC / HTTP | `https://localhost:4317` / `https://localhost:4318` (CA `secrets/tls/ca.crt`, token in `secrets/otlp-tokens`) |
+| OTLP gRPC / HTTP | `https://localhost:4317` / `https://localhost:4318` (CA `secrets/tls/ca.crt`, a source's token, `docs/telemetry-sources.md`; the shared ones in `secrets/otlp-tokens` still work) |
 | The Console | http://localhost:5180 with `--profile platform` (or `npm start` in `console/` on :4200); sign in with a demo user below |
 | Grafana (optional, `--profile grafana`) | http://localhost:3000, **Sign in with Keycloak** (demo users below); dashboard **Juice › Juice overview** |
 | Keycloak | http://localhost:8080 (the shared one, dev-infra), admin console user `admin`, `KEYCLOAK_ADMIN_PASSWORD` from dev-infra's `.env` |
@@ -87,9 +87,9 @@ exporter on logging (G2). The .NET metric exporter sends every 60 s by default; 
 
 The pipeline order is a security property (requirements §4 step 5); `collector/config.yaml` documents it inline.
 
-1. **Authentication.** Both OTLP protocols require TLS 1.2+ and `bearertokenauth` against the token file
-   (`secrets/otlp-tokens`, one token per line, comments after the token). Token changes take effect after
-   `docker compose restart otel-collector`. Plain HTTP, a missing or unknown token, and
+1. **Authentication.** Both OTLP protocols require TLS 1.2+ and `bearertokenauth` against the token file the platform API writes in the
+   `source-tokens` volume: each source's tokens, and the shared ones of `secrets/otlp-tokens` while allowed (`docs/telemetry-sources.md`).
+   Changes apply without a restart. The Collector then stamps `juice.source.id` from the token (`legacy` for a shared one). Plain HTTP, a missing or unknown token, and
    an untrusted certificate are refused. The authenticator provides no `auth.*` claim used here: in single-tenant
    mode the tenant is static (§4 step 4), so no request value reaches the tenant.
 2. **Strip** (`transform/strip_untrusted_tenant`): deletes `juice.platform_tenant_id`, `platform.tenant.id` and
