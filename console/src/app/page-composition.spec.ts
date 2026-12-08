@@ -58,9 +58,9 @@ describe('filter toolbar: Traces', () => {
   };
 
   it('every filter in the URL is a chip, under More filters too, with its count on the button', async () => {
-    const { f } = await open({ op: 'GET /orders', service: 's1', min: '200', attr: ['http.route=/orders', 'k=v'], instance: 'i1' });
-    expect(chips(f)).toEqual(['Operation: GET /orders', 'Service: shop/payments', '≥ 200 ms', 'http.route=/orders', 'k=v', 'One instance']);
-    expect(q(f, 'filters-more')!.textContent).toContain('· 2');
+    const { f } = await open({ op: 'GET /orders', service: 's1', http: '5xx', min: '200', attr: ['http.route=/orders', 'k=v'], instance: 'i1' });
+    expect(chips(f)).toEqual(['Operation: GET /orders', 'Service: shop/payments', 'HTTP 5xx', '≥ 200 ms', 'http.route=/orders', 'k=v', 'One instance']);
+    expect(q(f, 'filters-more')!.textContent).toContain('· 3');
   });
 
   it('removing one attribute keeps the others; Clear all keeps only the scope', async () => {
