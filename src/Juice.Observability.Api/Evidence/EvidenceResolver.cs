@@ -133,7 +133,7 @@ namespace Juice.Observability.Api.Evidence
             return found;
         }
 
-        /// <summary>Gone when the window ended before the table's retention (whoever the subject is); found when its subject, a service or a resource, is in the tenant.</summary>
+        /// <summary>Gone when the window ended before the table's retention (whoever the subject is); found when its subject, a service, a resource or a dependency, is in the tenant.</summary>
         private async Task<(EvidenceResolution, EvidenceRecordDto?)> WindowAsync(Guid tenantId, EvidenceRef r, int? retentionDays, DateTimeOffset now, CancellationToken ct)
         {
             if (EvidenceRefs.ParseMetricWindow(r.Id) is not { } w)
@@ -145,6 +145,7 @@ namespace Juice.Observability.Api.Evidence
                 return (EvidenceResolution.Gone, null);
             }
             return await db.Services.AnyAsync(s => s.TenantId == tenantId && s.Id == w.Subject, ct) || await db.Resources.AnyAsync(x => x.TenantId == tenantId && x.Id == w.Subject, ct)
+                || await db.Dependencies.AnyAsync(x => x.TenantId == tenantId && x.Id == w.Subject, ct)
                 ? (EvidenceResolution.Found, new EvidenceRecordDto(r.Kind, r.Id, w.To, w.Metric, $"{w.From:u} to {w.To:u}, every {w.Step} s", null))
                 : (EvidenceResolution.NotFound, null);
         }

@@ -116,7 +116,7 @@ namespace Juice.Observability.Api.Releases.Comparison
             return [.. In("before", before), .. In("after", after)];
         }
 
-        private static DateTimeOffset FloorTo(DateTimeOffset value, long ticks)
+        internal static DateTimeOffset FloorTo(DateTimeOffset value, long ticks)
             => new(value.UtcTicks - value.UtcTicks % ticks, TimeSpan.Zero);
 
         private static DateTimeOffset Min(DateTimeOffset a, DateTimeOffset b) => a <= b ? a : b;

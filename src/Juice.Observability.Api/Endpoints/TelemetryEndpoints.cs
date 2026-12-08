@@ -307,7 +307,7 @@ namespace Juice.Observability.Api.Endpoints
         }
 
         /// <summary><see cref="DependencyConditionAsync"/> with the edge's ends already loaded: its target service, or else its target resource.</summary>
-        private static string DependencyCondition(Scope scope, Service source, Service? target, Resource? resource)
+        internal static string DependencyCondition(Scope scope, Service source, Service? target, Resource? resource)
         {
             var condition = ServiceCondition(scope, source);
             if (target is not null)

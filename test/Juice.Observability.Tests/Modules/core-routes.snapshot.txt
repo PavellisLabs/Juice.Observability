@@ -40,6 +40,7 @@ GET /api/v1/tenants/{tenantId:guid}/integrations/instances/{id:guid}/destination
 GET /api/v1/tenants/{tenantId:guid}/integrations/plugins | platform.read | -
 GET /api/v1/tenants/{tenantId:guid}/releases | platform.read | -
 GET /api/v1/tenants/{tenantId:guid}/releases/{releaseId:guid} | platform.read | -
+GET /api/v1/tenants/{tenantId:guid}/releases/{releaseId:guid}/comparison | platform.read | -
 GET /api/v1/tenants/{tenantId:guid}/resources | platform.read | -
 GET /api/v1/tenants/{tenantId:guid}/resources/{resourceId:guid} | platform.read | -
 GET /api/v1/tenants/{tenantId:guid}/resources/{resourceId:guid}/evidence-sections | platform.read | -
