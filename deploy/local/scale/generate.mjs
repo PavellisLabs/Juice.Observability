@@ -302,7 +302,11 @@ async function work({ index, workers, multiplier, duration, endpoint, token, ca,
     return list;
   }
   function hostMetrics(h) {
-    const cpus = Array.from({ length: 8 }, (_, c) => ['user', 'system'].map(st => ({ attributes: otlp.attrs({ 'cpu.logical_number': c, 'cpu.mode': st }), value: rand() * 0.4 }))).flat();
+    // As the Collector's hostmetrics receiver sends it: a share per state, idle the rest. HostCpu reads 1 - idle (and wait) from this gauge.
+    const cpus = Array.from({ length: 8 }, (_, c) => {
+      const user = rand() * 0.25, system = rand() * 0.15;
+      return Object.entries({ user, system, idle: 1 - user - system }).map(([st, value]) => ({ attributes: otlp.attrs({ cpu: `cpu${c}`, state: st }), value }));
+    }).flat();
     return [
       { name: 'system.cpu.utilization', unit: '1', type: 'gauge', points: cpus },
       { name: 'system.memory.usage', unit: 'By', type: 'sum', monotonic: false, points: ['used', 'free', 'cached', 'buffered'].map(st => ({ attributes: otlp.attrs({ 'system.memory.state': st }), value: (st === 'used' ? 9e9 : 2e9) + rand() * 1e9, int: true })) },

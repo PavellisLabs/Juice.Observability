@@ -17,7 +17,10 @@ chl() { docker compose -p "$SCALE_PROJECT" "${SCALE_FILES[@]}" --profile platfor
 
 echo "steady load for 360 s"
 load=$(date +%s)
-node scale/generate.mjs --multiplier 1 --duration 360 --steady 1 --endpoint "$OTLP_URL" > ../../build/scale/seed-history-generator.log 2>&1
+# Spans the generator skipped while the host was busy only thin the slice, so they don't stop the seed; failed or refused requests do.
+node scale/generate.mjs --multiplier 1 --duration 360 --steady 1 --endpoint "$OTLP_URL" > ../../build/scale/seed-history-generator.log 2>&1 ||
+  grep -q " 0 requests failed, 0 refused, .* 0 workers crashed" ../../build/scale/seed-history-generator.log ||
+  { tail -3 ../../build/scale/seed-history-generator.log >&2; exit 1; }
 sleep 30   # the Collector's batches reach ClickHouse
 # 5 minutes from inside the load, past its first 45 s. Off the 5-minute grid is fine: each grid window then gets two consecutive copies' parts, 300 s in all.
 from=$(( load + 45 )); to=$(( from + 300 ))
