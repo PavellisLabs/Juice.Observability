@@ -10,6 +10,10 @@
 # after it: the clickhouse-columns service in docker-compose.yml, once the Collector has started, waits for the tables, then adds what
 # is missing. Every statement is idempotent (ADD COLUMN IF NOT EXISTS is a metadata change, quick on any amount of data).
 # The same list is ResourceColumns in src/Juice.Observability.Discovery; a test fails if they differ. tests/verify.sh checks the tables.
+#
+# Then each table's retention is brought to JUICE_*_TTL (#315): the exporter writes the TTL only when it creates a table, so a value
+# changed in .env would otherwise never reach a table that exists. The new TTL is a metadata change (materialize_ttl_after_modify=0):
+# ClickHouse's own TTL merges then drop what is past it, as they do every day; nothing is rewritten now.
 set -euo pipefail
 
 host=${CLICKHOUSE_HOST:-localhost}
@@ -32,7 +36,7 @@ k8s.pod.name JuicePodName"
 # The tables that carry resource attributes: the same list as init-users.sh's row policies.
 tables="otel_traces otel_logs otel_metrics_gauge otel_metrics_sum otel_metrics_histogram otel_metrics_exponential_histogram otel_metrics_summary"
 
-for table in $tables; do
+for table in $tables otel_traces_trace_id_ts; do
   for attempt in $(seq 1 90); do
     [[ $("${client[@]}" -q "EXISTS TABLE otel.$table" 2>/dev/null) == 1 ]] && break
     (( attempt == 90 )) && { echo "otel.$table did not appear in 180 s: is the Collector running and able to write?" >&2; exit 1; }
@@ -48,3 +52,43 @@ for table in $tables; do
   "${client[@]}" -q "ALTER TABLE otel.$table ${alter%,}"
 done
 echo "resource columns present on ${tables// /, }"
+
+# A Go duration (720h, 4m, 1h30m; 0 is none) in seconds, as the exporter reads JUICE_*_TTL.
+seconds_of() {
+  local d=$1 s=0
+  [[ $d == 0 ]] && { echo 0; return; }
+  while [[ $d =~ ^([0-9]+)([hms])(.*)$ ]]; do
+    case ${BASH_REMATCH[2]} in h) s=$((s + BASH_REMATCH[1] * 3600)) ;; m) s=$((s + BASH_REMATCH[1] * 60)) ;; s) s=$((s + BASH_REMATCH[1])) ;; esac
+    d=${BASH_REMATCH[3]}
+  done
+  [[ -z $d && -n $1 ]] || { echo "not a duration ClickHouse retention can take: '$1' (such as 720h)" >&2; return 1; }
+  echo $s
+}
+# The interval the exporter writes for those seconds: the largest whole unit.
+interval_of() {
+  local s=$1
+  if (( s % 86400 == 0 )); then echo "toIntervalDay($((s / 86400)))"; elif (( s % 3600 == 0 )); then echo "toIntervalHour($((s / 3600)))"
+  elif (( s % 60 == 0 )); then echo "toIntervalMinute($((s / 60)))"; else echo "toIntervalSecond($s)"; fi
+}
+declare -A unit=([Second]=1 [Minute]=60 [Hour]=3600 [Day]=86400)
+while read -r ttl column names; do
+  want=$(seconds_of "$ttl")
+  for table in $names; do
+    current=$("${client[@]}" -q "SELECT extract(engine_full, ' TTL (.*?) SETTINGS ') FROM system.tables WHERE database = 'otel' AND name = '$table'" </dev/null)
+    have=0
+    [[ $current =~ toInterval(Second|Minute|Hour|Day)\(([0-9]+)\) ]] && have=$((BASH_REMATCH[2] * ${unit[${BASH_REMATCH[1]}]}))
+    (( have == want )) && continue
+    if (( want == 0 )); then
+      "${client[@]}" -q "ALTER TABLE otel.$table REMOVE TTL" </dev/null
+    else
+      "${client[@]}" --materialize_ttl_after_modify=0 -q "ALTER TABLE otel.$table MODIFY TTL toDateTime($column) + $(interval_of "$want")" </dev/null
+    fi
+    echo "otel.$table retention: ${current:-none} -> ${ttl}"
+  done
+done <<EOF
+${JUICE_TRACES_TTL:?} Timestamp otel_traces
+${JUICE_TRACES_TTL} Start otel_traces_trace_id_ts
+${JUICE_LOGS_TTL:?} Timestamp otel_logs
+${JUICE_METRICS_TTL:?} TimeUnix otel_metrics_gauge otel_metrics_sum otel_metrics_histogram otel_metrics_exponential_histogram otel_metrics_summary
+EOF
+echo "retention as .env sets it: traces $JUICE_TRACES_TTL, logs $JUICE_LOGS_TTL, metrics $JUICE_METRICS_TTL"

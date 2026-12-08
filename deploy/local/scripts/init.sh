@@ -76,8 +76,7 @@ JUICE_PLATFORM_TENANT_ID=$tenant
 # Only while moving from a tenant name from before the tenant pattern to the Id (scripts/rekey-tenant.sh): the old name.
 JUICE_PLATFORM_PREVIOUS_TENANT_ID=
 
-# Retention per signal, requirements §9 reference profile (TTL is set when the exporter creates the tables;
-# changing it later needs ALTER TABLE ... MODIFY TTL, see README.md).
+# Retention per signal, requirements §9 reference profile. A change applies on the next start, to existing tables too (README.md).
 JUICE_TRACES_TTL=720h
 JUICE_METRICS_TTL=2160h
 JUICE_LOGS_TTL=720h

@@ -216,6 +216,9 @@ services:
       CLICKHOUSE_USER: admin
       CLICKHOUSE_PASSWORD: ${CLICKHOUSE_ADMIN_PASSWORD:?run scripts/init.sh}
       CLICKHOUSE_HOST: clickhouse
+      JUICE_TRACES_TTL: ${JUICE_TRACES_TTL}
+      JUICE_METRICS_TTL: ${JUICE_METRICS_TTL}
+      JUICE_LOGS_TTL: ${JUICE_LOGS_TTL}
     volumes:
       - ./clickhouse/resource-columns.sh:/resource-columns.sh:ro
       - ./clickhouse/client-tls.xml:/etc/clickhouse-client/config.d/tls.xml:ro

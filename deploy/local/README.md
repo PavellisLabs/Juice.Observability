@@ -120,10 +120,10 @@ with `resource_detection` so application telemetry never gets the Collector's ho
   the map row by row was most of what the workers' queries cost. The `clickhouse-columns` service adds them on every start, once
   the Collector has created its tables; older parts compute them from the map, so nothing is rewritten.
 - **Retention.** One exporter per signal, so each has its own TTL: traces and logs 30 days, metrics 90 days
-  (`JUICE_*_TTL` in `.env`, the §9 reference profile). The TTL is applied when the tables are created. To change it
-  later, run `ALTER TABLE otel.<table> MODIFY TTL toDateTime(<time column>) + toIntervalHour(<hours>)` on each table of
-  the signal (time column: `Timestamp` for traces/logs, `TimeUnix` for metrics, `Start` for
-  `otel_traces_trace_id_ts`), and update `.env`.
+  (`JUICE_*_TTL` in `.env`, the §9 reference profile; `0` keeps data forever). To change it, edit `.env` and
+  `docker compose up -d`: the exporter sets the TTL only when it creates a table, so the `clickhouse-columns` service brings
+  every existing table to `.env` on each start, the trace index included, and logs each change. It's a metadata change:
+  ClickHouse's own TTL merges then drop data past the new TTL, within about 4 hours per partition. `tests/retention-drill.sh` checks both.
 - **Users** (`clickhouse/init-users.sh`: run by ClickHouse on an empty volume, and by the `clickhouse-access` service each
   time it starts, which the Collectors, the API and Grafana wait for, so an existing volume gets changes too; after editing the script on a
   running stack, `scripts/apply-clickhouse-access.sh` applies it). Each run brings the users' passwords, the profile's caps,
