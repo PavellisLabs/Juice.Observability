@@ -1,4 +1,3 @@
-import { ObservabilityLinks } from '../core/options';
 import { JuiceOption, JuiceSelect, JuiceField } from '@juice-js/ui';
 import { OBSERVABILITY_ICON_PROVIDERS } from './icons';
 import { JuiceIcon } from '@juice-js/icons';
@@ -6,8 +5,6 @@ import {
   ChangeDetectionStrategy, Component, ElementRef, OnDestroy, afterRenderEffect, computed, effect, inject, input, signal, viewChild,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { FormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
 import { catchError, map, of, tap } from 'rxjs';
 import type { ECharts, EChartsOption, SeriesOption } from 'echarts';
 import { ApiService } from '../core/api.service';
@@ -68,14 +65,14 @@ export class KeyValueTable {
 }
 
 /**
- * The context bar on every page (Console requirements §13, §17): environment, time range, and a global lookup for a
- * trace id, a span id or a service name.
+ * The context bar on every page (Console requirements §13, §17): the page's title and actions, and its scope (environment
+ * and time range). Going to an ID is in the shell's top bar (GoToId).
  */
 @Component({
   selector: 'jc-context-bar',
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: OBSERVABILITY_ICON_PROVIDERS,
-  imports: [JuiceOption, JuiceSelect, JuiceButton, JuiceIcon, FormsModule],
+  imports: [JuiceOption, JuiceSelect, JuiceButton, JuiceIcon],
   template: `
     <div class="jc-context">
       <div class="jc-context-main"><ng-content /></div>
@@ -95,19 +92,12 @@ export class KeyValueTable {
           <button juiceButton variant="ghost" size="sm" type="button" data-testid="scope-reset" (click)="ctx.set({ env: null, range: null, from: null, to: null })"
             aria-label="Reset to all environments and the last hour">Reset</button>
         }
-        <form class="jc-lookup" role="search" (ngSubmit)="lookup()">
-          <juice-icon name="search" aria-hidden="true" />
-          <input name="q" [(ngModel)]="query" placeholder="Go to ID…" aria-label="Go to a trace, span or service by ID or name">
-        </form>
       </div>
-    </div>
-    @if (message()) { <p class="jc-muted jc-lookup-message" role="status">{{ message() }}</p> }`,
+    </div>`,
 })
 export class ContextBar {
   protected readonly ctx = inject(ContextService);
   private readonly api = inject(ApiService);
-  private readonly router = inject(Router);
-  private readonly links = inject(ObservabilityLinks);
   protected readonly ranges = Object.keys(RANGES);
   protected readonly rangeText: Record<string, string> = {
     '15m': 'Last 15 minutes', '1h': 'Last hour', '6h': 'Last 6 hours', '24h': 'Last 24 hours', '7d': 'Last 7 days',
@@ -121,26 +111,6 @@ export class ContextBar {
     const env = this.ctx.environment();
     return env && !this.environments().some(e => e.key === env) ? env : null;
   });
-  protected query = '';
-  protected readonly message = signal('');
-
-  lookup() {
-    const q = this.query.trim();
-    if (!q) return;
-    this.message.set('Searching…');
-    this.api.search(q).subscribe({
-      next: page => {
-        const hit = page.items[0];
-        if (!hit) { this.message.set(`Nothing found for "${q}".`); return; }
-        this.message.set(page.items.length > 1 ? `${page.items.length} matches; showing the first.` : '');
-        const extra = hit.kind === 'span' ? { span: hit.id } : {};
-        void (hit.kind === 'service'
-          ? this.router.navigate(this.links.to('services', hit.id), { queryParams: this.ctx.keep() })
-          : this.router.navigate(this.links.to('traces', hit.traceId), { queryParams: this.ctx.keep(extra) }));
-      },
-      error: () => this.message.set('Search failed.'),
-    });
-  }
 }
 
 /** The font the Console's text is set in at this element, for what draws its own text (a chart, the graph) to match it. */

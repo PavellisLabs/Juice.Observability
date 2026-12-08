@@ -1,6 +1,7 @@
 import { DestroyRef, EnvironmentProviders, Injectable, InjectionToken, Pipe, PipeTransform, inject, makeEnvironmentProviders, provideEnvironmentInitializer } from '@angular/core';
 import { provideJuiceIcons } from '@juice-js/icons';
-import { MATERIAL_ICON_ALIASES } from '@juice-js/layout';
+import { LAYOUT_TOOLBAR_ITEMS, MATERIAL_ICON_ALIASES } from '@juice-js/layout';
+import { GoToId } from '../shared/go-to-id';
 import { watchScrollRegions } from '../shared/scroll-regions';
 
 /** How the host app mounts Pavellis Observability. */
@@ -48,6 +49,8 @@ export function provideJuiceObservability(options: Partial<ObservabilityOptions>
     },
     // The menus (ours and the modules') name their icons in Material's words; layout 3 draws them only with these aliases.
     provideJuiceIcons(MATERIAL_ICON_ALIASES),
+    // Go to a trace, span or service by ID, in the shell's top bar on every page.
+    { provide: LAYOUT_TOOLBAR_ITEMS, useValue: GoToId, multi: true },
     // A table or card that scrolls sideways on a narrow page is a tab stop with a name while it overflows.
     provideEnvironmentInitializer(() => {
       if (typeof document === 'undefined') return;

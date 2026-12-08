@@ -34,7 +34,6 @@
   :is(#{$_ring}) {
     // The juice controls draw their own focus ring; links, summaries and plain buttons get this one.
     :is(a, summary, [role='button'], button:not([juiceButton], [juiceIconButton])):focus-visible { outline: 2px solid var(--jc-accent); outline-offset: 2px; }
-    .jc-lookup:has(input:focus-visible) { outline: 2px solid var(--jc-accent); outline-offset: 2px; }
   }
   // A page's top-level table or button row sits outside those: a table is its own scope.
   table.jc-table:focus-visible, .jc-trace-logs:focus-visible, a.jc-chip:focus-visible { outline: 2px solid var(--jc-accent); outline-offset: 2px; }
@@ -52,9 +51,6 @@
   @media (width < 48em) {
     .jc-scope { margin-left: 0; width: 100%; }
     .jc-scope-item { flex: 1 1 10rem; juice-select { flex: 1; max-width: none; } }
-    // Go to an ID takes the second row, Reset beside it rather than alone on a row.
-    .jc-lookup { flex: 1 1 12rem; order: 1; }
-    [data-testid='scope-reset'] { order: 2; }
   }
   .jc-crumb { color: var(--jc-muted); }
   .jc-crumb-sep { color: var(--jc-muted); }
@@ -62,15 +58,20 @@
   .jc-field-md { width: 180px; }
   .jc-field-wide { min-width: 320px; flex: 1; }
   juice-field.jc-field-wide { min-width: 320px; flex: 1 1 320px; }
-  // Go to an ID: as tall and bordered as the selects beside it; narrow until used, wider while typing.
-  .jc-lookup { box-sizing: border-box; display: flex; align-items: center; gap: 6px; min-height: var(--juice-field-height); padding: 0 var(--juice-field-padding-x);
+  // Go to an ID, in the shell's top bar (GoToId): as tall and bordered as a field; narrow until used, wider while typing. What it found
+  // (or didn't) shows under it, over the page, and clears as the query changes.
+  .jc-lookup { position: relative; box-sizing: border-box; display: flex; align-items: center; gap: 6px; min-height: var(--juice-field-height); padding: 0 var(--juice-field-padding-x);
     border: 1px solid var(--juice-field-border); border-radius: var(--jc-radius); background: var(--juice-field-bg);
-    input { border: 0; outline: 0; background: transparent; color: inherit; width: 7.5rem; font: inherit; font-size: var(--juice-field-font-size); padding: 0;
+    input { border: 0; outline: 0; background: transparent; color: inherit; width: 9rem; font: inherit; font-size: var(--juice-field-font-size); padding: 0;
       transition: width var(--juice-duration-fast, 120ms) ease; }
     &:focus-within input, input:not(:placeholder-shown) { width: 16rem; }
+    &:focus-within { outline: 2px solid var(--jc-accent); outline-offset: 2px; }
+    input:focus-visible { outline: none; }   // the box carries the ring, not the input inside it
     juice-icon { color: var(--jc-muted); } }
-  @media (width < 48em) { .jc-lookup input, .jc-lookup:focus-within input { width: 100%; } }
-  .jc-lookup-message { text-align: right; margin: -8px 0 8px; }
+  .jc-lookup-message { position: absolute; top: calc(100% + 4px); right: 0; z-index: 10; margin: 0; padding: 4px 8px; white-space: nowrap;
+    border-radius: var(--jc-radius-sm); background: var(--jc-surface); color: var(--jc-text); box-shadow: 0 2px 8px rgb(0 0 0 / 0.15); font-size: var(--jc-font-sm);
+    &:empty { display: none; } }
+  @media (width < 48em) { .jc-lookup :is(input, input:not(:placeholder-shown)), .jc-lookup:focus-within input { width: 4.5rem; } }
 
   .jc-card { margin-bottom: 12px; } // the surface is [juiceCard]'s
   .jc-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }

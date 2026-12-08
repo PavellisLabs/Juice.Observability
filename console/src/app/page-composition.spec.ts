@@ -94,3 +94,35 @@ describe('filter toolbar: Logs', () => {
     expect(navigate).toHaveBeenLastCalledWith([], { queryParams: { severity: null }, queryParamsHandling: 'merge' });
   });
 });
+
+import { LAYOUT_TOOLBAR_ITEMS } from '@juice-js/layout';
+import { provideJuiceObservability } from '@juice-js/observability';
+import { GoToId } from '../../projects/juice-js/observability/src/lib/shared/go-to-id';
+
+describe('Go to ID: in the shell top bar', () => {
+  it('provideJuiceObservability registers it as a toolbar item; the page header has no lookup', async () => {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [provideJuiceObservability()] });
+    expect(TestBed.inject(LAYOUT_TOOLBAR_ITEMS)).toContain(GoToId);
+    setup();
+    const f = TestBed.createComponent(ContextBar);
+    await flush(f);
+    expect(f.nativeElement.querySelector('.jc-lookup')).toBeNull();
+  });
+
+  it('with no hit it says so under the field, and typing clears it', async () => {
+    setup();
+    const api = TestBed.inject(ApiService) as unknown as Record<string, unknown>;
+    api['search'] = () => of({ items: [] });
+    const f = TestBed.createComponent(GoToId);
+    await flush(f);
+    const input = f.nativeElement.querySelector('input') as HTMLInputElement;
+    input.value = 'nope'; input.dispatchEvent(new Event('input'));
+    f.nativeElement.querySelector('form')!.dispatchEvent(new Event('submit'));
+    await flush(f);
+    expect(f.nativeElement.querySelector('[role="status"]')!.textContent).toBe('Nothing found for "nope".');
+    input.value = 'nop'; input.dispatchEvent(new Event('input'));
+    await flush(f);
+    expect(f.nativeElement.querySelector('[role="status"]')!.textContent).toBe('');
+  });
+});

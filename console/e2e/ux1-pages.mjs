@@ -64,7 +64,7 @@ const expectFits = async what => {
   expect(l.avatar && l.avatar.width > 0 && l.avatar.left >= 0 && l.avatar.right <= l.inner, `${what}: the toolbar avatar isn't fully visible (${JSON.stringify(l.avatar)})`);
 };
 /** No toolbar search box is left on a page that filters in itself: nothing in the toolbar is a text field but the trace lookup. */
-const toolbarBoxes = () => page.evaluate(sel => [...document.querySelectorAll(`${sel}, juice-search-bar input`)].filter(i => i.getClientRects().length > 0).length, shell.toolbarInput);
+const toolbarBoxes = () => page.evaluate(sel => [...document.querySelectorAll(`${sel}, juice-search-bar input`)].filter(i => i.getClientRects().length > 0 && !i.closest('.jc-lookup')).length, shell.toolbarInput);
 
 await page.setViewportSize({ width: 390, height: 844 });
 
