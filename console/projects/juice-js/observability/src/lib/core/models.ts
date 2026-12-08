@@ -162,7 +162,7 @@ export interface CorrelatedItem { type: string; id: string; at: string; title: s
 /** What happened near an alert: correlation, never a proven cause. */
 export interface Related { relation: string; note: string; breachStartedAt: string; items: CorrelatedItem[]; }
 
-export interface DependencyStats { dependencyId: string; count: number; errorRate: number; }
+export interface DependencyStats { dependencyId: string; count: number; errorRate: number; p95Ms?: number | null; }
 export interface DependencyStatsPage { items: DependencyStats[]; truncated: boolean; }
 
 export interface DependencyEvidence {

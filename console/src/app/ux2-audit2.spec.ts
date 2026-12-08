@@ -1,3 +1,5 @@
+import { DependencyGraph } from '../../projects/juice-js/observability/src/lib/shared/dependency-graph';
+import { By } from '@angular/platform-browser';
 import { ErrorHandler } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
@@ -98,10 +100,11 @@ describe('r2-inferred-edges and r2-graph-aria: the dependency graph', () => {
     return f;
   };
 
-  it('the graph box has a role with its label, so the label is read', async () => {
+  it('the graph box has a role with its label, so the label is read, and takes the keyboard', async () => {
     const box = (await openGraph()).nativeElement.querySelector('.jc-graph')!;
-    expect(box.getAttribute('aria-label')).toBe('Dependency graph');
-    expect(box.getAttribute('role')).toBe('img');
+    expect(box.getAttribute('aria-label')).toMatch(/^Dependency graph. Arrow keys move between nodes/);
+    expect(box.getAttribute('role')).toBe('application');
+    expect(box.getAttribute('tabindex')).toBe('0');
   });
 
   it('inferred edges are dashed in the muted colour, not the border colour', async () => {
@@ -109,7 +112,8 @@ describe('r2-inferred-edges and r2-graph-aria: the dependency graph', () => {
     const box = f.nativeElement.querySelector('.jc-graph') as HTMLElement;
     box.style.setProperty('--jc-muted', '#444444');
     box.style.setProperty('--jc-border', '#eeeeee');
-    const styles = (f.componentInstance as unknown as { graphStyle(): { selector: string; style: Record<string, unknown> }[] }).graphStyle();
+    const graph = f.debugElement.query(By.directive(DependencyGraph)).componentInstance;
+    const styles = (graph as unknown as { graphStyle(): { selector: string; style: Record<string, unknown> }[] }).graphStyle();
     const inferred = styles.find(s => s.selector === 'edge[confidence = "inferred"]')!.style;
     expect(inferred['line-style']).toBe('dashed');
     expect(inferred['line-color']).toBe('#444444');
