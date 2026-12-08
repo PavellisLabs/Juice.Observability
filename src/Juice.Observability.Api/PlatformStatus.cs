@@ -424,6 +424,7 @@ namespace Juice.Observability.Api
             var key = http.RequestServices.GetRequiredService<IOptions<PlatformOptions>>().Value.TenantKey;
             if (claim is null || claim != key)
             {
+                await SecurityEvents.RecordAsync(http, SecurityEvents.Authorize, "tenant", http.User.Actor());
                 return Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: "Tenant not authorized",
                     detail: "The caller is not authorized for this deployment.");
             }

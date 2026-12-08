@@ -1,3 +1,4 @@
+using System.Diagnostics.Metrics;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Juice.EF;
@@ -21,6 +22,46 @@ namespace Juice.Observability.Data
     /// </remarks>
     public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> options) : UnitOfWork(options), IOutboxContext
     {
+        private static readonly Meter Meter = new(WorkerPulse.MeterName);
+
+        /// <summary>
+        /// <c>juice.security.refusals{kind,reason}</c> (ZT-1 G5, W-70): every audit record with the outcome Denied, counted once saved, by its operation
+        /// (<c>kind</c>) and its <c>reason</c>. Both are the platform's and its modules' fixed names, never a caller's value.
+        /// </summary>
+        private static readonly Counter<long> Refusals = Meter.CreateCounter<long>("juice.security.refusals", "{refusal}",
+            "Refused requests (audit records with the outcome Denied), by operation and reason");
+
+        public override int SaveChanges(bool acceptAllChangesOnSuccess)
+        {
+            var denied = Denied();
+            var saved = base.SaveChanges(acceptAllChangesOnSuccess);
+            Count(denied);
+            return saved;
+        }
+
+        public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+        {
+            var denied = Denied();
+            var saved = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+            Count(denied);
+            return saved;
+        }
+
+        private List<AuditRecord> Denied() => [.. ChangeTracker.Entries<AuditRecord>()
+            .Where(e => e.State == EntityState.Added && e.Entity.Outcome == AuditOutcome.Denied).Select(e => e.Entity)];
+
+        private static void Count(List<AuditRecord> denied)
+        {
+            foreach (var audit in denied)
+            {
+                CountRefusal(audit.Operation, audit.Metadata.GetValueOrDefault("reason", "none"));
+            }
+        }
+
+        /// <summary>A refusal counted without a record: one whose record was left out as a repeat (the API's security events).</summary>
+        internal static void CountRefusal(string kind, string reason)
+            => Refusals.Add(1, new KeyValuePair<string, object?>("kind", kind), new KeyValuePair<string, object?>("reason", reason));
+
         public DbSet<OutboxEvent> Outbox => Set<OutboxEvent>();
         public DbSet<OutboxDelivery> OutboxDeliveries => Set<OutboxDelivery>();
         public DbSet<PlatformTenant> Tenants => Set<PlatformTenant>();
