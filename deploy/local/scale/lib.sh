@@ -1,11 +1,12 @@
 # Sourced by the scale scripts, from deploy/local: the scale stack's compose command and quick ClickHouse and PostgreSQL queries.
 export MSYS_NO_PATHCONV=1
-[[ -f .env ]] || { echo "no .env: run scripts/init.sh, then put dev-infra's KEYCLOAK_DEMO_PASSWORD (../../../dev-infra/.env) in it" >&2; exit 2; }
-source .env
-# What a fresh checkout lacks (#290 dry run 8; README, "The scale steps, in a fresh checkout"), refused before a stack starts: console's packages
+# Sourcing stays free of refusals (scale/*.test.mjs source this file with no .env): preflight refuses.
+[[ -f .env ]] && source .env
+# What a fresh checkout lacks (#290 dry run 8; README, "The scale steps, in a fresh checkout"), refused before a stack starts: .env, console's packages
 # (the query mix signs in through console/e2e/lib.mjs) and dev-infra's demo password, which every demo user of the shared Keycloak shares (init.sh
 # writes a random one). One sign-in, as alice, checks it.
 preflight() {
+  [[ -f .env ]] || { echo "no .env: run scripts/init.sh, then put dev-infra's KEYCLOAK_DEMO_PASSWORD (../../../dev-infra/.env) in it" >&2; exit 2; }
   [[ -d ../../console/node_modules/playwright-core ]] || { echo "console/ has no packages: run npm ci in console/" >&2; exit 2; }
   local code token_url="${KEYCLOAK:-http://localhost:8080}/realms/juice/protocol/openid-connect/token"
   # The status is the last line (no -o /dev/null: with MSYS_NO_PATHCONV set, a Windows curl can't open that path); a refused connection prints 000.
