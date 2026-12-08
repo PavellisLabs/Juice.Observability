@@ -64,6 +64,18 @@ await step('trace-cause', async () => {
   await page.getByTestId('trace-failed').click();
   await page.waitForURL(u => u.toString() === url);
 });
+await step('trace-findings', async () => {
+  // #267: the Findings panel opens the trace with its summary and the error-origin finding; its span chip selects that span.
+  const panel = page.getByTestId('trace-findings');
+  await panel.waitFor({ timeout: 15000 });
+  const summary = (await panel.getByTestId('findings-summary').textContent()) ?? '';
+  if (!summary.includes('502')) throw new Error(`the findings summary doesn't show the 502: ${summary}`);
+  const error = panel.locator('[data-kind=error-origin]');
+  await error.waitFor();
+  await error.getByTestId('finding-span').first().click();
+  await page.waitForURL(/span=/);
+  await page.locator('.jc-wf-row.jc-selected').waitFor();
+});
 await step('span-selected', async () => { await page.click('.jc-wf-row.jc-wf-error >> text=POST /charge'); await page.waitForSelector('text=Logs of this span'); await page.waitForSelector('text=pool exhausted', { timeout: 15000 }); });
 await step('log-attributes', async () => {
   // The log's template is filled from its attributes (no raw {Reason} left), and the Attributes button lists them, stack trace included.

@@ -4,7 +4,7 @@ import { EMPTY, Observable, expand, map, reduce, shareReplay, switchMap, take, t
 import { OBSERVABILITY_OPTIONS } from './options';
 import {
   AlertDetail, AlertNotifications, Alert, Application, IncidentDetail, IncidentEvent, IncidentSummary, Silence, DependencyEvidence, DependencyStatsPage, DeploymentEnvironment, Related, Timeline, Health, LogRecord, MetricInfo, Operation,
-  Page, PlatformOverview, ResourceDetail, ResourceSummary, Rule, RulePreview, SearchHit, Series, ServiceStats, Tenant, TelemetryPage, Topology, Trace,
+  Page, PlatformOverview, ResourceDetail, ResourceSummary, Rule, RulePreview, SearchHit, Series, ServiceStats, Tenant, TelemetryPage, Topology, Trace, TraceFindings,
   TraceSummary, SignalPack, ModulesResponse, EvidenceSectionsDto, AssessmentDto, BaselineBand, Release
 } from './models';
 
@@ -153,6 +153,8 @@ export class ApiService {
 
   traces(query: Query) { return this.get<TelemetryPage<TraceSummary>>('/telemetry/traces', query); }
   trace(traceId: string) { return this.get<Trace>(`/telemetry/traces/${traceId}`); }
+  /** `window`: where to look for a trace only its logs carry (not sampled); the API's default is the last 24 h. */
+  traceFindings(traceId: string, window?: { from: string; to: string } | null) { return this.get<TraceFindings>(`/telemetry/traces/${traceId}/findings`, window ?? {}); }
   logs(query: Query) { return this.get<TelemetryPage<LogRecord>>('/telemetry/logs', query); }
   operations(query: Query) { return this.get<TelemetryPage<Operation>>('/telemetry/operations', query); }
   metrics(query: Query) { return this.get<TelemetryPage<MetricInfo>>('/telemetry/metrics', query); }
