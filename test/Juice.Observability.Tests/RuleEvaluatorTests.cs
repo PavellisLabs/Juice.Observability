@@ -465,8 +465,14 @@ namespace Juice.Observability.Tests
                 NullLogger<RuleScheduler>.Instance);
         }
 
+        /// <summary>Whose measurements these are: the scheduler's work inherits the test's execution context, another test class's doesn't (#326).</summary>
+        private static readonly AsyncLocal<object?> Owner = new();
+
+        /// <summary>The rule metrics of this test's flow only: the meter is process-wide and xUnit runs other rule tests in parallel.</summary>
         private static MeterListener Listen(List<(string, string?, string?)> measurements)
         {
+            var mine = new object();
+            Owner.Value = mine;
             var listener = new MeterListener
             {
                 InstrumentPublished = (instrument, l) =>
@@ -477,6 +483,7 @@ namespace Juice.Observability.Tests
             };
             void Record(Instrument instrument, ReadOnlySpan<KeyValuePair<string, object?>> tags)
             {
+                if (Owner.Value != mine) return;
                 string? reason = null, outcome = null;
                 foreach (var tag in tags)
                 {
