@@ -41,16 +41,35 @@
 
   .jc-context h1 { font-size: var(--jc-font-2xl); margin: 0; font-weight: 500; }
   .jc-card h2 { font-size: var(--jc-font-xl); }
-  .jc-context { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 4px 0 12px; border-bottom: 1px solid var(--jc-border); margin-bottom: 12px; }
+  // The page's header: who it is (crumbs, title, its own actions) on the left; the scope every page shares (environment, time range,
+  // go to an ID) as one compact group on the right, wrapping under the title on a narrow screen. One divider below, no boxes.
+  .jc-context { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; padding: 4px 0 12px; border-bottom: 1px solid var(--jc-border); margin-bottom: 12px; }
+  .jc-context-main { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; flex: 1 1 18rem; min-width: 0; }
+  .jc-scope { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-left: auto; }
+  .jc-scope-item { display: inline-flex; align-items: center; gap: 6px;
+    juice-icon { color: var(--jc-muted); flex: none; }
+    juice-select { min-width: 9rem; max-width: 16rem; } }
+  @media (width < 48em) {
+    .jc-scope { margin-left: 0; width: 100%; }
+    .jc-scope-item { flex: 1 1 10rem; juice-select { flex: 1; max-width: none; } }
+    // Go to an ID takes the second row, Reset beside it rather than alone on a row.
+    .jc-lookup { flex: 1 1 12rem; order: 1; }
+    [data-testid='scope-reset'] { order: 2; }
+  }
   .jc-crumb { color: var(--jc-muted); }
   .jc-crumb-sep { color: var(--jc-muted); }
   .jc-field-sm { width: 150px; }
   .jc-field-md { width: 180px; }
   .jc-field-wide { min-width: 320px; flex: 1; }
   juice-field.jc-field-wide { min-width: 320px; flex: 1 1 320px; }
-  .jc-lookup { display: flex; align-items: center; gap: 4px; border: 1px solid var(--jc-border); border-radius: var(--jc-radius); padding: 2px 8px; background: var(--jc-surface);
-    input { border: 0; outline: 0; background: transparent; color: inherit; width: 240px; font: inherit; padding: 6px 0; }
+  // Go to an ID: as tall and bordered as the selects beside it; narrow until used, wider while typing.
+  .jc-lookup { box-sizing: border-box; display: flex; align-items: center; gap: 6px; min-height: var(--juice-field-height); padding: 0 var(--juice-field-padding-x);
+    border: 1px solid var(--juice-field-border); border-radius: var(--juice-field-radius); background: var(--juice-field-bg);
+    input { border: 0; outline: 0; background: transparent; color: inherit; width: 7.5rem; font: inherit; font-size: var(--juice-field-font-size); padding: 0;
+      transition: width var(--juice-duration-fast, 120ms) ease; }
+    &:focus-within input, input:not(:placeholder-shown) { width: 16rem; }
     juice-icon { color: var(--jc-muted); } }
+  @media (width < 48em) { .jc-lookup input, .jc-lookup:focus-within input { width: 100%; } }
   .jc-lookup-message { text-align: right; margin: -8px 0 8px; }
 
   .jc-card { margin-bottom: 12px; } // the surface is [juiceCard]'s

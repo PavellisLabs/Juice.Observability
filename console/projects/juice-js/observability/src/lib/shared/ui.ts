@@ -75,30 +75,33 @@ export class KeyValueTable {
   selector: 'jc-context-bar',
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: OBSERVABILITY_ICON_PROVIDERS,
-  imports: [JuiceOption, JuiceSelect, JuiceField, JuiceIcon, FormsModule],
+  imports: [JuiceOption, JuiceSelect, JuiceButton, JuiceIcon, FormsModule],
   template: `
     <div class="jc-context">
-      <ng-content />
-      <span class="jc-spacer"></span>
-      <juice-field class="jc-field-sm" label="Environment">
-        <juice-select [value]="ctx.environment()" (valueChange)="ctx.set({ env: $any($event) || null })">
-          <juice-option value="">All</juice-option>
-          @for (e of environments(); track e.id) { <juice-option [value]="e.key">{{ e.key }}</juice-option> }
-          @if (unknownEnvironment(); as unknown) { <juice-option [value]="unknown" data-testid="unknown-environment">{{ unknown }}{{ environmentsLoaded() ? ' (not in this list)' : '' }}</juice-option> }
-        </juice-select>
-      </juice-field>
-      <juice-field class="jc-field-sm" label="Time range">
-        <juice-select [value]="ctx.range()" (valueChange)="ctx.set({ range: $any($event) })">
-          @for (r of ranges; track r) { <juice-option [value]="r">Last {{ r }}</juice-option> }
-          @if (ctx.range() === 'custom') { <juice-option value="custom" disabled>Custom window</juice-option> }
-        </juice-select>
-      </juice-field>
-      <form class="jc-lookup" (ngSubmit)="lookup()">
-        <juice-icon name="search" />
-        <input name="q" [(ngModel)]="query" placeholder="Trace ID, span ID or service" aria-label="Go to trace, span or service">
-      </form>
+      <div class="jc-context-main"><ng-content /></div>
+      <div class="jc-scope" role="group" aria-label="Scope of every page: environment and time range">
+        <span class="jc-scope-item"><juice-icon name="layers" aria-hidden="true" />
+          <juice-select label="Environment" data-testid="scope-environment" [value]="ctx.environment()" (valueChange)="ctx.set({ env: $any($event) || null })">
+            <juice-option value="">All environments</juice-option>
+            @for (e of environments(); track e.id) { <juice-option [value]="e.key">{{ e.key }}</juice-option> }
+            @if (unknownEnvironment(); as unknown) { <juice-option [value]="unknown" data-testid="unknown-environment">{{ unknown }}{{ environmentsLoaded() ? ' (not in this list)' : '' }}</juice-option> }
+          </juice-select></span>
+        <span class="jc-scope-item"><juice-icon name="schedule" aria-hidden="true" />
+          <juice-select label="Time range" data-testid="scope-range" [value]="ctx.range()" (valueChange)="ctx.set({ range: $any($event) })">
+            @for (r of ranges; track r) { <juice-option [value]="r">{{ rangeText[r] ?? 'Last ' + r }}</juice-option> }
+            @if (ctx.range() === 'custom') { <juice-option value="custom" disabled>Custom window</juice-option> }
+          </juice-select></span>
+        @if (changed()) {
+          <button juiceButton variant="ghost" size="sm" type="button" data-testid="scope-reset" (click)="ctx.set({ env: null, range: null, from: null, to: null })"
+            aria-label="Reset to all environments and the last hour">Reset</button>
+        }
+        <form class="jc-lookup" role="search" (ngSubmit)="lookup()">
+          <juice-icon name="search" aria-hidden="true" />
+          <input name="q" [(ngModel)]="query" placeholder="Go to ID…" aria-label="Go to a trace, span or service by ID or name">
+        </form>
+      </div>
     </div>
-    @if (message()) { <p class="jc-muted jc-lookup-message">{{ message() }}</p> }`,
+    @if (message()) { <p class="jc-muted jc-lookup-message" role="status">{{ message() }}</p> }`,
 })
 export class ContextBar {
   protected readonly ctx = inject(ContextService);
@@ -106,6 +109,11 @@ export class ContextBar {
   private readonly router = inject(Router);
   private readonly links = inject(ObservabilityLinks);
   protected readonly ranges = Object.keys(RANGES);
+  protected readonly rangeText: Record<string, string> = {
+    '15m': 'Last 15 minutes', '1h': 'Last hour', '6h': 'Last 6 hours', '24h': 'Last 24 hours', '7d': 'Last 7 days',
+  };
+  /** Away from the default scope (every environment, the last hour): Reset shows. */
+  protected readonly changed = computed(() => !!this.ctx.environment() || this.ctx.range() !== '1h');
   protected readonly environmentsLoaded = signal(false);
   protected readonly environments = toSignal(this.api.environments().pipe(map(p => p.items ?? []), tap(() => this.environmentsLoaded.set(true)), catchError(() => of([]))), { initialValue: [] });
   /** An environment named in the address that none of the data has (a typo, a retired one): the select shows it rather than nothing, so the empty page reads as "nothing there". */
