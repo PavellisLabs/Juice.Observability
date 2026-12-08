@@ -114,7 +114,9 @@ const CONFIDENCE_WORDS: Record<string, string> = {
       @if (hasBackEdges()) { <span data-testid="legend-back">↶ back over the top: closes a cycle</span> }
       <span><i class="jc-line jc-line-warn"></i> errors ≥ 1%</span><span><i class="jc-line jc-line-bad"></i> errors ≥ 5%</span>
       <span><i class="jc-line jc-line-idle"></i> no calls in window</span>
-      <span>■ service ◆ database ⬣ destination · ✓ healthy ! degraded ✕ failing ? unknown</span>
+      <span><i class="jc-kind jc-kind-service"></i> ■ service</span><span><i class="jc-kind jc-kind-database"></i> ◆ database</span>
+      <span><i class="jc-kind jc-kind-destination"></i> ⬣ destination</span>
+      <span>✓ healthy · <i class="jc-tint jc-tint-warn"></i> ! degraded · <i class="jc-tint jc-tint-bad"></i> ✕ failing · ? unknown</span>
     </div>`,
   styles: `
     :host { display: block; }
@@ -131,7 +133,15 @@ const CONFIDENCE_WORDS: Record<string, string> = {
     .jc-dg-tip { position: absolute; z-index: 2; pointer-events: none; max-width: 360px; transform: translate(12px, 12px);
       background: var(--jc-surface); color: var(--jc-text); border: 1px solid var(--jc-border); border-radius: var(--jc-radius);
       padding: 6px 8px; font-size: var(--jc-font-xs); overflow-wrap: anywhere; }
-    .jc-dg-tip-head { font-weight: 600; }`,
+    .jc-dg-tip-head { font-weight: 600; }
+    .jc-kind, .jc-tint { display: inline-block; width: 14px; height: 10px; vertical-align: middle; border-radius: 3px; background: var(--jc-surface); }
+    .jc-kind { border: 2px solid; }
+    .jc-kind-service { border-color: var(--jc-series-1); }
+    .jc-kind-database { border-color: var(--jc-series-4); border-radius: 6px / 3px; }
+    .jc-kind-destination { border-color: var(--jc-series-3); clip-path: polygon(3px 0, calc(100% - 3px) 0, 100% 3px, 100% calc(100% - 3px), calc(100% - 3px) 100%, 3px 100%, 0 calc(100% - 3px), 0 3px); }
+    .jc-tint { border: 1px solid var(--jc-border); }
+    .jc-tint-warn { background: color-mix(in srgb, var(--jc-warn) 18%, var(--jc-surface)); }
+    .jc-tint-bad { background: color-mix(in srgb, var(--jc-bad) 18%, var(--jc-surface)); border: 2px solid var(--jc-series-1); }`,
 })
 export class DependencyGraph implements OnDestroy {
   readonly nodes = input.required<GraphNode[]>();
@@ -324,13 +334,14 @@ export class DependencyGraph implements OnDestroy {
     const stats = this.stats();
     const investigate = this.mode() === 'investigate';
     const { folded } = this.view();
-    const tokens: Record<string, string> = { ok: 'ok', warn: 'warn', bad: 'bad', none: 'none', resource: 'muted' };
+    // The border says what a node is (the shape and the mark say it too); health is the tint, the mark and the word.
+    const tokens: Record<string, string> = { service: 'series-1', database: 'series-4', 'messaging-destination': 'series-3' };
     cy.batch(() => {
       cy.nodes().forEach(n => {
         const node = this.byId().get(n.id());
         if (!node) return;
         n.data('label', this.label(node, folded.get(node.id) ?? []));
-        n.data('color', this.color(tokens[n.data('level')]));
+        n.data('color', this.color(tokens[node.type] ?? 'muted'));
       });
       cy.edges().forEach(e => {
         const s = stats?.[e.id()];
@@ -495,13 +506,17 @@ export class DependencyGraph implements OnDestroy {
     this.canvas().nativeElement.dataset['font'] = font;
     const size = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--jc-font-xs')) || 11;
     return [
-      // A card: the name, then health (or kind), its border in the health colour. Text too small to read isn't drawn.
+      // A card: the name, then health (or kind); its border in its kind's colour. Text too small to read isn't drawn.
       { selector: 'node', style: {
         shape: 'round-rectangle', width: CARD.width, height: CARD.height, 'background-color': surface, 'border-width': 1.5, 'border-color': 'data(color)',
         label: 'data(label)', 'font-family': font, 'font-size': size, color: text, 'text-valign': 'center', 'text-halign': 'center',
         'text-wrap': 'wrap', 'text-max-width': `${CARD.width - 8}px`, 'line-height': 1.35, 'min-zoomed-font-size': 6 } },
-      // Failing services stand out: a thicker border and a tint of the colour (the ✕ and the word say it too).
-      { selector: 'node[level = "bad"]', style: { 'border-width': 3, 'background-color': bad, 'background-opacity': 0.12 } },
+      // A kind's shape: a barrel for a database, a cut-corner card for a destination.
+      { selector: 'node[type = "database"]', style: { shape: 'barrel' } },
+      { selector: 'node[type = "messaging-destination"]', style: { shape: 'cut-rectangle' } },
+      // Health as a tint behind the text (the mark and the word say it too): degraded amber, failing red with a thicker border.
+      { selector: 'node[level = "warn"]', style: { 'background-color': this.color('warn'), 'background-opacity': 0.14 } },
+      { selector: 'node[level = "bad"]', style: { 'border-width': 3, 'background-color': bad, 'background-opacity': 0.14 } },
       { selector: 'node.jc-hover', style: { 'border-width': 3 } },
       { selector: 'node.jc-match', style: { 'border-color': selected, 'border-width': 3 } },
       { selector: 'edge', style: {
