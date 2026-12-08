@@ -15,8 +15,9 @@ namespace Juice.Observability.Api.Retention
         public const string Holds = "holds";
         public const string ParkedCalls = "parked_calls";
         public const string Assessments = "assessments";
+        public const string SecurityEvents = "security_events";
 
-        public static readonly IReadOnlyList<string> All = [Silences, Incidents, Holds, ParkedCalls, Assessments];
+        public static readonly IReadOnlyList<string> All = [Silences, Incidents, Holds, ParkedCalls, Assessments, SecurityEvents];
     }
 
     /// <summary>
@@ -32,7 +33,7 @@ namespace Juice.Observability.Api.Retention
 
         private static readonly Meter Meter = new(WorkerPulse.MeterName);
         private static readonly Counter<long> Purged = Meter.CreateCounter<long>("juice.retention.purged", "{row}",
-            "Rows retention deleted, by kind (silences, incidents, holds, parked_calls)");
+            "Rows retention deleted, by kind (silences, incidents, holds, parked_calls, assessments, security_events)");
 
         private readonly PlatformDbContext _db;
         private readonly IOptions<RetentionOptions> _options;
@@ -82,6 +83,7 @@ namespace Juice.Observability.Api.Retention
                 RetentionKinds.Silences => o.SilencesDays,
                 RetentionKinds.Incidents => o.IncidentsDays,
                 RetentionKinds.Assessments => o.AssessmentsDays,
+                RetentionKinds.SecurityEvents => o.SecurityEventsDays,
                 _ => o.NotificationHoldsDays,
             });
             var total = 0;
@@ -187,6 +189,16 @@ namespace Juice.Observability.Api.Retention
                 DELETE FROM assessments x USING picked p
                 WHERE x.id = p.id
                   AND x.tenant_id = {tenant} AND x.at < {cutoff}
+                RETURNING x.id AS "Value"
+                """).ToListAsync(ct),
+            RetentionKinds.SecurityEvents => _db.Database.SqlQuery<Guid>($"""
+                WITH picked AS MATERIALIZED (
+                    SELECT c.id FROM audit_records c
+                    WHERE c.tenant_id = {tenant} AND c.outcome = 'Denied' AND c.occurred_at < {cutoff}
+                    ORDER BY c.id LIMIT {batch} FOR UPDATE SKIP LOCKED)
+                DELETE FROM audit_records x USING picked p
+                WHERE x.id = p.id
+                  AND x.tenant_id = {tenant} AND x.outcome = 'Denied' AND x.occurred_at < {cutoff}
                 RETURNING x.id AS "Value"
                 """).ToListAsync(ct),
             _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Not a retention kind."),

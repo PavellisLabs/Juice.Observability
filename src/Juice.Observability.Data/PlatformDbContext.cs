@@ -25,7 +25,7 @@ namespace Juice.Observability.Data
         private static readonly Meter Meter = new(WorkerPulse.MeterName);
 
         /// <summary>
-        /// <c>juice.security.refusals{kind,reason}</c> (ZT-1 G5, W-70): every audit record with the outcome Denied, counted once saved, by its operation
+        /// <c>juice.security.refusals{kind,reason}</c> (ZT-1 G5, W-72): every audit record with the outcome Denied, counted once saved, by its operation
         /// (<c>kind</c>) and its <c>reason</c>. Both are the platform's and its modules' fixed names, never a caller's value.
         /// </summary>
         private static readonly Counter<long> Refusals = Meter.CreateCounter<long>("juice.security.refusals", "{refusal}",
