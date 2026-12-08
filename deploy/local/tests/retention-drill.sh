@@ -44,7 +44,7 @@ say "retention drill at ${to:0:7}: TTL $ttl for every signal, ${minutes} min of 
 git -C "$root" worktree remove --force "$tree" >/dev/null 2>&1
 git -C "$root" worktree add --detach "$tree" "$to" >> "$log" 2>&1 || { say "no worktree at $to"; exit 1; }
 cd "$tree/deploy/local" 2>/dev/null && [[ "$(pwd -P)" != "$(cd "$here" && pwd -P)" ]] || { say "no deploy/local in $tree"; exit 1; }
-JUICE_PLATFORM_TENANT_ID=retention-drill bash scripts/init.sh >> "$log" 2>&1 || { say "init.sh failed"; exit 1; }
+JUICE_PLATFORM_TENANT_ID=0193f0aa-0000-7000-8000-0000000000d1 bash scripts/init.sh >> "$log" 2>&1 || { say "init.sh failed"; exit 1; }
 sed -i "s/^COMPOSE_PROJECT_NAME=.*/COMPOSE_PROJECT_NAME=juice-retention/; s/^JUICE_TRACES_TTL=.*/JUICE_TRACES_TTL=$ttl/;
   s/^JUICE_METRICS_TTL=.*/JUICE_METRICS_TTL=$ttl/; s/^JUICE_LOGS_TTL=.*/JUICE_LOGS_TTL=$ttl/" .env
 admin=$(env_of CLICKHOUSE_ADMIN_PASSWORD)
