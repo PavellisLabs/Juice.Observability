@@ -56,20 +56,20 @@ namespace Juice.Observability.Tests.TraceFindings
         [Fact]
         public async Task A_502_trace_names_its_deepest_error_span_as_the_origin_Async()
         {
-            // The demo's error trace shape (the Console journey opens it): checkout 502 → client call → payments POST /charge fails → its database call.
+            // The demo's error trace shape (the Console journey opens it; the names carry the run, as other tests on the stack filter by these): checkout 502 → client call → payments POST /charge fails → its database call.
             LocalStack.RequireAvailable();
             await using var database = await LocalStack.CreateDatabaseAsync();
             var (shop, payments) = ($"tf-{_run}-shop", $"tf-{_run}-payments");
             var at = DateTimeOffset.UtcNow.AddMinutes(-2);
             var (trace, root, call, charge) = (Otlp.TraceId(), Otlp.SpanId(), Otlp.SpanId(), Otlp.SpanId());
             await LocalStack.SendAsync("traces", Otlp.Traces([("service.name", shop)],
-                Otlp.Failed(Otlp.Lasting(Otlp.Span(trace, root, null, "POST /checkout", Otlp.Server, at, ("url.path", "/checkout/cart"), ("http.response.status_code", "502")),
+                Otlp.Failed(Otlp.Lasting(Otlp.Span(trace, root, null, $"POST /checkout-{_run}", Otlp.Server, at, ("url.path", "/checkout/cart"), ("http.response.status_code", "502")),
                     TimeSpan.FromMilliseconds(120))),
-                Otlp.Failed(Otlp.Lasting(Otlp.Span(trace, call, root, "POST payments/charge", Otlp.Client, at.AddMilliseconds(5), ("http.request.method", "POST")),
+                Otlp.Failed(Otlp.Lasting(Otlp.Span(trace, call, root, $"POST payments/charge-{_run}", Otlp.Client, at.AddMilliseconds(5), ("http.request.method", "POST")),
                     TimeSpan.FromMilliseconds(100)))));
             await LocalStack.SendAsync("traces", Otlp.Traces([("service.name", payments)],
-                Otlp.Failed(Otlp.Lasting(Otlp.Span(trace, charge, call, "POST /charge", Otlp.Server, at.AddMilliseconds(10)), TimeSpan.FromMilliseconds(90))),
-                Otlp.Lasting(Otlp.Span(trace, Otlp.SpanId(), charge, "INSERT charges", Otlp.Client, at.AddMilliseconds(20), ("db.system.name", "postgresql")),
+                Otlp.Failed(Otlp.Lasting(Otlp.Span(trace, charge, call, $"POST /charge-{_run}", Otlp.Server, at.AddMilliseconds(10)), TimeSpan.FromMilliseconds(90))),
+                Otlp.Lasting(Otlp.Span(trace, Otlp.SpanId(), charge, $"INSERT charges-{_run}", Otlp.Client, at.AddMilliseconds(20), ("db.system.name", "postgresql")),
                     TimeSpan.FromMilliseconds(5))));
             await LocalStack.WaitForSpansAsync(payments, 2);
             await LocalStack.WaitForSpansAsync(shop, 2);
