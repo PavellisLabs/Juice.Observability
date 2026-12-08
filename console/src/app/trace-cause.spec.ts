@@ -5,8 +5,8 @@ import { EMPTY, of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { ApiService, OBSERVABILITY_OPTIONS } from '@juice-js/observability';
 import { Span } from '../../projects/juice-js/observability/src/lib/core/models';
-import { httpStatusClass, redirectTarget, requestPath, spanStatusCode } from '../../projects/juice-js/observability/src/lib/shared/telemetry';
-import { TracePage, deepestFailed, spanTarget } from '../../projects/juice-js/observability/src/lib/pages/trace.page';
+import { httpStatusClass, readableName, redirectTarget, requestPath, spanStatusCode } from '../../projects/juice-js/observability/src/lib/shared/telemetry';
+import { TracePage, deepestFailed, spanName, spanTarget } from '../../projects/juice-js/observability/src/lib/pages/trace.page';
 
 const span = (spanId: string, parentSpanId: string | null, over: Partial<Span> = {}): Span => ({
   spanId, parentSpanId, serviceId: null, service: 'shop', environment: null, instance: null, host: null, name: spanId, kind: 'Server', startedAt: '2026-11-30T10:00:00.000Z',
@@ -50,22 +50,28 @@ describe('deepestFailed', () => {
 describe('#251: the request path of a route-template server span', () => {
   const server = (name: string, attributes: Record<string, string>) => span('s', null, { name, attributes });
   const template = 'GET {area:exists}/{controller}/{action}/{id?}';
-  it('shows url.path beside a templated name, and only for a server span', () => {
-    expect(spanTarget(server(template, { 'url.path': '/MAM/Content/GetChannels' }))).toBe('/MAM/Content/GetChannels');
-    expect(spanTarget(client({ 'url.path': '/x' }, { name: template }))).toBeNull();
+  it('names a templated server span by its method and path, with the template beside it', () => {
+    const s = server(template, { 'url.path': '/MAM/Content/GetChannels' });
+    expect(spanName(s)).toBe('GET /MAM/Content/GetChannels');
+    expect(spanTarget(s)).toBe(template);
   });
-  it('shows nothing for a plain route or when there is no url.path', () => {
-    expect(spanTarget(server('GET /orders', { 'url.path': '/orders' }))).toBeNull();
-    expect(spanTarget(server(template, {}))).toBeNull();
+  it('keeps the name for a client span, a plain route, or no url.path', () => {
+    expect(spanName(client({ 'url.path': '/x' }, { name: template }))).toBe(template);
+    for (const s of [server('GET /orders', { 'url.path': '/orders' }), server(template, {})]) {
+      expect(spanName(s)).toBe(s.name);
+      expect(spanTarget(s)).toBeNull();
+    }
   });
   it('cuts a long path', () => {
-    const t = spanTarget(server(template, { 'url.path': '/' + 'p'.repeat(300) }))!;
-    expect(t.length).toBe(201);
-    expect(t.endsWith('…')).toBe(true);
+    const n = spanName(server(template, { 'url.path': '/' + 'p'.repeat(300) }));
+    expect(n.length).toBe('GET '.length + 201);
+    expect(n.endsWith('…')).toBe(true);
   });
-  it('does the same for the trace list through requestPath', () => {
-    expect(requestPath(template, '/Account/Users/Index')).toBe('/Account/Users/Index');
-    expect(requestPath('GET /orders', '/orders')).toBeNull();
+  it('does the same for the trace list through readableName', () => {
+    expect(readableName(template, '/Account/Users/Index')).toBe('GET /Account/Users/Index');
+    expect(readableName('{controller}/{action}', '/a/b')).toBe('/a/b');
+    expect(readableName('GET /orders', '/orders')).toBe('GET /orders');
+    expect(readableName(template, null)).toBe(template);
     expect(requestPath(template, null)).toBeNull();
   });
 });

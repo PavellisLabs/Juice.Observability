@@ -45,6 +45,14 @@ export function requestPath(name: string, path: string | null | undefined): stri
   return path.length > TargetMax ? path.slice(0, TargetMax) + '…' : path;
 }
 
+/** How a span or trace is named to a reader: a route-template name becomes its method and request path (`GET /orders/42`); any other name is kept. */
+export function readableName(name: string, path: string | null | undefined): string {
+  const p = requestPath(name, path);
+  if (!p) return name;
+  const method = name.split(' ', 1)[0];
+  return /^[A-Z]+$/.test(method) ? `${method} ${p}` : p;
+}
+
 /** An HTTP status's badge class (#263): 2xx healthy, 3xx plain, 4xx degraded, 5xx unhealthy. */
 export function httpStatusClass(code: string | number): string {
   return ({ '2': 'jc-health-healthy', '4': 'jc-health-degraded', '5': 'jc-health-unhealthy' } as Record<string, string>)[String(code)[0]] ?? '';
@@ -120,8 +128,8 @@ export class Loading {
             @for (t of rows(); track t.traceId) {
               <tr>
                 <td class="jc-nowrap"><jc-time [at]="t.startedAt" precision="millisecond" /></td>
-                <td><a [routerLink]="['traces', t.traceId] | jcLink" [queryParams]="ctx.keep()">{{ t.rootService }} · {{ t.rootOperation }}</a>
-                  @if (path(t); as p) { <div class="jc-muted jc-small">{{ p }}</div> }
+                <td><a [routerLink]="['traces', t.traceId] | jcLink" [queryParams]="ctx.keep()">{{ t.rootService }} · {{ name(t) }}</a>
+                  @if (path(t)) { <div class="jc-muted jc-small">{{ t.rootOperation }}</div> }
                   @if (t.services.length > 1) { <div class="jc-muted jc-small">{{ t.services.join(' → ') }}</div> }</td>
                 <td class="jc-nowrap"><span class="jc-bar" [style.width.px]="barWidth(t.durationMs)"></span>{{ t.durationMs | duration }}</td>
                 <td juiceNum>{{ t.spanCount }}</td>
@@ -157,6 +165,7 @@ export class TraceTable {
     q => this.api.traces(q));
   protected readonly rows = this.traces.items;
   protected readonly path = (t: TraceSummary) => requestPath(t.rootOperation, t.rootPath);
+  protected readonly name = (t: TraceSummary) => readableName(t.rootOperation, t.rootPath);
   protected readonly statusClass = httpStatusClass;
   protected readonly longest = computed(() => Math.max(1, ...this.rows().map(t => t.durationMs)));
   /** Pixels, not a percentage: an auto-sized cell ignores a percentage width, so a full bar pushed the time into the next column. */
