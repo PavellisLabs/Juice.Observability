@@ -63,6 +63,16 @@ services:
       keycloak:
         condition: service_healthy
 
+  platform-migrate:
+    extends: { file: ../deploy/local/docker-compose.yml, service: platform-migrate }
+    profiles: !reset []
+    build: !override
+      context: ..
+
+  postgres-access:
+    extends: { file: ../deploy/local/docker-compose.yml, service: postgres-access }
+    profiles: !reset []
+
   # The demo app: Python with the stock OpenTelemetry SDK, sending traces, four metrics and a log record per order as service sample-orders.
   sample-service:
     extends: { file: ../deploy/local/docker-compose.yml, service: sample-service }

@@ -16,9 +16,11 @@ namespace Juice.Observability.Api.Modules
     internal sealed class ModuleMigrationRunner(IServiceScopeFactory scopes, ModuleRegistry registry, IConfiguration configuration, ILogger<ModuleMigrationRunner> logger,
         IEnumerable<ModuleDataRegistration> data) : IHostedService
     {
-        public async Task StartAsync(CancellationToken cancellationToken)
+        public Task StartAsync(CancellationToken cancellationToken) => RunAsync(configuration.GetValue("Database:Migrate", false), cancellationToken);
+
+        /// <summary>Migrates every module's contexts, or, unless <paramref name="migrate"/>, stops at the first with a pending migration.</summary>
+        internal async Task RunAsync(bool migrate, CancellationToken cancellationToken)
         {
-            var migrate = configuration.GetValue("Database:Migrate", false);
             var registrations = data.ToList();
             if (!migrate && registrations.Count == 0)
             {

@@ -101,6 +101,8 @@ ensure KEYCLOAK_DEMO_PASSWORD "$(openssl rand -hex 8)"
 ensure PUBLIC_HOST localhost
 # The platform's ClickHouse sampler user (clickhouse/init-users.sh, Phase 11).
 ensure CLICKHOUSE_MONITOR_PASSWORD "$(secret)"
+# The API's PostgreSQL role, which reads and writes rows only (postgres/runtime-role.sh, G3); POSTGRES_PASSWORD is the migrator's.
+ensure POSTGRES_APP_PASSWORD "$(secret)"
 
 if $force || [[ ! -f secrets/otlp-tokens ]]; then
   {

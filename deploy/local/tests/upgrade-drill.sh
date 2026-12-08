@@ -169,7 +169,8 @@ if [[ -n "${TO_IMAGE+x}" || -n "$to_overlay" ]]; then
   # The stack is this checkout's compose file with the image given in place of its build, and the overlay on top. Exported, so the stack's own scripts see it too.
   files=(docker-compose.yml); (( off )) && files+=(docker-compose.override.yml)
   if [[ -n "${TO_IMAGE+x}" ]]; then
-    printf 'services:\n  platform-api:\n    image: %s\n    build: !reset null\n' "$to_image" > docker-compose.to-image.yml
+    printf 'services:\n  platform-api:\n    image: %s\n    build: !reset null\n  platform-migrate:\n    image: %s\n    build: !reset null\n' "$to_image" "$to_image" \
+      > docker-compose.to-image.yml
     files+=(docker-compose.to-image.yml)
   fi
   [[ -n "$to_overlay" ]] && files+=("$to_overlay")

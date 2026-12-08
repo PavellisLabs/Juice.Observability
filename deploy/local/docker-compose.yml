@@ -275,7 +275,7 @@ services:
   # Started with: docker compose --profile platform up -d --wait   (the default profile is the telemetry stack alone)
   platform-api:
     profiles: ["platform"]
-    build:
+    build: &platform-build
       context: ../..
       # The Juice.Notifications alphas come from GitHub Packages: the credentials nuget.config names, from the environment (secrets below).
       secrets: [github_package_username, github_package_token]
@@ -283,8 +283,9 @@ services:
     user: "${JUICE_UID:-1654}"
     # A crashed API is started again: without it every worker stays down until someone notices (docs/scale-tests.md, the workers ceiling).
     restart: unless-stopped
-    environment:
-      ConnectionStrings__Platform: Host=postgres;Port=5432;Database=juice_observability;Username=juice;Password=${POSTGRES_PASSWORD}
+    environment: &platform-env
+      # The runtime role: rows only, no schema changes (postgres/runtime-role.sh, G3). platform-migrate migrates as the owner before it starts.
+      ConnectionStrings__Platform: Host=postgres;Port=5432;Database=juice_observability;Username=juice_app;Password=${POSTGRES_APP_PASSWORD:?run scripts/init.sh}
       ClickHouse__ConnectionString: Host=clickhouse;Port=8123;Username=platform_reader;Password=${CLICKHOUSE_PLATFORM_PASSWORD};Database=otel
       # The platform's own metrics (Phase 11, docs/platform-metrics.md): ClickHouse sampled through platform_monitor, and everything
       # exported to the Collector's platform pipeline, under the reserved tenant juice-platform.
@@ -303,7 +304,6 @@ services:
       # Metadata and keys over the compose network; the issuer stays http://PUBLIC_HOST:8080/realms/juice (KC_HOSTNAME).
       Auth__Authority: http://keycloak:8080/realms/juice
       Auth__RequireHttpsMetadata: "false"
-      Database__Migrate: "true"
       Rules__File: /config/rules.json
       # Endpoints, routes and the allowlist of the notification pipeline: a file keyed by this deployment's tenant Id (docs/deployment.md).
       Notifications__Provisioning__Path: /config/notifications-provisioning.json
@@ -323,7 +323,8 @@ services:
     ports:
       - "5180:8080"
     depends_on:
-      postgres:
+      # Migrated, and its role granted on what the migration made (and so after an upgrade, by starting the API alone).
+      postgres-access:
         condition: service_healthy
       clickhouse:
         condition: service_healthy
@@ -335,6 +336,49 @@ services:
         condition: service_healthy
     # Keycloak is the shared one (dev-infra), reached as keycloak:8080 on the juice-dev network.
     networks: [default, juice-dev]
+
+  # The migrator (G3, whitebook W-70): the API's image and settings, as the schema's owner, applies every migration (the platform's, the
+  # notification pipeline's, each module's) and exits before any worker starts. Only this container holds the owner's password. A file
+  # that layers another host over platform-api (its image, its modules) gives this service the same build and settings.
+  platform-migrate:
+    profiles: ["platform"]
+    build: *platform-build
+    user: "${JUICE_UID:-1654}"
+    restart: "no"
+    environment:
+      <<: *platform-env
+      ConnectionStrings__Platform: Host=postgres;Port=5432;Database=juice_observability;Username=juice;Password=${POSTGRES_PASSWORD}
+      Database__MigrateOnly: "true"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [default]
+
+  # The API's runtime role and its grants on whatever the migration made (postgres/runtime-role.sh), each time the stack starts, after the
+  # migrator. It idles healthy afterwards, like clickhouse-access.
+  postgres-access:
+    profiles: ["platform"]
+    image: postgres:17.10-alpine
+    entrypoint: ["sh", "-c", "rm -f /tmp/applied && sh /runtime-role.sh && touch /tmp/applied && exec sleep infinity"]
+    init: true
+    environment:
+      PGHOST: postgres
+      PGUSER: juice
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: juice_observability
+      RUNTIME_ROLE: juice_app
+      RUNTIME_PASSWORD: ${POSTGRES_APP_PASSWORD:?run scripts/init.sh}
+    volumes:
+      - ./postgres/runtime-role.sh:/runtime-role.sh:ro
+    depends_on:
+      platform-migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "test", "-f", "/tmp/applied"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+    restart: "no"
 
 networks:
   # The shared dev infrastructure's network (../../../dev-infra: docker compose up -d there first), for its Keycloak.
