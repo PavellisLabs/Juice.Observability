@@ -103,7 +103,7 @@ namespace Juice.Observability.Tests
             var one = await Caller.JsonAsync(first);
             var oneText = one.GetProperty("token").GetString()!;
             Assert.Matches($"^jot_{source:N}_[0-9a-f]{{64}}$", oneText);
-            Assert.Equal(["sharedA juice-sample", "sharedB host-collector", oneText], folder.Lines().Order());
+            Assert.Equal([oneText, "sharedA juice-sample", "sharedB host-collector"], folder.Lines().Order(StringComparer.Ordinal));   // jot_ sorts first
 
             var two = await Caller.JsonAsync(await IssueAsync(admin, tenant, source, new { expiresInDays = 30 }));
             var twoText = two.GetProperty("token").GetString()!;
