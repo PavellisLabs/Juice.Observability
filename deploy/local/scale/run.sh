@@ -75,14 +75,18 @@ fi
   while (( $(date +%s) + 240 < end_epoch )) && [[ ! -e "$out/stop" ]]; do tests/breach-to-alert.sh 1 & run_pid=$!; wait $run_pid; done ) > "$out/breach.log" 2>&1 &
 breach=$!
 # The baseline backfill probe (#290), when the stack has baseline rules: 5 minutes in, every cursor goes 30 minutes back (6 windows a rule), and the
-# pass that catches them all up again is timed (worker_heartbeats.pass_seconds). The report extrapolates it to the 2,000 windows of a full pass.
+# pass that catches them all up again is timed (worker_heartbeats.pass_seconds), with the windows it sampled. The report extrapolates it to the 2,000 windows of a full pass.
 ( n=$(pg "SELECT count(*) FROM rule_baseline_cursors"); (( ${n:-0} > 0 )) || exit 0
   sleep 300 & wait $!
   target=$(pg "SELECT min(sampled_to) FROM rule_baseline_cursors")
-  pg "UPDATE rule_baseline_cursors SET sampled_to = sampled_to - interval '30 minutes'" >/dev/null
-  while (( $(date +%s) < end_epoch )) && [[ "$(pg "SELECT min(sampled_to) >= '$target' FROM rule_baseline_cursors")" != t ]]; do sleep 5 & wait $!; done
+  IFS=, read -r moved_at moved_sum < <(pg "WITH u AS (UPDATE rule_baseline_cursors SET sampled_to = sampled_to - interval '30 minutes' RETURNING sampled_to)
+    SELECT now(), sum(extract(epoch FROM sampled_to)) FROM u")
+  # Timed: the first pass that started after the move and left every cursor caught up. A cursor moves before its pass ends, so an earlier pass's time would do.
+  timed() { pg "SELECT pass_seconds FROM worker_heartbeats WHERE worker = 'baselines' AND last_ended_at - pass_seconds * interval '1 second' > '$moved_at'
+    AND (SELECT min(sampled_to) FROM rule_baseline_cursors) >= '$target' ORDER BY last_ended_at LIMIT 1"; }
+  while (( $(date +%s) < end_epoch )) && [[ -z "$(timed)" ]]; do sleep 5 & wait $!; done
   echo "rules,windows,pass_seconds"
-  [[ "$(pg "SELECT min(sampled_to) >= '$target' FROM rule_baseline_cursors")" == t ]] && echo "$n,$((n * 7)),$(pg "SELECT pass_seconds FROM worker_heartbeats WHERE worker = 'baselines' ORDER BY last_ended_at DESC LIMIT 1")"
+  s=$(timed); [[ -n "$s" ]] && echo "$n,$(pg "SELECT round((sum(extract(epoch FROM sampled_to)) - $moved_sum) / 300) FROM rule_baseline_cursors"),$s"
 ) > "$out/baseline-probe.csv" 2>&1 &
 baseline_probe=$!
 
