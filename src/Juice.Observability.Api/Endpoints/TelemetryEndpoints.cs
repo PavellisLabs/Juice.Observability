@@ -47,7 +47,7 @@ namespace Juice.Observability.Api.Endpoints
     public sealed record ServiceStatsDto(int StepSeconds, IReadOnlyList<ServiceStatsPointDto> Points);
 
     /// <summary>One edge's traffic in a window.</summary>
-    public sealed record DependencyStatsDto(Guid DependencyId, long Count, double ErrorRate);
+    public sealed record DependencyStatsDto(Guid DependencyId, long Count, double ErrorRate, double? P95Ms = null);
 
     /// <summary>The traffic of the newest edges; <c>Truncated</c> means others were left out.</summary>
     public sealed record DependencyStatsPageDto(IReadOnlyList<DependencyStatsDto> Items, bool Truncated);
@@ -614,8 +614,8 @@ namespace Juice.Observability.Api.Endpoints
         private const int DependencyStatsBatch = 25;
 
         /// <summary>
-        /// Calls and error rate of each edge in the window, for colouring the graph: the same spans as an edge's evidence.
-        /// Edges with no calls in the window are returned with a count of 0.
+        /// Calls, error rate and p95 of each edge in the window, for colouring and labelling the graph: the same spans as an edge's evidence.
+        /// Edges with no calls in the window are returned with a count of 0 and no p95.
         /// </summary>
         private static Task<IResult> ListDependencyStatsAsync(HttpContext http, PlatformDbContext db, ClickHouseTelemetrySource clickHouse,
             TimeProvider clock, string? environment, DateTimeOffset? from, DateTimeOffset? to, CancellationToken ct) => Run(async () =>
@@ -641,13 +641,13 @@ namespace Juice.Observability.Api.Endpoints
                 var conditions = batch.Select(d => DependencyCondition(scope, services[d.SourceServiceId],
                     d.TargetServiceId is { } target ? services[target] : null,
                     d.TargetServiceId is null ? resources[d.TargetResourceId!.Value] : null)).ToList();
-                var columns = string.Join(", ", conditions.Select(c => $"countIf({c}), countIf(StatusCode = 'Error' AND ({c}))"));
+                var columns = string.Join(", ", conditions.Select(c => $"countIf({c}), countIf(StatusCode = 'Error' AND ({c})), quantileIf(0.95)(Duration, {c})"));
                 var rows = await clickHouse.QueryAsync($"""
                     SELECT {columns} FROM otel.otel_traces WHERE {scope.Where("Timestamp", spans: true)}
                     """, scope.Window, r => batch.Select((dependency, i) =>
                     {
-                        var (count, errors) = (Convert.ToInt64(r.GetValue(i * 2)), Convert.ToInt64(r.GetValue(i * 2 + 1)));
-                        return new DependencyStatsDto(dependency.Id, count, count > 0 ? (double)errors / count : 0);
+                        var (count, errors) = (Convert.ToInt64(r.GetValue(i * 3)), Convert.ToInt64(r.GetValue(i * 3 + 1)));
+                        return new DependencyStatsDto(dependency.Id, count, count > 0 ? (double)errors / count : 0, count > 0 ? Ms(r.GetValue(i * 3 + 2)) : null);
                     }).ToList(), ct, scope.Parameters);
                 items.AddRange(rows[0]);
             }

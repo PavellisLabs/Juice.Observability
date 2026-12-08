@@ -139,9 +139,12 @@ namespace Juice.Observability.Tests
                 .ToDictionary(s => s.GetProperty("dependencyId").GetGuid());
             Assert.Equal((1L, 1.0), (stats[callsId].GetProperty("count").GetInt64(), stats[callsId].GetProperty("errorRate").GetDouble()));
             Assert.Equal((1L, 0.0), (stats[databaseId].GetProperty("count").GetInt64(), stats[databaseId].GetProperty("errorRate").GetDouble()));
+            // p95 as the edge's evidence gives it; none for an edge with no calls in the window.
+            Assert.Equal(uses.GetProperty("p95Ms").GetDouble(), stats[databaseId].GetProperty("p95Ms").GetDouble(), 3);
             var before = $"from={Uri.EscapeDataString(at.AddHours(-2).ToString("O"))}&to={Uri.EscapeDataString(at.AddHours(-1).ToString("O"))}";
             var quiet = (await Api($"/telemetry/dependencies?{before}")).GetProperty("items").EnumerateArray().ToDictionary(s => s.GetProperty("dependencyId").GetGuid());
             Assert.Equal((0L, 0L), (quiet[callsId].GetProperty("count").GetInt64(), quiet[databaseId].GetProperty("count").GetInt64()));
+            Assert.Equal(JsonValueKind.Null, quiet[callsId].GetProperty("p95Ms").ValueKind);
             Assert.Equal(trace, Assert.Single((await Api($"/telemetry/traces?dependencyId={callsId}&{window}")).GetProperty("items").EnumerateArray())
                 .GetProperty("traceId").GetString());
             Assert.Single((await Api($"/telemetry/traces?attribute=db.system.name%3Dpostgresql&serviceId={paymentsId}&{window}")).GetProperty("items").EnumerateArray());
