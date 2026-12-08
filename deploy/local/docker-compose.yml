@@ -349,6 +349,9 @@ services:
       <<: *platform-env
       ConnectionStrings__Platform: Host=postgres;Port=5432;Database=juice_observability;Username=juice;Password=${POSTGRES_PASSWORD}
       Database__MigrateOnly: "true"
+      # Read while the host is built, and not needed to migrate: the migrator has neither the rules file nor the platform's OTLP token.
+      Rules__File: ""
+      Telemetry__Otlp__TokenFile: ""
     depends_on:
       postgres:
         condition: service_healthy
@@ -359,7 +362,7 @@ services:
   postgres-access:
     profiles: ["platform"]
     image: postgres:17.10-alpine
-    entrypoint: ["sh", "-c", "rm -f /tmp/applied && sh /runtime-role.sh && touch /tmp/applied && exec sleep infinity"]
+    entrypoint: ["sh", "-c", "rm -f /tmp/applied && sh /postgres/runtime-role.sh && touch /tmp/applied && exec sleep infinity"]
     init: true
     environment:
       PGHOST: postgres
@@ -369,7 +372,8 @@ services:
       RUNTIME_ROLE: juice_app
       RUNTIME_PASSWORD: ${POSTGRES_APP_PASSWORD:?run scripts/init.sh}
     volumes:
-      - ./postgres/runtime-role.sh:/runtime-role.sh:ro
+      # The folder, not the file: a missing script then fails the run instead of mounting as an empty directory.
+      - ./postgres:/postgres:ro
     depends_on:
       platform-migrate:
         condition: service_completed_successfully

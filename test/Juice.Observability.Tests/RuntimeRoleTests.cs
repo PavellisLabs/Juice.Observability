@@ -85,7 +85,7 @@ namespace Juice.Observability.Tests
         }
 
         private Task<ModuleTestHost> StartAsRuntimeAsync()
-            => ModuleTestHost.StartAsync(hostedServices: true, settings: new Dictionary<string, string?>
+            => ModuleTestHost.StartAsync(database: _database, hostedServices: true, settings: new Dictionary<string, string?>
             {
                 ["ConnectionStrings:Platform"] = Runtime, ["Database:Migrate"] = "false", ["Retention:Enabled"] = "true",
             });
@@ -101,7 +101,7 @@ namespace Juice.Observability.Tests
             // It starts (the tenant row is its first write) and reads and writes through the API.
             await using (var host = await StartAsRuntimeAsync())
             {
-                var changes = $"/api/v1/tenants/{await AsRuntimeAsync("SELECT id FROM tenants")}/changes";
+                var changes = $"/api/v1/tenants/{host.TenantId}/changes";
                 using var reported = await host.As("operator").PostAsJsonAsync(changes, new { kind = "deployment", summary = "zt-runtime" }, Ct);
                 Assert.True(reported.IsSuccessStatusCode, await reported.Content.ReadAsStringAsync(Ct));
                 using var listed = await host.As("viewer").GetAsync(changes, Ct);
@@ -110,11 +110,11 @@ namespace Juice.Observability.Tests
 
             Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, await AsRuntimeAsync("CREATE TABLE zt_evil (i int)"));
             Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, await AsRuntimeAsync("CREATE SCHEMA zt_evil"));
-            Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, await AsRuntimeAsync("ALTER TABLE tenants ADD COLUMN zt int"));
-            Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, await AsRuntimeAsync("TRUNCATE audit_records"));
+            Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, await AsRuntimeAsync("ALTER TABLE platform_tenants ADD COLUMN zt int"));
+            Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, await AsRuntimeAsync("TRUNCATE platform_tenants"));
             // The migration history: read (the start checks it), never written.
-            Assert.NotEqual("0", await AsRuntimeAsync("SELECT count(*) FROM \"__EFMigrationsHistory\""));
-            Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, await AsRuntimeAsync("DELETE FROM \"__EFMigrationsHistory\""));
+            Assert.NotEqual("0", await AsRuntimeAsync("SELECT count(*) FROM __ef_migrations_history"));
+            Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, await AsRuntimeAsync("DELETE FROM __ef_migrations_history"));
         }
 
         [Fact]
@@ -126,11 +126,11 @@ namespace Juice.Observability.Tests
             GrantRuntimeRole();
 
             // A module's schema and history, as its migration makes them (the owner), then the grant step that follows every migration.
-            await OwnerAsync("CREATE SCHEMA zt_module; CREATE TABLE zt_module.items (id bigserial PRIMARY KEY, v text); CREATE TABLE zt_module.\"__EFMigrationsHistory\" (id text)");
+            await OwnerAsync("CREATE SCHEMA zt_module; CREATE TABLE zt_module.items (id bigserial PRIMARY KEY, v text); CREATE TABLE zt_module.__ef_migrations_history (id text)");
             Assert.Equal("1", await AsRuntimeAsync("INSERT INTO zt_module.items (v) VALUES ('a') RETURNING id"));
             GrantRuntimeRole();
             Assert.Equal("2", await AsRuntimeAsync("INSERT INTO zt_module.items (v) VALUES ('b') RETURNING id"));
-            Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, await AsRuntimeAsync("INSERT INTO zt_module.\"__EFMigrationsHistory\" VALUES ('x')"));
+            Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, await AsRuntimeAsync("INSERT INTO zt_module.__ef_migrations_history VALUES ('x')"));
         }
 
         [Fact]
