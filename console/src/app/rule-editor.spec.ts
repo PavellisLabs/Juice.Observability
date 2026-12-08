@@ -696,3 +696,17 @@ describe('baseline rules (2a)', () => {
     expect((f.nativeElement.querySelector('input[name="deviations"]') as HTMLInputElement).value).toBe('4');
   });
 });
+
+describe('#219: a rule\'s open alerts on a phone', () => {
+  it('each alert\'s state link takes the touch target size, with a gap before its subject ("Pending api", not "Pendingapi")', async () => {
+    const alert = { id: 'a9', rule: 'm1', subjectKey: 'service:api@prod', subjectType: 'service', subjectId: null, environment: null, severity: 'Warning',
+      state: 'Pending', breachStartedAt: null, firedAt: null, resolvedAt: null, lastEvaluatedAt: '2026-12-07T00:00:00Z', lastValue: 1, noData: false,
+      acknowledgedAt: null, acknowledgedBy: null };
+    setup({ ...base, rules: () => page([metricRule]), allAlerts: () => page([alert]) });
+    const f = TestBed.createComponent(RulesPage);
+    await flush(f);
+    const link = id(f, 'rule-alert-a9')!;
+    expect(link.classList).toContain('jc-target');
+    expect(link.parentElement!.textContent).toMatch(/^Pending\s+api/);
+  });
+});

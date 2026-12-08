@@ -74,7 +74,7 @@ const CONDITION_WORDS: Record<string, { threshold: string; recoveryThreshold: st
             <td>{{ span(r.definition['forDuration']) }}</td>
             <td>
               @for (a of r.open; track a.id) {
-                <div><a class="jc-text-link" [routerLink]="['alerts', a.id] | jcLink" [queryParams]="ctx.keep()">{{ a.state }}</a>&ngsp;<span [attr.title]="a.subjectKey">{{ a.subjectKey | jcSubject }}</span> = {{ a.lastValue === null || a.lastValue === undefined ? 'no data' : number(r, null, a.lastValue) }}</div>
+                <div><a class="jc-text-link jc-target" [routerLink]="['alerts', a.id] | jcLink" [queryParams]="ctx.keep()" [attr.data-testid]="'rule-alert-' + a.id">{{ a.state }}</a>&ngsp;<span [attr.title]="a.subjectKey">{{ a.subjectKey | jcSubject }}</span> = {{ a.lastValue === null || a.lastValue === undefined ? 'no data' : number(r, null, a.lastValue) }}</div>
               } @empty { <span class="jc-muted">none</span> }
             </td>
             <td><jc-time [at]="r.lastEvaluatedAt" mode="relative" /></td>
