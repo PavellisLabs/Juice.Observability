@@ -93,7 +93,7 @@ function bareStatusText(status: number | undefined): string {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [JuiceProgress, JuiceSpinner],
   template: `@if (refresh()) { <juice-progress class="jc-loading-bar" label="Loading" /> }
-    @else { <div class="jc-loading-area"><juice-spinner size="lg" label="Loading" /></div> }
+    @else { <div class="jc-loading-area"><juice-spinner variant="brand" label="Loading" /></div> }
     @if (request() !== undefined) {
       <p class="jc-muted jc-small jc-loading-status" role="status" data-testid="loading-status">@if (slow()) { Still working: the telemetry store is slow to answer. }</p>
     }`,
