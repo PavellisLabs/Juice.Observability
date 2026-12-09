@@ -71,6 +71,12 @@ the [README](../README.md), the [requirements](observability-platform-requiremen
          └─────────────────────────────┘        └──────────────────────────────┘
 ```
 
+**Planned: Browser RUM** (RUM track in the [roadmap](observability-platform-roadmap.md)). Browsers send through a Browser Telemetry
+Gateway, inside the network for internal applications or at the customer's edge for public sites. The Gateway admits a browser by its public app key
+and origin, limits rate and size, stamps identity from the browser source and redacts. It then writes to a RUM pipeline of the same
+Collector and to RUM tables in ClickHouse. Browser requests link to backend traces by trace id. Nothing goes to Cloud unless an export
+policy allows RUM aggregates. None of this is built.
+
 ## Data flow
 
 1. **Ingest.** Services send OTLP to the Collector. It removes any tenant id the client supplied, stamps the trusted

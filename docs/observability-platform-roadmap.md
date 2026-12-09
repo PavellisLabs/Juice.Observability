@@ -210,6 +210,25 @@
 
 **Status:** planned; approved by the owner 2026-11-26. See the [Phase 12 plan](phase-12-plan.md).
 
+## Browser RUM track (proposed 2026-12-09, owner decisions open)
+
+**Goal:** show what real users experience in the browser and link it to backend services. Browser RUM is a telemetry source of the
+platform, not a separate product. It is a separate track, so its steps are numbered RUM-1 to RUM-6 and don't take a phase number. It
+doesn't change the MVP (Phase 4) and starts only after the core foundation is stable: after per-source tokens ([telemetry sources](telemetry-sources.md)) and the production profile that fails closed (core 2.3).
+
+| Step | Deliverables | Depends on | Acceptance gate |
+|---|---|---|---|
+| RUM-1 Ingestion contract and SDK | Browser applications registered as sources with public app keys and allowed origins; the Browser Telemetry Gateway (origin, rate and size limits, schema validation, identity stamped from the registration, URL normalization and redaction); an SDK over OpenTelemetry JS and `web-vitals` with privacy defaults; RUM Collector pipeline and tables | Per-source tokens; core 2.3 production profile; owner decisions on the gateway's build, edge placement, storage and the ZT deviations | Spoofed tenant, service or source in a payload never reaches storage; unknown keys, wrong origins, oversized and malformed payloads are refused and counted; a privacy canary page leaves no password, form value, token or email in storage; backend ingestion is unaffected by a flood on one key |
+| RUM-2 Navigation timing and Core Web Vitals | Page-load spans, LCP, INP, CLS, FCP and TTFB; route-template catalog with a cap; one-minute rollups | RUM-1 | p75 per route matches a reference lab run within a stated tolerance; overflow routes go to `other` and are flagged |
+| RUM-3 JavaScript errors and API performance | Error events with redacted messages; fetch and XHR spans; failed and slow resources | RUM-2 | The canary passes for error messages; API latency per route template and host |
+| RUM-4 Views and aggregation | Console views (see [Console requirements §24](juice-observability-console-ui-requirements.md#24-browser-rum-views-proposed-post-mvp)); typed rules over the rollups, on the browser service only | RUM-3; Console module slots | Journey: slow page → its API requests, keeping time range and environment |
+| RUM-5 Frontend-to-backend correlation | `traceparent` only to allowlisted first-party origins and only for sampled browser traces; documented CORS; optional `Server-Timing`; evidence states `linked`, `not_propagated`, `not_found` | RUM-4; backends propagate W3C trace context | No trace header reaches a third-party origin; a missing backend trace is never shown as a backend failure; journey from slow page to backend trace and its dependencies |
+| RUM-6 User experience analytics (future) | Journeys, session replay, funnels | Its own ADR, privacy review and legal check for each part | Defined then |
+
+Session replay, user-level analytics and geo-location are outside the initial scope. Internal enterprise applications and public
+websites get different default sampling, consent and retention. These defaults, the split between the public core and Observability Pro,
+and the other open points are owner decisions.
+
 ## Explicit triggers for deferred infrastructure and SaaS
 
 | Addition | Trigger required before adoption |
@@ -237,4 +256,7 @@
   → 10 Domain console + scale hardening
   → 11 Platform self-observability + capacity + performance
   → 12 Any OpenTelemetry metric
+
+Separate track, after the core foundation (proposed):
+RUM-1 Ingestion + SDK → RUM-2 Navigation + Web Vitals → RUM-3 Errors + API → RUM-4 Views → RUM-5 Frontend-to-backend → RUM-6 UX analytics (future)
 ```

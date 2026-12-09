@@ -733,3 +733,57 @@ Service
 
 This slice should work end-to-end through the Juice API and Juice
 Console before expanding into secondary dashboard features.
+
+------------------------------------------------------------------------
+
+# 24. Browser RUM views (proposed, post-MVP)
+
+Browser Real User Monitoring is a separate track after the MVP (RUM
+track in the [roadmap](observability-platform-roadmap.md)). It adds no
+MVP requirement, and the priorities in §22 don't change.
+
+A browser application is a **Service** of kind `browser`, under its
+**Application**, so the views reuse the existing context: time range,
+environment, service. A page is a **route template** (`/orders/{id}`),
+not a URL.
+
+Minimum views:
+
+-   **Browser application overview:** page views, JavaScript error rate,
+    Core Web Vitals at p75 with their good / needs-improvement / poor
+    rating, slowest pages.
+-   **Page performance:** per route template, load timing (TTFB, FCP,
+    load) and a breakdown by browser family, device type and connection
+    type.
+-   **Core Web Vitals:** LCP, INP and CLS per route template over time,
+    with the share of good, needs-improvement and poor page views.
+-   **JavaScript errors:** grouped by type and redacted message, with
+    affected routes and browsers.
+-   **Browser API performance:** requests per route template and host:
+    rate, errors, latency.
+-   **Frontend-to-backend correlation:** from a browser API request to its
+    backend trace and the services and dependencies behind it.
+
+The main journey:
+
+``` text
+Slow page (route template)
+        ↓
+Its API requests
+        ↓
+Correlated backend trace (when there is one)
+        ↓
+Backend service and its dependencies
+```
+
+Rules:
+
+-   Show correlation as evidence. A request without a backend trace is
+    labelled `not_propagated` or `not_found` (sampled out, not
+    instrumented, outside retention), never as a backend error.
+-   Never show session ids, user ids, IP addresses, full URLs or raw user
+    agents. Error messages are Confidential (§18).
+-   Browser times come from the user's clock. The waterfall aligns browser
+    and backend spans by their links and says so; it never reorders
+    backend spans.
+-   No product analytics, funnels or session replay in the initial release.
