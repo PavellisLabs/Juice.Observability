@@ -69,7 +69,7 @@ namespace Juice.Observability.Api.Modules
         /// page to the module.
         /// </summary>
         public static IReadOnlySet<string> ReservedFirstSegments { get; } = new HashSet<string>(
-            new[] { Core, Integrations }.SelectMany(m => m.Routes).Select(r => FirstSegment(r.Path)).Where(s => s.Length > 0).Concat(["auth", "notifications"]),
+            new[] { Core, Integrations, Rum }.SelectMany(m => m.Routes).Select(r => FirstSegment(r.Path)).Where(s => s.Length > 0).Concat(["auth", "notifications"]),
             StringComparer.Ordinal);
 
         /// <summary>
@@ -80,7 +80,7 @@ namespace Juice.Observability.Api.Modules
             => ReservedMenuKeys.Contains(key) || key.StartsWith("observability-", StringComparison.Ordinal) || key.StartsWith("notifications-admin-", StringComparison.Ordinal);
 
         private static readonly IReadOnlySet<string> ReservedMenuKeys = new HashSet<string>(
-            new[] { Core, Integrations }.SelectMany(m => m.Menu).Select(e => e.Key), StringComparer.Ordinal);
+            new[] { Core, Integrations, Rum }.SelectMany(m => m.Menu).Select(e => e.Key), StringComparer.Ordinal);
 
         /// <summary>The text before the first <c>/</c>: <c>alerts</c> for <c>alerts/:id</c>, empty for the Overview.</summary>
         public static string FirstSegment(string path)

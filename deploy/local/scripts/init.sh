@@ -171,6 +171,8 @@ else
   # An install from before PostgreSQL's and ClickHouse's TLS (2.2, G1), or before the RUM Collector's.
   for service in postgres clickhouse rum-collector; do
     [[ ! -f secrets/tls/$service.crt ]] || continue
+    # The RUM Collector only runs under the rum profile, which fails clearly on a missing certificate: never stop a RUM-off re-run.
+    [[ -f secrets/tls/ca.key || $service != rum-collector ]] || { echo "no secrets/tls/ca.key: put rum-collector's certificate from your CA in secrets/tls/rum-collector.crt and .key before using the rum profile" >&2; continue; }
     [[ -f secrets/tls/ca.key ]] || { echo "no secrets/tls/ca.key: put $service's certificate from your CA in secrets/tls/$service.crt and .key" >&2; exit 1; }
     issue_cert $service $service
   done
