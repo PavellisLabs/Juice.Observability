@@ -160,6 +160,7 @@ describe('Overview page: health bar and chart', () => {
     expect(segments.map(s => s.dataset['state'])).toEqual(['Healthy', 'Degraded']);
     expect(segments.map(s => s.getAttribute('href'))).toEqual(['/services?env=production&state=Healthy', '/services?env=production&state=Degraded']);
     expect(segments[0].getAttribute('aria-label')).toBe('2 healthy');
+    expect(el(f).querySelector('.jc-hbar-legend li')!.textContent!.trim()).toBe('2 healthy'); // the count and the word apart
     expect(text(q(f, 'overview-scope'))).toContain('production · updated');
   });
 
