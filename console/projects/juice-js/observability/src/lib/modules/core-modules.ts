@@ -22,5 +22,8 @@ export const CORE_CONSOLE_MODULE: ObservabilityConsoleModule = {
 
 export const INTEGRATIONS_CONSOLE_MODULE: ObservabilityConsoleModule = { name: 'integrations', routes: pagesOf('integrations') };
 
+/** The Browser area (RUM): its menu entry and routes show only when the server lists the `rum` module. */
+export const RUM_CONSOLE_MODULE: ObservabilityConsoleModule = { name: 'rum', routes: pagesOf('rum') };
+
 /** The libraries of the core's own modules, in the order the server lists them. A distribution's Console build adds its own after these. */
-export const CORE_CONSOLE_MODULES: readonly ObservabilityConsoleModule[] = [CORE_CONSOLE_MODULE, INTEGRATIONS_CONSOLE_MODULE];
+export const CORE_CONSOLE_MODULES: readonly ObservabilityConsoleModule[] = [CORE_CONSOLE_MODULE, INTEGRATIONS_CONSOLE_MODULE, RUM_CONSOLE_MODULE];

@@ -7,7 +7,7 @@ function page(path: string, title: string, load: Routes[number]['loadComponent']
 }
 
 /** The library module a page belongs to: it is shown only when that module is installed (`core` always is). */
-export type PageModule = 'core' | 'integrations';
+export type PageModule = 'core' | 'integrations' | 'rum';
 
 /**
  * Every page of the library in the order {@link OBSERVABILITY_ROUTES} has always had, tagged with the module it belongs to. The order is the
@@ -38,6 +38,7 @@ export const PAGES: readonly { module: PageModule; route: Routes[number] }[] = [
   { module: 'integrations', route: page('integrations', 'Integrations', () => import('../pages/integrations.page').then(m => m.IntegrationsPage)) },
   { module: 'integrations', route: page('integrations/:id', 'Integration', () => import('../pages/integration.page').then(m => m.IntegrationPage)) },
   { module: 'integrations', route: page('integrations/:id/refs/:ref', 'Reference', () => import('../pages/external-ref.page').then(m => m.ExternalRefPage)) },
+  { module: 'rum', route: { path: 'browser', loadChildren: () => import('../pages/browser/browser.routes') } },
 ];
 
 export const pagesOf = (module: PageModule): Routes => PAGES.filter(p => p.module === module).map(p => p.route);
