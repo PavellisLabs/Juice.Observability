@@ -106,6 +106,11 @@ ensure PUBLIC_HOST localhost
 ensure CLICKHOUSE_MONITOR_PASSWORD "$(secret)"
 # The API's PostgreSQL role, which reads and writes rows only (postgres/runtime-role.sh, G3); POSTGRES_PASSWORD is the migrator's.
 ensure POSTGRES_APP_PASSWORD "$(secret)"
+# The shared Keycloak's CA (#319), by absolute path: compose's default (../../../dev-infra) holds for the main checkout only, and from a
+# worktree Docker mounts an empty directory in its place (#343). dev-infra is the nearest one in a parent folder.
+dir=$(pwd -W 2>/dev/null || pwd)
+while [[ $dir == */* && ! -f $dir/dev-infra/secrets/tls/ca.crt ]]; do dir=${dir%/*}; done
+[[ ! -f $dir/dev-infra/secrets/tls/ca.crt ]] || ensure KEYCLOAK_CA_FILE "$dir/dev-infra/secrets/tls/ca.crt"
 
 if $force || [[ ! -f secrets/otlp-tokens ]]; then
   {

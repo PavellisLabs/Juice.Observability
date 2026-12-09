@@ -162,7 +162,8 @@ with `resource_detection` so application telemetry never gets the Collector's ho
   the container's loopback only (health check, backups); the certificate is `secrets/tls/clickhouse.crt` from the local CA, and the API,
   the Collector, Grafana, the access containers, the scripts and the tests verify it and the host name.
 - **Keycloak's back channel over TLS** (2.2, G1, #319). The API and Grafana reach the shared Keycloak at `https://keycloak:8443`,
-  verified with dev-infra's `secrets/tls/ca.crt` (`KEYCLOAK_CA_FILE` in `.env` to use another); the issuer stays `http://PUBLIC_HOST:8080`.
+  verified with dev-infra's `secrets/tls/ca.crt`, whose absolute path `scripts/init.sh` writes to `KEYCLOAK_CA_FILE` in `.env` (set it to use
+  another); the issuer stays `http://PUBLIC_HOST:8080`.
 - **Backups.** `scripts/backup.sh` (PostgreSQL) and `scripts/backup-telemetry.sh` (ClickHouse `otel`) write to
   `backups/`, which git ignores. Each run is a full backup and nothing prunes old ones. See the runbook.
 - **Integration test tenant.** `--profile test` adds `otel-collector-test` on `127.0.0.1:14318`, the same configuration
@@ -257,7 +258,7 @@ runs every `console/e2e/*.mjs` journey and the `HostCollector_*` and `SampleServ
 `scripts/init.sh` writes a new random one, which the shared Keycloak does not know: every token then fails and the report says "no data" for the API reads and
 the breach-to-alert runs. Put dev-infra's value in this checkout's `.env` (`KEYCLOAK_DEMO_PASSWORD=` in `../../../dev-infra/.env`), and run `npm ci` in `console/`
 once, for the query mix (it needs `playwright-core`). `SCALE_PORT_OFFSET=<n>` runs the scale stack beside the working stack (every port n higher; the shared
-Keycloak stays on 8080). `steps.sh`, `run.sh` and `seed-history.sh` refuse to start (exit 2) without either, and `seed-history.sh` also without the
+Keycloak stays on 8080). `steps.sh`, `run.sh` and `seed-history.sh` refuse to start (exit 2) without either or without Keycloak's CA file, and `seed-history.sh` also without the
 baselines config (`node scale/config.mjs --baselines --out ../../build/scale/baselines-config`).
 
 ### Measured (2026-10-30)
