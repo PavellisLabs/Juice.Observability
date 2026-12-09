@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- What the API and the RUM Gateway share (W-79): attribute names, limits, the app key format, the canonical origin, the snapshot and refusal reasons.
+       No dependencies. Vectors/ holds the cases the browser SDK's tests run too. -->
+  <PropertyGroup>
+    <Description>Shared contract of Pavellis Observability Browser RUM: attribute names, limits, app key and origin rules, registration snapshot.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Juice.Observability.Tests" />
+  </ItemGroup>
+
+</Project>

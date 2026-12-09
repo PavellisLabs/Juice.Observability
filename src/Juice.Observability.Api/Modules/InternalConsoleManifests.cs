@@ -58,6 +58,11 @@ namespace Juice.Observability.Api.Modules
             [Route("integrations"), Route("integrations/:id"), Route("integrations/:id/refs/:ref")],
             [Entry("integrations", "Integrations", "integrations", "extension", 330, ConsoleMenuGroups.Configure)]);
 
+        /// <summary>Browser RUM (composed only with <c>Rum:Enabled</c>): one area, at the top level after Incidents.</summary>
+        public static ConsoleManifest Rum { get; } = new(Package,
+            [Route("browser"), Route("browser/:view"), Route("browser/:view/:id")],
+            [Entry("browser", "Browser", "browser", "web", 80)]);
+
         /// <summary>
         /// First segments of Console routes that belong to the platform: every segment the two manifests use, the sign-in callback (<c>auth</c>) and the
         /// old notification pages' redirect (<c>notifications</c>). An external module's route can't start with one: the Console would otherwise hand the
