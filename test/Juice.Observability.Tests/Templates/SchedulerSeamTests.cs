@@ -10,7 +10,12 @@ using Microsoft.Extensions.Options;
 
 namespace Juice.Observability.Tests.Templates
 {
+    /// <summary>Runs on its own: the rule metrics are process-wide, so another test's scheduler would be counted here.</summary>
+    [CollectionDefinition(DisableParallelization = true)]
+    public sealed class SchedulerSeamAlone;
+
     /// <summary>Core 2.0 M2 slice A against the stack: the scheduler with the registry: a rule whose provider is gone holds, and the lease still decides who evaluates.</summary>
+    [Collection(typeof(SchedulerSeamAlone))]
     [Trait("Milestone", "C2-M2")]
     public sealed class SchedulerSeamTests
     {
