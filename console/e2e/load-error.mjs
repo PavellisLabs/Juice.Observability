@@ -75,7 +75,9 @@ await step('platform-summary-read-fails-then-retry', async () => {
     expect((await blocks().first().innerText()).includes("Couldn't load platform status"), "says it couldn't load platform status");
   });
   await retry().click();
-  await page.locator('#jc-psum-title', { hasText: /Platform|integration/ }).waitFor({ timeout: 30000 });
+  // While the read fails the title already says "Platform", so wait for the status itself (OK, degraded or failing), then for the block to go.
+  await page.locator('#jc-psum-title', { hasText: /OK|degraded|failing/ }).waitFor({ timeout: 30000 });
+  await blocks().first().waitFor({ state: 'detached', timeout: 10000 });
   expect((await blocks().count()) === 0, 'the platform status after Retry');
 });
 

@@ -48,8 +48,9 @@ await op('platform summary', async () => {
   expect(await toggle.getAttribute('aria-expanded') === 'false', 'collapsed by default');
   expect(!(await operator.locator('#jc-psum-rows').isVisible()), 'the rows are hidden');
   await toggle.click();
-  expect(await toggle.getAttribute('aria-expanded') === 'true', 'expanded after Show details');
-  expect((await box.innerText()).includes('Health and rules engine'), 'the rows show in place');
+  // The click returns before Angular renders: wait on the state, not on the next read.
+  await operator.locator('[data-testid="platform-summary-toggle"][aria-expanded="true"]').waitFor({ timeout: 5000 });
+  await operator.locator('#jc-psum-rows', { hasText: 'Health and rules engine' }).waitFor({ state: 'visible', timeout: 5000 });
   await operator.getByTestId('open-platform').click();
   await operator.waitForURL(u => new URL(u).pathname.endsWith('/platform'), { timeout: 15000 });
 });
