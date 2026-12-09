@@ -112,6 +112,26 @@ and MetricThreshold rules, alerts, incidents, notifications, search and the rela
 sections 2–5. The moved features (SLOs and their burn rules, correlation suggestions, the capacity view, load runs, escalation and agents) are the
 private modules'; the agents need no telemetry from your services.
 
+## 6a. Browsers (planned, not built)
+
+Browser Real User Monitoring is a planned source (RUM track in the [roadmap](observability-platform-roadmap.md)). It asks nothing more
+of backend services. Browsers send through the Browser Telemetry Gateway, not the Collector's OTLP ports, with an SDK built on
+OpenTelemetry JS and `web-vitals`. The Gateway gives the browser application its `service.name`, application and environment from its
+registration ([telemetry sources](telemetry-sources.md#browser-applications-planned)).
+
+To link browser requests to backend traces:
+
+- backends propagate W3C trace context, as section 3 already needs;
+- a first-party API on another origin lists `traceparent` in `Access-Control-Allow-Headers`, and its origin is added to the browser
+  application's propagation allowlist. Without both, no header is sent and the request shows as `not_propagated`, never as a backend error;
+- the browser sends `traceparent` only for sampled browser traces, so backend sampling is unchanged for the rest. A backend whose
+  sampler follows the parent records the sampled ones;
+- optionally, a backend returns `Server-Timing` with its `traceparent` (and `Timing-Allow-Origin` across origins) so a page load can be
+  linked.
+
+By default the SDK never collects form values, credentials, cookies, bodies or sensitive headers. It drops URL queries and fragments, and
+turns paths into route templates (`/orders/{id}`).
+
 ## 7. Checking a service
 
 After a few minutes of traffic, the service should appear under its application in the Console's Services page, with
