@@ -25,7 +25,7 @@ const STATES: readonly HealthState[] = ['Healthy', 'Degraded', 'Unhealthy', 'Cri
       }
     </div>
     <ul class="jc-hbar-legend" aria-hidden="true">
-      @for (s of segments(); track s.state) { <li><strong>{{ s.count }}</strong> <span class="jc-muted">{{ s.word }}</span></li> }
+      @for (s of segments(); track s.state) { <li><strong>{{ s.count }}</strong><span class="jc-muted"> {{ s.word }}</span></li> }
     </ul>`,
 })
 export class HealthBar {
