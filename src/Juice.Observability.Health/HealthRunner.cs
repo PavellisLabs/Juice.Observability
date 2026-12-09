@@ -191,8 +191,12 @@ namespace Juice.Observability.Health
             var all = await db.Services.AsNoTracking().Where(s => s.TenantId == tenant.Id).ToListAsync(cancellationToken);
             var services = all.Where(s => s.RetiredAt is null).ToDictionary(s => s.Id);
             var retired = all.Where(s => s.RetiredAt is not null).Select(s => s.Id).ToList();
+            // An instance discovery turned Inactive before a pass saw it stale would keep its last state for good (#357): one not yet
+            // Offline is assessed once more, from its last sighting.
             var instances = (await db.Instances.AsNoTracking()
-                .Where(i => i.TenantId == tenant.Id && i.State == InstanceState.Active).ToListAsync(cancellationToken))
+                .Where(i => i.TenantId == tenant.Id && (i.State == InstanceState.Active || db.HealthSnapshots.Any(h => h.TenantId == tenant.Id
+                    && h.SubjectType == HealthSubject.Instance && h.SubjectId == i.Id && h.State != HealthState.Offline)))
+                .ToListAsync(cancellationToken))
                 .Where(i => services.ContainsKey(i.ServiceId)).ToList();
             var hosts = await db.Resources.AsNoTracking().Where(r => r.TenantId == tenant.Id && r.Type == ResourceType.Host).ToListAsync(cancellationToken);
             var seenIn = (await db.ServiceEnvironments.AsNoTracking().Where(x => x.TenantId == tenant.Id).ToListAsync(cancellationToken))
@@ -214,11 +218,13 @@ namespace Juice.Observability.Health
             {
                 var service = services[instance.ServiceId];
                 var env = environments[instance.EnvironmentId].Key;
+                var active = instance.State == InstanceState.Active;
                 var assessment = evaluator.Instance(now, instance.LastSeen,
-                    instanceEvidence.GetValueOrDefault((service.Namespace, service.Name, env, instance.InstanceKey)));
+                    active ? instanceEvidence.GetValueOrDefault((service.Namespace, service.Name, env, instance.InstanceKey)) : null);
                 results.Add((HealthSubject.Instance, instance.Id, instance.EnvironmentId, assessment));
-                // A scrape linked to its process (W-66) is that process's metrics, not a second member of the quorum.
-                if (instance.ProcessInstanceId is not null) continue;
+                // A scrape linked to its process (W-66) is that process's metrics, not a second member of the quorum; an inactive
+                // instance is no member at all.
+                if (!active || instance.ProcessInstanceId is not null) continue;
                 instanceStates.TryAdd((instance.ServiceId, instance.EnvironmentId), []);
                 instanceStates[(instance.ServiceId, instance.EnvironmentId)].Add(assessment);
             }
