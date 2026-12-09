@@ -161,6 +161,44 @@ namespace Juice.Observability.Tests
         }
 
         [Fact]
+        public async Task An_instance_turned_inactive_while_healthy_turns_offline_outside_the_quorum_Async()
+        {
+            LocalStack.RequireAvailable();
+            await using var database = await LocalStack.CreateDatabaseAsync();
+            var service = $"health-{_run}-inactive";
+            foreach (var instance in new[] { "a", "b" })
+            {
+                await LocalStack.SendAsync("traces", Otlp.Traces([("service.name", service), ("service.instance.id", instance)],
+                    Otlp.Requests(5, 0, DateTimeOffset.UtcNow.AddMinutes(-1))));
+            }
+            await LocalStack.WaitForSpansAsync(service, 10);
+            await Discover(database);
+            await Health(database).RunOnceAsync(Ct);
+
+            // Discovery turned b Inactive while no pass ran (#357), leaving its snapshot Healthy.
+            Guid b;
+            await using (var db = database.Context())
+            {
+                var svc = await db.Services.SingleAsync(s => s.Name == service, Ct);
+                b = (await db.Instances.SingleAsync(i => i.ServiceId == svc.Id && i.InstanceKey == "b", Ct)).Id;
+                Assert.Equal(HealthState.Healthy, (await db.HealthSnapshots.SingleAsync(h => h.SubjectId == b, Ct)).State);
+                await db.Instances.Where(i => i.Id == b).ExecuteUpdateAsync(s => s
+                    .SetProperty(i => i.State, InstanceState.Inactive).SetProperty(i => i.LastSeen, DateTimeOffset.UtcNow.AddMinutes(-20)), Ct);
+            }
+
+            // The next pass, a minute on: one in the same second has the same evidence window, whose transitions are already recorded.
+            await Health(database, clock: new FixedClock(DateTimeOffset.UtcNow.AddMinutes(1))).RunOnceAsync(Ct);
+
+            await using var check = database.Context();
+            Assert.Equal(HealthState.Offline, (await check.HealthSnapshots.SingleAsync(h => h.SubjectId == b, Ct)).State);
+            Assert.Equal([HealthState.Healthy, HealthState.Offline], await check.HealthTransitions.Where(t => t.SubjectId == b)
+                .OrderBy(t => t.EvaluatedAt).Select(t => t.ToState).ToListAsync(Ct));
+            var state = await ServiceStateAsync(check, service);
+            Assert.Equal(HealthState.Healthy, state.State); // a alone: b is out of the quorum, not an offline member
+            Assert.DoesNotContain("partial_instance_failure", state.ReasonCodes);
+        }
+
+        [Fact]
         public async Task Same_evidence_and_policy_never_writes_a_second_transition_Async()
         {
             LocalStack.RequireAvailable();
