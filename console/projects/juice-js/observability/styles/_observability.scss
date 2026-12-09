@@ -78,7 +78,16 @@
   .jc-tiles { margin-bottom: 12px; } // the columns are <juice-grid min="8rem">'s
   .jc-tiles-stale { filter: grayscale(1); }   // keeps the text contrast (opacity would blend it into the background); the banner carries the meaning
   .jc-stale-banner { margin: 0 0 8px; padding: 6px 10px; border: 1px solid currentColor; border-radius: 4px; }
-  .jc-tile { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; strong { font-size: var(--jc-font-fig); } }
+  // A stat tile: the state on top, the count on its own line, the noun under it. Two classes, so it wins over [juiceCard]'s
+  // own display: block (its styles load after this sheet). A zero is muted so the states with services stand out; Critical
+  // and Unhealthy with services get a 3px edge in the state's colour.
+  .jc-card.jc-tile { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-height: 7.5rem; }
+  .jc-tile-count { margin-top: auto; font-size: var(--jc-font-fig); font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
+  .jc-tile-label { font-size: var(--jc-font-sm); }
+  .jc-tile-zero .jc-tile-count { color: var(--jc-muted); }
+  .jc-tile-alarm { box-shadow: inset 3px 0 0 var(--jc-tile-edge); }
+  .jc-tile-alarm[data-state='Critical'] { --jc-tile-edge: var(--jc-crit); }
+  .jc-tile-alarm[data-state='Unhealthy'] { --jc-tile-edge: var(--jc-bad); }
   .jc-list-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--jc-border); }
   .jc-list-row:last-child { border-bottom: 0; }
   // The actions of a page's summary wrap as one group, so they break evenly rather than leave one button alone on a second line.

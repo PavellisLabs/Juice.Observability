@@ -44,8 +44,12 @@ const SHOWN = 10;
         <h2 id="jc-health-title" class="jc-small jc-muted" data-testid="service-health-title">Service health</h2>
         <juice-grid min="8rem" class="jc-tiles" [class.jc-tiles-stale]="!!staleSince()">
           @for (s of order; track s) {
-            <a juiceCard class="jc-card jc-tile" [routerLink]="['services'] | jcLink" [queryParams]="ctx.keep({ state: s })">
-              <jc-health [state]="s" /><strong>{{ health.hasValue() ? (counts()[s] ?? 0) : '–' }}</strong><span class="jc-muted">{{ (counts()[s] ?? 0) | jcPlural: 'service' }}</span>
+            <a juiceCard class="jc-card jc-tile" [attr.data-state]="s" [class.jc-tile-zero]="!counts()[s]"
+              [class.jc-tile-alarm]="(s === 'Critical' || s === 'Unhealthy') && !!counts()[s]"
+              [routerLink]="['services'] | jcLink" [queryParams]="ctx.keep({ state: s })">
+              <jc-health [state]="s" />
+              <strong class="jc-tile-count">{{ health.hasValue() ? (counts()[s] ?? 0) : '–' }}</strong>
+              <span class="jc-tile-label jc-muted">{{ (counts()[s] ?? 0) | jcPlural: 'service' }}</span>
             </a>
           }
         </juice-grid>

@@ -279,6 +279,22 @@ describe('layout-shift: room is kept for what is still loading', () => {
     expect(all(f, '.jc-tile strong').map(e => text(e))).not.toContain('–');
   });
 
+  it('Overview tiles: a zero is muted, and only Critical or Unhealthy with services carry the alarm edge', async () => {
+    const svc = (id: string, state: string) => ({ subjectType: 'service', subjectId: id, subjectName: id, environment: 'production', state, stale: false, reasons: [], since: '2026-12-01T09:00:00Z' });
+    setup({ health: () => of({ items: [svc('a', 'Critical'), svc('b', 'Healthy'), svc('c', 'Healthy')], nextCursor: null }), allAlerts: () => new Subject() });
+    const f = TestBed.createComponent(OverviewPage);
+    await tick(f);
+    const tile = (state: string) => f.nativeElement.querySelector(`.jc-tile[data-state="${state}"]`) as HTMLElement;
+    expect(text(tile('Critical').querySelector('.jc-tile-count')!)).toBe('1');
+    expect(tile('Critical').classList).not.toContain('jc-tile-zero');
+    expect(tile('Critical').classList).toContain('jc-tile-alarm');
+    expect(tile('Healthy').classList).not.toContain('jc-tile-zero');
+    expect(tile('Healthy').classList).not.toContain('jc-tile-alarm');
+    expect(tile('Unhealthy').classList).toContain('jc-tile-zero');
+    expect(tile('Unhealthy').classList).not.toContain('jc-tile-alarm');
+    expect(text(tile('Healthy').querySelector('.jc-tile-label')!)).toBe('services');
+  });
+
   it('Service: the three charts stand in place, loading, while their figures come (nothing below moves)', async () => {
     const stats = new Subject<unknown>();
     setup({ resource: () => of(SERVICE), topology: () => of({ environment: null, truncated: false, nodes: [], edges: [] }), serviceStats: () => stats, allAlerts: () => new Subject() });
