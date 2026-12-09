@@ -123,6 +123,14 @@ try {
       await erin.goto(`${base}${p.url}`);
       if (p.open) await erin.getByTestId(p.open).click({ timeout: 20000 });
       await erin.locator(`[data-testid=${p.ready}]`).first().waitFor({ timeout: 20000 });
+      // The buttons and the reason beside a labelled comment field sit on the input's line, not centred on the field with its label.
+      const beside = { alert: ['input[name=comment]', '[data-testid=alert-acknowledge]'],
+        incident: ['[data-testid=incident-text]', '[data-testid=incident-note]', '[data-testid=incident-move-Resolved]', '[data-testid=incident-needs-why]'] }[p.name];
+      if (beside) {
+        const [input, ...others] = await Promise.all(beside.map(sel => erin.locator(sel).first().evaluate(e => { const r = e.getBoundingClientRect(); return { top: r.top, mid: r.top + r.height / 2, bottom: r.bottom }; })));
+        for (const [i, o] of others.entries()) // one that wrapped onto the next line (below the input) is fine
+          expect(o.top >= input.bottom || Math.abs(o.mid - input.mid) <= 1, `${p.name}: ${beside[i + 1]} is level with the comment input (${Math.round(o.mid - input.mid)} px)`);
+      }
       if (p.name === 'incident') {
         // Resolving needs a comment (#274): Mark resolved waits for one and says so, then opens up.
         const [resolve] = await states(erin, ['incident-move-Resolved']);

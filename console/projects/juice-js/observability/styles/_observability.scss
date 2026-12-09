@@ -190,6 +190,10 @@
   .jc-capacity-measured th { width: 240px; }
   .jc-timeline-change { font-weight: 500; }
   .jc-form { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-bottom: 8px; }
+  // Buttons and text beside a labelled field sit on its input's line, not centred on the field with its label above (the incident's "Move or
+  // note", the alert's acknowledgement). Bottom-anchored, so they also close up under the input when the row wraps.
+  :is(.jc-form:not(.jc-form-grid), .jc-filter-form):has(> juice-field .juice-field__label) > :is(button, jc-confirm, jc-needs-role, span) {
+    align-self: flex-end; min-height: var(--juice-field-height); display: inline-flex; align-items: center; }
   // A form of fields only (`jc-form jc-form-grid`) wraps and fills: a field is one column (sm, md), a wide one is two, and a row of actions or
   // notes takes all of them. The top edges line up whatever a neighbour shows below it, and a label has the width of its column, so none is
   // clipped. A form with buttons or messages among its children stays a flex row.
