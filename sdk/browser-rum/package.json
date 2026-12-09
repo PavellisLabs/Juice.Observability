@@ -1,0 +1,15 @@
+{
+  "name": "@juice-js/observability-rum",
+  "version": "0.0.0",
+  "description": "Browser SDK for Pavellis Observability real user monitoring (not published yet)",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "types": "./src/index.ts",
+  "sideEffects": false,
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/PavellisLabs/Juice.Observability.git",
+    "directory": "sdk/browser-rum"
+  }
+}
