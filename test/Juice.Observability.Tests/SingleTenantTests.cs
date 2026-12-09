@@ -13,7 +13,7 @@ namespace Juice.Observability.Tests
         private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
         /// <summary>
-        /// A problem's title and detail reach a page as they are: none says "tenant". Read from the source, so an endpoint added later is
+        /// A problem's title, detail and field messages reach a page as they are: none says "tenant". Read from the source, so an endpoint added later is
         /// held to it too (the 403s above are the ones a test can reach without data).
         /// </summary>
         [Fact]
@@ -23,9 +23,9 @@ namespace Juice.Observability.Tests
             while (root is not null && !File.Exists(Path.Combine(root.FullName, "Juice.Observability.slnx"))) root = root.Parent;
             Assert.NotNull(root);
             var calls = Directory.EnumerateFiles(Path.Combine(root.FullName, "src"), "*.cs", SearchOption.AllDirectories)
-                .SelectMany(file => Regex.Matches(File.ReadAllText(file), @"Problem\([^;]*;").Select(call => (file, call.Value)))
+                .SelectMany(file => Regex.Matches(File.ReadAllText(file), @"(Problem|Invalid)\([^;]*;").Select(call => (file, call.Value)))
                 .ToList();
-            Assert.True(calls.Count > 50, $"only {calls.Count} Problem( calls found: the scan is looking in the wrong place");
+            Assert.True(calls.Count > 50, $"only {calls.Count} Problem( or Invalid( calls found: the scan is looking in the wrong place");
             Assert.Empty(calls
                 .Where(c => Regex.Matches(c.Value, "\"[^\"]*\"").Any(literal => literal.Value.Contains("tenant", StringComparison.OrdinalIgnoreCase)))
                 .Select(c => $"{Path.GetFileName(c.file)}: {c.Value.ReplaceLineEndings(" ")}"));

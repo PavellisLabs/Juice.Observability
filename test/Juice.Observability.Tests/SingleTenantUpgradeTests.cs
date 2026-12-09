@@ -1,4 +1,7 @@
+using Juice.Observability.Data;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace Juice.Observability.Tests
@@ -11,24 +14,51 @@ namespace Juice.Observability.Tests
     {
         private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-        [Theory]
-        [InlineData(true)]    // an existing deployment: its tenant row is kept, not renamed or recreated
-        [InlineData(false)]   // a first start: the two race to create it
-        public async Task Two_replicas_starting_together_leave_one_tenant_row(bool existing)
+        [Fact]
+        public async Task Two_replicas_start_on_an_existing_tenant_row_unchanged()
         {
             LocalStack.RequireAvailable();
-            await using var database = await LocalStack.CreateDatabaseAsync(provisionTenant: existing);
-            var before = await TenantsAsync(database);
+            await using var database = await LocalStack.CreateDatabaseAsync(provisionTenant: true);
+            var before = Assert.Single(await TenantsAsync(database));
 
             await using var first = new ApiTests.ApiFactory(database);
             await using var second = new ApiTests.ApiFactory(database);
             await Task.WhenAll(Task.Run(() => first.CreateClient().Dispose(), Ct), Task.Run(() => second.CreateClient().Dispose(), Ct));
 
-            var after = Assert.Single(await TenantsAsync(database));
-            Assert.Equal(LocalStack.TenantKey, after.Key);
-            if (existing)
+            Assert.Equal(before, Assert.Single(await TenantsAsync(database)));
+        }
+
+        /// <summary>Another replica creates the tenant between this one's read and its own insert: this one starts on that row.</summary>
+        [Fact]
+        public async Task A_replica_that_loses_the_race_to_create_the_tenant_starts_on_the_winners_row()
+        {
+            LocalStack.RequireAvailable();
+            await using var database = await LocalStack.CreateDatabaseAsync(provisionTenant: false);
+            var winner = new WinnerInsertsFirst(database);
+
+            await using var factory = new ApiTests.ApiFactory(database, services: s => s.ConfigureDbContext<PlatformDbContext>(o => o.AddInterceptors(winner)));
+            factory.CreateClient().Dispose();
+
+            var row = Assert.Single(await TenantsAsync(database));
+            Assert.Equal((winner.Id, LocalStack.TenantKey), ((Guid?)row.Id, row.Key));
+        }
+
+        private sealed class WinnerInsertsFirst(ScratchDatabase database) : SaveChangesInterceptor
+        {
+            public Guid? Id { get; private set; }
+
+            public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(DbContextEventData eventData, InterceptionResult<int> result,
+                CancellationToken cancellationToken = default)
             {
-                Assert.Equal(Assert.Single(before), after);
+                if (Id is null && eventData.Context!.ChangeTracker.Entries<PlatformTenant>().Any(e => e.State == EntityState.Added))
+                {
+                    await using var db = database.Context();
+                    var tenant = new PlatformTenant { Key = LocalStack.TenantKey, DisplayName = "winner" };
+                    db.Tenants.Add(tenant);
+                    await db.SaveChangesAsync(cancellationToken);
+                    Id = tenant.Id;
+                }
+                return result;
             }
         }
 
