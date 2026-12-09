@@ -2,14 +2,14 @@ import { TestBed } from '@angular/core/testing';
 import { Loading } from '../../projects/juice-js/observability/src/lib/shared/telemetry';
 
 // #211: a telemetry read in flight says after 5 s that the store is slow, not silent for the whole time limit.
-// Loaders: a first load (nothing on screen) is the spinner; a refresh above shown data keeps the thin bar.
+// Loaders: a first load (nothing on screen) is the brand spinner; a refresh above shown data keeps the thin bar.
 describe('#211: jc-loading', () => {
   afterEach(() => vi.useRealTimers());
   it('a first load is the centred spinner and a refresh the bar; only a telemetry read (given its request) has the status line', () => {
     const f = TestBed.createComponent(Loading);
     f.detectChanges();
     const el = f.nativeElement as HTMLElement;
-    expect(el.querySelector('.jc-loading-area juice-spinner')!.getAttribute('data-size')).toBe('lg');
+    expect(el.querySelector('.jc-loading-area juice-spinner')!.getAttribute('data-variant')).toBe('brand'); // page loading: the brand loader
     expect(el.querySelector('juice-progress')).toBeNull();
     expect(el.querySelector('[data-testid="loading-status"]')).toBeNull();
     f.componentRef.setInput('refresh', true);

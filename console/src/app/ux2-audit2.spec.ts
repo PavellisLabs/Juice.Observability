@@ -301,13 +301,13 @@ describe('layout-shift: room is kept for what is still loading', () => {
     const f = TestBed.createComponent(ServicePage);
     f.componentRef.setInput('id', 's1');
     await tick(f);
-    expect(all(f, 'jc-chart juice-chart-frame juice-progress').length).toBe(3);
+    expect(all(f, 'jc-chart juice-chart-frame juice-spinner').length).toBe(3);
     expect(all(f, '[data-testid="service-alerts"] .jc-reserve-rows').length).toBe(1);
     stats.next({ stepSeconds: 60, points: [] });
     stats.complete();
     await tick(f);
     expect(all(f, 'jc-chart').length).toBe(3);
-    expect(all(f, 'jc-chart juice-progress').length).toBe(0);
+    expect(all(f, 'jc-chart juice-spinner').length).toBe(0);
   });
 });
 
