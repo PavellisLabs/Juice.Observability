@@ -106,7 +106,8 @@ namespace Juice.Observability.Tests.Gate
         [InlineData("1.0.0", "^0.2.0-alpha.75", "\n")]
         [InlineData("1.0.0", "~0.2.0-alpha.75", "\n")]
         [InlineData("1.0.0", "next", "\n")]
-        [InlineData("1.*", "1.0.0", "\n")]
+        [InlineData("1.*-*", "1.0.0", "\n")]
+        [InlineData("1.0.*-alpha.*", "1.0.0", "\n")]
         public void Stable_tag_refuses_prerelease_pin(string propsVersion, string npmSpec, string eol)
         {
             RequireTools("node");

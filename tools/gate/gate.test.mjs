@@ -31,7 +31,10 @@ test('Stable_tag_refuses_prerelease_pin', () => {
     ['a caret range with a label', pins('1.0.0', { '@juice-js/x': '^0.2.0-alpha.75' })],
     ['a tilde range with a label', pins('1.0.0', { '@juice-js/x': '~0.2.0-alpha.75' })],
     ['a dist-tag', pins('1.0.0', { '@juice-js/x': 'next' })],
-    ['a floating version', pins('1.*')],
+    ['a float with any label', pins('1.*-*')],
+    ['a float with a prerelease label', pins('1.0.*-alpha.*')],
+    ['a bare *', pins('*')],
+    ['a range', pins('[1.0,2.0)')],
   ]) {
     const r = run('check-stable-pins.sh', ['api-2.0.0', root]);
     assert.equal(r.status, 1, `${what}: ${r.stdout}${r.stderr}`);
@@ -41,6 +44,7 @@ test('Stable_tag_refuses_prerelease_pin', () => {
 test('Stable_pins_pass_and_a_prerelease_tag_allows_prerelease_pins', () => {
   const ok = pins('1.2.3', { '@juice-js/x': '^1.0.0' });
   assert.equal(run('check-stable-pins.sh', ['console-2.0.0', ok]).status, 0);
+  for (const float of ['1.*', '10.15.*']) assert.equal(run('check-stable-pins.sh', ['api-2.0.0', pins(float)]).status, 0, `${float} floats to stable only`);
   const alpha = pins('0.2.0-alpha.73');
   assert.equal(run('check-stable-pins.sh', ['api-2.0.0-rc.1', alpha]).status, 0);
   assert.equal(run('check-stable-pins.sh', ['api-2.0.0-RC.1', alpha]).status, 0);
