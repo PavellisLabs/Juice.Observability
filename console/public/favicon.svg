@@ -1,8 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" role="img" aria-labelledby="title">
-  <title id="title">Pavellis</title>
-  <rect width="64" height="64" rx="15" fill="#0B0D1B"/>
-  <rect x="9" y="13" width="31" height="9" rx="4.5" fill="#43E5F5"/>
-  <rect x="17" y="27.5" width="28" height="9" rx="4.5" fill="#F4F6FF"/>
-  <rect x="25" y="42" width="21" height="9" rx="4.5" fill="#9651F4"/>
-  <circle cx="53" cy="46.5" r="5" fill="#43E5F5"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><title>Pavellis</title><rect width="64" height="64" rx="15" fill="#0B0D1B"/><g fill="none" stroke-linecap="round" stroke-linejoin="round" transform="translate(-2 0)"><path d="M22 53V11h20c12 0 20 7 20 18s-8 18-20 18H22" stroke="#F4F6FF" stroke-width="7"/><path d="M22 37h20c4 0 7-3 7-8s-3-8-7-8H22" stroke="#438BFF" stroke-width="7"/><circle cx="59" cy="53" r="4" fill="#43E5F5"/></g></svg>
