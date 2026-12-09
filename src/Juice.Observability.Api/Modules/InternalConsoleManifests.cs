@@ -7,15 +7,15 @@ namespace Juice.Observability.Api.Modules
     /// The Console manifests of the platform's own modules (core 2.0 M3, E7): the menu and the routes of the pages the <c>@juice-js/observability</c>
     /// library holds. They go through the same validator as an external module's, with the internal-only exemptions (the library's own package and the
     /// empty route of the Overview). The menu is what the Console showed before manifests existed, entry for entry: keys are the old menu ids, and
-    /// <see cref="ConsoleMenuEntry.Order"/> follows the old sequence (top level first, then Explore, Automation and Configure).
+    /// <see cref="ConsoleMenuEntry.Order"/> follows the old sequence (top level first, then Explore, Automation, Configure and Admin).
     /// <c>builtin-manifests.json</c> in the Console library is these manifests as JSON, pinned to the served answer by a test.
     /// </summary>
     internal static class InternalConsoleManifests
     {
         public const string Package = ModuleValidation.CorePackage;
 
-        private static ConsoleMenuEntry Entry(string key, string label, string route, string icon, int order, string? group = null)
-            => new(key, label, route, icon, null, order) { Group = group };
+        private static ConsoleMenuEntry Entry(string key, string label, string route, string icon, int order, string? group = null, string? policy = null)
+            => new(key, label, route, icon, policy, order) { Group = group };
 
         private static ConsoleRoute Route(string path) => new(path, null);
 
@@ -31,7 +31,7 @@ namespace Juice.Observability.Api.Modules
             [
                 Route(""), Route("services"), Route("services/:id"), Route("traces"), Route("traces/:id"), Route("topology"), Route("logs"), Route("metrics"),
                 Route("resources"), Route("resources/:id"), Route("alerts"), Route("alerts/:id"), Route("rules"),
-                Route("silences"), Route("incidents"), Route("incidents/:id"), Route("timeline"),
+                Route("silences"), Route("incidents"), Route("incidents/:id"), Route("timeline"), Route("platform"),
             ];
             IEnumerable<ConsoleMenuEntry> menu =
             [
@@ -47,6 +47,8 @@ namespace Juice.Observability.Api.Modules
                 Entry("timeline", "Timeline", "timeline", "history", 130, ConsoleMenuGroups.Explore),
                 Entry("rules", "Rules", "rules", "rule", 300, ConsoleMenuGroups.Configure),
                 Entry("silences", "Silences", "silences", "notifications_paused", 310, ConsoleMenuGroups.Configure),
+                // Hidden from viewers in the menu only: /platform/overview enforces platform.operate itself.
+                Entry("platform", "Platform", "platform", "monitor_heart", 400, ConsoleMenuGroups.Admin, CorePolicies.Operate),
             ];
             return new ConsoleManifest(Package, [.. routes], [.. menu]);
         }

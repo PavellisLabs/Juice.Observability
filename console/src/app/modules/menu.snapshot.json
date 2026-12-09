@@ -193,6 +193,22 @@
         }
       ],
       "order": 10
+    },
+    {
+      "id": "observability-admin",
+      "label": "Admin",
+      "icon": "admin_panel_settings",
+      "routerLink": "/platform",
+      "replaceChildRouterLink": false,
+      "children": [
+        {
+          "id": "platform",
+          "label": "Platform",
+          "icon": "monitor_heart",
+          "routerLink": "/platform"
+        }
+      ],
+      "order": 11
     }
   ],
   "plain": [
@@ -307,6 +323,22 @@
         }
       ],
       "order": 9
+    },
+    {
+      "id": "observability-admin",
+      "label": "Admin",
+      "icon": "admin_panel_settings",
+      "routerLink": "/platform",
+      "replaceChildRouterLink": false,
+      "children": [
+        {
+          "id": "platform",
+          "label": "Platform",
+          "icon": "monitor_heart",
+          "routerLink": "/platform"
+        }
+      ],
+      "order": 10
     }
   ],
   "mounted": [
@@ -421,6 +453,22 @@
         }
       ],
       "order": 13
+    },
+    {
+      "id": "observability-admin",
+      "label": "Admin",
+      "icon": "admin_panel_settings",
+      "routerLink": "/observability/platform",
+      "replaceChildRouterLink": false,
+      "children": [
+        {
+          "id": "platform",
+          "label": "Platform",
+          "icon": "monitor_heart",
+          "routerLink": "/observability/platform"
+        }
+      ],
+      "order": 14
     }
   ]
 }

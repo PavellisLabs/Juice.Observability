@@ -14,8 +14,9 @@ import { PING_LIBRARY, PING_SERVER, StubPage, entry, flat, server } from './test
  */
 const withoutGuards = (key: string, value: unknown) => (key === 'canDisplay' || key === 'activePaths' ? undefined : value);
 const plain = (menus: Menus) => JSON.parse(JSON.stringify(menus, withoutGuards));
-/** The old static menu is frozen: pages added since (Integrations) are in the manifests only, so the snapshot is compared without them. */
-const legacy = (menus: Menus) => menus.map(m => (m.children ? { ...m, children: m.children.filter(c => c.id !== 'integrations') } : m));
+/** The old static menu is frozen: pages added since (Integrations, Admin › Platform) are in the manifests only, so the snapshot is compared without them. */
+const legacy = (menus: Menus) => menus.filter(m => m.id !== 'observability-admin')
+  .map(m => (m.children ? { ...m, children: m.children.filter(c => c.id !== 'integrations') } : m));
 const notifications = () => relabelAlertNotifications(notificationsAdminMenus('/alerts/notifications', 1, NOTIFICATIONS_PAGES));
 const build = (servers = BUILTIN_MODULES, libraries: readonly ObservabilityConsoleModule[] = CORE_CONSOLE_MODULES, extra: object = {}) =>
   menusFromManifests({ servers, libraries, ...extra });
@@ -119,5 +120,20 @@ describe('Console menu from manifests (core 2.0 M3, E7)', () => {
     expect(ids(true)).toContain('ping');
     expect(ids(false)).not.toContain('ping');
     expect(ids(true)).not.toContain('odd');
+  });
+
+  it('admin_group_after_configure_holds_platform_for_operators (menu)', () => {
+    const admin = server('ping', [entry('ping', 'ping', 410, 'admin')], ['ping']);
+    const menus = (canOperate: boolean) => build([...BUILTIN_MODULES, admin], [...CORE_CONSOLE_MODULES, PING_LIBRARY], { canOperate: () => canOperate });
+    const operator = menus(true);
+    expect(operator.slice(-2).map(m => m.id)).toEqual(['observability-configure', 'observability-admin']);
+    const group = operator.at(-1)!;
+    expect(group).toMatchObject({ label: 'Admin', icon: 'admin_panel_settings', routerLink: '/platform' });
+    // a module's entry with group 'admin' joins the core's Platform
+    expect(group.children!.map(c => c.id)).toEqual(['platform', 'ping']);
+    // a viewer gets no Platform; the module's entry (no policy) still shows in the group
+    expect(menus(false).at(-1)!.children!.map(c => c.id)).toEqual(['ping']);
+    // with nothing else in it, a viewer sees no Admin group at all
+    expect(build(BUILTIN_MODULES, CORE_CONSOLE_MODULES, { canOperate: () => false }).some(m => m.id === 'observability-admin')).toBe(false);
   });
 });
