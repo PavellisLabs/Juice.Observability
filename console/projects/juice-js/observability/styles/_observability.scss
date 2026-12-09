@@ -81,7 +81,7 @@
   // A stat tile: the state on top, the count on its own line, the noun under it. Two classes, so it wins over [juiceCard]'s
   // own display: block (its styles load after this sheet). A zero is muted so the states with services stand out; Critical
   // and Unhealthy with services get a 3px edge in the state's colour.
-  .jc-card.jc-tile { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-height: 7.5rem; }
+  .jc-card.jc-tile { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-height: 7.5rem; margin-bottom: 0; } // the grid spaces the rows
   .jc-tile-count { margin-top: auto; font-size: var(--jc-font-fig); font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
   .jc-tile-label { font-size: var(--jc-font-sm); }
   .jc-tile-zero .jc-tile-count { color: var(--jc-muted); }
