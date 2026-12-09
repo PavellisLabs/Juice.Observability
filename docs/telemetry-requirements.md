@@ -112,12 +112,12 @@ and MetricThreshold rules, alerts, incidents, notifications, search and the rela
 sections 2–5. The moved features (SLOs and their burn rules, correlation suggestions, the capacity view, load runs, escalation and agents) are the
 private modules'; the agents need no telemetry from your services.
 
-## 6a. Browsers (proposed, not built)
+## 6a. Browsers (planned, not built)
 
 Browser Real User Monitoring is a planned source (RUM track in the [roadmap](observability-platform-roadmap.md)). It asks nothing more
 of backend services. Browsers send through the Browser Telemetry Gateway, not the Collector's OTLP ports, with an SDK built on
 OpenTelemetry JS and `web-vitals`. The Gateway gives the browser application its `service.name`, application and environment from its
-registration ([telemetry sources](telemetry-sources.md#browser-applications-proposed)).
+registration ([telemetry sources](telemetry-sources.md#browser-applications-planned)).
 
 To link browser requests to backend traces:
 

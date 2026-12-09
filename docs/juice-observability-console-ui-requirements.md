@@ -736,10 +736,11 @@ Console before expanding into secondary dashboard features.
 
 ------------------------------------------------------------------------
 
-# 24. Browser RUM views (proposed, post-MVP)
+# 24. Browser RUM views (post-MVP)
 
 Browser Real User Monitoring is a separate track after the MVP (RUM
-track in the [roadmap](observability-platform-roadmap.md)). It adds no
+track in the [roadmap](observability-platform-roadmap.md), decided
+2026-12-09, not built). It adds no
 MVP requirement, and the priorities in §22 don't change.
 
 A browser application is a **Service** of kind `browser`, under its

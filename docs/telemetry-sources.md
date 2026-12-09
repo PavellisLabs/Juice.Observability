@@ -55,9 +55,9 @@ shows in the data, and `GET …/telemetry/sources` counts them. Move each sender
 `JUICE_ALLOW_LEGACY_OTLP_TOKENS=false` in `.env` (the API's `Otlp:SourceTokens:AllowLegacy`) and recreate the stack. Shared tokens are
 planned to be removed in 2.3.
 
-## Browser applications (proposed)
+## Browser applications (planned)
 
-Browser Real User Monitoring (the RUM track in the [roadmap](observability-platform-roadmap.md#browser-rum-track-proposed-2026-12-09-owner-decisions-open))
+Browser Real User Monitoring (the RUM track in the [roadmap](observability-platform-roadmap.md#browser-rum-track-decided-2026-12-09))
 adds sources of kind `browser`. A browser can't keep a secret, so a browser source has **public app keys** instead of tokens. An app key
 identifies one browser application in one environment and grants nothing else. It is never treated as a secret. The Browser Telemetry Gateway
 accepts a payload only for a known, unrevoked key from an allowed origin, within rate and size limits. It stamps tenant, application,

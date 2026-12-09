@@ -83,14 +83,13 @@ plane and Cloud services (Cloud); the mobile app (Mobile); and model-based forec
 A core-only site keeps the rows these features wrote in 1.x and never reads, changes or drops them. `GET /api/v1/modules` lists the feature under
 `unclaimed` while its tables hold rows, and the log says so once at start ([deployment: upgrading from 1.x](deployment.md#upgrading-from-1x-to-20)).
 
-## Proposed: Browser RUM
+## Planned: Browser RUM
 
 Browser Real User Monitoring is planned as a separate track after the core foundation ([roadmap](observability-platform-roadmap.md)). Its
-split is an owner decision. The proposal keeps the browser SDK and the Browser Telemetry Gateway in this repository in any case, because the
-SDK runs in customers' public pages and the Gateway is an enforcement point. The schemas, basic rollups, basic RUM views and rules on the
-browser service would be core too, and the analysis (backend-impact ranking, release and segment comparison, error grouping with source
-maps, RUM SLOs) would go to Observability Pro. The alternative keeps only the SDK and the Gateway here. The SDK's npm name is a working name
-until then.
+split was decided by the owner on 2026-12-09. The browser SDK and the Browser Telemetry Gateway are in this repository, because the SDK runs
+in customers' public pages and the Gateway is an enforcement point. The schemas, basic rollups, basic RUM views and rules on the browser
+service are core too. The analysis (backend-impact ranking, release and segment comparison, error grouping with source maps, RUM SLOs) goes
+to Observability Pro. None of it is built, and the SDK's npm name is a working name.
 
 ## Licence
 
