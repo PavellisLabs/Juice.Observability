@@ -39,6 +39,9 @@ namespace Juice.Observability.Data
         public DateTimeOffset LastSeen { get; set; }
     }
 
+    /// <summary><see cref="Browser"/>: a browser application registered for RUM. Discovery and health never touch one (W-79).</summary>
+    public enum ServiceKind { Backend, Browser }
+
     /// <summary>A logical service, the same across environments (D1). Key: namespace + name.</summary>
     public sealed class Service
     {
@@ -46,6 +49,7 @@ namespace Juice.Observability.Data
         public Guid TenantId { get; init; }
         public required string Namespace { get; init; }
         public required string Name { get; init; }
+        public ServiceKind Kind { get; init; }
         public Guid? ApplicationId { get; set; }
         public DateTimeOffset FirstSeen { get; set; }
         public DateTimeOffset LastSeen { get; set; }

@@ -169,6 +169,7 @@ namespace Juice.Observability.Data
                 Tenant(e);
                 e.Property(x => x.Namespace).HasMaxLength(256);
                 e.Property(x => x.Name).HasMaxLength(256);
+                e.Property(x => x.Kind).HasConversion<string>().HasMaxLength(20).HasDefaultValue(ServiceKind.Backend);
                 e.HasIndex(x => new { x.TenantId, x.Namespace, x.Name }).IsUnique();
                 e.HasOne<Application>().WithMany().HasForeignKey(x => x.ApplicationId).OnDelete(DeleteBehavior.SetNull);
             });
@@ -394,6 +395,7 @@ namespace Juice.Observability.Data
                 e.ToTable("telemetry_sources");
                 Tenant(e);
                 e.Property(x => x.Name).HasMaxLength(100);
+                e.Property(x => x.Kind).HasConversion<string>().HasMaxLength(20).HasDefaultValue(TelemetrySourceKind.Otlp);
                 e.Property(x => x.CreatedBy).HasMaxLength(256);
                 e.HasIndex(x => new { x.TenantId, x.Name }).IsUnique();
             });
