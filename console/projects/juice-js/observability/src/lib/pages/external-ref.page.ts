@@ -43,8 +43,8 @@ export function badRequestText(error: unknown): string {
   const errors = (error as { error?: { errors?: Record<string, unknown> } } | undefined)?.error?.errors;
   const fields = errors && typeof errors === 'object' ? Object.entries(errors) : [];
   const lines = fields.flatMap(([field, messages]) => (Array.isArray(messages) ? messages : [messages]).filter(m => typeof m === 'string').map(m => `${field}: ${m}`));
-  const notFound = fields.some(([field, messages]) => field === 'subjectId' && Array.isArray(messages) && messages.some(m => typeof m === 'string' && m.includes('of this tenant')));
-  if (notFound) return 'That subject isn’t in this tenant.';
+  const notFound = fields.some(([field, messages]) => field === 'subjectId' && Array.isArray(messages) && messages.some(m => typeof m === 'string' && m.includes('of this deployment')));
+  if (notFound) return 'That subject isn’t in this deployment.';
   return lines.length ? lines.join('; ') : problemText(error);
 }
 
@@ -213,7 +213,7 @@ export class InstanceReferences {
           }
         </section>
       } @else {
-        <p class="jc-muted jc-small" data-testid="mapping-readonly">Read-only: declaring a mapping needs the admin role in this deployment’s tenant.</p>
+        <p class="jc-muted jc-small" data-testid="mapping-readonly">Read-only: declaring a mapping needs the admin role.</p>
       }
     }`,
 })
@@ -282,7 +282,7 @@ export class ExternalRefPage {
     this.busy.set(false);
     const status = (e as { status?: number }).status;
     if (status === 412) { this.stale.set(true); return; }
-    this.actionError.set(status === 403 ? 'Declaring a mapping needs the admin role in this deployment’s tenant.'
+    this.actionError.set(status === 403 ? 'Declaring a mapping needs the admin role.'
       : status === 428 ? 'Reload the reference before changing it.'
       : status === 400 ? badRequestText(e) : problemText(e));
   }

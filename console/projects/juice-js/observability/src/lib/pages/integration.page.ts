@@ -160,7 +160,7 @@ export class InstanceDestinations {
         this.busy.set(false);
         const status = (e as { status?: number }).status;
         if (status === 412) { this.stale.set(true); return; }
-        this.saveError.set(status === 403 ? ['Changing destinations needs the admin role in this deployment’s tenant.']
+        this.saveError.set(status === 403 ? ['Changing destinations needs the admin role.']
           : status === 428 ? ['Reload the instance before changing it.'] : status === 400 ? destinationErrors(e) : [problemText(e)]);
       },
     });
@@ -341,7 +341,7 @@ export class IntegrationPage {
     this.busy.set(false);
     const status = (e as { status?: number }).status;
     if (status === 412) { this.stale.set(true); return; }
-    this.actionError.set(status === 403 ? 'Changing integrations needs the admin role in this deployment’s tenant.'
+    this.actionError.set(status === 403 ? 'Changing integrations needs the admin role.'
       : status === 428 ? 'Reload the instance before changing it.' : problemText(e));
   }
 

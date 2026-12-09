@@ -132,7 +132,7 @@ namespace Juice.Observability.Tests
             {
                 using var response = await Get(client, $"/api/v1/tenants/{tenantId}/resources", token);
                 Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
-                Assert.Equal("Tenant not authorized", (await ProblemAsync(response)).GetProperty("title").GetString());
+                Assert.Equal("Not authorized", (await ProblemAsync(response)).GetProperty("title").GetString());
             }
             await using (var db = database.Context())
             {

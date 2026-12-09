@@ -33,9 +33,11 @@ export async function tokenFor(user) {
 export const tenant = process.env.TENANT ?? env.JUICE_PLATFORM_TENANT_ID;
 export const hookSecret = process.env.HOOK_SECRET ?? 'm48-e2e-signing-secret-0123456789abcdef';
 export const hookSecretRef = 'env:NOTIFICATIONS_SECRET_E2E_HOOK';
-/** Where the Console mounts the notification pages, and the tenant's pages under it. */
+/** Where the Console mounts the notification pages, and a page under it (embedded: no tenant in the address). */
 export const pages = '/alerts/notifications';
-export const tenantPage = path => `${pages}/tenants/${tenant}${path ? `/${path}` : ''}`;
+export const notificationPage = path => `${pages}${path ? `/${path}` : ''}`;
+/** The address the pages had before embedded mode, which an old bookmark still holds. */
+export const oldTenantPage = path => `${pages}/tenants/${tenant}${path ? `/${path}` : ''}`;
 /** The admin API (Juice.Notifications.Admin under /notifications) and the platform's own. */
 export const adminPath = path => `/notifications/api/v1/tenants/${tenant}/${path}`;
 /** The platform API names its tenant by its own record's id (GET /api/v1/tenants), the pipeline by the tenant key's. */

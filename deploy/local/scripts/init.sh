@@ -5,8 +5,8 @@
 #   scripts/init.sh                  create what is missing
 #   scripts/init.sh --reissue-cert   new Collector, PostgreSQL, ClickHouse and Keycloak certificates from the same CA, for a changed PUBLIC_HOST
 #   scripts/init.sh --force          regenerate everything, secrets and CA included
-# The tenant (its Id) comes from JUICE_PLATFORM_TENANT_ID, or a prompt in a terminal, or defaults to the local stacks' tenant. It is set once,
-# when .env is created.
+# The tenant (its Id) comes from JUICE_PLATFORM_TENANT_ID, or defaults to the local stacks' tenant; nothing asks for it. It is set once,
+# when .env is created, and an existing .env keeps its own.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export MSYS_NO_PATHCONV=1
@@ -27,10 +27,8 @@ secret() { openssl rand -hex 24; }
 local_tenant=0193f0aa-0000-7000-8000-0000000000a1
 test_tenant=0193f0aa-0000-7000-8000-0000000000f1
 choose_tenant() {
-  local tenant=${JUICE_PLATFORM_TENANT_ID:-}
-  if [[ -z "$tenant" && -t 0 ]]; then
-    read -rp "Tenant Id of this deployment (from juice-tenants) [$local_tenant]: " tenant
-  fi
+  # --force keeps the tenant of the .env it replaces: the data is stamped with it.
+  local tenant=${JUICE_PLATFORM_TENANT_ID:-$(grep -s '^JUICE_PLATFORM_TENANT_ID=' .env | cut -d= -f2- | tr -d '\r')}
   tenant=${tenant:-$local_tenant}
   [[ "$tenant" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ && "$tenant" != 00000000-0000-0000-0000-000000000000 ]] \
     || { echo "invalid tenant Id: $tenant (a GUID such as $local_tenant, lowercase, with hyphens)" >&2; exit 1; }

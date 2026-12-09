@@ -1,13 +1,14 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, computed, effect, inject, input, linkedSignal, signal, untracked } from '@angular/core';
 import { JuiceRadio, JuiceRadioGroup, JuiceCheckbox, JuiceOption, JuiceSelect, JuiceInput, JuiceField, JuiceFieldError, JuiceButton, JuiceTable, JuiceCard } from '@juice-js/ui';
 import { FormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { Observable, isObservable } from 'rxjs';
 import { InlineConfirm, afterReload } from '../shared/confirm';
 import { TimePipe } from '../shared/format';
 import { LoadError } from '../shared/load-error';
 import { ConsoleRoles, NeedsRole } from '../shared/roles';
 import { ApiService } from '../core/api.service';
+import { ObservabilityLinks } from '../core/options';
 import { Silence } from '../core/models';
 import { parseSubjectKeys, subjectKeysOf } from '../core/silence-subjects';
 import { FieldError, FormMarks, SILENCE_FIELDS, ruleFieldErrors } from '../shared/form-errors';
@@ -22,7 +23,7 @@ import { FilterToolbar } from '../shared/filter-toolbar';
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FilterToolbar, JuiceCheckbox, JuiceOption, JuiceSelect, JuiceInput, JuiceField, JuiceFieldError, JuiceButton, JuiceTable, JuiceCard, TimePipe, FormsModule, JuiceRadio, JuiceRadioGroup, ContextBar, FieldError, LoadError, InlineConfirm, NeedsRole, Loading],
+  imports: [RouterLink, FilterToolbar, JuiceCheckbox, JuiceOption, JuiceSelect, JuiceInput, JuiceField, JuiceFieldError, JuiceButton, JuiceTable, JuiceCard, TimePipe, FormsModule, JuiceRadio, JuiceRadioGroup, ContextBar, FieldError, LoadError, InlineConfirm, NeedsRole, Loading],
   template: `
     <jc-context-bar><h1>Silences</h1><span class="jc-spacer"></span>
       @if (roles.has('operator')) {
@@ -33,6 +34,9 @@ import { FilterToolbar } from '../shared/filter-toolbar';
     <jc-filter-toolbar label="Filter silences">
       <label class="jc-check" data-testid="silences-all"><input type="checkbox" juiceCheckbox [ngModel]="showAll()" (ngModelChange)="showAll.set($event)"> Include ended</label>
     </jc-filter-toolbar>
+    <p class="jc-muted" data-testid="silences-scope">Stops an alert’s notifications for a time window. To stop one person or route from receiving, use
+      @if (mutes?.href) { <a [href]="mutes!.href">Mutes</a> } @else if (mutes) { <a [routerLink]="mutes.route">Mutes</a> } @else { Mutes }
+      under Alert notifications.</p>
     @if (silences.isLoading()) { <jc-loading [refresh]="silences.hasValue()" /> }
     @if (silences.error()) { <jc-load-error what="silences" [detail]="error()" (retry)="silences.reload()" /> }
 
@@ -110,6 +114,8 @@ export class SilencesPage {
   private readonly injector = inject(Injector);
   private readonly router = inject(Router);
   protected readonly roles = inject(ConsoleRoles);
+  /** The Mutes page, when the host mounted the notification pages. */
+  protected readonly mutes = (l => l && { href: 'href' in l ? l.href : null, route: 'route' in l ? l.route : [] })(inject(ObservabilityLinks).admin('mutes'));
   /** Filled in from an alert's "Silence this". */
   readonly service = input<string>();
   readonly environment = input<string>();

@@ -329,7 +329,16 @@ namespace Juice.Observability.Api
                 TargetId = tenant.Id.ToString(), Outcome = AuditOutcome.Succeeded,
                 Metadata = new() { ["key"] = key },
             });
-            await db.SaveChangesAsync(cancellationToken);
+            try
+            {
+                await db.SaveChangesAsync(cancellationToken);
+            }
+            catch (DbUpdateException) when (!cancellationToken.IsCancellationRequested)
+            {
+                // A replica starting at the same moment created it first (the key is unique): this one starts on that row.
+                if (await db.Tenants.AsNoTracking().AnyAsync(t => t.Key == key, cancellationToken)) return;
+                throw;
+            }
             logger.LogInformation("Provisioned platform tenant {TenantKey} ({TenantId})", key, tenant.Id);
         }
 

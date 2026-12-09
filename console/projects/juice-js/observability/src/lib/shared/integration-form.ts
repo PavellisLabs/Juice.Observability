@@ -272,7 +272,7 @@ export class IntegrationForm {
             for (const m of Array.isArray(messages) ? messages : [String(messages)]) (key ? (fields[key] ??= []) : rest).push(m);
           }
         }
-        const summary = status === 403 ? 'Changing integrations needs the admin role in this deployment’s tenant.'
+        const summary = status === 403 ? 'Changing integrations needs the admin role.'
           : status === 428 ? 'The instance has to be reloaded before it can be changed.'
           : Object.keys(fields).length || rest.length ? rest.join(' ') : problemText(e);
         this.marks.mark(fields, summary, this.order(), this.host.nativeElement);

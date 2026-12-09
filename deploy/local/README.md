@@ -28,8 +28,9 @@ docker compose --profile test up -d --wait # --profile test adds the Collector t
 tests/verify.sh                            # ingestion security, tenant stamping, redaction, storage and Grafana checks
 ```
 
-`init.sh` asks for the tenant id of this deployment when run in a terminal; `JUICE_PLATFORM_TENANT_ID=<id> scripts/init.sh`
-sets it without asking, and otherwise it is the local stacks' tenant, `0193f0aa-0000-7000-8000-0000000000a1`. It is the tenant's Id, a GUID (the
+`init.sh` asks no questions: the deployment's tenant is the local stacks' tenant, `0193f0aa-0000-7000-8000-0000000000a1`, unless
+`JUICE_PLATFORM_TENANT_ID=<id> scripts/init.sh` sets another. Set one per deployment when several share one identity provider, or the
+provider can't tell them apart. It is the tenant's Id, a GUID (the
 tenant pattern, juice-docs decision record), set once, when `.env` is created. A stack set up with a name (`local-dev`) moves to the Id
 once: docs/deployment.md, "Moving to a tenant Id".
 

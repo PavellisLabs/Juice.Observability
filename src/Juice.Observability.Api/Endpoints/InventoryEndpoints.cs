@@ -435,8 +435,8 @@ namespace Juice.Observability.Api.Endpoints
             if (tenant is null)
             {
                 await SecurityEvents.RecordAsync(http, SecurityEvents.Authorize, "tenant", http.User.Actor());
-                return Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: "Tenant not authorized",
-                    detail: "The caller is not authorized for this tenant.");
+                return Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: "Not authorized",
+                    detail: "The caller is not authorized for this deployment.");
             }
             http.Items[TelemetryEndpoints.TenantKeyItem] = tenant.Key;
             // A module's own tenant endpoint: the core vouches for this request object, for that module, so the module can write as its caller (IModuleSystemWrites.ForRequest).

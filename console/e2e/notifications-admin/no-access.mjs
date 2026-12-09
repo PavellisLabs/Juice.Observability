@@ -3,7 +3,7 @@
 // no tenant shown; the API refuses every read those pages start from, which alice (admin) is answered. The walked pages are the ones an
 // embedded host has (NOTIFICATIONS_ADMIN_PAGES.embedded, read from the Console's own access answer), detail pages included.
 //   BASE=… node e2e/notifications-admin/no-access.mjs      (see lib.mjs for the host it needs)
-import { launch, signIn, steps, expect, finish, base, pages, tenantPage, adminPath, as, must, receiver, webhookSetup, webhookTeardown } from './lib.mjs';
+import { launch, signIn, steps, expect, finish, base, pages, notificationPage, oldTenantPage, adminPath, as, must, receiver, webhookSetup, webhookTeardown } from './lib.mjs';
 
 const run = Date.now().toString(36);
 const problems = [];
@@ -38,7 +38,8 @@ try {
     expect(missing.length === 0, `the walk covers every page the embedded mode has (missing ${missing.join(', ') || 'none'})`);
   });
 
-  for (const [what, path, reason] of [['the menu link', pages, 'none'], ['a deep link', tenantPage('deliveries'), 'tenant'],
+  for (const [what, path, reason] of [['the menu link', pages, 'none'], ['a deep link', notificationPage('deliveries'), 'none'],
+    ['an old tenant link', oldTenantPage('deliveries'), 'none'],
     ['a go link', `${pages}/go/routes`, 'none']]) {
     const victor = await signIn(browser, 'victor', problems, refused, path);
     await step(victor, what.replace(/ /g, '-'))('no-access', async () => {
@@ -46,7 +47,7 @@ try {
       const reached = new URL(victor.url());
       expect(reached.pathname === `${pages}/no-access` && reached.searchParams.get('reason') === reason,
         `victor at ${what} gets the no-access page, reason ${reason} (${victor.url()})`);
-      await victor.getByTestId(reason === 'tenant' ? 'no-access-tenant' : 'no-access').waitFor({ timeout: 10000 });
+      await victor.getByTestId('no-access').waitFor({ timeout: 10000 });
       expect(await victor.getByTestId('tenant-bar').count() === 0, `victor at ${what} sees no tenant`);
     });
     await victor.context().close();
@@ -57,7 +58,7 @@ try {
   await step(victor, 'every-page')('no-access', async () => {
     const reached = [];
     for (const [, route] of walk) {
-      await victor.goto(`${base}${tenantPage(route)}`);
+      await victor.goto(`${base}${notificationPage(route)}`);
       await victor.waitForURL(/\/no-access\?reason=/, { timeout: 10000 }).catch(() => {});
       const shown = await victor.getByTestId('tenant-bar').count();
       if (!victor.url().includes('/no-access?') || shown) reached.push(`${route || '(overview)'}: ${victor.url()}`);

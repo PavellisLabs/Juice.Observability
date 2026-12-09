@@ -66,7 +66,7 @@ namespace Juice.Observability.Api.Endpoints
             using var slot = PreviewLimits.TryEnter(tenantId, permits);
             if (!slot.IsAcquired)
             {
-                return TooMany(http, "Too many previews", $"{permits} previews of this tenant are already running. Try again in a few seconds.", BusyRetrySeconds);
+                return TooMany(http, "Too many previews", $"{permits} previews are already running. Try again in a few seconds.", BusyRetrySeconds);
             }
 
             var (definition, problem, unseen, entry) = await RuleAdminEndpoints.ReadAsync(body, null, http, clock, ct, preview: true);
