@@ -19,7 +19,7 @@ internal static partial class ModuleValidation
     {
         "core", "platform", "integrations", "modules", "tenants", "notifications", "inbox",
         "agent", "alerts", "api", "applications", "assessments", "auth", "baselines", "changes", "environments", "evidence", "health", "incidents",
-        "releases", "resources", "rules", "search", "silences", "telemetry", "timeline", "topology",
+        "overview", "releases", "resources", "rules", "search", "silences", "telemetry", "timeline", "topology",
     };
 
     [GeneratedRegex(@"^[a-z0-9][a-z0-9/_:-]{0,127}\z", RegexOptions.CultureInvariant)]

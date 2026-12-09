@@ -67,8 +67,8 @@ namespace Juice.Observability.Tests.ConsoleManifests
         [Fact]
         public void Menu_group_must_be_core_group()
         {
-            Assert.Equal(["automation", "configure", "explore"], ConsoleMenuGroups.All.Order(StringComparer.Ordinal));
-            foreach (var group in new string?[] { null, "explore", "automation", "configure" })
+            Assert.Equal(["admin", "automation", "configure", "explore"], ConsoleMenuGroups.All.Order(StringComparer.Ordinal));
+            foreach (var group in new string?[] { null, "explore", "automation", "configure", "admin" })
             {
                 var entry = new ConsoleMenuEntry("things", "Things", "things", null, null, 1) { Group = group };
                 Assert.Null(ModuleValidation.Manifest(External(menu: [entry]), Info, NoPolicies));

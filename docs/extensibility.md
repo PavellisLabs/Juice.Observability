@@ -93,7 +93,7 @@ is in [extensibility-console.md](extensibility-console.md) (Console slots, route
 - **The internal modules declare real manifests** (`core`, `integrations`), served by `GET /api/v1/modules` like any module's. They declare the package
   `@juice-js/observability`, the library that holds their pages; an external module keeps `@juice-js/observability-<name>`, and the check that a
   package belongs to one module applies to external modules only. Only an internal module may declare the empty route (the Overview).
-- **`ConsoleMenuEntry.Group`** is an init-only property: null (the top level of the menu) or a core group, `explore`, `automation` or `configure`
+- **`ConsoleMenuEntry.Group`** is an init-only property: null (the top level of the menu) or a core group, `explore`, `automation`, `configure` or `admin`
   (`ConsoleMenuGroups`). It is left out of the JSON when null. A group with no visible entry is hidden.
 - **Route collisions.** The first segment of an external module's route or menu route can't be a segment the core's pages use (or `auth` and
   `notifications`, which the Console keeps), another module's name, or the first segment of a route another module declared. The composition refuses

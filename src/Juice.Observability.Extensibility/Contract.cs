@@ -309,9 +309,9 @@ public sealed record ConsoleMenuEntry(string Key, string Label, string Route, st
 /// <summary>The groups of the Console menu an entry may sit in. A group with no visible entry is hidden.</summary>
 public static class ConsoleMenuGroups
 {
-    public const string Explore = "explore", Automation = "automation", Configure = "configure";
+    public const string Explore = "explore", Automation = "automation", Configure = "configure", Admin = "admin";
 
-    public static IReadOnlySet<string> All { get; } = new HashSet<string>(StringComparer.Ordinal) { Explore, Automation, Configure };
+    public static IReadOnlySet<string> All { get; } = new HashSet<string>(StringComparer.Ordinal) { Explore, Automation, Configure, Admin };
 }
 
 public sealed class ModuleCompositionException(string message) : InvalidOperationException(message);

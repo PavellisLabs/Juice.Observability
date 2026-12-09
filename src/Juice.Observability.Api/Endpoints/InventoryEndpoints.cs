@@ -104,6 +104,7 @@ namespace Juice.Observability.Api.Endpoints
             tenant.MapDelete("/resources/{resourceId:guid}", ServiceRetirement.ForgetAsync);
             tenant.MapGet("/topology", GetTopologyAsync);
             tenant.MapHealthEndpoints();
+            tenant.MapOverviewEndpoints();
             tenant.MapAlertEndpoints();
             // The moved features' routes (core 2.0 M5) are the modules': the one that took a feature over maps its own.
             tenant.MapChangeEndpoints();

@@ -72,7 +72,7 @@ namespace Juice.Observability.Api.Modules
         public static readonly IReadOnlySet<string> All = new HashSet<string>(StringComparer.Ordinal)
         {
             "alerts", "applications", "assessments", "baselines", "changes", "environments", "evidence", "health", "incidents", "integrations",
-            "releases", "resources", "rules", "search", "silences", "telemetry", "timeline", "topology",
+            "overview", "releases", "resources", "rules", "search", "silences", "telemetry", "timeline", "topology",
         };
     }
 }
