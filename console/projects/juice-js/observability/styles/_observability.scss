@@ -310,9 +310,6 @@
   .jc-wf-error .jc-wf-bar { outline: 2px solid var(--jc-bad); }
   .jc-wf-time { position: absolute; top: 2px; font-size: var(--jc-font-xs); color: var(--jc-muted); transform: translateY(12px); }
   // The trace page fills the window and scrolls inside its panes (waterfall, span), never the whole page as well.
-  // The content pane is the containing block of what is absolutely placed inside it (.jc-sr-only text): otherwise that is placed against the
-  // shell, outside every pane's overflow, and a long page scrolls the whole document (#342).
-  .juice-shell__content { position: relative; }
   .juice-shell__content > .jc-fill-page { box-sizing: border-box; height: 100%; display: flex; flex-direction: column; overflow: hidden; }
   .jc-fill-page > .jc-trace { flex: 1; min-height: 0; grid-template-rows: minmax(0, 1fr); }
   .jc-fill-page > .jc-trace-usage { flex: none; max-height: 40%; overflow: auto; margin-bottom: 12px; }
