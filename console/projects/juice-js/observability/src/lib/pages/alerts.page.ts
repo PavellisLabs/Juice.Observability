@@ -1,5 +1,5 @@
 import { LinkPipe } from '../core/options';
-import { JuiceButton, JuiceProgress, JuiceTable } from '@juice-js/ui';
+import { JuiceButton, JuiceTable } from '@juice-js/ui';
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { LoadError } from '../shared/load-error';
@@ -11,12 +11,12 @@ import { apiResource } from '../shared/resource';
 import { SeverityBadge } from '../shared/severity';
 import { ContextBar } from '../shared/ui';
 import { cursorList } from '../shared/paging';
-import { loadErrorText, problemText } from '../shared/telemetry';
+import { loadErrorText, problemText, Loading } from '../shared/telemetry';
 
 /** Alerts, newest first (Console requirements §14), filtered by state; 100 at a time, with the next on request. */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PluralPipe, JuiceButton, JuiceTable, LinkPipe, RouterLink, JuiceProgress, ContextBar, TimeText, LoadError, SeverityBadge, SubjectPipe],
+  imports: [PluralPipe, JuiceButton, JuiceTable, LinkPipe, RouterLink, ContextBar, TimeText, LoadError, SeverityBadge, SubjectPipe, Loading],
   template: `
     <jc-context-bar><h1>Alerts</h1></jc-context-bar>
     <nav class="jc-ft" aria-label="Alerts by state">
@@ -25,7 +25,7 @@ import { loadErrorText, problemText } from '../shared/telemetry';
           [routerLink]="['alerts'] | jcLink" [queryParams]="ctx.keep({ state: s })">{{ s }}</a>
       }
     </nav>
-    @if (alerts.first.isLoading()) { <juice-progress class="jc-loading-bar" label="Loading" /> }
+    @if (alerts.first.isLoading()) { <jc-loading [refresh]="alerts.first.hasValue()" /> }
     @if (alerts.first.error()) { <jc-load-error what="alerts" [detail]="error()" (retry)="alerts.first.reload()" /> }
     <table juiceTable class="jc-table">
       <thead><tr><th>Severity</th><th>Rule</th><th>Subject</th><th>State</th><th>Value</th><th>Fired</th><th>Acknowledged</th></tr></thead>

@@ -257,8 +257,8 @@ export const shell = {
   navItems: page => page.locator(`${shell.sidebar} ${shell.navItem}`),
   /** The text of the whole side menu. */
   menuText: page => page.locator(shell.sidebar).first().innerText(),
-  /** The page's loading bar(s): the library's `jc-loading-bar`s are progress bars. */
-  loadingBar: page => page.getByRole('progressbar'),
+  /** The page's loader(s) while a read is in flight: the spinner of a first load (`jc-loading-area`) or the bar of a refresh (`jc-loading-bar`). */
+  loadingBar: page => page.locator('.jc-loading-area, juice-progress.jc-loading-bar').first(),
   /** The header bell's button. */
   bell: page => page.locator('[data-testid="notification-bell"]'),
   /** The unread count from the bell's name ("Notifications N unread", "99+" capped, no number at 0): the same on layout 2.5 and 3. */

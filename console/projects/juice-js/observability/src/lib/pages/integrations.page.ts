@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, inject, signal } from '@angular/core';
-import { JuiceButton, JuiceProgress, JuiceTable } from '@juice-js/ui';
+import { JuiceButton, JuiceTable } from '@juice-js/ui';
 import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { distinctUntilChanged, forkJoin, map, skip } from 'rxjs';
@@ -12,7 +12,7 @@ import { IntegrationForm, cap } from '../shared/integration-form';
 import { LoadError } from '../shared/load-error';
 import { apiResource } from '../shared/resource';
 import { NeedsRole } from '../shared/roles';
-import { loadErrorText } from '../shared/telemetry';
+import { loadErrorText, Loading } from '../shared/telemetry';
 import { ContextBar } from '../shared/ui';
 
 /** The badge class of an instance state: Enabled is healthy, Degraded warns, Failed is unhealthy; the states before it are plain. */
@@ -40,7 +40,7 @@ export function integrationHealthText(i: IntegrationInstanceDto): string {
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [JuiceButton, JuiceTable, LinkPipe, RouterLink, FormsModule, JuiceProgress, ContextBar, TimeText, IntegrationForm, LoadError, NeedsRole],
+  imports: [JuiceButton, JuiceTable, LinkPipe, RouterLink, FormsModule, ContextBar, TimeText, IntegrationForm, LoadError, NeedsRole, Loading],
   template: `
     <jc-context-bar>
       <h1>Integrations</h1>
@@ -51,7 +51,7 @@ export function integrationHealthText(i: IntegrationInstanceDto): string {
         <jc-needs-role role="admin" [id]="'integration-new-role'" />
       }
     </jc-context-bar>
-    @if (data.isLoading()) { <juice-progress class="jc-loading-bar" label="Loading" /> }
+    @if (data.isLoading()) { <jc-loading [refresh]="data.hasValue()" /> }
     @if (data.error()) { <jc-load-error what="integrations" [detail]="error()" (retry)="data.reload()" /> }
 
     @if (data.hasValue() && plugins().length === 0) {

@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
-import { JuiceButton, JuiceProgress, JuiceCard } from '@juice-js/ui';
+import { JuiceButton, JuiceCard } from '@juice-js/ui';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { map } from 'rxjs';
@@ -9,7 +9,7 @@ import { LinkPipe, OBSERVABILITY_CAN_ADMIN } from '../core/options';
 import { TimeText } from '../shared/format';
 import { LoadError } from '../shared/load-error';
 import { apiResource } from '../shared/resource';
-import { loadErrorText, problemText } from '../shared/telemetry';
+import { loadErrorText, problemText, Loading } from '../shared/telemetry';
 import { ContextBar, KeyValueTable } from '../shared/ui';
 
 /**
@@ -58,7 +58,7 @@ const SUBJECT_TYPES: { type: DeclarableSubject; label: string }[] = [{ type: 'se
 @Component({
   selector: 'jc-instance-references',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [JuiceButton, JuiceCard, LinkPipe, RouterLink, FormsModule, JuiceProgress, TimeText, LoadError],
+  imports: [JuiceButton, JuiceCard, LinkPipe, RouterLink, FormsModule, TimeText, LoadError, Loading],
   template: `
     <section juiceCard class="jc-card" data-testid="instance-refs">
       <h2>References</h2>
@@ -68,7 +68,7 @@ const SUBJECT_TYPES: { type: DeclarableSubject; label: string }[] = [{ type: 'se
           [ngModel]="q()" (ngModelChange)="search($event)" />
         <label class="jc-small"><input type="checkbox" data-testid="refs-stale" [ngModel]="staleOnly()" (ngModelChange)="staleOnly.set($event)" /> stale only</label>
       </div>
-      @if (first.isLoading()) { <juice-progress class="jc-loading-bar" label="Loading" /> }
+      @if (first.isLoading()) { <jc-loading [refresh]="first.hasValue()" /> }
       @if (first.error()) { <jc-load-error what="references" [detail]="error()" (retry)="first.reload()" /> }
       @for (r of rows(); track r.id) {
         <div class="jc-list-row jc-wrap" data-testid="ref-row">
@@ -126,7 +126,7 @@ export class InstanceReferences {
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [JuiceButton, JuiceCard, LinkPipe, RouterLink, FormsModule, JuiceProgress, ContextBar, KeyValueTable, TimeText, LoadError],
+  imports: [JuiceButton, JuiceCard, LinkPipe, RouterLink, FormsModule, ContextBar, KeyValueTable, TimeText, LoadError, Loading],
   template: `
     <jc-context-bar>
       <a [routerLink]="['integrations'] | jcLink" class="jc-crumb">Integrations</a>
@@ -135,7 +135,7 @@ export class InstanceReferences {
       <span class="jc-crumb-sep">›</span>
       <h1 data-testid="ref-name">{{ item()?.displayName ?? 'Reference' }}</h1>
     </jc-context-bar>
-    @if (data.isLoading()) { <juice-progress class="jc-loading-bar" label="Loading" /> }
+    @if (data.isLoading()) { <jc-loading [refresh]="data.hasValue()" /> }
     @if (data.error()) { <jc-load-error what="the reference" [detail]="error()" (retry)="data.reload()" /> }
 
     @if (item(); as r) {
@@ -196,7 +196,7 @@ export class InstanceReferences {
               <h3>Map to a {{ type }}</h3>
               <input type="search" aria-label="Find a subject" placeholder="Find by name or key" data-testid="subject-search"
                 [ngModel]="filter()" (ngModelChange)="filter.set($event)" />
-              @if (subjects.isLoading()) { <juice-progress class="jc-loading-bar" label="Loading" /> }
+              @if (subjects.isLoading()) { <jc-loading [refresh]="subjects.hasValue()" /> }
               @if (subjects.error()) { <jc-load-error what="subjects" [detail]="subjectsError()" (retry)="subjects.reload()" /> }
               @for (s of candidates(); track s.id) {
                 <div class="jc-list-row" data-testid="subject-option">

@@ -1,5 +1,5 @@
 import { LinkPipe } from '../core/options';
-import { JuiceOption, JuiceSelect, JuiceInput, JuiceField, JuiceButton, JuiceProgress, JuiceTable, JuiceCard } from '@juice-js/ui';
+import { JuiceOption, JuiceSelect, JuiceInput, JuiceField, JuiceButton, JuiceTable, JuiceCard } from '@juice-js/ui';
 import { ChangeDetectionStrategy, Component, Injector, computed, inject, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -14,7 +14,7 @@ import { LoadError } from '../shared/load-error';
 import { apiResource } from '../shared/resource';
 import { ConsoleRoles, NeedsRole } from '../shared/roles';
 import { SeverityBadge } from '../shared/severity';
-import { loadErrorText, problemText } from '../shared/telemetry';
+import { loadErrorText, problemText, Loading } from '../shared/telemetry';
 import { ContextBar } from '../shared/ui';
 import { ModuleSlots } from '../modules/module-slots';
 
@@ -31,13 +31,13 @@ const MOVES: Record<string, string[]> = {
 /** One incident: its state and the moves from it, its alerts, and who did what. Resolving it changes no alert, and says so if some are still open. */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [JuiceOption, JuiceSelect, JuiceInput, JuiceField, JuiceButton, JuiceTable, JuiceCard, LinkPipe, RouterLink, TimePipe, SubjectPipe, PlainTextPipe, PluralPipe, FormsModule, JuiceProgress, ContextBar, ModuleSlots, LoadError, InlineConfirm, NeedsRole, SeverityBadge],
+  imports: [JuiceOption, JuiceSelect, JuiceInput, JuiceField, JuiceButton, JuiceTable, JuiceCard, LinkPipe, RouterLink, TimePipe, SubjectPipe, PlainTextPipe, PluralPipe, FormsModule, ContextBar, ModuleSlots, LoadError, InlineConfirm, NeedsRole, SeverityBadge, Loading],
   template: `
     <jc-context-bar>
       <a [routerLink]="['incidents'] | jcLink" [queryParams]="ctx.keep()" class="jc-crumb">Incidents</a><span class="jc-crumb-sep">›</span>
       <h1 [attr.title]="detail.value()?.incident?.title ?? null">{{ (detail.value()?.incident?.title | jcPlain) || '…' }}</h1>
     </jc-context-bar>
-    @if (detail.isLoading()) { <juice-progress class="jc-loading-bar" label="Loading" /> }
+    @if (detail.isLoading()) { <jc-loading [refresh]="detail.hasValue()" /> }
     @if (detail.error()) { <jc-load-error what="the incident" [detail]="error()" (retry)="detail.reload()" /> }
     @if (detail.value(); as d) {
       <div class="jc-summary">

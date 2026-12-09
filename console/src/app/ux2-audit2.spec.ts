@@ -252,13 +252,14 @@ describe('ux-audit-b: stale health on the Overview cards', () => {
 // ---------------------------------------------------------------- layout shift
 
 describe('layout-shift: room is kept for what is still loading', () => {
-  it('the page-level loading bar carries the class the overlap rule is scoped to (no other progress bar is touched)', async () => {
+  it('a first load is one spinner in the zero-height loading area the overlap rule is scoped to, and no bar', async () => {
     setup({ health: () => new Subject(), allAlerts: () => new Subject() });
     const f = TestBed.createComponent(OverviewPage);
     await tick(f);
-    const bars = all(f, '[role="progressbar"]');
-    expect(bars.length).toBe(1);
-    expect(bars[0].classList.contains('jc-loading-bar')).toBe(true);
+    expect(all(f, '[role="progressbar"]').length).toBe(0);
+    const spinners = all(f, 'juice-spinner');
+    expect(spinners.length).toBe(1);
+    expect(spinners[0].parentElement!.classList.contains('jc-loading-area')).toBe(true);
   });
 
   it('Overview: the four health tiles, the alerts rows and the attention card have their room before the data arrives', async () => {
@@ -278,19 +279,35 @@ describe('layout-shift: room is kept for what is still loading', () => {
     expect(all(f, '.jc-tile strong').map(e => text(e))).not.toContain('–');
   });
 
+  it('Overview tiles: a zero is muted, and only Critical or Unhealthy with services carry the alarm edge', async () => {
+    const svc = (id: string, state: string) => ({ subjectType: 'service', subjectId: id, subjectName: id, environment: 'production', state, stale: false, reasons: [], since: '2026-12-01T09:00:00Z' });
+    setup({ health: () => of({ items: [svc('a', 'Critical'), svc('b', 'Healthy'), svc('c', 'Healthy')], nextCursor: null }), allAlerts: () => new Subject() });
+    const f = TestBed.createComponent(OverviewPage);
+    await tick(f);
+    const tile = (state: string) => f.nativeElement.querySelector(`.jc-tile[data-state="${state}"]`) as HTMLElement;
+    expect(text(tile('Critical').querySelector('.jc-tile-count')!)).toBe('1');
+    expect(tile('Critical').classList).not.toContain('jc-tile-zero');
+    expect(tile('Critical').classList).toContain('jc-tile-alarm');
+    expect(tile('Healthy').classList).not.toContain('jc-tile-zero');
+    expect(tile('Healthy').classList).not.toContain('jc-tile-alarm');
+    expect(tile('Unhealthy').classList).toContain('jc-tile-zero');
+    expect(tile('Unhealthy').classList).not.toContain('jc-tile-alarm');
+    expect(text(tile('Healthy').querySelector('.jc-tile-label')!)).toBe('services');
+  });
+
   it('Service: the three charts stand in place, loading, while their figures come (nothing below moves)', async () => {
     const stats = new Subject<unknown>();
     setup({ resource: () => of(SERVICE), topology: () => of({ environment: null, truncated: false, nodes: [], edges: [] }), serviceStats: () => stats, allAlerts: () => new Subject() });
     const f = TestBed.createComponent(ServicePage);
     f.componentRef.setInput('id', 's1');
     await tick(f);
-    expect(all(f, 'jc-chart juice-chart-frame juice-progress').length).toBe(3);
+    expect(all(f, 'jc-chart juice-chart-frame juice-spinner').length).toBe(3);
     expect(all(f, '[data-testid="service-alerts"] .jc-reserve-rows').length).toBe(1);
     stats.next({ stepSeconds: 60, points: [] });
     stats.complete();
     await tick(f);
     expect(all(f, 'jc-chart').length).toBe(3);
-    expect(all(f, 'jc-chart juice-progress').length).toBe(0);
+    expect(all(f, 'jc-chart juice-spinner').length).toBe(0);
   });
 });
 

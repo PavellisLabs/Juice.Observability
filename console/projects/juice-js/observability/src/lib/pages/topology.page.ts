@@ -1,5 +1,5 @@
 import { LinkPipe, ObservabilityLinks } from '../core/options';
-import { JuiceButton, JuiceProgress, JuiceCard } from '@juice-js/ui';
+import { JuiceButton, JuiceCard } from '@juice-js/ui';
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { apiResource } from '../shared/resource';
 import { Router, RouterLink } from '@angular/router';
@@ -9,7 +9,7 @@ import { Topology } from '../core/models';
 import { DurationPipe, PercentPipe, TimeText, humanise } from '../shared/format';
 import { ConfidenceBadge, ContextBar, HealthBadge } from '../shared/ui';
 import { LoadError } from '../shared/load-error';
-import { loadErrorText } from '../shared/telemetry';
+import { loadErrorText, Loading } from '../shared/telemetry';
 import { DependencyGraph, EdgeStats, GraphPick } from '../shared/dependency-graph';
 import { GraphEdge, GraphNode, countByType, healthOf, impact } from '../shared/topology-graph';
 import { HealthState } from '../core/models';
@@ -47,10 +47,10 @@ export function relationLabel(edge: { relation: string; confidence: string }): s
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [JuiceButton, JuiceCard, LinkPipe, RouterLink, JuiceProgress, ContextBar, HealthBadge, ConfidenceBadge, TimeText, DurationPipe, PercentPipe, LoadError, DependencyGraph],
+  imports: [JuiceButton, JuiceCard, LinkPipe, RouterLink, ContextBar, HealthBadge, ConfidenceBadge, TimeText, DurationPipe, PercentPipe, LoadError, DependencyGraph, Loading],
   template: `
     <jc-context-bar><h1>Dependencies</h1></jc-context-bar>
-    @if (topology.isLoading()) { <juice-progress class="jc-loading-bar" label="Loading" /> }
+    @if (topology.isLoading()) { <jc-loading [refresh]="topology.hasValue()" /> }
     @if (topology.error()) { <jc-load-error what="the dependency graph" [detail]="error()" (retry)="topology.reload()" /> }
     <div class="jc-topology">
       <div class="jc-graph-wrap">
@@ -83,7 +83,7 @@ export function relationLabel(edge: { relation: string; confidence: string }): s
             <p class="jc-muted jc-small">Inferred from span attributes (for example db.system.name or messaging.destination.name), not a call
               seen between two instrumented services.</p>
           }
-          @if (evidence.isLoading()) { <juice-progress class="jc-loading-bar" label="Loading" /> }
+          @if (evidence.isLoading()) { <jc-loading [refresh]="evidence.hasValue()" /> }
           @if (evidence.value(); as ev) {
             <dl class="jc-facts">
               <dt>Calls in window</dt><dd>{{ ev.count }}</dd>

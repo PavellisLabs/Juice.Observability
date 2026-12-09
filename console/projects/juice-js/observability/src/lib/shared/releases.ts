@@ -8,6 +8,7 @@ import { Release } from '../core/models';
 import { TimeText } from './format';
 import { LoadError } from './load-error';
 import { apiResource } from './resource';
+import { Loading } from './telemetry';
 import { loadErrorText } from './telemetry';
 
 /** A release's state as a badge: words, with a tone that only repeats them (phase-2a-console-design §7). */
@@ -36,9 +37,9 @@ export class ReleaseState {
 @Component({
   selector: 'jc-release-list',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [JuiceTable, JuiceTableScroll, JuiceProgress, RouterLink, LinkPipe, TimeText, LoadError, ReleaseState],
+  imports: [JuiceTable, JuiceTableScroll, JuiceProgress, RouterLink, LinkPipe, TimeText, LoadError, ReleaseState, Loading],
   template: `
-    @if (releases.isLoading()) { <juice-progress class="jc-loading-bar" label="Loading" /> }
+    @if (releases.isLoading()) { <jc-loading [refresh]="releases.hasValue()" /> }
     @if (releases.error()) { <jc-load-error what="the releases" [detail]="error()" (retry)="releases.reload()" /> }
     @if (releases.value(); as r) {
       @if (r.truncated) { <p class="jc-muted" data-testid="releases-truncated">Showing the newest 200 releases. Choose a shorter window.</p> }

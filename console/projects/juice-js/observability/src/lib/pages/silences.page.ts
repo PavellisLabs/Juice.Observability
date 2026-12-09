@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, computed, effect, inject, input, linkedSignal, signal, untracked } from '@angular/core';
-import { JuiceRadio, JuiceRadioGroup, JuiceCheckbox, JuiceOption, JuiceSelect, JuiceInput, JuiceField, JuiceFieldError, JuiceButton, JuiceProgress, JuiceTable, JuiceCard } from '@juice-js/ui';
+import { JuiceRadio, JuiceRadioGroup, JuiceCheckbox, JuiceOption, JuiceSelect, JuiceInput, JuiceField, JuiceFieldError, JuiceButton, JuiceTable, JuiceCard } from '@juice-js/ui';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { Observable, isObservable } from 'rxjs';
@@ -12,7 +12,7 @@ import { Silence } from '../core/models';
 import { parseSubjectKeys, subjectKeysOf } from '../core/silence-subjects';
 import { FieldError, FormMarks, SILENCE_FIELDS, ruleFieldErrors } from '../shared/form-errors';
 import { apiResource } from '../shared/resource';
-import { loadErrorText, problemText } from '../shared/telemetry';
+import { loadErrorText, problemText, Loading } from '../shared/telemetry';
 import { ContextBar } from '../shared/ui';
 import { FilterToolbar } from '../shared/filter-toolbar';
 
@@ -22,7 +22,7 @@ import { FilterToolbar } from '../shared/filter-toolbar';
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FilterToolbar, JuiceCheckbox, JuiceOption, JuiceSelect, JuiceInput, JuiceField, JuiceFieldError, JuiceButton, JuiceTable, JuiceCard, TimePipe, FormsModule, JuiceProgress, JuiceRadio, JuiceRadioGroup, ContextBar, FieldError, LoadError, InlineConfirm, NeedsRole],
+  imports: [FilterToolbar, JuiceCheckbox, JuiceOption, JuiceSelect, JuiceInput, JuiceField, JuiceFieldError, JuiceButton, JuiceTable, JuiceCard, TimePipe, FormsModule, JuiceRadio, JuiceRadioGroup, ContextBar, FieldError, LoadError, InlineConfirm, NeedsRole, Loading],
   template: `
     <jc-context-bar><h1>Silences</h1><span class="jc-spacer"></span>
       @if (roles.has('operator')) {
@@ -33,7 +33,7 @@ import { FilterToolbar } from '../shared/filter-toolbar';
     <jc-filter-toolbar label="Filter silences">
       <label class="jc-check" data-testid="silences-all"><input type="checkbox" juiceCheckbox [ngModel]="showAll()" (ngModelChange)="showAll.set($event)"> Include ended</label>
     </jc-filter-toolbar>
-    @if (silences.isLoading()) { <juice-progress class="jc-loading-bar" label="Loading" /> }
+    @if (silences.isLoading()) { <jc-loading [refresh]="silences.hasValue()" /> }
     @if (silences.error()) { <jc-load-error what="silences" [detail]="error()" (retry)="silences.reload()" /> }
 
     @if (!roles.has('operator')) {

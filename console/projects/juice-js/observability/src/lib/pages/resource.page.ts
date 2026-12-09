@@ -1,6 +1,6 @@
 import { LinkPipe } from '../core/options';
 import { JuiceGrid } from '@juice-js/layout';
-import { JuiceProgress, JuiceCard } from '@juice-js/ui';
+import { JuiceCard } from '@juice-js/ui';
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { apiResource } from '../shared/resource';
 import { RouterLink } from '@angular/router';
@@ -10,7 +10,7 @@ import { EvidenceSections } from '../shared/evidence-sections';
 import { ReasonPipe, TimeText } from '../shared/format';
 import { LoadError } from '../shared/load-error';
 import { ConfidenceBadge, ContextBar, HealthBadge, KeyValueTable } from '../shared/ui';
-import { LogTable, MetricExplorer, TraceTable, loadErrorText } from '../shared/telemetry';
+import { LogTable, MetricExplorer, TraceTable, loadErrorText, Loading } from '../shared/telemetry';
 
 /**
  * A host, container, pod, database or destination (Console requirements §11): what runs on it or who uses it, its
@@ -18,7 +18,7 @@ import { LogTable, MetricExplorer, TraceTable, loadErrorText } from '../shared/t
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [JuiceGrid, JuiceCard, LinkPipe, RouterLink, JuiceProgress, ContextBar, HealthBadge, ConfidenceBadge, KeyValueTable, TraceTable, LogTable, MetricExplorer, TimeText, EvidenceSections, LoadError],
+  imports: [JuiceGrid, JuiceCard, LinkPipe, RouterLink, ContextBar, HealthBadge, ConfidenceBadge, KeyValueTable, TraceTable, LogTable, MetricExplorer, TimeText, EvidenceSections, LoadError, Loading],
   template: `
     <jc-context-bar>
       <a [routerLink]="['resources'] | jcLink" [queryParams]="ctx.keep({ type: resource.value()?.type })" class="jc-crumb">Resources</a>
@@ -26,7 +26,7 @@ import { LogTable, MetricExplorer, TraceTable, loadErrorText } from '../shared/t
       <h1>{{ resource.value()?.displayName ?? '…' }}</h1>
       <span class="jc-muted">{{ resource.value()?.type }}</span>
     </jc-context-bar>
-    @if (resource.isLoading()) { <juice-progress class="jc-loading-bar" label="Loading" /> }
+    @if (resource.isLoading()) { <jc-loading [refresh]="resource.hasValue()" /> }
     @if (resource.error()) { <jc-load-error what="the resource" [detail]="error()" (retry)="resource.reload()" /> }
     @if (resource.value(); as r) {
       <juice-grid min="22.5rem">
