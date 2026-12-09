@@ -31,7 +31,10 @@ test('Stable_tag_refuses_prerelease_pin', () => {
     ['a caret range with a label', pins('1.0.0', { '@juice-js/x': '^0.2.0-alpha.75' })],
     ['a tilde range with a label', pins('1.0.0', { '@juice-js/x': '~0.2.0-alpha.75' })],
     ['a dist-tag', pins('1.0.0', { '@juice-js/x': 'next' })],
-    ['a floating version', pins('1.*')],
+    ['a float with any label', pins('1.*-*')],
+    ['a float with a prerelease label', pins('1.0.*-alpha.*')],
+    ['a bare *', pins('*')],
+    ['a range', pins('[1.0,2.0)')],
   ]) {
     const r = run('check-stable-pins.sh', ['api-2.0.0', root]);
     assert.equal(r.status, 1, `${what}: ${r.stdout}${r.stderr}`);
@@ -41,6 +44,7 @@ test('Stable_tag_refuses_prerelease_pin', () => {
 test('Stable_pins_pass_and_a_prerelease_tag_allows_prerelease_pins', () => {
   const ok = pins('1.2.3', { '@juice-js/x': '^1.0.0' });
   assert.equal(run('check-stable-pins.sh', ['console-2.0.0', ok]).status, 0);
+  for (const float of ['1.*', '10.15.*']) assert.equal(run('check-stable-pins.sh', ['api-2.0.0', pins(float)]).status, 0, `${float} floats to stable only`);
   const alpha = pins('0.2.0-alpha.73');
   assert.equal(run('check-stable-pins.sh', ['api-2.0.0-rc.1', alpha]).status, 0);
   assert.equal(run('check-stable-pins.sh', ['api-2.0.0-RC.1', alpha]).status, 0);
@@ -66,6 +70,34 @@ test('Quoting_and_spacing_of_a_version_attribute_cannot_hide_a_prerelease', () =
   }
   const ok = tmp(); put(ok, 'Directory.Packages.props', `<Project><ItemGroup><PackageVersion Include='X' Version = '1.2.3' /></ItemGroup></Project>`);
   assert.equal(run('check-stable-pins.sh', ['api-2.0.0', ok]).status, 0);
+});
+test('A_property_pin_is_checked_by_every_value_it_can_take', () => {
+  const ref = (groups, pin = '$(XVersion)') => {
+    const r = tmp();
+    put(r, 'Directory.Build.props', `<Project>\n${groups}\n</Project>`);
+    put(r, 'src/x.csproj', `<Project><ItemGroup><PackageReference Include="X" Version="${pin}" /></ItemGroup></Project>`);
+    return run('check-stable-pins.sh', ['api-2.0.0', r]).status;
+  };
+  const suffix = cond => `<PropertyGroup><Suffix Condition="${cond}">-alpha.*</Suffix><XVersion>1.2.3$(Suffix)</XVersion></PropertyGroup>`;
+  for (const [what, groups, pin, want] of [
+    ['a stable property', '<PropertyGroup><XVersion>1.2.3</XVersion></PropertyGroup>', undefined, 0],
+    ['a prerelease property', '<PropertyGroup><XVersion>1.2.3-alpha.1</XVersion></PropertyGroup>', undefined, 1],
+    ['one framework group with a prerelease', `<PropertyGroup Condition="'$(TargetFramework)' == 'net8.0'"><XVersion>1.2.3</XVersion></PropertyGroup>
+      <PropertyGroup Condition="'$(TargetFramework)' == 'net9.0'"><XVersion>1.2.3-rc.1</XVersion></PropertyGroup>`, undefined, 1],
+    ['a property through another', '<PropertyGroup><Base>1.2</Base><XVersion>$(Base).3</XVersion></PropertyGroup>', undefined, 0],
+    ['a suffix only for builds without CI', suffix(`'$(Suffix)' == '' And '$(CI)' == ''`), undefined, 0],
+    ['a whole group only for builds without CI', `<PropertyGroup Condition="'$(CI)' == ''"><XVersion>1.0.0-alpha.1</XVersion></PropertyGroup>
+      <PropertyGroup><XVersion>1.2.3</XVersion></PropertyGroup>`, undefined, 0],
+    ['a suffix a CI build can also get (Or)', suffix(`'$(CI)' == '' Or '$(Local)' == 'true'`), undefined, 1],
+    ['a suffix under another condition', suffix(`'$(Configuration)' == 'Debug'`), undefined, 1],
+    ['an unknown property', '<PropertyGroup><Other>1.2.3</Other></PropertyGroup>', undefined, 1],
+    ['a property that refers to itself', '<PropertyGroup><XVersion>$(XVersion)</XVersion></PropertyGroup>', undefined, 1],
+  ]) assert.equal(ref(groups, pin), want, what);
+});
+test('An_or_range_is_stable_only_when_every_alternative_is', () => {
+  assert.equal(run('check-stable-pins.sh', ['console-2.0.0', pins('1.0.0', { '@juice-js/x': '^2.0.1 || ^3.0.0' })]).status, 0);
+  assert.equal(run('check-stable-pins.sh', ['console-2.0.0', pins('1.0.0', { '@juice-js/x': '^2.0.1 || ^3.0.0-alpha.1' })]).status, 1);
+  assert.equal(run('check-stable-pins.sh', ['console-2.0.0', pins('1.0.0', { '@juice-js/x': '^2.0.1 || next' })]).status, 1);
 });
 test('Only_the_repos_own_build_output_and_fixtures_are_skipped_by_path', () => {
   const alpha = props('0.2.0-alpha.1');

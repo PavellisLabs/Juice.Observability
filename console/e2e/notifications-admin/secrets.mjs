@@ -5,7 +5,7 @@
 // every answer either saw are searched for each secret (as written, JSON-escaped or URL-encoded). The integration's page shows the
 // reference, as given, to alice.
 //   BASE=… node e2e/notifications-admin/secrets.mjs      (see lib.mjs for the host it needs)
-import { launch, signIn, steps, expect, finish, base, env, tenantPage, adminPath, must, until, receiver, webhookSetup, webhookTeardown, fireAlert,
+import { launch, signIn, steps, expect, finish, base, env, notificationPage, adminPath, must, until, receiver, webhookSetup, webhookTeardown, fireAlert,
   hookSecret, hookSecretRef, holds, collectAnswers } from './lib.mjs';
 
 const run = Date.now().toString(36);
@@ -40,7 +40,7 @@ try {
     expect(delivery && notification && correlation, 'a delivery, a notification and a correlation to open by id');
   });
   for (const user of ['alice', 'erin']) {
-    const page = await signIn(browser, user, problems, refused, tenantPage(''));
+    const page = await signIn(browser, user, problems, refused, notificationPage(''));
     await page.getByTestId('overview-tiles').waitFor({ timeout: 15000 }).catch(() => {});
     await page.waitForLoadState('networkidle').catch(() => {});
     const step = steps('na-secrets', problems)(page, user);
@@ -48,7 +48,7 @@ try {
     await step('every-page', async () => {
       let leaked = [];
       for (const route of routes) {
-        await page.goto(`${base}${tenantPage(route)}`);
+        await page.goto(`${base}${notificationPage(route)}`);
         await page.waitForLoadState('networkidle').catch(() => {});
         const isIntegration = route === `integrations/${keys.integration}`;
         if (isIntegration) await page.getByTestId('integration-secret-ref').waitFor({ timeout: 10000 }).catch(() => {});

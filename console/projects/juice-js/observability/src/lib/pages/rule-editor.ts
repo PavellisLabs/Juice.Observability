@@ -163,7 +163,7 @@ function stepText(step: string): string {
         @if (msgs('severity').length) { <juice-field-error><jc-field-error field="severity" [messages]="msgs('severity')" /></juice-field-error> }</juice-field></div>
         @if (metric()) {
           <div class="jc-field jc-field-wide"><juice-field class="jc-field-wide" label="Metric"><input juiceInput name="metricName" list="jc-rule-metrics" autocomplete="off" data-testid="rule-metric" [(ngModel)]="f.metricName" (ngModelChange)="metricChanged()" [disabled]="ro()" [attr.aria-invalid]="bad('metricName')" [attr.aria-describedby]="bad('metricName') ? 'err-metricName' : null"></juice-field><jc-field-error field="metricName" [messages]="msgs('metricName')" />
-            @if (f.metricName.trim() && catalogKind()) { <div class="jc-muted jc-small" data-testid="rule-kind">Kind: {{ catalogKind() }}, from what this tenant reported in the last 24 hours.</div> }
+            @if (f.metricName.trim() && catalogKind()) { <div class="jc-muted jc-small" data-testid="rule-kind">Kind: {{ catalogKind() }}, from what was reported in the last 24 hours.</div> }
             @else if (f.metricName.trim()) { <div class="jc-muted jc-small">Not reported in the last 24 hours: choose its kind.</div> }
           </div>
           @if (needsKind()) {
@@ -368,7 +368,7 @@ export class RuleEditor {
   protected hostScoped(): boolean { this.edits(); return HOST_TEMPLATES.includes(this.f.template) || (this.f.template === 'MetricThreshold' && this.f.subject === 'Host'); }
   protected offPack(): string | null { this.edits(); return this.packs().find(p => !p.enabled && p.ruleTemplates.includes(this.f.template))?.name ?? null; }
 
-  /** What the tenant reported the metric as, when it did in the last 24 hours. */
+  /** What was reported as the metric, when it did in the last 24 hours. */
   protected catalogKind(): string { this.edits(); return kindOf(this.byName().get(this.f.metricName.trim())); }
   protected needsKind(): boolean { this.edits(); return !!this.f.metricName.trim() && !this.catalogKind(); }
   private kind(): string { return this.catalogKind() || this.f.metricKind; }

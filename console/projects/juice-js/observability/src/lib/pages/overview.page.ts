@@ -34,7 +34,7 @@ const TONE_CLASS = { ok: 'jc-health-healthy', warn: 'jc-health-degraded', bad: '
     .jc-ov-status h2 { margin: 0; font-size: var(--jc-font-fig); font-weight: 600; }
     .jc-ov-status p { margin: 4px 0 0; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
     .jc-ov-status-text { flex: 1; min-width: 0; }
-    .jc-ov-icon { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; font-size: 22px; font-weight: 600; flex: none; }
+    .jc-ov-icon { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; font-size: var(--jc-font-2xl); font-weight: 600; flex: none; }
     .jc-ov-number { display: flex; flex-direction: column; gap: 4px; min-width: 0; margin-bottom: 0; }
     .jc-ov-number h2 { margin: 0; font-size: var(--jc-font-sm); font-weight: 500; }
     .jc-ov-value { font-size: var(--jc-font-fig); font-weight: 600; font-variant-numeric: tabular-nums; margin: 0; }

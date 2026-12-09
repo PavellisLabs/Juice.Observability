@@ -47,7 +47,7 @@ export class ApiService {
   /** The caller's tenant, fetched once. */
   readonly tenant$: Observable<Tenant> = this.http.get<Page<Tenant>>(`${this.base}/tenants`).pipe(
     map(page => {
-      if (page.items.length === 0) throw new Error('No tenant is authorized for this user.');
+      if (page.items.length === 0) throw new Error('Your account has no access to this deployment.');
       return page.items[0];
     }),
     tap(() => this.tenantKnown.set(true)),

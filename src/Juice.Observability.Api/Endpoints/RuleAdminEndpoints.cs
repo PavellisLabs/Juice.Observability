@@ -168,7 +168,7 @@ namespace Juice.Observability.Api.Endpoints
             // The platform's burn rules run no query, so they don't count against the cap.
             if (await db.Rules.CountAsync(r => r.TenantId == tenantId && r.ManagedBy != ManagedBy.Platform, ct) >= MaxRules)
             {
-                return Mutation.Problem(StatusCodes.Status409Conflict, "Too many rules", $"A tenant has at most {MaxRules} rules: each one runs queries on its schedule.");
+                return Mutation.Problem(StatusCodes.Status409Conflict, "Too many rules", $"This deployment has at most {MaxRules} rules: each one runs queries on its schedule.");
             }
             var now = clock.GetUtcNow();
             var rule = new Rule

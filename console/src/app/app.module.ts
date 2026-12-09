@@ -56,7 +56,8 @@ export class AppComponent { }
     // The notification pages: the host maps their API under /notifications (Juice.Notifications.Admin), on the API's origin.
     { provide: OBSERVABILITY_CAN_ADMIN, useFactory: canAdmin },
     { provide: OBSERVABILITY_CAN_OPERATE, useFactory: canOperate },
-    provideNotificationsAdmin({ apiBase: `${settings.apiBase}/notifications`, basePath: NOTIFICATIONS_BASE_PATH, signedIn,
+    // Embedded: this deployment's one workspace, with no tenant in the pages; Mutes links to Observability's Silences (mounted at /).
+    provideNotificationsAdmin({ apiBase: `${settings.apiBase}/notifications`, basePath: NOTIFICATIONS_BASE_PATH, embedded: true, silencesUrl: '/silences', signedIn,
       // The menu hides the notifications entries from a viewer: the roles come from the same configured role claim as canAdmin; the platform's admin and operator administer.
       roles: notificationsRoles, adminRoles: ['admin', 'operator'] }),
     // The header bell, when config.json says the host has the embedded inbox.

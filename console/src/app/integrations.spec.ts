@@ -176,6 +176,22 @@ describe('integrations page (I1)', () => {
     expect(q(fixture, 'stale-reload')).toBeNull();
   });
 
+  // W-60: a refusal names the role, never a tenant.
+  it('a_403_on_delete_or_save_names_the_admin_role_only', async () => {
+    const del = await openDetail(INSTANCE({ state: 'Disabled' }), { delete: () => throwError(() => ({ status: 403, error: {} })) });
+    q(del.fixture, 'integration-delete')!.click();
+    await flush(del.fixture);
+    q(del.fixture, 'integration-delete-confirm')!.click();
+    await flush(del.fixture);
+    expect(q(del.fixture, 'integration-action-error')!.textContent!.trim()).toBe('Changing integrations needs the admin role.');
+    const save = await openDetail(INSTANCE(), { update: () => throwError(() => ({ status: 403, error: {} })) });
+    q(save.fixture, 'integration-edit')!.click();
+    await flush(save.fixture);
+    q(save.fixture, 'integration-save')!.click();
+    await flush(save.fixture);
+    expect(q(save.fixture, 'integration-form-error')!.textContent!.trim()).toBe('Changing integrations needs the admin role.');
+  });
+
   it('stale_etag_412_on_save_shows_reload_in_the_form', async () => {
     const { fixture, calls } = await openDetail(INSTANCE(), { update: () => throwError(() => ({ status: 412, error: {} })) });
     q(fixture, 'integration-edit')!.click();

@@ -168,7 +168,7 @@ describe('integration references (I2)', () => {
     expect(q(fixture, 'mapping-admin')).toBeNull();
     expect(q(fixture, 'declared-add')).toBeNull();
     expect(q(fixture, 'declared-remove')).toBeNull();
-    expect(q(fixture, 'mapping-readonly')).not.toBeNull();
+    expect(q(fixture, 'mapping-readonly')!.textContent!.trim()).toBe('Read-only: declaring a mapping needs the admin role.');
     // Everything else is still shown to a viewer.
     expect(all(fixture, 'mapping-row').length).toBe(1);
     expect(q(fixture, 'ref-attributes')!.textContent).toContain('0 2 * * *');
@@ -204,6 +204,18 @@ describe('integration references (I2)', () => {
     expect(calls['externalRef'].length).toBe(2);
   });
 
+  it('a_403_on_declare_names_the_admin_role_only', async () => {
+    const { fixture } = await openRef(REF(), { declareMapping: () => throwError(() => ({ status: 403 })) },
+      { resources: () => of({ items: [{ id: 's9', type: 'service', key: 'billing', displayName: 'billing', retiredAt: null }], nextCursor: null }) });
+    q(fixture, 'declared-add')!.click();
+    await flush(fixture);
+    q(fixture, 'subject-choose')!.click();
+    await flush(fixture);
+    q(fixture, 'declare-save')!.click();
+    await flush(fixture);
+    expect(q(fixture, 'mapping-action-error')!.textContent!.trim()).toBe('Declaring a mapping needs the admin role.');
+  });
+
   it('stale_etag_412_reload', async () => {
     const { fixture, calls } = await openRef(REF(), { declareMapping: () => throwError(() => ({ status: 412 })) },
       { resources: () => of({ items: [{ id: 's9', type: 'service', key: 'billing', displayName: 'billing', retiredAt: null }], nextCursor: null }) });
@@ -221,9 +233,9 @@ describe('integration references (I2)', () => {
     expect(q(fixture, 'stale-reload')).toBeNull();
   });
 
-  it('bad_request_shows_the_servers_field_error_and_the_tenant_message_only_for_a_missing_subject', async () => {
+  it('bad_request_shows_the_servers_field_error_and_the_not_here_message_only_for_a_missing_subject', async () => {
     const problem = (errors: Record<string, string[]>) => ({ status: 400, error: { title: 'Invalid request', errors } });
-    expect(badRequestText(problem({ subjectId: ['is not a service of this tenant'] }))).toBe('That subject isn’t in this tenant.');
+    expect(badRequestText(problem({ subjectId: ['is not a service of this deployment'] }))).toBe('That subject isn’t in this deployment.');
     expect(badRequestText(problem({ note: ['must be at most 256 characters'] }))).toBe('note: must be at most 256 characters');
     expect(badRequestText({ status: 400, error: { title: 'Invalid request' } })).toBe('Invalid request');
 

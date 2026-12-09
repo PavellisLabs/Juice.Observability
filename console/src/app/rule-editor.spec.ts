@@ -130,6 +130,7 @@ describe('building rules', () => {
     await type(f, 'metricName', 'system.memory.usage');
     expect(has(f, '[data-testid="rule-metricKind"]')).toBe(false);
     expect(f.nativeElement.querySelector('[data-testid="rule-kind"]')?.textContent).toContain('Gauge');
+    expect(f.nativeElement.querySelector('[data-testid="rule-kind"]')?.textContent).toContain('from what was reported');
     await type(f, 'metricName', 'my.own.metric');
     expect(has(f, '[data-testid="rule-metricKind"]')).toBe(true);
     await type(f, 'key', 'k');

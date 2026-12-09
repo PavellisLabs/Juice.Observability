@@ -43,7 +43,7 @@ is a value out of its range; the rule is not saved.
   subject whose centre is under the floor is not judged.
 - **Limit:** at most 100 enabled baseline rules per tenant (`Baselines:MaxRules`, 1 to 200), and 1,000 subjects per rule (a further subject stays learning, and the log says so once).
   A disabled rule does not count. The API answers a create, an enable or a switch to `baseline` over the limit with `409` and the title "Too many baseline rules" (the detail:
-  "a tenant has at most 100 enabled baseline rules (Baselines:MaxRules): each one learns from its telemetry every pass"); a save of a rule that is already counted always fits. A rules
+  "this deployment has at most 100 enabled baseline rules (Baselines:MaxRules): each one learns from its telemetry every pass"); a save of a rule that is already counted always fits. A rules
   file that would make more stops the start with the same sentence.
 - **Severity** stays Warning unless the rule sets it.
 

@@ -12,7 +12,7 @@ const STATES: readonly HealthState[] = ['Healthy', 'Degraded', 'Unhealthy', 'Cri
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RouterLink, LinkPipe],
   styles: `
-    .jc-hbar { display: flex; height: 12px; border-radius: 6px; overflow: hidden; gap: 2px; }
+    .jc-hbar { display: flex; height: 12px; border-radius: var(--jc-radius-pill); overflow: hidden; gap: 2px; }
     .jc-hbar-seg { min-width: 6px; background: currentColor; }
     .jc-hbar-legend { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 16px; margin: 10px 0 0; padding: 0; list-style: none; font-size: var(--jc-font-sm); }
     .jc-hbar-legend strong { font-size: var(--jc-font-md); }`,

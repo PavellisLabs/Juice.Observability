@@ -159,7 +159,7 @@ namespace Juice.Observability.Api.Integrations
             // The subject must be an entity of the route's tenant: another tenant's id is as good as none.
             if (!await RefMapping.ExistsAsync(platform, tenantId, type, subject, ct))
             {
-                return await AbortAsync(platform, IntegrationEndpoints.Invalid(new() { ["subjectId"] = ["is not a " + RefMapping.Lower(type.ToString()) + " of this tenant"] }));
+                return await AbortAsync(platform, IntegrationEndpoints.Invalid(new() { ["subjectId"] = ["is not a " + RefMapping.Lower(type.ToString()) + " of this deployment"] }));
             }
             var now = clock.GetUtcNow();
             var current = await db.Mappings.Where(m => m.ExternalRefId == refId && m.SubjectType == type && m.Basis == StoredBasis.Declared && m.SupersededAt == null).SingleOrDefaultAsync(ct);

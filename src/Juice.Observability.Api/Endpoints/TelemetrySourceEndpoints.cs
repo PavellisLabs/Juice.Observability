@@ -50,8 +50,8 @@ namespace Juice.Observability.Api.Endpoints
         /// </summary>
         private static IResult? NotTheDeploymentsTenant(HttpContext http, IOptions<Discovery.PlatformOptions> platform) =>
             platform.Value.TenantKey is { Length: > 0 } key && (string?)http.Items[TelemetryEndpoints.TenantKeyItem] == key ? null
-                : Mutation.Problem(StatusCodes.Status409Conflict, "Not the deployment's tenant",
-                    "Telemetry sources belong to this deployment's tenant (Platform:TenantKey), the one its Collector stamps.");
+                : Mutation.Problem(StatusCodes.Status409Conflict, "Not this deployment",
+                    "Telemetry sources belong to this deployment, whose Collector stamps their telemetry.");
 
         private static async Task<IResult> ListAsync(Guid tenantId, HttpContext http, PlatformDbContext db, SourceTokenFile file, IOptions<SourceTokenOptions> options,
             IOptions<Discovery.PlatformOptions> platform, TimeProvider clock, CancellationToken ct)

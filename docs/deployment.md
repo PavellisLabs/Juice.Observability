@@ -26,8 +26,9 @@ docker compose --profile test stop otel-collector-test
 
 The API's image restores every package from nuget.org (`nuget.config`) and needs no token.
 
-`init.sh` asks for the tenant Id, or takes it from `JUICE_PLATFORM_TENANT_ID`: the tenant's Id from juice-tenants, a GUID (the tenant
-pattern, juice-docs decision record). Locally it defaults to the local stacks' tenant, `0193f0aa-0000-7000-8000-0000000000a1`. Set `PUBLIC_HOST` before it runs, or run
+`init.sh` takes the tenant Id from `JUICE_PLATFORM_TENANT_ID`, without asking: the tenant's Id from juice-tenants, a GUID (the tenant
+pattern, juice-docs decision record). Without it, it is the local stacks' tenant, `0193f0aa-0000-7000-8000-0000000000a1`. Deployments that
+share one identity provider each need their own `JUICE_PLATFORM_TENANT_ID`, or the provider's tokens can't tell them apart. Set `PUBLIC_HOST` before it runs, or run
 `scripts/init.sh --reissue-cert` after changing it, so the Collector certificate names the address hosts send to.
 `tests/verify.sh` sends through the test Collector, so its records stay out of the deployment's tenant.
 
