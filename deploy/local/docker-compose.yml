@@ -365,6 +365,8 @@ services:
       Otlp__SourceTokens__File: /source-tokens/otlp-tokens
       Otlp__SourceTokens__LegacyFile: /secrets/otlp-tokens
       Otlp__SourceTokens__AllowLegacy: ${JUICE_ALLOW_LEGACY_OTLP_TOKENS:-true}
+      # Browser RUM (the rum module): off unless the rum profile below runs too.
+      Rum__Enabled: ${JUICE_RUM_ENABLED:-false}
     volumes:
       - source-tokens:/source-tokens
       - ./secrets/otlp-tokens:/secrets/otlp-tokens:ro
@@ -448,6 +450,95 @@ services:
       timeout: 2s
       retries: 30
     restart: "no"
+
+  # Browser RUM (W-79, W-83), only with --profile rum and JUICE_RUM_ENABLED=true: the Gateway, a Collector of its own and the rum database.
+  # Nothing here runs, and no rum database exists, without the profile.
+  #   docker compose --profile platform --profile rum up -d --wait
+  # The RUM Collector's token file, in the app token volume beside otlp-tokens, written by the API (RumGateway tokens only). Until it holds one,
+  # one random line nobody knows: the Collector won't start on a missing or empty file.
+  rum-tokens-init:
+    profiles: [rum]
+    image: *clickhouse-image
+    entrypoint: ["sh", "-c", "rm -f /tmp/applied && f=/source-tokens/rum-gateway-tokens && { [ -s $$f ] || { od -An -N32 -tx1 /dev/urandom | tr -d ' \\n' > $$f.init && chown $$JUICE_UID:10001 $$f.init && chmod 640 $$f.init && mv $$f.init $$f; }; } && touch /tmp/applied && exec sleep infinity"]
+    init: true
+    environment:
+      JUICE_UID: ${JUICE_UID:-1654}
+    volumes:
+      - source-tokens:/source-tokens
+    depends_on:
+      source-tokens-init:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "test", "-f", "/tmp/applied"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+    restart: "no"
+
+  # The rum database, its writer and grants (clickhouse/rum-tables.sh users), before the RUM Collector, whose exporter connects as rum_writer;
+  # healthy then. Then, once the Collector has made its tables, their columns and retention (tables); it idles afterwards, like clickhouse-columns.
+  clickhouse-rum:
+    profiles: [rum]
+    image: *clickhouse-image
+    entrypoint: ["bash", "-c", "rm -f /tmp/applied && bash /rum-tables.sh users && touch /tmp/applied && bash /rum-tables.sh tables && exec sleep infinity"]
+    init: true
+    environment:
+      CLICKHOUSE_USER: admin
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_ADMIN_PASSWORD:?run scripts/init.sh}
+      CLICKHOUSE_HOST: clickhouse
+      CLICKHOUSE_RUM_PASSWORD: ${CLICKHOUSE_RUM_PASSWORD:-}
+      JUICE_RUM_ROLLUP_TTL: ${JUICE_RUM_ROLLUP_TTL:-2160h}
+    volumes:
+      - ./clickhouse/rum-tables.sh:/rum-tables.sh:ro
+      - ./clickhouse/client-tls.xml:/etc/clickhouse-client/config.d/tls.xml:ro
+      - ./secrets/tls/ca.crt:/tls/ca.crt:ro
+    depends_on:
+      # platform_reader exists (the grant on rum.* names it).
+      clickhouse-access:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "test", "-f", "/tmp/applied"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+    restart: "no"
+
+  rum-collector:
+    profiles: [rum]
+    image: otel/opentelemetry-collector-contrib:0.163.1
+    command: ["--config=/etc/otelcol-contrib/config.yaml"]
+    restart: unless-stopped
+    environment:
+      JUICE_PLATFORM_TENANT_ID: ${JUICE_PLATFORM_TENANT_ID:?run scripts/init.sh}
+      CLICKHOUSE_RUM_PASSWORD: ${CLICKHOUSE_RUM_PASSWORD:-}
+      JUICE_METRICS_TTL: ${JUICE_METRICS_TTL}
+    volumes:
+      - ./collector/rum.yaml:/etc/otelcol-contrib/config.yaml:ro
+      - ./secrets/tls/rum-collector.crt:/etc/otelcol/tls/rum-collector.crt:ro
+      - ./secrets/tls/rum-collector.key:/etc/otelcol/tls/rum-collector.key:ro
+      - ./secrets/tls/ca.crt:/etc/otelcol/tls/ca.crt:ro
+      - source-tokens:/etc/otelcol/source-tokens:ro
+    ports:
+      - "127.0.0.1:4321:4321"     # loopback only, for tests/verify.sh --rum; the Gateway reaches it on the compose network
+    depends_on:
+      clickhouse-rum:
+        condition: service_healthy
+      rum-tokens-init:
+        condition: service_healthy
+
+  # The public ingest point for browsers (skeleton until RUM-1a: /healthz, and 503 on /v1/rum/*). JUICE_RUM_GATEWAY_BIND=0.0.0.0 publishes it
+  # beyond this machine.
+  rum-gateway:
+    profiles: [rum]
+    build:
+      context: ../..
+      dockerfile: src/Juice.Observability.RumGateway/Dockerfile
+    restart: unless-stopped
+    ports:
+      - "${JUICE_RUM_GATEWAY_BIND:-127.0.0.1}:4330:4330"
+    depends_on:
+      rum-collector:
+        condition: service_started
 
 networks:
   # The shared dev infrastructure's network (../../../dev-infra: docker compose up -d there first), for its Keycloak.

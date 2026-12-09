@@ -10,6 +10,9 @@
 #                                               Journeys listed in core-host-only.txt need the test module `sample`, which only the e2e build has: they are
 #                                               reported "core-host-only" and not run (never counted as passed, and not as failed either).
 #   E2E_OVERLAY=<compose file> ...              one more compose file over the stack (listener ports, TLS secrets, module settings); must exist.
+#   RUM=1 ...                                   Browser RUM: adds --profile rum and JUICE_RUM_ENABLED=true, runs only the rum-* journeys and modules
+#                                               (or ONLY), and tests/verify.sh --rum; project juice-obs-e2e-rum by default. Without it, rum-* journeys
+#                                               don't run.
 #
 # What it does:
 #   1. copies deploy/local (without .env and secrets) into build/e2e/<project>/ and runs scripts/init.sh there: the stack's secrets, its CA and its
@@ -30,7 +33,10 @@ export MSYS_NO_PATHCONV=1
 here="$(cd "$(dirname "$0")" && pwd)"
 repo="$(cd "$here/../../.." && pwd)"
 repo_native="$(cd "$repo" && (pwd -W 2>/dev/null || pwd))"
-project="${E2E_PROJECT:-juice-obs-e2e}"
+rum=${RUM:-0}
+rum_profile=()
+[[ "$rum" == 1 ]] && rum_profile=(--profile rum)
+project="${E2E_PROJECT:-juice-obs-e2e$([[ "$rum" == 1 ]] && echo -rum)}"
 [[ "$project" =~ ^[a-z0-9][a-z0-9_-]*$ ]] || { echo "bad E2E_PROJECT: $project" >&2; exit 2; }
 [[ "$project" != juice-observability && "$project" != juice-dev ]] || { echo "E2E_PROJECT $project is the shared stack's: refusing" >&2; exit 2; }
 # The hooks, checked before anything is created or started.
@@ -129,10 +135,10 @@ teardown() {
   [[ -n "${orders_pid:-}" ]] && kill "$orders_pid" 2>/dev/null
   if [[ "${KEEP_STACK:-}" == 1 ]]; then
     echo "stack left up: project $project, console http://localhost:${E2E_API_PORT:-?}, keycloak http://localhost:${E2E_KEYCLOAK_PORT:-?}" | tee -a "$summary"
-    echo "remove it: (cd $run && docker compose --profile platform --profile host --profile sample --profile test --profile grafana --profile oidc2 down -v --rmi local)" | tee -a "$summary"
+    echo "remove it: (cd $run && docker compose --profile platform --profile host --profile sample --profile test --profile grafana --profile oidc2 ${rum_profile[*]} down -v --rmi local)" | tee -a "$summary"
   elif [[ -f "$run/.env" ]]; then
     echo "tearing down $project (down -v)" | tee -a "$summary"
-    stack --profile platform --profile host --profile sample --profile test --profile grafana --profile oidc2 down -v --remove-orphans --rmi local >"$logs/down.log" 2>&1 \
+    stack --profile platform --profile host --profile sample --profile test --profile grafana --profile oidc2 "${rum_profile[@]}" down -v --remove-orphans --rmi local >"$logs/down.log" 2>&1 \
       || echo "teardown failed, see $logs/down.log" | tee -a "$summary"
   fi
   copy_results
@@ -160,12 +166,12 @@ grep -q "^COMPOSE_PROJECT_NAME=$project\$" "$run/.env" || { echo "init.sh did no
 echo "== free ports"
 read -r -a ports < <(node -e '
 const net = require("net");
-const want = 15, got = [], servers = [];
+const want = 17, got = [], servers = [];
 (function next() {
   if (got.length === want) { console.log(got.join(" ")); servers.forEach(s => s.close()); return; }
   const s = net.createServer().listen(0, "127.0.0.1", () => { got.push(s.address().port); servers.push(s); next(); });
 })();')
-names=(CLICKHOUSE OTLP_GRPC OTLP_HTTP PLATFORM_OTLP COLLECTOR_METRICS COLLECTOR_HEALTH TEST_COLLECTOR TEST_COLLECTOR_METRICS POSTGRES API GRAFANA KEYCLOAK INTEGRATIONS_OTLP TEST_INTEGRATIONS OIDC2)
+names=(CLICKHOUSE OTLP_GRPC OTLP_HTTP PLATFORM_OTLP COLLECTOR_METRICS COLLECTOR_HEALTH TEST_COLLECTOR TEST_COLLECTOR_METRICS POSTGRES API GRAFANA KEYCLOAK INTEGRATIONS_OTLP TEST_INTEGRATIONS OIDC2 RUM_COLLECTOR RUM_GATEWAY)
 # init.sh wrote dev-infra's CA here (#343); the .NET tests' .env loader refuses a key given twice (#348).
 sed -i '/^KEYCLOAK_CA_FILE=/d' "$run/.env"
 {
@@ -176,6 +182,7 @@ sed -i '/^KEYCLOAK_CA_FILE=/d' "$run/.env"
   echo "E2E_UNUSED_SECRET=$(openssl rand -hex 16)"
   # Its own Keycloak's certificate is from this stack's CA (init.sh issues keycloak.crt), not dev-infra's.
   echo "KEYCLOAK_CA_FILE=./secrets/tls/ca.crt"
+  [[ "$rum" == 1 ]] && echo "JUICE_RUM_ENABLED=true"
 } >> "$run/.env"
 set -a; source "$run/.env"; set +a
 
@@ -214,10 +221,10 @@ if [[ -n "${API_IMAGE+x}" || -n "${E2E_OVERLAY+x}" ]]; then
 fi
 
 echo "== docker compose up (project $project; the first build takes minutes)"
-stack --profile platform --profile host --profile sample --profile test --profile grafana up -d --build --wait --wait-timeout 900 >"$logs/up.log" 2>&1
+stack --profile platform --profile host --profile sample --profile test --profile grafana "${rum_profile[@]}" up -d --build --wait --wait-timeout 900 >"$logs/up.log" 2>&1
 if [[ $? -ne 0 ]]; then
   tail -40 "$logs/up.log"
-  stack --profile platform --profile host --profile sample --profile test --profile grafana ps -a >>"$logs/up.log" 2>&1
+  stack --profile platform --profile host --profile sample --profile test --profile grafana "${rum_profile[@]}" ps -a >>"$logs/up.log" 2>&1
   say "FAILED: the stack did not come up (see $logs/up.log)"
   exit 1
 fi
@@ -231,6 +238,7 @@ export JUICE_STACK_TEST_COLLECTOR_PORT=$E2E_TEST_COLLECTOR_PORT JUICE_STACK_COLL
 export JUICE_STACK_INTEGRATIONS_PORT=$E2E_INTEGRATIONS_OTLP_PORT JUICE_STACK_TEST_INTEGRATIONS_PORT=$E2E_TEST_INTEGRATIONS_PORT
 export JUICE_STACK_API_PORT=$E2E_API_PORT JUICE_STACK_GRAFANA_PORT=$E2E_GRAFANA_PORT
 export JUICE_STACK_TEST_COLLECTOR_METRICS_PORT=$E2E_TEST_COLLECTOR_METRICS_PORT JUICE_STACK_PLATFORM_OTLP_PORT=$E2E_PLATFORM_OTLP_PORT
+export JUICE_STACK_RUM_COLLECTOR_PORT=$E2E_RUM_COLLECTOR_PORT JUICE_STACK_RUM_GATEWAY_PORT=$E2E_RUM_GATEWAY_PORT
 export JUICE_STACK_KEYCLOAK="http://localhost:$E2E_KEYCLOAK_PORT" KEYCLOAK="http://localhost:$E2E_KEYCLOAK_PORT"
 export BASE="http://localhost:$E2E_API_PORT"
 export POSTGRES_CONTAINER="$project-postgres-1" COMPOSE_PROJECT_NAME="$project"
@@ -261,20 +269,23 @@ node "$(native "$here")/wait-for-demo.mjs" >"$logs/wait-for-demo.log" 2>&1 && sa
 # The agents module's journeys (agent, agent-custom, agent-update, approvals) run in its own repository, on a stack that carries the module (core 2.0 M5 D2).
 journeys=(forms-layout inventory modules paging-check
   platform rule-editor tenant traceparent-check integrations integration-refs journey ip-signin prometheus-source)
+# RUM=1: the rum-* journeys and modules only; without it, never the rum-* ones (they need the rum profile).
+[[ "$rum" == 1 ]] && journeys=(modules)
 # Any journey added to console/e2e later still runs: appended after the ordered ones.
 for f in e2e/*.mjs; do
   n="$(basename "$f" .mjs)"
   # oidc-portability needs the API on the second identity provider: it runs in its own phase below, not here.
   case "$n" in lib|stack|demo-traffic|oidc-portability|quickstart) continue ;; esac
+  if [[ "$n" == rum-* ]]; then [[ "$rum" == 1 ]] || continue; elif [[ "$rum" == 1 ]]; then continue; fi
   [[ " ${journeys[*]} " == *" $n "* ]] || journeys+=("$n")
 done
 # The notification pages embedded in the Console (console/e2e/notifications-admin/): named notifications-admin/<journey>.
 for f in e2e/notifications-admin/*.mjs; do
   n="$(basename "$f" .mjs)"
-  [[ "$n" == lib ]] && continue
+  [[ "$n" == lib || "$rum" == 1 ]] && continue
   journeys+=("notifications-admin/$n")
 done
-run_oidc2=1
+run_oidc2=$((rum == 1 ? 0 : 1))
 if [[ -n "${ONLY:-}" ]]; then
   all=("${journeys[@]}")
   journeys=()
@@ -339,11 +350,11 @@ fi
 
 # tests/verify.sh (ingestion security, tenant stamping, redaction, Grafana sign-in, platform telemetry) on this stack: it reads its addresses from the
 # JUICE_STACK_* variables exported above and its .env and secrets from JUICE_STACK_DEPLOY, so it never reaches the shared stack's ports.
-if [[ "${SKIP_VERIFY:-}" != 1 && -z "${ONLY:-}" ]]; then
+if [[ "${SKIP_VERIFY:-}" != 1 && ( -z "${ONLY:-}" || "$rum" == 1 ) ]]; then
   say ""
   say "== tests/verify.sh (this stack's ports)"
   started=$SECONDS
-  bash "$repo/deploy/local/tests/verify.sh" >"$logs/verify.log" 2>&1
+  bash "$repo/deploy/local/tests/verify.sh" $([[ "$rum" == 1 ]] && echo --rum) >"$logs/verify.log" 2>&1
   code=$?
   say "verify.sh exit=$code ($((SECONDS-started)) s): $(tail -1 "$logs/verify.log")"
   # Strict: a check that "skipped" (Grafana's, when its profile isn't up) checked nothing.

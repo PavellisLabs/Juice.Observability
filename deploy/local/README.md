@@ -171,6 +171,12 @@ with `resource_detection` so application telemetry never gets the Collector's ho
   they write stays out of the tenant the running API works on. `tests/verify.sh` and `tests/load.sh` send to it too. Only
   `tests/breach-to-alert.sh` sends to the main Collector, because it waits for the running API's alert, so each run leaves
   a `breach-<id>` service in the Console.
+- **Browser RUM (off by default, W-83).** `JUICE_RUM_ENABLED=true` in `.env` and `--profile rum` add the RUM Gateway (`127.0.0.1:4330`,
+  `JUICE_RUM_GATEWAY_BIND` to publish it further; a skeleton that answers 503 until RUM-1), a Collector of its own (`collector/rum.yaml`,
+  `rum-collector`, 4321 TLS) that admits only RumGateway tokens (`rum-gateway-tokens` in the token volume, never read by the backend Collector),
+  and a database of its own: `clickhouse/rum-tables.sh` makes `rum` and `rum_writer` (`CLICKHOUSE_RUM_PASSWORD`, nothing on `otel`),
+  gives `platform_reader` read access, Grafana none. Raw rows keep their registration's retention (1–90 days, 7 by default); the
+  rollup keeps `JUICE_RUM_ROLLUP_TTL` (2160h). Without the profile nothing of it runs and no `rum` database exists.
 
 ## Grafana
 
@@ -241,6 +247,7 @@ index (above).
 |---|---|
 | `tests/verify.sh` | Plain HTTP refused; missing and unknown token give 401; untrusted certificate refused. Forged tenant at resource, scope and record level, on traces, metrics and logs, is stored as only the trusted tenant. Redaction. TTL present. `grafana_reader` cannot write or read `system.users`, can't see this run's records of the integration tests' tenant or any other tenant in the last hour, and every table with the tenant stamp has both row policies; `platform_reader` still reads every tenant. The platform's own telemetry: `platform_monitor` can't read or write telemetry; the platform receiver refuses no token and an application token; the platform's and the Collector's metrics arrive under `juice-platform`, none under the deployment's tenant, with only allowlisted attribute keys; discovery doesn't list them as services; `grafana_reader` sees none of it. Grafana data source healthy; anonymous access refused. OIDC sign-in, run headless with curl through Keycloak: alice → Admin, erin → Editor, victor → Viewer, nora and a wrong password refused, no OIDC user is server admin; a Grafana access token carries no platform audience or roles. Prints this run's ingestion freshness. |
 | `tests/verify.sh --outage` | Also: ClickHouse stopped, a record accepted and held in the exporter queue, then stored after ClickHouse returns. |
+| `tests/verify.sh --rum` | Also, with `--profile rum`: each receiver refuses the other's tokens; a caller's tenant is replaced and a record without a 32-hex `juice.source.id` dropped; `rum_writer` can't touch `otel`, `grafana_reader` can't read `rum`, `platform_reader` reads every tenant; retention per row; the rollup's columns; `rum-tables.sh` run twice at once; backend ingest while the RUM Collector is down. `e2e/run-all.sh` with `RUM=1` runs it. |
 | `tests/breach-to-alert.sh [runs]` | Through the running platform: sends a failing service and times rule `service-error-rate` firing after its ForDuration (§9: ≤ 2 min). |
 | `node tests/api-latency.mjs [seconds]` | Platform API reads at 20 requests/s, p50/p95 (§9: p95 ≤ 500 ms). |
 | `tests/restore-drill.sh` | Backs up the platform database and the telemetry database, restores each into a scratch database, compares tables, reports the time. |

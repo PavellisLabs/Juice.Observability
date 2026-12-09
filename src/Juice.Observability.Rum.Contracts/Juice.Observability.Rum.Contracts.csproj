@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Placeholder from RUM-0 slice B so the solution builds; slice A's project replaces this file at merge. -->
+
+</Project>

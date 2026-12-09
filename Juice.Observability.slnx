@@ -9,10 +9,13 @@
     <Project Path="src/Juice.Observability.Health/Juice.Observability.Health.csproj" />
     <Project Path="src/Juice.Observability.Notifications/Juice.Observability.Notifications.csproj" />
     <Project Path="src/Juice.Observability.Rules/Juice.Observability.Rules.csproj" />
+    <Project Path="src/Juice.Observability.Rum.Contracts/Juice.Observability.Rum.Contracts.csproj" />
+    <Project Path="src/Juice.Observability.RumGateway/Juice.Observability.RumGateway.csproj" />
     <Project Path="src/Juice.Observability.Signals/Juice.Observability.Signals.csproj" />
   </Folder>
   <Folder Name="/test/">
     <Project Path="test/Juice.Observability.E2EHost/Juice.Observability.E2EHost.csproj" />
+    <Project Path="test/Juice.Observability.RumGateway.Tests/Juice.Observability.RumGateway.Tests.csproj" />
     <Project Path="test/Juice.Observability.TestPlugins/Juice.Observability.TestPlugins.csproj" />
     <Project Path="test/Juice.Observability.Tests/Juice.Observability.Tests.csproj" />
   </Folder>
