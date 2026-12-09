@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
-import { Loading } from '../../projects/juice-js/observability/src/lib/shared/telemetry';
+// Through the library's public API: Pro and Agent pages use the same loader.
+import { Loading } from '@juice-js/observability';
 
 // #211: a telemetry read in flight says after 5 s that the store is slow, not silent for the whole time limit.
 // Loaders: a first load (nothing on screen) is the brand spinner; a refresh above shown data keeps the thin bar.

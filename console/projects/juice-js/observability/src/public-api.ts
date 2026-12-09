@@ -10,7 +10,7 @@ export * from './lib/observability.routes';
 // What a module's Console library builds its pages from (core 2.0 M4): the API resource wrapper, the problem text, the context bar and the link pipe
 // (LinkPipe and ContextService are exported above with the core options and context service).
 export { apiResource, type ApiResource } from './lib/shared/resource';
-export { problemText } from './lib/shared/telemetry';
+export { Loading, problemText } from './lib/shared/telemetry';
 export { ContextBar } from './lib/shared/ui';
 export { GoToId } from './lib/shared/go-to-id';
 export { LoadError } from './lib/shared/load-error';
