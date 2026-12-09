@@ -66,7 +66,7 @@ export class KeyValueTable {
 
 /**
  * The context bar on every page (Console requirements §13, §17): the page's title and actions, and its scope (environment
- * and time range). Going to an ID is in the shell's top bar (GoToId).
+ * and time range). Going to an ID is the shell's go-to lookup (goToId).
  */
 @Component({
   selector: 'jc-context-bar',

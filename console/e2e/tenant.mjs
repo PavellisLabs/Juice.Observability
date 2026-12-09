@@ -171,20 +171,20 @@ await v('services', () => shows(victorPage, '/services'));
 await v('traces-all', () => shows(victorPage, `/traces?op=${encodeURIComponent(operation)}`));
 await v('logs', () => shows(victorPage, `/logs?q=${run}`));
 await v('search', async () => {
-  // The Console's global lookup (.jc-lookup, as journey.mjs uses it): it asks /search and opens the first hit. The control's name
+  // The shell's go-to lookup (as journey.mjs uses it): it asks /search and opens the first hit. The control's name
   // opens a page about the control, so the lookup works; the probe's name must open nothing that shows the probe.
   const lookup = async q => {
     await victorPage.goto(`${base}/services`);
-    await victorPage.fill('.jc-lookup input', q);
-    await victorPage.press('.jc-lookup input', 'Enter');
+    await victorPage.fill('[data-testid=go-to]', q);
+    await victorPage.press('[data-testid=go-to]', 'Enter');
   };
   await lookup(control);
   await victorPage.waitForURL(u => !u.pathname.endsWith('/services'), { timeout: 20000 });
   await victorPage.getByText(control).first().waitFor({ timeout: 20000 });
-  // With no hit the lookup stays and says `Nothing found for "<query>"`, echoing what was typed: that line is the only place the
+  // With no hit the lookup stays and says `Nothing found for “<query>”`, echoing what was typed: that line is the only place the
   // probe's name may appear. A hit opens a page instead.
   await lookup(probe);
-  const nothing = `Nothing found for "${probe}".`;
+  const nothing = `Nothing found for “${probe}”`;
   await Promise.race([
     victorPage.getByText(nothing).waitFor({ timeout: 20000 }),
     victorPage.waitForURL(u => !u.pathname.endsWith('/services'), { timeout: 20000 }),

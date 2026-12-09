@@ -95,34 +95,28 @@ describe('filter toolbar: Logs', () => {
   });
 });
 
-import { LAYOUT_TOOLBAR_ITEMS } from '@juice-js/layout';
+import { JUICE_GO_TO, JuiceGoTo } from '@juice-js/layout';
 import { provideJuiceObservability } from '@juice-js/observability';
-import { GoToId } from '../../projects/juice-js/observability/src/lib/shared/go-to-id';
+import { goToId } from '../../projects/juice-js/observability/src/lib/shared/go-to-id';
 
-describe('Go to ID: in the shell top bar', () => {
-  it('provideJuiceObservability registers it as a toolbar item; the page header has no lookup', async () => {
+describe('Go to ID: the shell go-to lookup', () => {
+  it('provideJuiceObservability registers it; the page header has no lookup of its own', async () => {
     TestBed.resetTestingModule();
-    TestBed.configureTestingModule({ providers: [provideJuiceObservability()] });
-    expect(TestBed.inject(LAYOUT_TOOLBAR_ITEMS)).toContain(GoToId);
+    TestBed.configureTestingModule({ providers: [provideRouter([]), provideJuiceObservability()] });
+    expect(TestBed.inject(JUICE_GO_TO).placeholder).toBe('Go to ID…');
     setup();
     const f = TestBed.createComponent(ContextBar);
     await flush(f);
-    expect(f.nativeElement.querySelector('.jc-lookup')).toBeNull();
+    expect(f.nativeElement.querySelector('input[placeholder="Go to ID…"]')).toBeNull();
   });
 
-  it('with no hit it says so under the field, and typing clears it', async () => {
-    setup();
+  it('opens the first hit: a service, or a trace (with the span), keeping the scope; nothing when there is no hit', async () => {
+    setup({ keep: (extra: Record<string, string> = {}) => ({ range: '6h', ...extra }) });
     const api = TestBed.inject(ApiService) as unknown as Record<string, unknown>;
-    api['search'] = () => of({ items: [] });
-    const f = TestBed.createComponent(GoToId);
-    await flush(f);
-    const input = f.nativeElement.querySelector('input') as HTMLInputElement;
-    input.value = 'nope'; input.dispatchEvent(new Event('input'));
-    f.nativeElement.querySelector('form')!.dispatchEvent(new Event('submit'));
-    await flush(f);
-    expect(f.nativeElement.querySelector('[role="status"]')!.textContent).toBe('Nothing found for "nope".');
-    input.value = 'nop'; input.dispatchEvent(new Event('input'));
-    await flush(f);
-    expect(f.nativeElement.querySelector('[role="status"]')!.textContent).toBe('');
+    const lookup = TestBed.runInInjectionContext(goToId) as JuiceGoTo;
+    const resolve = async (items: unknown[]) => { api['search'] = () => of({ items }); const t = await lookup.resolve('q'); return t?.toString() ?? null; };
+    expect(await resolve([])).toBeNull();
+    expect(await resolve([{ kind: 'service', id: 's1' }])).toBe('/services/s1?range=6h');
+    expect(await resolve([{ kind: 'span', id: 'sp1', traceId: 't1' }, { kind: 'service', id: 's1' }])).toBe('/traces/t1?range=6h&span=sp1');
   });
 });
