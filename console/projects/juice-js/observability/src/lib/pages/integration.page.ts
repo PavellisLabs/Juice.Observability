@@ -46,7 +46,7 @@ export function destinationErrors(error: unknown): string[] {
 @Component({
   selector: 'jc-instance-destinations',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [JuiceButton, JuiceTable, JuiceCard, LoadError, Loading],
+  imports: [JuiceButton, JuiceTable, JuiceCard, LoadError],
   template: `
     <section juiceCard class="jc-card" data-testid="destinations">
       <h2>Destinations</h2>

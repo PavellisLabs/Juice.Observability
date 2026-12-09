@@ -25,7 +25,7 @@ export const rolloutText = (r: Release) => `${r.instancesOnNew} of ${r.instances
 @Component({
   selector: 'jc-release-state',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [JuiceBadge, JuiceTooltip, Loading],
+  imports: [JuiceBadge, JuiceTooltip],
   template: `<juice-badge [tone]="state().tone" [juiceTooltip]="state().note ?? ''" [attr.data-state]="release().state">{{ state().text }}</juice-badge>`,
 })
 export class ReleaseState {
