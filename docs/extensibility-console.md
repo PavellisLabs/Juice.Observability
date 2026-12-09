@@ -16,7 +16,7 @@ An entry shows only when **all** hold: its module is in `/modules`, its library 
 the entry allows it. Module policies (`<module>.x`) are not evaluated in the Console in M3; the API still enforces them. Manifest text (labels) is
 rendered as text, never as markup.
 
-An entry's `group` is one of `explore`, `automation`, `configure` or `admin` (after Configure; it holds the core's Platform page, `platform.operate`).
+An entry's `group` is one of `explore`, `automation`, `configure` or `admin` (after Configure, for running the platform).
 A group is a menu default only: hiding an entry from a role hides nothing on the server, whose policies stay the enforcement point.
 
 ## A library

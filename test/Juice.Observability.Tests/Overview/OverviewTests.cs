@@ -13,7 +13,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Juice.Observability.Tests.Overview
 {
     /// <summary>
-    /// Overview 2.2 slice A: <c>GET /overview</c> (alerts per hour, open incidents, service uptime), the Admin menu group and the Platform entry.
+    /// Overview 2.2 slice A: <c>GET /overview</c> (alerts per hour, open incidents, service uptime) and the Admin menu group.
     /// The aggregates are read through <see cref="OverviewEndpoints.ReadAsync"/> on a scratch database at a fixed time; access goes through the host.
     /// </summary>
     [Trait("Milestone", "overview-2.2")]
@@ -607,48 +607,23 @@ namespace Juice.Observability.Tests.Overview
         }
 
         [Fact]
-        public async Task Manifest_AdminGroupServed_PlatformEntryOperateOnly()
+        public async Task ExternalModule_GroupAdmin_AcceptedAndServed()
         {
-            await using var host = await ModuleTestHost.StartAsync();
+            await using var host = await ModuleTestHost.StartAsync(b => b.AddObservabilityModule<AdminEntryModule>());
             using var client = host.As("viewer", tenant: null);
             using var json = JsonDocument.Parse(await client.GetStringAsync("/api/v1/modules", Ct));
 
-            var core = json.RootElement.GetProperty("items").EnumerateArray().Single(i => i.GetProperty("name").GetString() == "core").GetProperty("console");
-            Assert.Contains(core.GetProperty("routes").EnumerateArray(), r => r.GetProperty("path").GetString() == "platform");
-            var platform = core.GetProperty("menu").EnumerateArray().Single(e => e.GetProperty("key").GetString() == "platform");
-            Assert.Equal(("Platform", "platform", "monitor_heart", 400, "admin", "platform.operate"),
-                (platform.GetProperty("label").GetString(), platform.GetProperty("route").GetString(), platform.GetProperty("icon").GetString(), platform.GetProperty("order").GetInt32(),
-                    platform.GetProperty("group").GetString(), platform.GetProperty("policy").GetString()));
-            // The only core entry with a policy: everything else stays visible to viewers.
-            Assert.Single(core.GetProperty("menu").EnumerateArray(), e => e.GetProperty("policy").ValueKind != JsonValueKind.Null);
+            var module = json.RootElement.GetProperty("items").EnumerateArray().Single(i => i.GetProperty("name").GetString() == "overview-admin");
+            Assert.Equal(ConsoleMenuGroups.Admin, Assert.Single(module.GetProperty("console").GetProperty("menu").EnumerateArray()).GetProperty("group").GetString());
         }
 
-        [Fact]
-        public void ExternalModule_GroupAdmin_Accepted()
+        private sealed class AdminEntryModule : IObservabilityModule
         {
-            var builder = CoreHost.CreateBuilder();
-            builder.Services.AddJuiceObservability(builder.Configuration);
-            builder.AddObservabilityModule<AdminEntryModule>();
-        }
-
-        [Fact]
-        public void ExternalModule_RoutePlatform_Refused_Reserved()
-        {
-            var builder = CoreHost.CreateBuilder();
-            builder.Services.AddJuiceObservability(builder.Configuration);
-            Assert.Contains("a core page uses", Assert.Throws<ModuleCompositionException>(() => builder.AddObservabilityModule<PlatformRouteModule>()).Message);
-        }
-
-        private abstract class ManifestModule(string name, string route, string? group) : IObservabilityModule
-        {
-            public ModuleInfo Info { get; } = new(name, name, "1.0.0", "[2.0.0,3.0.0)");
+            public ModuleInfo Info { get; } = new("overview-admin", "Admin things", "1.0.0", "[2.0.0,3.0.0)");
 
             public void ConfigureServices(IModuleServicesBuilder module)
-                => module.SetConsoleManifest(new ConsoleManifest($"@juice-js/observability-{name}", [new ConsoleRoute(route, null)],
-                    [new ConsoleMenuEntry("things", "Things", route, null, null, 1) { Group = group }]));
+                => module.SetConsoleManifest(new ConsoleManifest("@juice-js/observability-overview-admin", [new ConsoleRoute("admin-things", null)],
+                    [new ConsoleMenuEntry("admin-things", "Admin things", "admin-things", null, null, 1) { Group = ConsoleMenuGroups.Admin }]));
         }
-
-        private sealed class AdminEntryModule() : ManifestModule("overview-admin", "admin-things", ConsoleMenuGroups.Admin);
-        private sealed class PlatformRouteModule() : ManifestModule("overview-platform", "platform/x", null);
     }
 }

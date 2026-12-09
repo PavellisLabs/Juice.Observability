@@ -74,10 +74,6 @@
           {
             "path": "timeline",
             "policy": null
-          },
-          {
-            "path": "platform",
-            "policy": null
           }
         ],
         "menu": [
@@ -181,15 +177,6 @@
             "policy": null,
             "order": 310,
             "group": "configure"
-          },
-          {
-            "key": "platform",
-            "label": "Platform",
-            "route": "platform",
-            "icon": "monitor_heart",
-            "policy": "platform.operate",
-            "order": 400,
-            "group": "admin"
           }
         ]
       }
