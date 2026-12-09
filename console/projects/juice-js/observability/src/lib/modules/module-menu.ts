@@ -15,6 +15,7 @@ const GROUPS: readonly { id: string; label: string; icon: string }[] = [
   { id: 'explore', label: 'Explore', icon: 'explore' },
   { id: 'automation', label: 'Automation', icon: 'precision_manufacturing' },
   { id: 'configure', label: 'Configure', icon: 'tune' },
+  { id: 'admin', label: 'Admin', icon: 'admin_panel_settings' },
 ];
 
 const DEFAULT_ICON = 'extension';

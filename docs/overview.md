@@ -36,6 +36,9 @@ Postgres only, at most four statements, each filtered by the route tenant. No Cl
 
 ## Admin › Platform
 
-`ConsoleMenuGroups.Admin` (`admin`) is a menu group after Configure; external modules may put entries in it. It holds the core's **Platform** page,
-for operators (`platform.operate`). The page reads the existing `/api/v1/platform/overview`, which enforces `platform.operate` and this deployment's
-tenant itself: the group and the entry's policy only hide UI. `overview` is a core API segment, so no module can take it as its name.
+`ConsoleMenuGroups.Admin` (`admin`) is a menu group after Configure; external modules may put entries in it. It holds the core's **Platform** entry
+(`platform`, icon `monitor_heart`, order 400), whose policy is `platform.operate`, so viewers don't see it. The page shows the workers, ingestion,
+ClickHouse and disk panel that used to sit on the Overview. It reads the existing `/api/v1/platform/overview`, which enforces `platform.operate` and this
+deployment's tenant itself: the group and the entry's policy only hide UI. A viewer opening `/platform` directly, or an operator the API refuses since
+sign-in (403), sees "Needs the operator or admin role." and no figures. `platform` is a core route segment, and `overview` a core API segment, so no
+module can take either.

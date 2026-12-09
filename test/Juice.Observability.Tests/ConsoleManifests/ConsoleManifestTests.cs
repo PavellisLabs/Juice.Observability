@@ -112,6 +112,12 @@ namespace Juice.Observability.Tests.ConsoleManifests
         }
 
         [Fact]
+        public void ExternalModule_RoutePlatform_Refused_Reserved()
+        {
+            Assert.Contains("a core page uses", Refused<PlatformSegmentModule>().Message);
+        }
+
+        [Fact]
         public void Internal_manifests_do_not_collide_with_each_other()
         {
             // Internal against internal is pinned, not checked at composition: no first segment belongs to two of the three, and no key or order repeats.
@@ -140,6 +146,23 @@ namespace Juice.Observability.Tests.ConsoleManifests
             var items = (await response.Content.ReadFromJsonAsync<ModulesDto>(TestContext.Current.CancellationToken))!.Items;
             Assert.Equal(["core", "integrations"], items.Select(i => i.Name));
             Assert.Equal(Internal.Select(m => m.Package), items.Select(i => i.Console!.Package));
+        }
+
+        [Fact]
+        public async Task Manifest_AdminGroupServed_PlatformEntryOperateOnly()
+        {
+            await using var host = await ModuleTestHost.StartAsync();
+            using var client = host.As("viewer", tenant: null);
+            using var json = JsonDocument.Parse(await client.GetStringAsync("/api/v1/modules", TestContext.Current.CancellationToken));
+
+            var core = json.RootElement.GetProperty("items").EnumerateArray().Single(i => i.GetProperty("name").GetString() == "core").GetProperty("console");
+            Assert.Contains(core.GetProperty("routes").EnumerateArray(), r => r.GetProperty("path").GetString() == "platform");
+            var platform = core.GetProperty("menu").EnumerateArray().Single(e => e.GetProperty("key").GetString() == "platform");
+            Assert.Equal(("Platform", "platform", "monitor_heart", 400, "admin", "platform.operate"),
+                (platform.GetProperty("label").GetString(), platform.GetProperty("route").GetString(), platform.GetProperty("icon").GetString(), platform.GetProperty("order").GetInt32(),
+                    platform.GetProperty("group").GetString(), platform.GetProperty("policy").GetString()));
+            // The only core entry with a policy: everything else stays visible to viewers.
+            Assert.Single(core.GetProperty("menu").EnumerateArray(), e => e.GetProperty("policy").ValueKind != JsonValueKind.Null);
         }
 
         [Fact]
@@ -234,6 +257,7 @@ namespace Juice.Observability.Tests.ConsoleManifests
         private sealed class BadGroupModule() : ManifestModule("manifest-sample", External(menu: [new ConsoleMenuEntry("things", "Things", "things", null, null, 1) { Group = "mine" }]));
         private sealed class CoreSegmentModule() : ManifestModule("manifest-core-seg", Of("manifest-core-seg", "alerts/x"));
         private sealed class AuthSegmentModule() : ManifestModule("manifest-auth-seg", Of("manifest-auth-seg", "auth/callback"));
+        private sealed class PlatformSegmentModule() : ManifestModule("manifest-platform-seg", Of("manifest-platform-seg", "platform/x"));
         private sealed class TakesFirstsSegmentModule() : ManifestModule("manifest-third", Of("manifest-third", "firsts/other"));
         private sealed class EarlyRouteModule() : ManifestModule("manifest-early", Of("manifest-early", "manifest-late/x"));
         private sealed class LateNamedModule() : ManifestModule("manifest-late", Of("manifest-late", "manifest-late"));

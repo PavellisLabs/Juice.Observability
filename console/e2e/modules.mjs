@@ -10,13 +10,14 @@ import { base, expect, finish, launch, shell, signIn, steps } from './lib.mjs';
 
 const problems = [];
 const browser = await launch();
-const page = await signIn(browser, 'victor', problems);
-const step = steps('modules', problems)(page);
+const viewer = await signIn(browser, 'victor', problems);
+const step = steps('modules', problems)(viewer);
 
 const manifests = JSON.parse(readFileSync(fileURLToPath(new URL('../projects/juice-js/observability/src/lib/modules/builtin-manifests.json', import.meta.url)), 'utf8'));
 const NOT_FOUND = /page (was )?not found|not found\s+your requested resource|\b404\b/i;   // the Console's not-found page: "Not found / Your requested resource could not be found"
 
-const GROUPS = ['Alert notifications', 'Explore', 'Automation', 'Configure'];   // entries that open a group of their own
+const GROUPS = ['Alert notifications', 'Explore', 'Automation', 'Configure', 'Admin'];   // entries that open a group of their own
+let page = viewer;
 const entries = () => shell.navItems(page);
 const escape = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /** An entry by its label. The items have no href (the router link is on the item), so they're found by their text, after the icon's ligature. */
@@ -73,6 +74,20 @@ await step('menu-links', async () => {
     expect(path.endsWith('/no-access') || !opened.has(path), `"${label}" and "${opened.get(path)}" both go to ${path}`);
     opened.set(path, label);
   }
+  // Admin › Platform is for operators only (Overview 2.2): a viewer has no Admin group.
+  expect(!labels.includes('Admin') && !labels.includes('Platform'), 'a viewer sees the Admin group');
+});
+
+await step('admin-platform', async () => {
+  page = await signIn(browser, 'erin', problems);
+  try {
+    await page.goto(`${base}/`);
+    const labels = await menuEntries();
+    expect(labels.includes('Admin') && labels.includes('Platform'), `an operator's menu has no Admin › Platform: ${labels.join(', ')}`);
+    expect(labels.indexOf('Admin') > labels.indexOf('Configure'), 'the Admin group comes after Configure');
+    expect(await openEntry('Platform') === '/platform', 'Platform opens /platform');
+    await page.locator('h1:has-text("Platform")').first().waitFor({ timeout: 15000 });
+  } finally { page = viewer; }
 });
 
 await step('core-only', async () => {

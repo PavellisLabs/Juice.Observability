@@ -1,11 +1,11 @@
-// Phase 11 milestone 6 through the browser: an operator's Overview has the Platform panel (workers, ingestion, ClickHouse, disk), and
-// no capacity view (the capacity module's panel is its own); a viewer's Overview has no panel, and asks for nothing it would be refused. Then the health worker's lease
+// Phase 11 milestone 6 through the browser: an operator's Admin › Platform page (Overview 2.2) has the panel (workers, ingestion, ClickHouse, disk), and
+// no capacity view (the capacity module's panel is its own); a viewer opening /platform gets the role it needs, and asks for nothing it would be refused. Then the health worker's lease
 // is held from psql (the API's lease session ended, the advisory lock taken by a session that isn't a worker's, so no takeover ends it):
 // the worker turns red, unheld, within its threshold (90 s) and a sample; released, it is green again.
 //   node e2e/platform.mjs
 // Needs the stack with the platform profile up. Screenshots land in e2e/shots/.
 import { spawn } from 'node:child_process';
-import { launch, signIn, steps, expect, finish, isHubTransportError, maskHubNoise } from './lib.mjs';
+import { base, launch, signIn, steps, expect, finish, isHubTransportError, maskHubNoise } from './lib.mjs';
 
 /** WorkerLease.KeyOf: FNV-1a over "juice.observability.worker:" + the worker, as a signed 64-bit number. */
 function leaseKey(worker) {
@@ -46,6 +46,9 @@ const operator = await signIn(browser, 'erin', problems, onError);
 pages.push(operator);
 const op = step(operator, 'operator');
 await op('panel', async () => {
+  await operator.goto(`${base}/platform`);
+  await operator.waitForSelector('h1:has-text("Platform")', { timeout: 30000 });
+  expect(await operator.title() === 'Platform · Pavellis Observability', `the tab reads "${await operator.title()}"`);
   await operator.waitForSelector('#jc-platform-title', { timeout: 30000 });
   // The first sample may still be on its way: the panel fills within one (15 s) plus the API's cache.
   await operator.waitForSelector('.jc-platform h3:has-text("Disk")', { timeout: 45000 });
@@ -57,9 +60,13 @@ const viewer = await signIn(browser, 'victor', problems, onError);
 pages.push(viewer);
 const view = step(viewer, 'viewer');
 await view('no panel', async () => {
-  await viewer.waitForSelector('h1:has-text("Overview")', { timeout: 30000 });
+  const asked = [];
+  viewer.on('request', r => { if (new URL(r.url()).pathname.startsWith('/api/v1/platform/')) asked.push(r.url()); });
+  await viewer.goto(`${base}/platform`);
+  await viewer.waitForSelector('[data-testid="needs-role"]', { timeout: 30000 });
   await viewer.waitForTimeout(2000);
   expect(await viewer.locator('#jc-platform-title').count() === 0, 'a viewer has no Platform panel');
+  expect(asked.length === 0, `a viewer asked ${asked.join(', ')}`);
 });
 
 // The viewer has an inbox like everyone (its roles are the inbox's), so its hub connection is meant to be there: never refused, and held open (a dropped

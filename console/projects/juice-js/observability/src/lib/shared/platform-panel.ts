@@ -58,8 +58,8 @@ export function formatRate(perSecond: number | null | undefined): string {
 }
 
 /**
- * The Overview's "Platform" panel (Phase 11 R8), for operators: the workers, ingestion, ClickHouse and disk, each
- * green, amber or red against fixed shares of its bound. A viewer doesn't see it. The capacity view is the capacity module's Overview panel.
+ * The Platform page's status panel (Phase 11 R8; on Admin › Platform since Overview 2.2), for operators: the workers, ingestion, ClickHouse and disk,
+ * each green, amber or red against fixed shares of its bound. A viewer doesn't see it. The capacity view is the capacity module's Overview panel.
  */
 @Component({
   selector: 'jc-platform-panel',
@@ -69,7 +69,7 @@ export function formatRate(perSecond: number | null | undefined): string {
     @if (!hidden()) {
       <section juiceCard class="jc-card jc-platform" [class.jc-platform-loading]="!o() && !error()" aria-labelledby="jc-platform-title">
         <div class="jc-row jc-platform-head">
-          <h2 id="jc-platform-title">Platform</h2>
+          <h2 id="jc-platform-title">Platform status</h2>
           @if (o(); as o) {
             <span class="jc-badge" [class]="cls(o.status === 'ok' ? 'ok' : 'bad')">{{ o.status }}</span>
             <span class="jc-muted" title="When this replica last sampled the Collector, ClickHouse and PostgreSQL (every 15 s)">{{ o.sampledAt ? 'sampled ' + ago(o.sampledAt) : 'not sampled yet' }}</span>
@@ -176,8 +176,10 @@ export class PlatformPanel {
   protected readonly o = computed(() => this.overview.value());
   /** Whether the user is an operator or admin, from the tenant (false until it is known). */
   private readonly canOperate = toSignal(this.api.tenant$.pipe(map(t => !!t.canOperate), catchError(e => (e as { status?: number })?.status === 403 ? of(false) : throwError(() => e))), { initialValue: false });
-  /** A viewer isn't an operator: no panel (and a 403 from a role changed since sign-in hides it too, without an error). */
-  protected readonly hidden = computed(() => !this.canOperate() || (this.failed() as { status?: number } | undefined)?.status === 403);
+  /** The API refused the reads (a role taken away since sign-in): the page says which role it needs. */
+  readonly refused = computed(() => (this.failed() as { status?: number } | undefined)?.status === 403);
+  /** A viewer isn't an operator: no panel (and a refusal hides it too, without an error). */
+  protected readonly hidden = computed(() => !this.canOperate() || this.refused());
   protected readonly error = computed(() => this.failed() && !this.hidden() ? loadErrorText(this.failed()) : '');
 
   /** Reads again now, rather than at the next 15 s tick. */
