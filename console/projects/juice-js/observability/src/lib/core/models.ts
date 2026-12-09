@@ -106,6 +106,18 @@ export interface Silence {
 export interface IncidentSummary { id: string; title: string; severity: string; state: string; createdBy: string; createdAt: string; updatedAt: string; resolvedAt: string | null; }
 export interface IncidentEvent { at: string; actor: string; type: string; from: string | null; to: string | null; text: string | null; alertId: string | null; }
 export interface IncidentDetail { incident: IncidentSummary; alerts: Alert[]; events: IncidentEvent[]; openAlerts: number; }
+
+/** The Overview's aggregates (`GET /overview`, 2.2; docs/overview.md). */
+export interface OverviewSummary {
+  at: string;
+  /** Always 24 UTC hours, oldest first; the last is the current, partial hour. */
+  alertsPerHour: { hour: string; fired: number; critical: number }[];
+  /** `items`: at most 20, most severe then oldest. */
+  incidents: { open: number; items: OpenIncident[]; truncated: boolean };
+  /** `ratio` is null under an hour of known health. */
+  uptime: { ratio: number | null; from: string; to: string; services: number; knownSeconds: number };
+}
+export interface OpenIncident { id: string; title: string; severity: string; state: string; createdAt: string; assigneeName: string | null; serviceIds: string[]; }
 export interface AlertNotifications {
   /** `alert:{id}`: deliveries and escalation state are on the Notifications correlation page for it. */
   correlationKey: string; silences: Silence[]; incidents: IncidentSummary[];

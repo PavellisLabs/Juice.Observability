@@ -61,11 +61,12 @@ try {
     expect(alert.severity === 'Critical', `the alert is ${alert.severity}`);
     await alice.goto(`${base}/alerts/${alert.id}`);
     await alice.getByTestId('alert-why').filter({ hasText: 'last successful evaluation' }).waitFor({ timeout: 30000 });
-    // The Overview cards say the counts are stale too (the same `stale` flag the Services page shows as "· stale").
+    // The Overview's status line says the counts are stale too (the same `stale` flag the Services page shows as "· stale").
     // The API marks a row stale only after 3 intervals (90 s) and the Overview reads once, so wait for that first.
     await waitFor('every health row stale', async () => { const rows = (await api('GET', `${root}/health?subjectType=service`)).body?.items ?? []; return rows.length && rows.every(r => r.stale); }, 3 * 60000);
     await alice.goto(`${base}/`);
-    await alice.getByTestId('health-stale-banner').filter({ hasText: 'Health data is stale' }).waitFor({ timeout: 30000 });
+    await alice.getByTestId('overview-status').filter({ hasText: 'Health data is stale' }).waitFor({ timeout: 30000 });
+    expect((await alice.getByTestId('overview-status').innerText()).includes('Counts may be out of date.'), 'the stale status line says the counts may be out of date');
   });
   await s('completed-passes-resolve-it', async () => {
     clickhouse('start');

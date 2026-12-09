@@ -219,36 +219,6 @@ describe('service: empty table headers and the link in the health reason', () =>
   });
 });
 
-describe('ux-audit-b: stale health on the Overview cards', () => {
-  const row = (stale: boolean, evaluatedAt: string) => ({ subjectType: 'service', subjectId: evaluatedAt, subjectName: 'orders', environment: 'production', state: 'Healthy', stale,
-    evaluatedAt, reasons: [], since: '2026-12-01T09:00:00Z' });
-  const render = async (rows: unknown[]) => {
-    setup({ health: () => page(rows), allAlerts: () => page([]) });
-    const f = TestBed.createComponent(OverviewPage);
-    await flush(f);
-    return f;
-  };
-
-  it('when every row is stale, a status banner names the newest evaluation and the tiles are greyed', async () => {
-    const f = await render([row(true, '2026-12-05T09:00:00Z'), row(true, '2026-12-05T10:30:00Z')]);
-    const banner = q(f, 'health-stale-banner')!;
-    expect(banner.getAttribute('role')).toBe('status');
-    expect(banner.querySelector('p')).not.toBeNull();
-    expect(text(banner)).toContain('Health data is stale: last evaluated');
-    expect(banner.querySelector('time')?.getAttribute('datetime')).toBe('2026-12-05T10:30:00Z');
-    expect(f.nativeElement.querySelector('.jc-tiles.jc-tiles-stale')).not.toBeNull();
-  });
-
-  it('with fresh rows or a mix, there is no banner and the tiles are unchanged (no rows at all is the first-run card)', async () => {
-    for (const rows of [[row(false, '2026-12-05T10:30:00Z')], [row(true, '2026-12-05T09:00:00Z'), row(false, '2026-12-05T10:30:00Z')]]) {
-      const f = await render(rows);
-      expect(q(f, 'health-stale-banner')?.getAttribute('role')).toBe('status');   // always present, so a screen reader hears the text arrive
-      expect(text(q(f, 'health-stale-banner'))).toBe('');
-      expect(f.nativeElement.querySelector('.jc-tiles-stale')).toBeNull();
-    }
-  });
-});
-
 // ---------------------------------------------------------------- layout shift
 
 describe('layout-shift: room is kept for what is still loading', () => {
@@ -260,39 +230,6 @@ describe('layout-shift: room is kept for what is still loading', () => {
     const spinners = all(f, 'juice-spinner');
     expect(spinners.length).toBe(1);
     expect(spinners[0].parentElement!.classList.contains('jc-loading-area')).toBe(true);
-  });
-
-  it('Overview: the four health tiles, the alerts rows and the attention card have their room before the data arrives', async () => {
-    const health = new Subject<unknown>();
-    setup({ health: () => health, allAlerts: () => new Subject() });
-    const f = TestBed.createComponent(OverviewPage);
-    await tick(f);
-    const tiles = all(f, '.jc-tile strong').map(e => text(e));
-    expect(tiles.length).toBeGreaterThanOrEqual(4);
-    expect(new Set(tiles)).toEqual(new Set(['–']));
-    expect(all(f, '.jc-reserve-rows').length).toBe(2);   // firing alerts, services needing attention
-    expect(text(f.nativeElement)).not.toContain('Nothing firing');
-    health.next({ items: [{ subjectType: 'service', subjectId: 's1', subjectName: 'orders', environment: 'production', state: 'Healthy', stale: false, reasons: [], since: '2026-12-01T09:00:00Z' }], nextCursor: null });
-    health.complete();
-    await tick(f);
-    expect(all(f, '.jc-tile strong').map(e => text(e)).filter(t => t === '1').length).toBe(1);
-    expect(all(f, '.jc-tile strong').map(e => text(e))).not.toContain('–');
-  });
-
-  it('Overview tiles: a zero is muted, and only Critical or Unhealthy with services carry the alarm edge', async () => {
-    const svc = (id: string, state: string) => ({ subjectType: 'service', subjectId: id, subjectName: id, environment: 'production', state, stale: false, reasons: [], since: '2026-12-01T09:00:00Z' });
-    setup({ health: () => of({ items: [svc('a', 'Critical'), svc('b', 'Healthy'), svc('c', 'Healthy')], nextCursor: null }), allAlerts: () => new Subject() });
-    const f = TestBed.createComponent(OverviewPage);
-    await tick(f);
-    const tile = (state: string) => f.nativeElement.querySelector(`.jc-tile[data-state="${state}"]`) as HTMLElement;
-    expect(text(tile('Critical').querySelector('.jc-tile-count')!)).toBe('1');
-    expect(tile('Critical').classList).not.toContain('jc-tile-zero');
-    expect(tile('Critical').classList).toContain('jc-tile-alarm');
-    expect(tile('Healthy').classList).not.toContain('jc-tile-zero');
-    expect(tile('Healthy').classList).not.toContain('jc-tile-alarm');
-    expect(tile('Unhealthy').classList).toContain('jc-tile-zero');
-    expect(tile('Unhealthy').classList).not.toContain('jc-tile-alarm');
-    expect(text(tile('Healthy').querySelector('.jc-tile-label')!)).toBe('services');
   });
 
   it('Service: the three charts stand in place, loading, while their figures come (nothing below moves)', async () => {

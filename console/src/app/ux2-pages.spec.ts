@@ -3,7 +3,6 @@ import { provideRouter } from '@angular/router';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { EMPTY, of } from 'rxjs';
 import { ApiService, ContextService, OBSERVABILITY_OPTIONS } from '@juice-js/observability';
-import { OverviewPage } from '../../projects/juice-js/observability/src/lib/pages/overview.page';
 import { TopologyPage, integrationEdgeElements, relationLabel, relationText } from '../../projects/juice-js/observability/src/lib/pages/topology.page';
 import { PlatformPanel, platformLabel } from '../../projects/juice-js/observability/src/lib/shared/platform-panel';
 import { MetricExplorer } from '../../projects/juice-js/observability/src/lib/shared/telemetry';
@@ -21,37 +20,6 @@ const text = (f: Fx) => (f.nativeElement.textContent ?? '').replace(/\s+/g, ' ')
 const options = { provide: OBSERVABILITY_OPTIONS, useValue: { apiBase: '', basePath: '/', notificationsLink: null } };
 const context = () => ({ environment: () => '', range: () => '1h', absolute: () => null, window: () => ({ from: '2026-12-01T10:00:00Z', to: '2026-12-01T11:00:00Z' }),
   keep: (extra = {}) => extra, set: () => undefined, around: () => ({}) });
-
-describe('ux2 overview (critical-two-meanings)', () => {
-  const alert = (id: string, severity: string) => ({ id, rule: 'ErrorRate', subjectKey: 'shop/orders', severity, firedAt: '2026-12-01T10:00:00Z', acknowledgedBy: null });
-  const open = async () => {
-    TestBed.configureTestingModule({ providers: [provideRouter([]), provideNoopAnimations(), options, { provide: ContextService, useValue: context() },
-      { provide: ApiService, useValue: { tenant$: EMPTY, tenantKnown: () => false, environments: () => of([]),
-        health: () => of({ items: [{ subjectType: 'service', subjectId: 's1', subjectName: 'orders', environment: 'production', state: 'Critical', stale: false, reasons: [], since: '2026-12-01T09:00:00Z' }], nextCursor: null }),
-        allAlerts: () => of({ items: [alert('a1', 'Critical'), alert('a2', 'Critical'), alert('a3', 'Warning'), alert('a4', 'Info')], nextCursor: null }) } }] });
-    const f = TestBed.createComponent(OverviewPage);
-    await flush(f);
-    return f;
-  };
-
-  it('the health tiles have an h2 "Service health", and the alert count says "critical severity"', async () => {
-    const f = await open();
-    const h2 = Array.from((f.nativeElement as HTMLElement).querySelectorAll('h2')).find(h => h.textContent?.trim() === 'Service health');
-    expect(h2).toBeDefined();
-    expect(h2!.nextElementSibling!.classList).toContain('jc-tiles');
-    expect(text(f)).toContain('(4 firing · 2 critical severity)');
-  });
-
-  it('alert severities are jc-severity badges: Critical and Warning differ, all carry an icon', async () => {
-    const f = await open();
-    const badges = Array.from((f.nativeElement as HTMLElement).querySelectorAll('.jc-sev'));
-    expect(badges.length).toBe(4);
-    expect(badges.map(b => b.className.match(/jc-sev-(\w+)/)![1])).toEqual(['critical', 'critical', 'warning', 'info']);
-    expect(badges.every(b => b.querySelector('[data-testid="sev-icon"]'))).toBe(true);
-    // The tiles' health badges carry no icon: the icon is what separates a severity from a health state.
-    expect(f.nativeElement.querySelector('.jc-tile jc-health [data-testid="sev-icon"], .jc-tile jc-health [role="img"], .jc-tile jc-health svg')).toBeNull();
-  });
-});
 
 describe('ux2 platform labels', () => {
   const overview = (over: Partial<PlatformOverview> = {}): PlatformOverview => ({
