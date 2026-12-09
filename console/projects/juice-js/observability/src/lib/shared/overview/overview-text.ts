@@ -65,9 +65,11 @@ export function overviewStatus({ health, alerts, incidents, environment }: Statu
     const newest = health.reduce((m, x) => (time(x.evaluatedAt) > time(m) ? x.evaluatedAt : m), health[0].evaluatedAt);
     return { tone: 'warn', title: 'Health data is stale', body: `Last evaluated ${formatTime(newest, 'minute')}. Counts may be out of date.`, action };
   }
+  // Firing alerts unknown: no all-clear, only what the health says.
+  if (!n && !alerts) return { tone: 'warn', title: 'No service needs attention', body: 'Firing alerts couldn\'t be read.', action };
   if (!n && !firing.length) {
     const title = !t ? 'No services in this environment yet' : t === 1 ? 'The only service is healthy' : `All ${t} services are healthy`;
-    return { tone: 'ok', title, body: alerts ? 'No alerts are firing.' : '', action };
+    return { tone: 'ok', title, body: 'No alerts are firing.', action };
   }
   if (!n) {
     const a = firing.length;
@@ -140,7 +142,7 @@ export function attentionRows(health: readonly Health[], alerts: readonly Alert[
 export function chartCaption(hours: readonly { hour: string; fired: number }[], firing: readonly Alert[], releases: readonly Release[], truncated: boolean,
   serviceName: (id: string) => string | undefined, now: number): string {
   const fired = hours.reduce((n, h) => n + h.fired, 0);
-  let caption = 'Alerts per hour. ';
+  let caption = '';
   if (!fired) caption += 'No alerts fired in the last 24 hours.';
   else {
     const hour = [...hours].reverse().find(h => h.fired)!.hour;
@@ -153,5 +155,5 @@ export function chartCaption(hours: readonly { hour: string; fired: number }[], 
     caption += ` Release ${latestRelease.toVersion} of ${serviceName(latestRelease.serviceId) ?? 'a service'} went out ${span(latestRelease.startedAt, now)} ago.`;
     if (releases.length > 1 || truncated) caption += ` (${truncated ? 'more than ' : ''}${releases.length} releases in all).`;
   }
-  return caption;
+  return caption.trim();
 }

@@ -35,8 +35,12 @@ describe('overviewStatus', () => {
   it('rule 3: all healthy, nothing firing, ok; singular and plural', () => {
     expect(status([svc('a', 'Healthy'), svc('b', 'Healthy')])).toEqual({ tone: 'ok', title: 'All 2 services are healthy', body: 'No alerts are firing.', action: null });
     expect(status([svc('a', 'Healthy')])!.title).toBe('The only service is healthy');
-    // Firing alerts unknown (their read failed): nothing is said about them.
-    expect(status([svc('a', 'Healthy')], null)!.body).toBe('');
+  });
+
+  it('rule 3 with the firing alerts unknown (their read failed) makes no all-clear', () => {
+    const s = status([svc('a', 'Healthy'), svc('b', 'Healthy')], null)!;
+    expect(s).toEqual({ tone: 'warn', title: 'No service needs attention', body: "Firing alerts couldn't be read.", action: null });
+    expect(s.title).not.toContain('healthy');
   });
 
   it('rule 4: healthy services with alerts firing; bad when one is Critical; "and n more"', () => {
@@ -128,19 +132,19 @@ describe('chartCaption', () => {
   const names = (id: string) => (id === 'id-api' ? 'checkout-api' : undefined);
 
   it('no alerts and no release', () => {
-    expect(chartCaption(hours(), [], [], false, names, NOW)).toBe('Alerts per hour. No alerts fired in the last 24 hours.');
+    expect(chartCaption(hours(), [], [], false, names, NOW)).toBe('No alerts fired in the last 24 hours.');
   });
 
   it('counts the fired alerts and gives the latest from a firing alert in that hour, else the hour', () => {
-    expect(chartCaption(hours({ 3: 1, 20: 2 }), [], [], false, names, NOW)).toBe('Alerts per hour. 3 alerts fired, the latest 4 h ago.');
-    expect(chartCaption(hours({ 23: 1 }), [alert('1', { firedAt: ago(5) })], [], false, names, NOW)).toBe('Alerts per hour. 1 alert fired, the latest 5 min ago.');
+    expect(chartCaption(hours({ 3: 1, 20: 2 }), [], [], false, names, NOW)).toBe('3 alerts fired, the latest 4 h ago.');
+    expect(chartCaption(hours({ 23: 1 }), [alert('1', { firedAt: ago(5) })], [], false, names, NOW)).toBe('1 alert fired, the latest 5 min ago.');
   });
 
   it('names the latest release, "a service" when unknown, and the count when there were more or the list was cut', () => {
     expect(chartCaption(hours(), [], [release('1.5.0', ago(45))], false, names, NOW))
-      .toBe('Alerts per hour. No alerts fired in the last 24 hours. Release 1.5.0 of checkout-api went out 45 min ago.');
+      .toBe('No alerts fired in the last 24 hours. Release 1.5.0 of checkout-api went out 45 min ago.');
     expect(chartCaption(hours(), [], [release('2.0', ago(10), 'gone'), release('1.0', ago(300))], false, names, NOW))
-      .toBe('Alerts per hour. No alerts fired in the last 24 hours. Release 2.0 of a service went out 10 min ago. (2 releases in all).');
+      .toBe('No alerts fired in the last 24 hours. Release 2.0 of a service went out 10 min ago. (2 releases in all).');
     expect(chartCaption(hours(), [], [release('1.0', ago(300))], true, names, NOW)).toContain('(more than 1 releases in all).');
   });
 });

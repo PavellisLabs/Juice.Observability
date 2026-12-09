@@ -96,11 +96,18 @@ describe('Overview page: status, numbers and attention', () => {
   });
 
   it('the incidents card reads "Unassigned" and "None open"; the uptime card "—" and "Not enough history yet"', async () => {
-    let f = await open({ overview: () => of(summary({ incidents: { open: 2, truncated: false, items: [
-      { id: 'i1', title: 'x', severity: 'Critical', state: 'Open', createdAt: ago(5), assigneeName: null, serviceIds: [] },
-      { id: 'i2', title: 'y', severity: 'Warning', state: 'Open', createdAt: ago(90), assigneeName: 'Minh', serviceIds: [] }] } })) });
-    expect(text(q(f, 'number-incidents'))).toContain('oldest 2 h · Unassigned');
-    f = await open({ overview: () => of(summary({ uptime: { ratio: null, from: ago(1), to: ago(0), services: 1, knownSeconds: 10 } })) });
+    const item = (id: string, minutes: number, assigneeName: string | null) => ({ id, title: id, severity: 'Critical', state: 'Open', createdAt: ago(minutes), assigneeName, serviceIds: [] });
+    const incidents = async (count: number, truncated: boolean, items: unknown[]) =>
+      text(q(await open({ overview: () => of(summary({ incidents: { open: count, truncated, items } })) }), 'number-incidents'));
+    expect(await incidents(1, false, [item('i1', 5, null)])).toContain('oldest 5 min · Unassigned');
+    // Two open: the oldest of them, and no one incident's assignee.
+    const two = await incidents(2, false, [item('i1', 5, null), item('i2', 90, 'Minh')]);
+    expect(two).toContain('oldest 2 h');
+    expect(two).not.toContain('Assigned');
+    expect(two).not.toContain('Unassigned');
+    // A cut list may lack the oldest: no "oldest".
+    expect(await incidents(25, true, [item('i1', 5, 'Minh')])).not.toContain('oldest');
+    const f = await open({ overview: () => of(summary({ uptime: { ratio: null, from: ago(1), to: ago(0), services: 1, knownSeconds: 10 } })) });
     expect(text(q(f, 'number-incidents'))).toContain('None open');
     expect(text(q(f, 'number-uptime'))).toContain('—');
     expect(text(q(f, 'number-uptime'))).toContain('Not enough history yet');
@@ -171,7 +178,7 @@ describe('Overview page: health bar and chart', () => {
     expect(fired[22].value).toBe(2);
     expect(chart.markers()).toEqual([{ at: ago(45), kind: 'Deployment', label: '<i>1.5</i> of api' }]);
     expect(el(f).querySelector('i')).toBeNull();
-    expect(text(q(f, 'chart-caption'))).toMatch(/^Alerts per hour\. 2 alerts fired, the latest .+ ago\. Release <i>1\.5<\/i> of api went out 45 min ago\.$/);
+    expect(text(q(f, 'chart-caption'))).toMatch(/^2 alerts fired, the latest .+ ago\. Release <i>1\.5<\/i> of api went out 45 min ago\.$/);
   });
 });
 
@@ -215,6 +222,8 @@ describe('Overview page: failures', () => {
     expect(q(f, 'number-firing')!.querySelector('[data-testid="load-error"]')).not.toBeNull();
     expect(text(el(f))).not.toContain('Nothing firing');
     expect(text(q(f, 'overview-status'))).not.toContain('No alerts are firing');
+    expect(text(q(f, 'overview-status'))).not.toContain('healthy');
+    expect(text(q(f, 'overview-status'))).toContain('No service needs attention');
   });
 
   it('a late answer for the previous environment is never shown', async () => {
@@ -303,9 +312,12 @@ describe('Overview page: platform summary', () => {
 
   it('has a row per integration instance when the module is installed', async () => {
     const f = await open({ platformOverview: () => of(platform), modules: withModules(['core', 'integrations']),
-      tenantGet: () => page([instance('<b>prom</b>', 'Enabled'), instance('k8s', 'Failed')]) }, { tenant: operator });
+      tenantGet: () => page([instance('<b>prom</b>', 'Enabled'), instance('k8s', 'Failed'), instance('old-jira', 'Disabled')]) }, { tenant: operator });
     const box = q(f, 'platform-summary')!;
     expect(text(box.querySelector('h2'))).toBe('1 integration failing');
+    // A disabled instance is in neither the header's count nor the rows.
+    expect(box.querySelectorAll('.jc-psum-row').length).toBe(3 + 2);
+    expect(text(box)).not.toContain('old-jira');
     expect(text(box)).toContain('<b>prom</b>');
     expect(box.querySelector('b')).toBeNull();
   });

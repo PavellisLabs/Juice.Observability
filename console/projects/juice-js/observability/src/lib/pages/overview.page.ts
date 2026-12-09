@@ -222,9 +222,10 @@ export class OverviewPage {
     const incidents = this.summary.value()?.incidents;
     if (!incidents) return '';
     if (!incidents.open) return 'None open';
-    const oldest = this.incidents().reduce((o, i) => (Date.parse(i.createdAt) < Date.parse(o.createdAt) ? i : o), this.incidents()[0]);
-    const lead = this.incidents()[0];
-    return [oldest ? `oldest ${span(oldest.createdAt, Date.now())}` : '', lead?.assigneeName ? `Assigned to ${lead.assigneeName}` : 'Unassigned'].filter(Boolean).join(' · ');
+    // A cut list may have left the oldest out; an assignee is only one incident's.
+    const oldest = incidents.truncated ? undefined : incidents.items.reduce((o, i) => (Date.parse(i.createdAt) < Date.parse(o.createdAt) ? i : o), incidents.items[0]);
+    const only = incidents.open === 1 ? incidents.items[0] : undefined;
+    return [oldest ? `oldest ${span(oldest.createdAt, Date.now())}` : '', only ? (only.assigneeName ? `Assigned to ${only.assigneeName}` : 'Unassigned') : ''].filter(Boolean).join(' · ');
   });
   protected readonly uptime = computed(() => {
     const ratio = this.summary.value()?.uptime.ratio;

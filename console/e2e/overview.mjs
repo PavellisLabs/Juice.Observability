@@ -37,7 +37,7 @@ await op('page', async () => {
 await op('chart', async () => {
   await operator.getByTestId('chart-caption').waitFor({ timeout: 30000 });
   const caption = await operator.getByTestId('chart-caption').innerText();
-  expect(caption.startsWith('Alerts per hour. '), `the caption: ${caption}`);
+  expect(/^(No alerts fired|\d+ alerts? fired)/.test(caption), `the caption: ${caption}`);
   expect(await operator.locator('[data-testid="alerts-chart"] [data-testid="load-error"]').count() === 0, 'no load error on the chart');
 });
 

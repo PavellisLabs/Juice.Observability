@@ -94,7 +94,7 @@ export class PlatformSummary {
         detail: o.ingestion ? `ingesting ${formatRate(signals.reduce((n, s) => n + (s.acceptedPerSecond ?? 0), 0))}` : 'no Collector figures' },
       { key: 'health', label: 'Health and rules engine', level: worst(['health', 'rules'].map(n => worker(n)?.level ?? 'unknown')), detail: `evaluated ${passed('health')}` },
       { key: 'discovery', label: 'Discovery', level: worker('discovery')?.level ?? 'unknown', detail: `last pass ${passed('discovery')}` },
-      ...(this.instances.value() ?? []).map(i => ({
+      ...this.listed().map(i => ({
         key: `i:${i.id}`, label: i.name, level: INTEGRATION[i.state] ?? 'unknown',
         detail: `${i.state.toLowerCase()}${i.lastSuccessAt ? ` · synced ${formatAgo(i.lastSuccessAt)}` : ''}`,
       })),
