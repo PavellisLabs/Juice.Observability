@@ -102,9 +102,15 @@ namespace Juice.Observability.Api.Endpoints
 
             await using var transaction = await db.Database.BeginTransactionAsync(ct);
             await SourceTokenFile.LockAsync(db, ct);
-            if (!await db.TelemetrySources.AnyAsync(s => s.TenantId == tenantId && s.Id == sourceId, ct))
+            var kind = await db.TelemetrySources.Where(s => s.TenantId == tenantId && s.Id == sourceId).Select(s => (TelemetrySourceKind?)s.Kind).SingleOrDefaultAsync(ct);
+            if (kind is null)
             {
                 return Mutation.Problem(StatusCodes.Status404NotFound, "Source not found", "No such telemetry source.");
+            }
+            // A browser source has app keys, not tokens; the Gateway's tokens go to the RUM receiver's file, which only the RUM module writes (W-79).
+            if (kind != TelemetrySourceKind.Otlp)
+            {
+                return Mutation.Problem(StatusCodes.Status409Conflict, "Not an OTLP source", "Tokens of this source are issued by Browser RUM, not here.");
             }
             var now = clock.GetUtcNow();
             var active = await db.SourceTokens.CountAsync(t => t.TenantId == tenantId && t.SourceId == sourceId && t.RevokedAt == null && t.ExpiresAt > now, ct);

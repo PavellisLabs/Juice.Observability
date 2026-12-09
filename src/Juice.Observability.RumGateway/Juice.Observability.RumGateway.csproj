@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <!-- The Browser RUM Gateway (W-79, W-83): the public ingest point for browser telemetry, in its own image. Not packed. -->
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Juice.Observability.Rum.Contracts\Juice.Observability.Rum.Contracts.csproj" />
+  </ItemGroup>
+
+</Project>

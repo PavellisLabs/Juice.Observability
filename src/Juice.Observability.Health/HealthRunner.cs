@@ -188,7 +188,8 @@ namespace Juice.Observability.Health
             var snapshot = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, cancellationToken);
             var environments = await db.Environments.AsNoTracking().Where(e => e.TenantId == tenant.Id).ToDictionaryAsync(e => e.Id, cancellationToken);
             // Retired services aren't evaluated (Discovery:ServiceRetireAfter): their states are removed below, their history kept.
-            var all = await db.Services.AsNoTracking().Where(s => s.TenantId == tenant.Id).ToListAsync(cancellationToken);
+            // Browser applications (RUM) are never evaluated here.
+            var all = await db.Services.AsNoTracking().Where(s => s.TenantId == tenant.Id && s.Kind == ServiceKind.Backend).ToListAsync(cancellationToken);
             var services = all.Where(s => s.RetiredAt is null).ToDictionary(s => s.Id);
             var retired = all.Where(s => s.RetiredAt is not null).Select(s => s.Id).ToList();
             // An instance discovery turned Inactive before a pass saw it stale would keep its last state for good (#357): one not yet

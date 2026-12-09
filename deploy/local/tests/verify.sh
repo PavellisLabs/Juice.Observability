@@ -2,6 +2,7 @@
 # Integration checks for the local stack (roadmap Phase 1 Track A gate, requirements §4 step 7).
 #   tests/verify.sh            ingestion security, tenant stamping, redaction, Grafana (when running)
 #   tests/verify.sh --outage   also stops ClickHouse, sends while it is down, and checks the queued data lands after restart
+#   tests/verify.sh --rum      also the Browser RUM storage and Collector (W-83; the stack is up with --profile rum)
 # Needs: a running stack (docker compose --profile test up -d --wait), curl, openssl.
 # What it sends goes through the test Collector, the main one's configuration with the integration tests' tenant Id, so its services
 # stay out of the tenant the running API works on. The main Collector gets only requests it refuses.
@@ -362,6 +363,81 @@ if [[ "${1:-}" == "--outage" ]]; then
     sleep 1
   done
   check "queued record lands after ClickHouse returns" "$landed" "1"
+fi
+
+if [[ "${1:-}" == "--rum" ]]; then
+  echo "Browser RUM (W-83: its own Collector, token file, database and user)"
+  rc() { docker compose --profile rum "$@"; }
+  as() { docker compose exec -T clickhouse clickhouse client --user "$1" --password "$2" -q "$3" </dev/null 2>&1; }
+  RUM_OTLP=https://$HOST:${JUICE_STACK_RUM_COLLECTOR_PORT:-4321}
+  RUM_TOKEN=$(rc exec -T rum-tokens-init head -n1 /source-tokens/rum-gateway-tokens </dev/null)
+  rum_post() {
+    curl -s -m 30 -o /dev/null -w '%{http_code}' --ssl-no-revoke --cacert "$CA" -H 'Content-Type: application/json' "${@:2}" -d "$1" "$RUM_OTLP/v1/logs"
+  }
+  empty='{"resourceLogs":[]}'
+  check "rum receiver: no token → 401" "$(rum_post "$empty")" "401"
+  check "rum_receiver_refuses_backend_source_token" "$(rum_post "$empty" -H "Authorization: Bearer $TOKEN")" "401"
+  check "rum receiver: the Gateway token file's line → 200" "$(rum_post "$empty" -H "Authorization: Bearer $RUM_TOKEN")" "200"
+  check "backend_receiver_refuses_gateway_token" "$(post logs "$logs" -H "Authorization: Bearer $RUM_TOKEN")" "401"
+
+  # What the Gateway stamps is kept, a caller's tenant is not, and a resource without a 32-hex source is dropped.
+  sid=$(openssl rand -hex 16)
+  rum_log() { echo '{"resource":{"attributes":[{"key":"juice.source.id","value":{"stringValue":"'$1'"}},{"key":"juice.platform_tenant_id","value":{"stringValue":"forged"}}]},"scopeLogs":[{"logRecords":[{"timeUnixNano":"'$now'","body":{"stringValue":"verify-'$RUN'-'$2'"}}]}]}'; }
+  check "rum receiver: logs accepted" "$(rum_post '{"resourceLogs":['"$(rum_log "$sid" source),$(rum_log not-hex nosource)"']}' -H "Authorization: Bearer $RUM_TOKEN")" "200"
+  for _ in $(seq 1 60); do
+    [[ "$(ch "SELECT count() FROM rum.rum_logs WHERE Body = 'verify-$RUN-source'")" == 1 ]] && break
+    sleep 1
+  done
+  check "rum log stored with the Gateway's source and this deployment's tenant" \
+    "$(ch "SELECT JuiceSourceId, JuiceTenant FROM rum.rum_logs WHERE Body = 'verify-$RUN-source' FORMAT TSV")" "$sid	$JUICE_PLATFORM_TENANT_ID"
+  check "rum log without a 32-hex juice.source.id dropped" "$(ch "SELECT count() FROM rum.rum_logs WHERE Body = 'verify-$RUN-nosource'")" "0"
+
+  echo "RUM storage access"
+  check "rum_writer_cannot_insert_or_select_otel" \
+    "$(as rum_writer "$CLICKHOUSE_RUM_PASSWORD" "SELECT count() FROM otel.otel_logs" | grep -c ACCESS_DENIED) $(as rum_writer "$CLICKHOUSE_RUM_PASSWORD" "INSERT INTO otel.otel_logs (Body) VALUES ('x')" | grep -c ACCESS_DENIED)" "1 1"
+  check "rum_writer has no grant outside rum" "$(ch "SELECT count() FROM system.grants WHERE user_name = 'rum_writer' AND (database IS NULL OR database != 'rum')")" "0"
+  check "grafana_reader_cannot_select_rum" "$(gr "SELECT count() FROM rum.rum_logs" | grep -c ACCESS_DENIED)" "1"
+  check "one row policy on rum: all_tenants for admin, platform_reader, rum_writer" \
+    "$(ch "SELECT short_name, select_filter, arraySort(apply_to_list), apply_to_all FROM system.row_policies WHERE database = 'rum' FORMAT TSV")" \
+    "all_tenants	1	['admin','platform_reader','rum_writer']	0"
+  ch "INSERT INTO rum.rum_logs (Timestamp, ResourceAttributes, Body, SeverityNumber) VALUES
+      (now(), map('juice.platform_tenant_id', 'tenant-a'), 'verify-$RUN-tenants', 1), (now(), map('juice.platform_tenant_id', 'tenant-b'), 'verify-$RUN-tenants', 2),
+      (now(), map(), 'verify-$RUN-ttl', 1), (now(), map('juice.rum.retention_days', '0'), 'verify-$RUN-ttl', 2),
+      (now(), map('juice.rum.retention_days', '999'), 'verify-$RUN-ttl', 3), (now(), map('juice.rum.retention_days', 'abc'), 'verify-$RUN-ttl', 4)"
+  check "platform_reader_reads_rum_all_tenants" \
+    "$(as platform_reader "$CLICKHOUSE_PLATFORM_PASSWORD" "SELECT count() FROM rum.rum_logs WHERE Body = 'verify-$RUN-tenants'")" "2"
+  check "raw_ttl_follows_retention_attribute (absent 7, 0 1, 999 90, abc 7)" \
+    "$(ch "SELECT arrayStringConcat(arrayMap(x -> toString(x.2), arraySort(groupArray((SeverityNumber, JuiceRumRetentionDays)))), ' ') FROM rum.rum_logs WHERE Body = 'verify-$RUN-ttl'")" "7 1 90 7"
+  check "rum_traces and rum_logs expire by their retention column" \
+    "$(ch "SELECT count() FROM system.tables WHERE database = 'rum' AND name IN ('rum_traces', 'rum_logs') AND create_table_query LIKE '%TTL toDateTime(Timestamp) + toIntervalDay(JuiceRumRetentionDays)%'")" "2"
+  check "rollup_has_no_forbidden_columns (exactly the §3.5 columns)" \
+    "$(ch "SELECT arrayStringConcat(groupArray(name), ' ') FROM (SELECT name FROM system.columns WHERE database = 'rum' AND table = 'rum_rollup_1m' ORDER BY position)")" \
+    "Minute JuiceTenant JuiceSourceId ServiceNamespace ServiceName Environment RouteTemplate RouteOverflow Metric Target BrowserFamily DeviceType ConnectionType Count Errors Good NeedsImprovement Poor Value"
+
+  rum_tables() { rc exec -T clickhouse-rum bash /rum-tables.sh </dev/null >/dev/null 2>&1; }
+  rum_tables & first=$!
+  rum_tables & second=$!
+  wait $first; a=$?; wait $second; b=$?
+  rum_tables; c=$?
+  check "rum_tables_script_is_idempotent_twice_and_concurrently" "$a $b $c" "0 0 0"
+
+  echo "RUM Collector down"
+  rc stop rum-collector >/dev/null 2>&1
+  down_run=$(openssl rand -hex 8)
+  check "rum_collector_down_backend_ingest_unaffected: accepted" "$(post logs "${logs//verify-$RUN/verify-$down_run}" -H "Authorization: Bearer $TOKEN")" "200"
+  for _ in $(seq 1 60); do
+    [[ "$(ch "SELECT count() FROM otel.otel_logs WHERE ServiceName = 'verify-$down_run'")" == 1 ]] && break
+    sleep 1
+  done
+  check "rum_collector_down_backend_ingest_unaffected: stored" "$(ch "SELECT count() FROM otel.otel_logs WHERE ServiceName = 'verify-$down_run'")" "1"
+  # Destructive (a RUM table is dropped, and made again by the Collector): on an isolated stack only (deploy/local/e2e/run-all.sh).
+  if [[ -n "${JUICE_STACK_DEPLOY:-}" ]]; then
+    ch "DROP TABLE IF EXISTS rum.rum_logs SYNC"
+    out=$(rc exec -T -e RUM_TABLES_WAIT_SECONDS=4 clickhouse-rum bash /rum-tables.sh tables </dev/null 2>&1); code=$?
+    check "clickhouse_rum_fails_clearly_when_rum_collector_never_starts" "$code $(grep -c 'rum.rum_logs did not appear in 4 s: is rum-collector running' <<<"$out")" "1 1"
+  fi
+  rc start rum-collector >/dev/null 2>&1
+  check "rum tables complete again once the RUM Collector is back" "$(rum_tables; echo $?)" "0"
 fi
 
 echo

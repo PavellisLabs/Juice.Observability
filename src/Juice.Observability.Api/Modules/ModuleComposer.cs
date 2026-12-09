@@ -29,6 +29,10 @@ namespace Juice.Observability.Api.Modules
             services.AddSingleton(sp => new Modules.Capabilities.CapabilityProbes(sp, sp.GetServices<Modules.Capabilities.CapabilityRegistration>(),
                 sp.GetRequiredService<Modules.Capabilities.CapabilityProbeOptions>(), sp.GetRequiredService<TimeProvider>()));
             ComposeInternal(services, configuration, registry, new IntegrationsModule(), InternalConsoleManifests.Integrations);
+            if (configuration.GetSection(Rum.RumOptions.Section).Get<Rum.RumOptions>()?.Enabled == true)
+            {
+                ComposeInternal(services, configuration, registry, new Rum.RumModule(), InternalConsoleManifests.Rum);
+            }
             return services;
         }
 

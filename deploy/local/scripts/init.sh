@@ -104,6 +104,8 @@ ensure PUBLIC_HOST localhost
 ensure CLICKHOUSE_MONITOR_PASSWORD "$(secret)"
 # The API's PostgreSQL role, which reads and writes rows only (postgres/runtime-role.sh, G3); POSTGRES_PASSWORD is the migrator's.
 ensure POSTGRES_APP_PASSWORD "$(secret)"
+# The RUM Collector's ClickHouse user, rum_writer (clickhouse/rum-tables.sh; compose profile rum).
+ensure CLICKHOUSE_RUM_PASSWORD "$(secret)"
 # The shared Keycloak's CA (#319), by absolute path: compose's default (../../../dev-infra) holds for the main checkout only, and from a
 # worktree Docker mounts an empty directory in its place (#343). dev-infra is the nearest one in a parent folder.
 dir=$(pwd -W 2>/dev/null || pwd)
@@ -154,17 +156,21 @@ if $force || [[ ! -f secrets/tls/server.crt ]]; then
   issue_cert postgres postgres
   issue_cert clickhouse clickhouse
   issue_cert keycloak keycloak
+  issue_cert rum-collector rum-collector
 elif $reissue; then
   [[ -f secrets/tls/ca.key ]] || { echo "no secrets/tls/ca.key: this certificate comes from another CA" >&2; exit 1; }
   issue_cert server otel-collector
   issue_cert postgres postgres
   issue_cert clickhouse clickhouse
   issue_cert keycloak keycloak
-  echo "restart the Collector, PostgreSQL and ClickHouse to use them: docker compose restart otel-collector postgres clickhouse (keycloak.crt: a stack's own Keycloak)"
+  issue_cert rum-collector rum-collector
+  echo "restart the Collector, PostgreSQL and ClickHouse to use them: docker compose restart otel-collector postgres clickhouse (keycloak.crt: a stack's own Keycloak; rum-collector.crt: the RUM Collector)"
 else
-  # An install from before PostgreSQL's and ClickHouse's TLS (2.2, G1).
-  for service in postgres clickhouse; do
+  # An install from before PostgreSQL's and ClickHouse's TLS (2.2, G1), or before the RUM Collector's.
+  for service in postgres clickhouse rum-collector; do
     [[ ! -f secrets/tls/$service.crt ]] || continue
+    # The RUM Collector only runs under the rum profile, which fails clearly on a missing certificate: never stop a RUM-off re-run.
+    [[ -f secrets/tls/ca.key || $service != rum-collector ]] || { echo "no secrets/tls/ca.key: put rum-collector's certificate from your CA in secrets/tls/rum-collector.crt and .key before using the rum profile" >&2; continue; }
     [[ -f secrets/tls/ca.key ]] || { echo "no secrets/tls/ca.key: put $service's certificate from your CA in secrets/tls/$service.crt and .key" >&2; exit 1; }
     issue_cert $service $service
   done

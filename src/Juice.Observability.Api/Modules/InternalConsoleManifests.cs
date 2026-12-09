@@ -58,13 +58,18 @@ namespace Juice.Observability.Api.Modules
             [Route("integrations"), Route("integrations/:id"), Route("integrations/:id/refs/:ref")],
             [Entry("integrations", "Integrations", "integrations", "extension", 330, ConsoleMenuGroups.Configure)]);
 
+        /// <summary>Browser RUM (composed only with <c>Rum:Enabled</c>): one area, at the top level after Incidents.</summary>
+        public static ConsoleManifest Rum { get; } = new(Package,
+            [Route("browser"), Route("browser/:view"), Route("browser/:view/:id")],
+            [Entry("browser", "Browser", "browser", "web", 80)]);
+
         /// <summary>
         /// First segments of Console routes that belong to the platform: every segment the two manifests use, the sign-in callback (<c>auth</c>) and the
         /// old notification pages' redirect (<c>notifications</c>). An external module's route can't start with one: the Console would otherwise hand the
         /// page to the module.
         /// </summary>
         public static IReadOnlySet<string> ReservedFirstSegments { get; } = new HashSet<string>(
-            new[] { Core, Integrations }.SelectMany(m => m.Routes).Select(r => FirstSegment(r.Path)).Where(s => s.Length > 0).Concat(["auth", "notifications"]),
+            new[] { Core, Integrations, Rum }.SelectMany(m => m.Routes).Select(r => FirstSegment(r.Path)).Where(s => s.Length > 0).Concat(["auth", "notifications"]),
             StringComparer.Ordinal);
 
         /// <summary>
@@ -75,7 +80,7 @@ namespace Juice.Observability.Api.Modules
             => ReservedMenuKeys.Contains(key) || key.StartsWith("observability-", StringComparison.Ordinal) || key.StartsWith("notifications-admin-", StringComparison.Ordinal);
 
         private static readonly IReadOnlySet<string> ReservedMenuKeys = new HashSet<string>(
-            new[] { Core, Integrations }.SelectMany(m => m.Menu).Select(e => e.Key), StringComparer.Ordinal);
+            new[] { Core, Integrations, Rum }.SelectMany(m => m.Menu).Select(e => e.Key), StringComparer.Ordinal);
 
         /// <summary>The text before the first <c>/</c>: <c>alerts</c> for <c>alerts/:id</c>, empty for the Overview.</summary>
         public static string FirstSegment(string path)

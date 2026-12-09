@@ -1,6 +1,8 @@
 using Juice.Observability.Data;
 using Juice.Observability.Extensibility;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.Extensions.Logging;
 
 namespace Juice.Observability.Discovery
 {
@@ -30,6 +32,9 @@ namespace Juice.Observability.Discovery
         private readonly Dictionary<string, DeploymentEnvironment> _environments = new(StringComparer.Ordinal);
         private readonly Dictionary<string, Application> _applications = new(StringComparer.Ordinal);
         private readonly Dictionary<(string, string), Service> _services = new();
+        // Browser applications (RUM): never matched, updated or created from backend telemetry; telemetry using one's name is left out and logged.
+        private readonly HashSet<(string, string)> _browser = [];
+        private readonly HashSet<(string, string)> _browserConflicts = [];
         private readonly Dictionary<(ResourceType, string), Resource> _resources = new();
         private readonly Dictionary<(Guid, Guid, string), ServiceInstance> _instances = new();
         private readonly Dictionary<(Guid, Guid), ServiceEnvironment> _serviceEnvironments = new();
@@ -63,6 +68,7 @@ namespace Juice.Observability.Discovery
                 {
                     continue; // host-only telemetry
                 }
+                if (Browser(key)) continue;
                 var service = UpsertService(tenantId, key, o.FirstSeen, o.LastSeen);
                 if (o.Juice && !service.SignalPacks.Contains(Signals.JuiceSignals.Name)) service.SignalPacks = [.. service.SignalPacks, Signals.JuiceSignals.Name];
                 var environment = UpsertEnvironment(tenantId, o.Environment, o.FirstSeen, o.LastSeen);
@@ -93,7 +99,8 @@ namespace Juice.Observability.Discovery
             foreach (var o in links)
             {
                 if (normalizer.Service(o.SourceNamespace, o.SourceName) is not { } source
-                    || normalizer.Service(o.TargetNamespace, o.TargetName) is not { } target)
+                    || normalizer.Service(o.TargetNamespace, o.TargetName) is not { } target
+                    || Browser(source) || Browser(target))
                 {
                     continue;
                 }
@@ -107,6 +114,7 @@ namespace Juice.Observability.Discovery
             foreach (var o in uses)
             {
                 if (normalizer.Service(o.ServiceNamespace, o.ServiceName) is not { } source
+                    || Browser(source)
                     || normalizer.UsedResource(o) is not { } used)
                 {
                     continue;
@@ -160,7 +168,7 @@ namespace Juice.Observability.Discovery
             {
                 var through = readThrough ?? now;
                 var retireBefore = (through < now ? through : now) - options.ServiceRetireAfter;
-                var retiring = db.Services.Where(s => s.TenantId == tenantId && s.RetiredAt == null && s.LastSeen < retireBefore);
+                var retiring = db.Services.Where(s => s.TenantId == tenantId && s.Kind == ServiceKind.Backend && s.RetiredAt == null && s.LastSeen < retireBefore);
                 if (_notify) Note("service", "retired", await retiring.Select(s => s.Id).ToListAsync(cancellationToken));
                 retired = await retiring.ExecuteUpdateAsync(s => s.SetProperty(x => x.RetiredAt, now), cancellationToken);
             }
@@ -172,7 +180,22 @@ namespace Juice.Observability.Discovery
                 ], cancellationToken);
             }
 
+            if (_browserConflicts.Count > 0)
+            {
+                // The context's logger factory: the Reconciler is built per window by callers that don't pass one.
+                db.GetService<ILoggerFactory>().CreateLogger<Reconciler>().LogWarning(
+                    "Discovery left out backend telemetry named like a browser application: {Services}",
+                    string.Join(", ", _browserConflicts.Select(k => k.Item1.Length > 0 ? $"{k.Item1}/{k.Item2}" : k.Item2)));
+            }
+
             return new ReconcileResult(_newServices, _newInstances, _newResources, _newDependencies, deactivated, pruned, retired, _restored);
+        }
+
+        private bool Browser((string, string) key)
+        {
+            if (!_browser.Contains(key)) return false;
+            _browserConflicts.Add(key);
+            return true;
         }
 
         private void Note(string kind, string change, IEnumerable<Guid> ids)
@@ -248,7 +271,10 @@ namespace Juice.Observability.Discovery
                 .Concat(uses.Select(o => normalizer.Service(o.ServiceNamespace, o.ServiceName)))
                 .Where(k => k is not null).Select(k => k!.Value.Name).Distinct().ToList();
             foreach (var s in await db.Services.Where(s => s.TenantId == tenantId && names.Contains(s.Name)).ToListAsync(cancellationToken))
-                _services[(s.Namespace, s.Name)] = s;
+            {
+                if (s.Kind == ServiceKind.Browser) _browser.Add((s.Namespace, s.Name));
+                else _services[(s.Namespace, s.Name)] = s;
+            }
 
             var resourceKeys = resources.SelectMany(normalizer.Resources)
                 .Concat(uses.Select(normalizer.UsedResource).Where(r => r is not null).Select(r => r!))
