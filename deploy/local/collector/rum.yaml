@@ -1,0 +1,180 @@
+# Pavellis Observability — the RUM Collector (Browser RUM, W-79, W-83): service rum-collector, compose profile rum, the same image as
+# otel-collector (contrib 0.163.1) in a process of its own, with its own memory limiter and queues, so browser traffic can't starve backend ingest.
+#
+# Only the RUM Gateway sends here: the receiver admits only RumGateway-kind source tokens (rum-gateway-tokens, a file the backend Collector
+# never reads; the API never writes those tokens into otlp-tokens). That is why this receiver, and no other, trusts the juice.source.id the
+# Gateway stamps; the backend pipelines take it from the token instead.
+#
+# Order in every pipeline (a security property, do not reorder):
+#   memory_limiter → transform/strip_untrusted_tenant → filter/rum_source → resource/stamp_tenant → transform/redact → transform/redact_rum → exporter
+# Storage is the rum database only, as rum_writer (no grant on otel.*); clickhouse/rum-tables.sh makes the user and adds the columns.
+
+extensions:
+  bearertokenauth/rum:
+    scheme: Bearer
+    filename: /etc/otelcol/source-tokens/rum-gateway-tokens
+
+receivers:
+  otlp/rum:
+    protocols:
+      http:
+        endpoint: 0.0.0.0:4321
+        idle_timeout: 120s
+        tls:
+          cert_file: /etc/otelcol/tls/rum-collector.crt
+          key_file: /etc/otelcol/tls/rum-collector.key
+          min_version: "1.2"
+        auth:
+          authenticator: bearertokenauth/rum
+
+processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_percentage: 80
+    spike_limit_percentage: 20
+
+  # A caller's tenant, at every level. juice.source.* is kept: the Gateway stamped it (see the top).
+  transform/strip_untrusted_tenant:
+    error_mode: ignore
+    trace_statements:
+      - context: resource
+        statements: &strip
+          - delete_key(attributes, "juice.platform_tenant_id")
+          - delete_key(attributes, "platform.tenant.id")
+          - delete_key(attributes, "tenant.id")
+      - context: scope
+        statements: *strip
+      - context: span
+        statements: *strip
+      - context: spanevent
+        statements: *strip
+    metric_statements:
+      - context: resource
+        statements: *strip
+      - context: scope
+        statements: *strip
+      - context: datapoint
+        statements: *strip
+    log_statements:
+      - context: resource
+        statements: *strip
+      - context: scope
+        statements: *strip
+      - context: log
+        statements: *strip
+
+  # A resource without the Gateway's source stamp is dropped (fail closed); propagate rejects the batch if a condition raises.
+  filter/rum_source:
+    error_mode: propagate
+    traces:
+      span:
+        - &no_source 'not (resource.attributes["juice.source.id"] != nil and IsMatch(String(resource.attributes["juice.source.id"]), "^[0-9a-f]{32}$"))'
+    metrics:
+      metric:
+        - *no_source
+    logs:
+      log_record:
+        - *no_source
+
+  resource/stamp_tenant:
+    attributes:
+      - key: juice.platform_tenant_id
+        value: ${env:JUICE_PLATFORM_TENANT_ID}
+        action: upsert
+
+  # A copy of collector/config.yaml's (W-67); DeployTests pins the two equal.
+  transform/redact:
+    error_mode: ignore
+    trace_statements:
+      - context: resource
+        statements: &secrets
+          # A flag about a credential isn't one (#313): hasAuthorization, is_token_expired, authorization.present are kept through the deletion.
+          - merge_maps(cache, attributes, "upsert")
+          - keep_matching_keys(cache, "^(?:[Hh]as|[Ii]s)[A-Z_.-]|(?i:[._-]present)$")
+          - delete_matching_keys(attributes, "(?i).*(password|passwd|secret|api[_.-]?key|authorization|cookie|bearer|access[_.-]?token|refresh[_.-]?token|connection[_.-]?string).*")
+          - merge_maps(attributes, cache, "insert")
+          # A credential under an ordinary name (an app logging its Authorization header as {auth}): mask the value itself (#265).
+          - replace_all_patterns(attributes, "value", "(?i)bearer\\s+[A-Za-z0-9._~+/=-]{8,}", "Bearer ***")
+          - replace_all_patterns(attributes, "value", "eyJ[A-Za-z0-9_-]+\\.eyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]*", "***jwt***")
+      - context: span
+        statements: *secrets
+      - context: spanevent
+        statements: *secrets
+    metric_statements:
+      - context: datapoint
+        statements: *secrets
+    log_statements:
+      - context: resource
+        statements: *secrets
+      - context: log
+        statements:
+          # A flag about a credential isn't one (#313): hasAuthorization, is_token_expired, authorization.present are kept through the deletion.
+          - merge_maps(cache, attributes, "upsert")
+          - keep_matching_keys(cache, "^(?:[Hh]as|[Ii]s)[A-Z_.-]|(?i:[._-]present)$")
+          - delete_matching_keys(attributes, "(?i).*(password|passwd|secret|api[_.-]?key|authorization|cookie|bearer|access[_.-]?token|refresh[_.-]?token|connection[_.-]?string).*")
+          - merge_maps(attributes, cache, "insert")
+          - delete_key(attributes, "Payload") where IsMatch(instrumentation_scope.name, "^Juice\\.")
+          - replace_all_patterns(attributes, "value", "(?i)bearer\\s+[A-Za-z0-9._~+/=-]{8,}", "Bearer ***")
+          - replace_all_patterns(attributes, "value", "eyJ[A-Za-z0-9_-]+\\.eyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]*", "***jwt***")
+          - replace_pattern(body, "(?i)bearer\\s+[A-Za-z0-9._~+/=-]{8,}", "Bearer ***")
+          - replace_pattern(body, "eyJ[A-Za-z0-9_-]+\\.eyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]*", "***jwt***")
+
+  # Browser-specific redaction: RUM-1a fills it.
+  transform/redact_rum:
+    error_mode: ignore
+
+exporters:
+  clickhouse/rum_traces: &clickhouse
+    endpoint: tcp://clickhouse:9440
+    tls:
+      ca_file: /etc/otelcol/tls/ca.crt
+    database: rum
+    username: rum_writer
+    password: ${env:CLICKHOUSE_RUM_PASSWORD}
+    create_schema: true
+    traces_table_name: rum_traces
+    logs_table_name: rum_logs
+    metrics_tables:
+      gauge: { name: gateway_metrics_gauge }
+      sum: { name: gateway_metrics_sum }
+      summary: { name: gateway_metrics_summary }
+      histogram: { name: gateway_metrics_histogram }
+      exponential_histogram: { name: gateway_metrics_exponential_histogram }
+    # No TTL here: each row keeps its registration's retention (clickhouse/rum-tables.sh).
+    timeout: 10s
+    sending_queue:
+      enabled: true
+      num_consumers: 4
+      sizer: items
+      queue_size: 50000         # bounded: beyond it data is dropped (otelcol_exporter_enqueue_failed_*), never backend capacity
+      block_on_overflow: false
+      batch:
+        flush_timeout: 1s
+        min_size: 1000
+        max_size: 5000
+    retry_on_failure:
+      enabled: true
+      initial_interval: 2s
+      max_interval: 30s
+      max_elapsed_time: 300s
+  clickhouse/rum_logs:
+    <<: *clickhouse
+  clickhouse/gateway_metrics:
+    <<: *clickhouse
+    ttl: ${env:JUICE_METRICS_TTL}
+
+service:
+  extensions: [bearertokenauth/rum]
+  pipelines:
+    traces:
+      receivers: [otlp/rum]
+      processors: [memory_limiter, transform/strip_untrusted_tenant, filter/rum_source, resource/stamp_tenant, transform/redact, transform/redact_rum]
+      exporters: [clickhouse/rum_traces]
+    logs:
+      receivers: [otlp/rum]
+      processors: [memory_limiter, transform/strip_untrusted_tenant, filter/rum_source, resource/stamp_tenant, transform/redact, transform/redact_rum]
+      exporters: [clickhouse/rum_logs]
+    metrics:
+      receivers: [otlp/rum]
+      processors: [memory_limiter, transform/strip_untrusted_tenant, filter/rum_source, resource/stamp_tenant, transform/redact, transform/redact_rum]
+      exporters: [clickhouse/gateway_metrics]

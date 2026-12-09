@@ -160,6 +160,18 @@ services:
   platform-migrate:
     build: *e2e-build
 
+  # Browser RUM (RUM=1 run-all.sh, profile rum).
+  rum-collector:
+    ports: !override
+      - "127.0.0.1:${E2E_RUM_COLLECTOR_PORT}:4321"
+
+  rum-gateway:
+    build:
+      context: ${E2E_REPO}
+      dockerfile: src/Juice.Observability.RumGateway/Dockerfile
+    ports: !override
+      - "127.0.0.1:${E2E_RUM_GATEWAY_PORT}:4330"
+
 networks:
   # This project's own network for its own Keycloak (the base file's is the shared dev-infra one, external).
   juice-dev: !override
