@@ -166,6 +166,8 @@ const want = 15, got = [], servers = [];
   const s = net.createServer().listen(0, "127.0.0.1", () => { got.push(s.address().port); servers.push(s); next(); });
 })();')
 names=(CLICKHOUSE OTLP_GRPC OTLP_HTTP PLATFORM_OTLP COLLECTOR_METRICS COLLECTOR_HEALTH TEST_COLLECTOR TEST_COLLECTOR_METRICS POSTGRES API GRAFANA KEYCLOAK INTEGRATIONS_OTLP TEST_INTEGRATIONS OIDC2)
+# init.sh wrote dev-infra's CA here (#343); the .NET tests' .env loader refuses a key given twice (#348).
+sed -i '/^KEYCLOAK_CA_FILE=/d' "$run/.env"
 {
   echo ""
   echo "# The isolated e2e stack (deploy/local/e2e/run-all.sh): free ports, the repository the images are built from."
