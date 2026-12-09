@@ -5,7 +5,7 @@ import { OBSERVABILITY_OPTIONS } from './options';
 import {
   AlertDetail, AlertNotifications, Alert, Application, IncidentDetail, IncidentEvent, IncidentSummary, Silence, DependencyEvidence, DependencyStatsPage, DeploymentEnvironment, Related, Timeline, Health, LogRecord, MetricInfo, Operation,
   Page, PlatformOverview, ResourceDetail, ResourceSummary, Rule, RulePreview, SearchHit, Series, ServiceStats, Tenant, TelemetryPage, Topology, Trace, TraceFindings,
-  TraceSummary, SignalPack, ModulesResponse, EvidenceSectionsDto, AssessmentDto, BaselineBand, Release, ReleaseComparison, ComparisonWindow
+  TraceSummary, SignalPack, ModulesResponse, EvidenceSectionsDto, AssessmentDto, BaselineBand, Release, ReleaseComparison, ComparisonWindow, OverviewSummary
 } from './models';
 
 /**
@@ -111,6 +111,8 @@ export class ApiService {
   resource(id: string) { return this.get<ResourceDetail>(`/resources/${id}`); }
   health(query: Query) { return this.all<Health>('/health', query); }
   topology(environment?: string | null) { return this.get<Topology>('/topology', { environment }); }
+  /** The Overview's alerts per hour, open incidents and 30-day uptime (an API before 2.2 answers 404). */
+  overview(environment?: string | null) { return this.get<OverviewSummary>('/overview', { environment }); }
 
   rules() { return this.get<Page<Rule>>('/rules', { limit: 200 }); }
   /** The deployment's signal packs: not a tenant's, so not under it. */

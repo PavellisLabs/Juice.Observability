@@ -4,7 +4,6 @@ import { provideRouter } from '@angular/router';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { EMPTY, Observable, of, throwError } from 'rxjs';
 import { ApiService, OBSERVABILITY_CAN_ADMIN, OBSERVABILITY_CAN_OPERATE, OBSERVABILITY_OPTIONS } from '@juice-js/observability';
-import { OverviewPage } from '../../projects/juice-js/observability/src/lib/pages/overview.page';
 import { ServicesPage } from '../../projects/juice-js/observability/src/lib/pages/services.page';
 import { PlatformPanel } from '../../projects/juice-js/observability/src/lib/shared/platform-panel';
 import { AlertsPage } from '../../projects/juice-js/observability/src/lib/pages/alerts.page';
@@ -41,67 +40,9 @@ const errors = (f: Fx) => Array.from(f.nativeElement.querySelectorAll<HTMLElemen
 const text = (f: Fx) => f.nativeElement.textContent ?? '';
 
 const emptyPage = { items: [], nextCursor: null };
-const healthRow = { subjectType: 'service', subjectId: 's1', subjectName: 'shop/orders', environment: 'production', state: 'Critical', stale: false, reasons: [], since: '2026-11-30T10:00:00Z' };
 
 describe('load_error_block (UX audit: error states)', () => {
-  it('overview_health_failure_shows_error_not_zero_tiles_or_all_good', async () => {
-    setup({ health: failure, allAlerts: () => of(emptyPage) });
-    const f = TestBed.createComponent(OverviewPage);
-    await flush(f);
-
-    expect(errors(f).length).toBe(1);
-    expect(errors(f)[0].textContent).toContain("Couldn't load service health");
-    expect(errors(f)[0].textContent).toContain('Internal error');
-    expect(text(f)).not.toContain('hunter2');
-    expect(errors(f)[0].querySelector('button')!.textContent).toContain('Retry');
-    expect(f.nativeElement.querySelector('.jc-tile')).toBeNull();
-    expect(text(f)).not.toContain('0 services');
-    expect(text(f)).not.toContain('Every evaluated service is healthy');
-    // The other panel's read worked, so it renders normally.
-    expect(text(f)).toContain('Nothing firing.');
-  });
-
-  it('overview_alerts_failure_only_marks_the_alerts_panel', async () => {
-    setup({ health: () => of({ items: [healthRow], nextCursor: null }), allAlerts: failure });
-    const f = TestBed.createComponent(OverviewPage);
-    await flush(f);
-
-    expect(errors(f).length).toBe(1);
-    expect(errors(f)[0].textContent).toContain("Couldn't load firing alerts");
-    expect(text(f)).not.toContain('Nothing firing');
-    expect(f.nativeElement.querySelectorAll('.jc-tile').length).toBe(6);
-    expect(text(f)).toContain('shop/orders');
-    expect(text(f)).not.toContain('Every evaluated service is healthy');
-  });
-
-  it('overview_retry_reads_again_and_recovers', async () => {
-    let fail = true;
-    const calls = setup({ health: () => fail ? failure() : of({ items: [{ ...healthRow, state: 'Healthy' }], nextCursor: null }), allAlerts: () => of(emptyPage) });
-    const f = TestBed.createComponent(OverviewPage);
-    await flush(f);
-    expect(calls['health']).toBe(1);
-
-    fail = false;
-    errors(f)[0].querySelector<HTMLButtonElement>('[data-testid="load-error-retry"]')!.click();
-    await flush(f);
-
-    expect(calls['health']).toBe(2);
-    expect(errors(f).length).toBe(0);
-    expect(f.nativeElement.querySelectorAll('.jc-tile').length).toBe(6);
-    expect(text(f)).toContain('Every evaluated service is healthy.');
-  });
-
-  it('overview_empty_sentences_only_after_a_successful_empty_load', async () => {
-    setup({ health: () => of({ items: [], nextCursor: null }), allAlerts: () => of(emptyPage) });
-    const f = TestBed.createComponent(OverviewPage);
-    await flush(f);
-
-    expect(errors(f).length).toBe(0);
-    expect(text(f)).toContain('Nothing firing.');
-    expect(text(f)).toContain('Waiting for first telemetry (about 2 min)');   // no service yet: not six zero cards and "healthy"
-    expect(text(f)).not.toContain('Every evaluated service is healthy.');
-  });
-
+  // The Overview's own error states are in overview-page.spec.ts.
   it('services_failure_replaces_the_empty_row_and_retry_reloads', async () => {
     let fail = true;
     const calls = setup({ resources: () => fail ? failure() : of({ items: [], nextCursor: null }), health: () => of({ items: [], nextCursor: null }) });

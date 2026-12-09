@@ -1,7 +1,7 @@
 // UX2 slice O (overview, platform, service, graph, metrics, menu), on the local stack, at 1440 and 390 px:
-//   overview  the health tiles sit under an h2 "Service health"; the alert count says "critical severity"; alert severities are jc-severity badges.
+//   overview  the status line, the numbers and the attention list show; one h2 "Service health"; no heading level is skipped.
 //   menu      one "Integrations" (Configure) and one "Delivery channels" (the notification pages' entry), at 1440.
-//   platform  an operator's panel shows plain names (the raw ones are titles only): no `juice:`, no dash-case worker, and a state `off` is neutral.
+//   platform  an operator's panel (Admin › Platform) shows plain names (the raw ones are titles only): no `juice:`, no dash-case worker, and a state `off` is neutral.
 //   graph     the dependency edge's panel reads "uses database", not "usesDatabase"; the graph is set in the Console's font; an environment with no
 //             dependencies shows the empty sentence; neither Overview nor Dependencies scrolls sideways at 390 px.
 //   metrics   no `{` or `}` in the metric picker or the page.
@@ -42,11 +42,9 @@ for (const [who, user] of [['viewer', 'victor'], ['operator', 'erin']]) {
       await loaded(page);
       const title = await page.locator('h2', { hasText: 'Service health' }).count();
       expect(title === 1, `one "Service health" heading (${title})`);
-      const firing = await page.locator('h2', { hasText: 'Firing alerts' }).innerText();
-      expect(!/\d+ critical\)/.test(firing), `the alert count says "critical severity", not "critical" (${firing})`);
-      if (/critical severity/.test(firing)) expect(/\(\d+ firing · \d+ critical severity\)/.test(firing), `the alert count reads "(n firing · n critical severity)" (${firing})`);
-      const badges = await page.locator('section:has(h2:has-text("Firing alerts")) .jc-list-row .jc-badge').evaluateAll(es => es.map(e => e.className));
-      expect(badges.every(c => c.includes('jc-sev')), `every alert badge on the Overview is a jc-severity badge (${badges.join(' | ')})`);
+      for (const id of ['overview-status', 'number-healthy', 'number-firing', 'attention']) expect(await page.getByTestId(id).count() === 1, `the Overview shows ${id}`);
+      const skips = await headingSkips(page);
+      expect(skips.length === 0, `the Overview skips headings: ${skips.join('; ')}`);
       await expectFits(page, 'overview');
     });
 
@@ -141,7 +139,7 @@ for (const [who, user] of [['viewer', 'victor'], ['operator', 'erin']]) {
 
   if (user === 'erin') {
     await s('platform shows plain names', async () => {
-      await page.goto(`${base}/?env=production&range=15m`);
+      await page.goto(`${base}/platform?env=production&range=15m`);
       await page.waitForSelector('.jc-platform h3:has-text("Workers")', { timeout: 60000 });
       await page.waitForSelector('.jc-platform .jc-list-row[title]', { timeout: 60000 });
       const rows = await page.evaluate(() => [...document.querySelectorAll('.jc-platform .jc-list-row[title]')].map(r => ({

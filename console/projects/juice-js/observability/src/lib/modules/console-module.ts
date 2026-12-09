@@ -16,6 +16,11 @@ export interface ObservabilityConsoleModule {
   readonly routes: Routes;
   /** Panels on the Overview page. Inputs: `environment`, `range`. */
   readonly overviewPanels?: readonly ConsoleSlot[];
+  /**
+   * The Overview's fourth key number (2.2): the first installed one, by `order` then `key`, takes the place of the core's "Service uptime, 30 days"
+   * card, which comes back when it fails to load. Inputs: `environment`, `range`. `placement` is not used.
+   */
+  readonly overviewNumbers?: readonly ConsoleSlot[];
   /** Sections on the service page. Inputs: `serviceId`, `environment`, `range`. */
   readonly serviceSections?: readonly ConsoleSlot[];
   /** Sections on the alert page. Inputs: `alertId`, `environment`, `range`. */
@@ -52,10 +57,10 @@ export interface ConsoleSlot {
 }
 
 /** The slot kinds a page hosts. */
-export type SlotKind = 'overview' | 'service' | 'alert' | 'incident';
+export type SlotKind = 'overview' | 'overview-number' | 'service' | 'alert' | 'incident';
 
 /** The placements each page kind knows besides 'end' (the end of the page, where a slot with no placement, or one the page doesn't know, shows). */
-export const SLOT_PLACEMENTS: Readonly<Record<SlotKind, readonly string[]>> = { alert: ['related'], overview: [], service: [], incident: [] };
+export const SLOT_PLACEMENTS: Readonly<Record<SlotKind, readonly string[]>> = { alert: ['related'], overview: [], 'overview-number': [], service: [], incident: [] };
 
 /** Where a slot shows on a page of this kind: its placement when the page knows it, otherwise 'end'. */
 export function effectivePlacement(kind: SlotKind, slot: ConsoleSlot): string {
@@ -66,6 +71,7 @@ export function effectivePlacement(kind: SlotKind, slot: ConsoleSlot): string {
 export function slotsOf(module: ObservabilityConsoleModule, kind: SlotKind): readonly ConsoleSlot[] {
   switch (kind) {
     case 'overview': return module.overviewPanels ?? [];
+    case 'overview-number': return module.overviewNumbers ?? [];
     case 'service': return module.serviceSections ?? [];
     case 'alert': return module.alertSections ?? [];
     case 'incident': return module.incidentSections ?? [];

@@ -139,7 +139,7 @@ describe('slot placement (UX2 K)', () => {
   it('a page kind that knows no placement shows every slot at the end', async () => {
     expect(await texts('overview', 'related')).toEqual([]);
     expect(await texts('overview')).toEqual(['ov']);
-    expect(SLOT_PLACEMENTS).toEqual({ alert: ['related'], overview: [], service: [], incident: [] });
+    expect(SLOT_PLACEMENTS).toEqual({ alert: ['related'], overview: [], 'overview-number': [], service: [], incident: [] });
   });
 
   it('an older module without the field is unchanged', async () => {
