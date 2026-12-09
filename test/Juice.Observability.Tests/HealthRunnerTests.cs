@@ -186,7 +186,8 @@ namespace Juice.Observability.Tests
                     .SetProperty(i => i.State, InstanceState.Inactive).SetProperty(i => i.LastSeen, DateTimeOffset.UtcNow.AddMinutes(-20)), Ct);
             }
 
-            await Health(database).RunOnceAsync(Ct);
+            // The next pass, a minute on: one in the same second has the same evidence window, whose transitions are already recorded.
+            await Health(database, clock: new FixedClock(DateTimeOffset.UtcNow.AddMinutes(1))).RunOnceAsync(Ct);
 
             await using var check = database.Context();
             Assert.Equal(HealthState.Offline, (await check.HealthSnapshots.SingleAsync(h => h.SubjectId == b, Ct)).State);
