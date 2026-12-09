@@ -58,6 +58,15 @@ describe('Admin › Platform page (Overview 2.2 C)', () => {
     expect(f.nativeElement.querySelector('jc-load-error')).toBeNull();
   });
 
+  it('a 403 from the tenant read, with an operator token, shows the role it needs and asks nothing', async () => {
+    const { f, calls } = setup(true, () => of(overview), throwError(() => ({ status: 403 })));
+    await settle(f);
+    expect(needsRole(f)!.textContent).toBe('Needs the operator or admin role.');
+    expect(f.nativeElement.querySelector('#jc-platform-title')).toBeNull();
+    expect(f.nativeElement.querySelector('jc-load-error')).toBeNull();
+    expect(calls.platformOverview).toBe(0);
+  });
+
   it('changing tenant restarts the reads', async () => {
     const tenant$ = new Subject<unknown>();
     const { f, calls } = setup(true, () => of(overview), tenant$);

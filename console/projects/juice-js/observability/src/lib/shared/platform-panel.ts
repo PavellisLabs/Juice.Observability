@@ -175,8 +175,12 @@ export class PlatformPanel {
   });
   protected readonly o = computed(() => this.overview.value());
   /** Whether the user is an operator or admin, from the tenant (false until it is known). */
-  private readonly canOperate = toSignal(this.api.tenant$.pipe(map(t => !!t.canOperate), catchError(e => (e as { status?: number })?.status === 403 ? of(false) : throwError(() => e))), { initialValue: false });
-  /** The API refused the reads (a role taken away since sign-in): the page says which role it needs. */
+  private readonly canOperate = toSignal(this.api.tenant$.pipe(map(t => !!t.canOperate), catchError(e => {
+    if ((e as { status?: number })?.status !== 403) return throwError(() => e);
+    this.failed.set(e);
+    return of(false);
+  })), { initialValue: false });
+  /** The API refused the tenant or the reads (a role taken away since sign-in): the page says which role it needs. */
   readonly refused = computed(() => (this.failed() as { status?: number } | undefined)?.status === 403);
   /** A viewer isn't an operator: no panel (and a refusal hides it too, without an error). */
   protected readonly hidden = computed(() => !this.canOperate() || this.refused());
