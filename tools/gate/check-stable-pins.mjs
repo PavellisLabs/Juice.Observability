@@ -23,9 +23,10 @@ function* walk(dir) {
 }
 const bad = [];
 const here = p => relative(root, p).replaceAll('\\', '/');
-// A NuGet version a release may use: plain 2-4 part numbers, or the same in [exact] brackets. Anything else (a label in any case, a
-// $(Property) that can't be resolved here, a floating 1.*, a range) is refused.
-const plainNuget = /^\[?[0-9]+(\.[0-9]+){1,3}\]?$/;
+// A NuGet version a release may use: plain 2-4 part numbers, the same in [exact] brackets, or a label-free float (1.*, 1.2.*), which NuGet
+// never resolves to a prerelease (W-34, amended 10 Dec 2026). Anything else (a label in any case, a float with one, a bare *, a $(Property)
+// that can't be resolved here, a range) is refused.
+const plainNuget = /^(\[?[0-9]+(\.[0-9]+){1,3}\]?|[0-9]+(\.[0-9]+){0,2}\.\*)$/;
 
 // CRLF files, and the XML declaration (its version="1.0" is not a package).
 const msbuild = [...walk(root)].filter(f => /\.(props|csproj|targets)$/i.test(f))
