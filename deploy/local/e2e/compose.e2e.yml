@@ -151,6 +151,12 @@ services:
       Auth__RequireHttpsMetadata: ${E2E_API_REQUIRE_HTTPS_METADATA:-true}
       Auth__RoleClaim: ${E2E_API_ROLE_CLAIM:-roles}
       Auth__NameClaim: ${E2E_API_NAME_CLAIM:-preferred_username}
+      # #338: a native crash (SIGSEGV at host start) writes a minidump (with heap) into the run's logs, which the results keep. Local only.
+      DOTNET_DbgEnableMiniDump: "1"
+      DOTNET_DbgMiniDumpType: "2"
+      DOTNET_DbgMiniDumpName: /dumps/platform-api.%p.%t.dmp
+    volumes:
+      - ./logs/dumps:/dumps
     ports: !override
       - "127.0.0.1:${E2E_API_PORT}:8080"
     depends_on:
