@@ -7,7 +7,9 @@ dir="$(mktemp -d)"; trap 'rm -rf "$dir"' EXIT
 bash "$root/tools/quickstart-bundle.sh" 2.1.1 "$dir/bundle"
 cd "$dir/bundle"
 docker compose config -q
-! grep -nE 'build:|\.\./|:latest' compose.yaml .env || { echo "the bundle is not standalone" >&2; exit 1; }
+! grep -nE 'build:|\.\.[/\\]|:latest' compose.yaml .env || { echo "the bundle is not standalone" >&2; exit 1; }
+# Every file the services mount is in the bundle (compose would otherwise create an empty folder in its place).
+while IFS= read -r src; do [[ -e "$src" ]] || { echo "mounted but not in the bundle: $src" >&2; exit 1; }; done < <(sed -n -E 's/^ +source: (\..*)$/\1/p' compose.yaml)
 grep -q 'image: ghcr.io/pavellislabs/juice-observability:2.1.1$' compose.yaml
 bad="$(docker compose config | grep -E '^ +host_ip:' | grep -v '127.0.0.1' || true)"
 [[ -z "$bad" ]] || { echo "a port is not bound to 127.0.0.1: $bad" >&2; exit 1; }
