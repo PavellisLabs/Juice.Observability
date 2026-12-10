@@ -1,6 +1,6 @@
 import { LinkPipe, OBSERVABILITY_CAN_ADMIN, ObservabilityLinks } from '../core/options';
 import { InlineConfirm } from '../shared/confirm';
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, linkedSignal, signal, untracked, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, input, linkedSignal, signal, untracked, viewChild } from '@angular/core';
 import { LiveRefresh, newOnTicks } from '../shared/live';
 import { NewRows } from '../shared/new-rows';
 import { apiResource } from '../shared/resource';
@@ -44,7 +44,7 @@ const UNUSED_DAYS = 7;
     <jc-context-bar>
       <a [routerLink]="['services'] | jcLink" [queryParams]="ctx.keep()" class="jc-crumb">Services</a>
       <span class="jc-crumb-sep">›</span>
-      <h1>{{ service.value()?.key ?? '…' }}</h1>
+      <h1 #title tabindex="-1">{{ service.value()?.key ?? '…' }}</h1>
       @if (service.value()?.signalPacks?.includes('juice')) { <span class="jc-badge jc-health-none" data-testid="service-juice" title="Sends Juice signals: the Juice rule templates and outbox figures apply">Juice</span> }
       @for (l of service.value()?.links ?? []; track l.url) { <a juiceButton variant="ghost" [href]="l.url" target="_blank" rel="noopener">{{ l.title }} ↗</a> }
       @if (liveState() === 'paused') {
@@ -102,7 +102,10 @@ const UNUSED_DAYS = 7;
               <!-- Always laid out, hidden until resolved: the row keeps its height when the badge appears. -->
               <juice-badge tone="ok" [class.jc-reserved]="!resolved().has(a.id)" [attr.data-testid]="resolved().has(a.id) ? 'service-alert-resolved' : null">Resolved</juice-badge>
             </div>
-          } @empty { <p class="jc-muted">No firing alerts.</p> }
+          } @empty {
+            <!-- Kept laid out while a new alert waits behind "show", so the card doesn't move. -->
+            <p class="jc-muted" [class.jc-reserved]="newAlerts()">No firing alerts.</p>
+          }
           @if (live.on()) { <jc-new-rows [count]="newAlerts()" [cap]="200" [noun]="['firing alert', 'firing alerts']" testid="alerts-new" (show)="alerts.reload()" /> }
         } @else { <div class="jc-reserve-rows" aria-hidden="true"></div> }
       </section>
@@ -344,6 +347,7 @@ export class ServicePage {
   protected readonly forgetting = signal(false);
   protected readonly forgetError = signal('');
   private readonly forgetConfirm = viewChild<InlineConfirm>('forgetConfirm');
+  private readonly title = viewChild.required<ElementRef<HTMLElement>>('title');
   /** The rules scoped to this service alone (they stay when it is forgotten): read for admins only. */
   private readonly rules = apiResource({ params: () => (this.admin() && this.service.value()?.key) || undefined, stream: () => this.api.rules() });
   protected readonly scopedRules = computed(() => (this.rules.value()?.items ?? []).filter(r => r.definition['service'] === this.service.value()?.key).length);
@@ -359,7 +363,12 @@ export class ServicePage {
     live: 'Live: refreshes every 15 seconds.',
   })[this.liveState()]);
   /** Back from a fixed range to the relative one (the last hour unless the link set another). */
-  protected resumeLive() { this.ctx.set({ from: null, to: null }); }
+  protected resumeLive() {
+    this.ctx.set({ from: null, to: null });
+    // The button goes with the fixed range: focus stays on the page, and the change is said.
+    this.title().nativeElement.focus();
+    this.announcement.set('Live again: refreshes every 15 seconds.');
+  }
   /** Said politely when a refresh changes the service's health; not on the first read, another service or environment. */
   protected readonly announcement = signal('');
   private seen = { id: '', states: new Map<string | null, string>() };

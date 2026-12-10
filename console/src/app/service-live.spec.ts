@@ -111,6 +111,8 @@ describe('Service page: live', () => {
     const url = new URL(TestBed.inject(Router).url, 'http://x');
     expect([url.searchParams.get('from'), url.searchParams.get('to'), url.searchParams.get('range')]).toEqual([null, null, '6h']);
     expect(q(f, 'service-live')!.dataset['state']).toBe('live');
+    // The button is gone: focus stays on the page, and the change is said.
+    expect([document.activeElement?.tagName, text(f, 'service-live-change')]).toEqual(['H1', 'Live again: refreshes every 15 seconds.']);
     await tick(f, LIVE_REFRESH_MS);
     expect(reads('resource')).toBe(2);
   });
@@ -182,6 +184,15 @@ describe('Service page: live', () => {
     await tick(f, LIVE_REFRESH_MS);
     expect(text(f, 'alerts-new')).toBe('1 new firing alert · show');
     expect(text(f, 'service-alerts-count')).toBe('(1)');
+  });
+
+  it('an empty card waiting on a new alert keeps "No firing alerts." laid out but hidden', async () => {
+    const a3 = { id: 'a3', rule: 'a3', severity: 'Warning', subjectType: 'service', subjectId: 's1', environment: 'production', firedAt: '2026-12-10T00:02:00Z', state: 'Firing' };
+    const { f } = await render({ resource: [() => of(detail('Healthy'))], allAlerts: [() => of(page([])), () => of(page([a3]))] });
+    const empty = () => [...f.nativeElement.querySelectorAll('p.jc-muted')].find((p: Element) => p.textContent === 'No firing alerts.') as HTMLElement;
+    expect(empty().classList.contains('jc-reserved')).toBe(false);
+    await tick(f, LIVE_REFRESH_MS);
+    expect([text(f, 'service-alerts-count'), text(f, 'alerts-new'), empty().classList.contains('jc-reserved')]).toEqual(['(1)', '1 new firing alert · show', true]);
   });
 
   it('the new line is announced when it first appears and when it reaches the cap, not on every refresh', async () => {

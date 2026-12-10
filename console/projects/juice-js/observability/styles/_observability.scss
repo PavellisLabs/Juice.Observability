@@ -40,10 +40,12 @@
   .jc-live-state.jc-live-on::before { content: ""; display: inline-block; inline-size: 8px; block-size: 8px; margin-inline-end: 6px; border-radius: 50%; background: var(--jc-ok); }
   .jc-live-state.jc-live-failed { color: var(--jc-warn-fg); }
   .jc-live-state.jc-live-failed::before { background: var(--jc-warn); }
+  // "Resume live": .jc-link-button's font: inherit would undo .jc-small.
+  .jc-live-state.jc-link-button { font-size: var(--jc-font-sm); }
   // Newer rows on a live list are offered on a line kept for them, so the table never moves under the reader.
   .jc-new-rows { display: block; margin: 0; min-block-size: 24px; }
   .jc-new-rows .jc-link-button { min-block-size: 24px; }
-  @media (width < 48em) { .jc-new-rows, .jc-new-rows .jc-link-button { min-block-size: 40px; } }
+  @media (width < 48em) { .jc-new-rows, .jc-new-rows .jc-link-button, .jc-live-state.jc-link-button { min-block-size: 40px; } }
   .jc-spacer { flex: 1; }
 
   // Keyboard focus: a 2 px ring in the accent colour (5:1 on the surface in light, 8:1 in dark), 2 px off the control. The pages' own buttons, links,
