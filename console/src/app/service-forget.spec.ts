@@ -5,6 +5,7 @@ import { EMPTY, Observable, of, throwError } from 'rxjs';
 import { ApiService, OBSERVABILITY_CAN_ADMIN, OBSERVABILITY_CAN_OPERATE, OBSERVABILITY_OPTIONS } from '@juice-js/observability';
 import { ServicePage } from '../../projects/juice-js/observability/src/lib/pages/service.page';
 import { ServicesPage } from '../../projects/juice-js/observability/src/lib/pages/services.page';
+import { RulesPage } from '../../projects/juice-js/observability/src/lib/pages/rules.page';
 
 // Forget service (owner, 10 Dec): admins only, on every service page; enabled once the service is unused (7 days without telemetry, retired or not);
 // a two-step confirm; back on Services, a one-line note.
@@ -55,8 +56,11 @@ describe('forget service', () => {
     expect(((await page({ resource: () => of(service(daysAgo(1), daysAgo(0))) })).nativeElement.querySelector('[data-testid="service-forget"]') as HTMLButtonElement).disabled).toBe(true);
     const f = await page({ resource: () => of(service(daysAgo(7.01))) });
     expect((q(f, 'service-forget') as HTMLButtonElement).disabled).toBe(false);
-    expect(q(f, 'service-forget-rules')!.textContent!.trim()).toBe('1 rule names only this service');
-    expect(q(f, 'service-forget-rules')!.getAttribute('href')).toBe('/rules');
+    expect(q(f, 'service-forget-rules')!.textContent!.trim()).toBe('1 rule is scoped only to this service');
+    // It opens Rules narrowed to this service.
+    expect(q(f, 'service-forget-rules')!.getAttribute('href')).toBe('/rules?service=shop%2Fpromo');
+    // Last on the page.
+    expect((f.nativeElement as HTMLElement).lastElementChild).toBe(q(f, 'service-forget-area'));
   });
 
   it('asks first, names what goes and that it can\'t be undone, then forgets and returns to Services with a note', async () => {
@@ -69,6 +73,8 @@ describe('forget service', () => {
     const area = q(f, 'service-forget-area')!.textContent!;
     expect(area).toContain('Forget shop/promo with its instances, dependencies, health history and learned baselines?');
     expect(area).toContain('can\'t be undone');
+    // Irreversible: the danger style.
+    expect(q(f, 'service-forget-confirm')!.getAttribute('data-variant')).toBe('danger');
     q(f, 'service-forget-confirm')!.click();
     await flush(f);
     expect(forgotten).toBe(1);
@@ -78,11 +84,16 @@ describe('forget service', () => {
   it('shows the API\'s refusal and stays on the page', async () => {
     const f = await page({ resource: () => of(service(daysAgo(8))),
       forgetService: () => throwError(() => ({ status: 409, error: { title: 'Open alerts', detail: 'shop/promo has 1 open alert(s).' } })) });
+    document.body.appendChild(f.nativeElement); // focus needs a page
     q(f, 'service-forget')!.click();
     await flush(f);
     q(f, 'service-forget-confirm')!.click();
     await flush(f);
     expect(q(f, 'service-forget-error')!.textContent).toContain('open alert');
+    // Read out, and the focus back on the button rather than lost with the closed question.
+    expect(q(f, 'service-forget-error')!.getAttribute('role')).toBe('alert');
+    expect(document.activeElement).toBe(q(f, 'service-forget'));
+    f.nativeElement.remove();
   });
 
   it('the Services list says what was forgotten', async () => {
@@ -92,5 +103,19 @@ describe('forget service', () => {
     await flush(f);
     expect(q(f, 'services-forgot')!.textContent!.trim()).toBe('Forgot shop/promo.');
     expect(q(f, 'services-forgot')!.getAttribute('role')).toBe('status');
+  });
+
+  it('Rules narrowed to one service (the forget link) shows only the rules scoped to it, and a way back to all', async () => {
+    const rule = (key: string, service?: string) => ({ key, name: key, template: 'ErrorRate', severity: 'Warning', enabled: true, managedBy: 'api', etag: 'e',
+      definition: service ? { service } : {} });
+    setup({ rules: () => of({ items: [rule('promo-errors', 'shop/promo'), rule('orders-errors', 'shop/orders'), rule('all-errors')], nextCursor: null }),
+      allAlerts: () => of({ items: [], nextCursor: null }), signalPacks: () => of([]) });
+    const f = TestBed.createComponent(RulesPage);
+    f.componentRef.setInput('service', 'shop/promo');
+    await flush(f);
+    const keys = [...(f.nativeElement as HTMLElement).querySelectorAll('[data-testid="rules"] tbody tr strong')].map(e => e.textContent);
+    expect(keys).toEqual(['promo-errors']);
+    expect(q(f, 'rules-service')!.textContent).toContain('Rules scoped only to shop/promo.');
+    expect(q(f, 'rules-service')!.querySelector('a')!.textContent).toBe('Show all rules');
   });
 });

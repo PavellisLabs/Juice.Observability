@@ -39,7 +39,7 @@ export function afterReload(resource: { reload(): boolean; isLoading(): boolean 
     } @else {
       <span class="jc-confirm" role="group" [attr.aria-label]="label()">
         @if (question()) { <span class="jc-small">{{ question() }}</span> }
-        <button juiceButton variant="primary" type="button" [attr.data-testid]="testid() + '-confirm'" [disabled]="busy()" (click)="confirm()">{{ confirmLabel() || label() }}</button>
+        <button juiceButton [variant]="danger() ? 'danger' : 'primary'" type="button" [attr.data-testid]="testid() + '-confirm'" [disabled]="busy()" (click)="confirm()">{{ confirmLabel() || label() }}</button>
         <button juiceButton variant="ghost" type="button" [attr.data-testid]="testid() + '-keep'" [disabled]="busy()" (click)="keep()">{{ keepLabel() }}</button>
       </span>
     }`,
@@ -59,6 +59,8 @@ export class InlineConfirm {
   readonly describedBy = input<string | null>(null);
   /** The first button is the page's one emphasised next step (a flat button) rather than a quiet one. */
   readonly primary = input(false);
+  /** The confirming button is the danger style: an action that can't be undone. */
+  readonly danger = input(false);
   /** The buttons' `data-testid`: `<testid>`, `<testid>-confirm`, `<testid>-keep`. */
   readonly testid = input.required<string>();
   readonly confirmed = output<void>();
@@ -86,6 +88,12 @@ export class InlineConfirm {
   ask(): void {
     if (this.open()) return;
     this.start();
+  }
+
+  /** After a confirmed action failed: closes the question and focuses the first button again, so the focus isn't lost with it. */
+  focusButton(): void {
+    this.close();
+    this.focus('');
   }
 
   /** Closes the question without asking anything (Keep). */

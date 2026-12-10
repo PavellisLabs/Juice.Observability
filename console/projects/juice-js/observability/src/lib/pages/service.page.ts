@@ -1,6 +1,6 @@
 import { LinkPipe, OBSERVABILITY_CAN_ADMIN, ObservabilityLinks } from '../core/options';
 import { InlineConfirm } from '../shared/confirm';
-import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, signal, viewChild } from '@angular/core';
 import { apiResource } from '../shared/resource';
 import { JuiceButton, JuiceTable, JuiceCard, JuiceTab, JuiceTabs } from '@juice-js/ui';
 import { Router, RouterLink } from '@angular/router';
@@ -46,21 +46,6 @@ const UNUSED_DAYS = 7;
         <div class="jc-notice" data-testid="service-retired-notice">
           <p><strong>Retired <jc-time [at]="s.retiredAt" mode="relative" /></strong>, with no telemetry since <jc-time [at]="s.lastSeen" mode="relative" />. It isn't evaluated, and the
             Services list and topology leave it out unless asked. Telemetry from it brings it back.</p>
-        </div>
-      }
-      @if (admin()) {
-        <div class="jc-row jc-small" data-testid="service-forget-area">
-          <jc-confirm label="Forget service" testid="service-forget" [confirmLabel]="'Forget ' + s.key" keepLabel="Cancel" [busy]="forgetting()"
-            [disabled]="!unused(s)" [describedBy]="unused(s) ? null : 'service-forget-why'"
-            [question]="'Forget ' + s.key + ' with its instances, dependencies, health history and learned baselines? This can\\'t be undone.'" (confirmed)="forget()" />
-          @if (!unused(s)) {
-            <span id="service-forget-why" class="jc-muted" data-testid="service-forget-why">Sent telemetry <jc-time [at]="s.lastSeen" mode="relative" />.
-              A service can be forgotten after {{ unusedDays }} days without telemetry.</span>
-          } @else {
-            <span class="jc-muted">Rules, alerts, incidents and the audit log stay; telemetry seen later makes it a new service.
-              @if (scopedRules(); as n) { <a [routerLink]="['rules'] | jcLink" data-testid="service-forget-rules">{{ n }} {{ n === 1 ? 'rule names' : 'rules name' }} only this service</a>. }</span>
-          }
-          @if (forgetError()) { <span class="jc-error" data-testid="service-forget-error">{{ forgetError() }}</span> }
         </div>
       }
       <h2 class="jc-sr-only">Health by environment</h2>
@@ -215,7 +200,27 @@ const UNUSED_DAYS = 7;
       </juice-tabs>
     }
     <jc-module-slots kind="service" [subjectId]="id()" />
-    <jc-evidence-sections target="service" [subjectId]="id()" />`,
+    <jc-evidence-sections target="service" [subjectId]="id()" />
+    <!-- Last on the page (lead, 10 Dec): an admin's irreversible action, its reason beside the button. -->
+    @if (service.value(); as s) {
+      @if (admin()) {
+        <div class="jc-row jc-small jc-forget" data-testid="service-forget-area">
+          <jc-confirm #forgetConfirm label="Forget service" testid="service-forget" [confirmLabel]="'Forget ' + s.key" keepLabel="Cancel" [busy]="forgetting()"
+            [danger]="true" [disabled]="!unused(s)" [describedBy]="unused(s) ? null : 'service-forget-why'"
+            [question]="'Forget ' + s.key + ' with its instances, dependencies, health history and learned baselines? This can\\'t be undone.'" (confirmed)="forget()" />
+          @if (!unused(s)) {
+            <span id="service-forget-why" class="jc-muted" data-testid="service-forget-why">Sent telemetry <jc-time [at]="s.lastSeen" mode="relative" />.
+              A service can be forgotten after {{ unusedDays }} days without telemetry.</span>
+          } @else {
+            <span class="jc-muted">Rules, alerts, incidents and the audit log stay; telemetry seen later makes it a new service.
+              @if (scopedRules(); as n) {
+                <a [routerLink]="['rules'] | jcLink" [queryParams]="ctx.keep({ service: s.key })" data-testid="service-forget-rules">{{ n }} {{ n === 1 ? 'rule is' : 'rules are' }} scoped only to this service</a>.
+              }</span>
+          }
+          <span class="jc-error" role="alert" data-testid="service-forget-error">{{ forgetError() }}</span>
+        </div>
+      }
+    }`,
 })
 export class ServicePage {
   protected readonly relation = relationText;
@@ -265,6 +270,7 @@ export class ServicePage {
   protected readonly unusedDays = UNUSED_DAYS;
   protected readonly forgetting = signal(false);
   protected readonly forgetError = signal('');
+  private readonly forgetConfirm = viewChild<InlineConfirm>('forgetConfirm');
   /** The rules scoped to this service alone (they stay when it is forgotten): read for admins only. */
   private readonly rules = apiResource({ params: () => (this.admin() && this.service.value()?.key) || undefined, stream: () => this.api.rules() });
   protected readonly scopedRules = computed(() => (this.rules.value()?.items ?? []).filter(r => r.definition['service'] === this.service.value()?.key).length);
@@ -330,6 +336,8 @@ export class ServicePage {
       error: e => {
         this.forgetting.set(false);
         this.forgetError.set((e as { status?: number }).status === 403 ? 'Forgetting a service needs the admin role.' : problemText(e));
+        // The question has closed: the focus goes back to its button, beside the error the alert reads out.
+        this.forgetConfirm()?.focusButton();
       },
     });
   }
