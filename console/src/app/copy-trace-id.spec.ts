@@ -37,6 +37,8 @@ describe('copy trace ID', () => {
     clipboard({ writeText });
     const { f, button, navigate, status, root } = await table();
     expect(button.getAttribute('aria-label')).toBe('Copy trace ID');
+    // Its icons are registered where it renders: no dashed fallback circle.
+    expect(button.querySelector('[data-icon-fallback]')).toBeNull();
     const row = vi.fn();
     button.closest('tr')!.addEventListener('click', row);
     button.click();
@@ -46,9 +48,10 @@ describe('copy trace ID', () => {
     expect(navigate).not.toHaveBeenCalled();
     expect(root.querySelector('[data-testid="copy-id-status"]')!.getAttribute('role')).toBe('status');
     expect(status()).toBe('Copied');
+    expect(button.querySelector('[data-icon-fallback]')).toBeNull(); // the check mark too
   });
 
-  it('without a clipboard API, shows the ID selected and says to press Ctrl+C', async () => {
+  it('without a clipboard API, shows the ID selected and says to press Ctrl+C / ⌘C', async () => {
     clipboard(undefined);
     const { f, button, status } = await table();
     button.click();
@@ -57,6 +60,6 @@ describe('copy trace ID', () => {
     const shown = button.nextElementSibling!;
     expect(shown.textContent).toBe(ID);
     expect(shown.classList).not.toContain('jc-sr-only');
-    expect(status()).toBe('Selected: press Ctrl+C to copy');
+    expect(status()).toBe('Selected: press Ctrl+C / ⌘C to copy');
   });
 });
