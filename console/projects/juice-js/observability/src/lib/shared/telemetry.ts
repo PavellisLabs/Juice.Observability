@@ -5,6 +5,7 @@ import { JuiceGrid } from '@juice-js/layout';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, linkedSignal, signal } from '@angular/core';
 import { apiResource } from './resource';
 import { LiveRefresh, newOnTicks } from './live';
+import { NewRows } from './new-rows';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { ApiService, Query } from '../core/api.service';
@@ -21,7 +22,7 @@ import { map } from 'rxjs';
 export function problemText(error: unknown): string {
   const e = error as { status?: number; error?: { title?: string; detail?: string } } | undefined;
   if (!e) return '';
-  if (e.status === 0) return 'The Juice API cannot be reached.';
+  if (e.status === 0) return 'The Pavellis Observability API cannot be reached.';
   const text = [e.error?.title, e.error?.detail].filter(Boolean).join(': ');
   // The API words its own refusals ("Busy, try again"); a bare one is a proxy's or a down service's, and only a 429 is about load (#210).
   return text || bareStatusText(e.status);
@@ -34,7 +35,7 @@ export function problemText(error: unknown): string {
 export function loadErrorText(error: unknown): string {
   const e = error as { status?: number; error?: { title?: string } } | undefined;
   if (!e) return '';
-  if (e.status === 0) return 'The Juice API cannot be reached.';
+  if (e.status === 0) return 'The Pavellis Observability API cannot be reached.';
   return e.error?.title || bareStatusText(e.status);
 }
 
@@ -123,17 +124,14 @@ export class Loading {
 @Component({
   selector: 'jc-trace-table',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PluralPipe, JuiceButton, JuiceTable, LinkPipe, RouterLink, TimeText, DurationPipe, LoadError, Loading, CopyId],
+  imports: [PluralPipe, JuiceButton, JuiceTable, LinkPipe, RouterLink, TimeText, DurationPipe, LoadError, Loading, CopyId, NewRows],
   template: `
     @if (traces.first.isLoading()) { <jc-loading [request]="request()" [refresh]="traces.first.hasValue()" /> }
     @if (traces.first.error()) { <jc-load-error what="traces" [detail]="error()" (retry)="traces.first.reload()" /> }
     @if (traces.first.hasValue()) {
       @if (rows().length === 0) { <p class="jc-muted">No traces match in this window.</p> }
       @else {
-        @if (live) {
-          <p class="jc-new-rows" role="status" tabindex="-1" #line>@if (fresh(); as n) {
-            <button type="button" class="jc-link-button" data-testid="traces-new" (click)="traces.first.reload(); line.focus()">{{ n }}{{ n >= limit() ? '+' : '' }} new {{ n | jcPlural: 'trace' }} · show</button> }</p>
-        }
+        @if (live?.on()) { <jc-new-rows [count]="fresh()" [cap]="limit()" [noun]="['trace', 'traces']" testid="traces-new" (show)="traces.first.reload()" /> }
         <table juiceTable class="jc-table">
           <thead><tr><th>Start</th><th>Root operation</th><th>Duration</th><th juiceNum>Spans</th><th>HTTP</th><th>Status</th><th>Instance</th></tr></thead>
           <tbody>
@@ -196,17 +194,14 @@ export class TraceTable {
 @Component({
   selector: 'jc-log-table',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PluralPipe, JuiceButton, JuiceTable, LinkPipe, RouterLink, TimeText, LoadError, LogBody, Loading],
+  imports: [PluralPipe, JuiceButton, JuiceTable, LinkPipe, RouterLink, TimeText, LoadError, LogBody, Loading, NewRows],
   template: `
     @if (logs.first.isLoading()) { <jc-loading [request]="request()" [refresh]="logs.first.hasValue()" /> }
     @if (logs.first.error()) { <jc-load-error what="logs" [detail]="error()" (retry)="logs.first.reload()" /> }
     @if (logs.first.hasValue()) {
       @if (rows().length === 0) { <p class="jc-muted">No log records match in this window.</p> }
       @else {
-        @if (live) {
-          <p class="jc-new-rows" role="status" tabindex="-1" #line>@if (fresh(); as n) {
-            <button type="button" class="jc-link-button" data-testid="logs-new" (click)="logs.first.reload(); line.focus()">{{ n }}{{ n >= 200 ? '+' : '' }} new {{ n | jcPlural: 'record' }} · show</button> }</p>
-        }
+        @if (live?.on()) { <jc-new-rows [count]="fresh()" [cap]="200" [noun]="['record', 'records']" testid="logs-new" (show)="logs.first.reload()" /> }
         <div class="jc-logs-wrap"><table juiceTable class="jc-table jc-logs">
           <thead><tr><th>Time</th><th>Severity</th>@if (!compact()) { <th>Service</th> }<th>Message</th>@if (!compact()) { <th>Trace</th> }</tr></thead>
           <tbody>

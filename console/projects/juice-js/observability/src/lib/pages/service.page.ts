@@ -1,7 +1,8 @@
 import { LinkPipe, OBSERVABILITY_CAN_ADMIN, ObservabilityLinks } from '../core/options';
 import { InlineConfirm } from '../shared/confirm';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
-import { LiveRefresh } from '../shared/live';
+import { LiveRefresh, newOnTicks } from '../shared/live';
+import { NewRows } from '../shared/new-rows';
 import { apiResource } from '../shared/resource';
 import { JuiceButton, JuiceTable, JuiceCard, JuiceTab, JuiceTabs } from '@juice-js/ui';
 import { Router, RouterLink } from '@angular/router';
@@ -18,6 +19,7 @@ import { ModuleSlots } from '../modules/module-slots';
 import { EvidenceSections } from '../shared/evidence-sections';
 import { SeverityBadge } from '../shared/severity';
 import { relationText } from './topology.page';
+import { Alert } from '../core/models';
 
 const TABS = ['overview', 'operations', 'dependencies', 'traces', 'logs', 'metrics', 'releases'] as const;
 /** The days without telemetry after which an admin can forget a service (ServiceRetirement.UnusedAfter). */
@@ -32,7 +34,7 @@ const UNUSED_DAYS = 7;
   changeDetection: ChangeDetectionStrategy.OnPush,
   // Live while the time range is relative: every read below and in the tabs refreshes in place.
   providers: [LiveRefresh],
-  imports: [JuiceButton, JuiceTable, JuiceCard, LinkPipe, RouterLink, JuiceTabs, JuiceTab, ContextBar, ReleaseList, HealthBadge, ConfidenceBadge, TraceTable, LogTable, MetricExplorer, ServiceStatsCharts, TimeText, DurationPipe, PercentPipe, ReasonPipe, ModuleSlots, EvidenceSections, LoadError, SeverityBadge, Loading, InlineConfirm],
+  imports: [JuiceButton, JuiceTable, JuiceCard, LinkPipe, RouterLink, JuiceTabs, JuiceTab, ContextBar, ReleaseList, HealthBadge, ConfidenceBadge, TraceTable, LogTable, MetricExplorer, ServiceStatsCharts, TimeText, DurationPipe, PercentPipe, ReasonPipe, ModuleSlots, EvidenceSections, LoadError, SeverityBadge, Loading, InlineConfirm, NewRows],
   template: `
     <jc-context-bar>
       <a [routerLink]="['services'] | jcLink" [queryParams]="ctx.keep()" class="jc-crumb">Services</a>
@@ -40,7 +42,8 @@ const UNUSED_DAYS = 7;
       <h1>{{ service.value()?.key ?? '…' }}</h1>
       @if (service.value()?.signalPacks?.includes('juice')) { <span class="jc-badge jc-health-none" data-testid="service-juice" title="Sends Juice signals: the Juice rule templates and outbox figures apply">Juice</span> }
       @for (l of service.value()?.links ?? []; track l.url) { <a juiceButton variant="ghost" [href]="l.url" target="_blank" rel="noopener">{{ l.title }} ↗</a> }
-      <span class="jc-live-state jc-small" [class.jc-live-on]="live.on()" [class.jc-live-failed]="!!liveError()" role="status" data-testid="service-live" [attr.title]="liveError() || null">{{ liveText() }}</span>
+      <span class="jc-live-state jc-small" [class.jc-live-on]="live.on()" [class.jc-live-failed]="liveState() === 'failed'" role="status" data-testid="service-live"
+        [attr.data-state]="liveState()" [attr.title]="liveSentence()"><span aria-hidden="true">{{ liveText() }}</span><span class="jc-sr-only">{{ liveSentence() }}</span></span>
     </jc-context-bar>
     <p class="jc-sr-only" aria-live="polite" data-testid="service-live-change">{{ announcement() }}</p>
     @if (service.isLoading()) { <jc-loading [refresh]="service.hasValue()" /> }
@@ -88,6 +91,7 @@ const UNUSED_DAYS = 7;
               <span class="jc-muted">fired <jc-time [at]="a.firedAt" mode="relative" /></span>
             </div>
           } @empty { <p class="jc-muted">No firing alerts.</p> }
+          @if (live.on()) { <jc-new-rows [count]="newAlerts()" [cap]="200" [noun]="['firing alert', 'firing alerts']" testid="alerts-new" (show)="alerts.reload()" /> }
         } @else { <div class="jc-reserve-rows" aria-hidden="true"></div> }
       </section>
 
@@ -268,15 +272,17 @@ export class ServicePage {
   protected readonly alerts = apiResource({
     params: () => ({ env: this.ctx.environment(), tenant: this.tenantId() }),
     stream: ({ params }) => this.api.allAlerts({ state: 'firing', environment: params.env }).pipe(map(p => p.items)),
-    live: this.live,
   });
   protected readonly alertsError = computed(() => loadErrorText(this.alerts.error()));
-  protected readonly firing = computed(() => {
+  private mine(alerts: Alert[]) {
     const env = this.ctx.environment();
-    return (this.alerts.value() ?? [])
-      .filter(a => a.subjectType === 'service' && a.subjectId === this.id() && (!env || a.environment === env))
-      .sort((a, b) => Number(b.severity === 'Critical') - Number(a.severity === 'Critical') || (b.firedAt ?? '').localeCompare(a.firedAt ?? ''));
-  });
+    return alerts.filter(a => a.subjectType === 'service' && a.subjectId === this.id() && (!env || a.environment === env));
+  }
+  protected readonly firing = computed(() => this.mine(this.alerts.value() ?? [])
+    .sort((a, b) => Number(b.severity === 'Critical') - Number(a.severity === 'Critical') || (b.firedAt ?? '').localeCompare(a.firedAt ?? '')));
+  /** On a live page, alerts fired since: offered on the card's reserved line, so the tabs below never move. */
+  protected readonly newAlerts = newOnTicks(this.live, this.firing, a => a.firedAt ?? '',
+    () => this.api.allAlerts({ state: 'firing', environment: this.ctx.environment() }).pipe(map(p => this.mine(p.items))), null);
   private readonly canAdmin = inject(OBSERVABILITY_CAN_ADMIN);
   protected readonly admin = () => this.canAdmin();
   protected readonly unusedDays = UNUSED_DAYS;
@@ -289,8 +295,14 @@ export class ServicePage {
   protected readonly health = computed(() => (this.service.value()?.health ?? []).filter(h => h.subjectType === 'service'));
 
   protected readonly liveError = computed(() => (this.live.failure() ? loadErrorText(this.live.failure()) : ''));
-  protected readonly liveText = computed(() => !this.live.on() ? 'Paused · fixed time range'
-    : this.liveError() ? 'Live · refresh failed, retrying' : 'Live');
+  /** A short label in a fixed slot, so the header never reflows; the full sentence for screen readers and the tooltip. */
+  protected readonly liveState = computed(() => !this.live.on() ? 'paused' : this.liveError() ? 'failed' : 'live');
+  protected readonly liveText = computed(() => ({ paused: 'Paused', failed: 'Retrying', live: 'Live' })[this.liveState()]);
+  protected readonly liveSentence = computed(() => ({
+    paused: 'Paused: a fixed time range doesn\'t refresh.',
+    failed: `Live, but the last refresh failed: ${this.liveError()} Trying again in 15 seconds.`,
+    live: 'Live: refreshes every 15 seconds.',
+  })[this.liveState()]);
   /** Said politely when a refresh changes the service's health; not on the first read, another service or environment. */
   protected readonly announcement = signal('');
   private seen = { id: '', states: new Map<string | null, string>() };

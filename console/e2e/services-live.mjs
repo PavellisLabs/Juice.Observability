@@ -50,14 +50,14 @@ await step('state-changes-without-reload', async () => {
 
 await step('service-page-changes-without-reload', async () => {
   await page.goto(`${base}/services/${id}`);
-  await page.locator('[data-testid="service-live"]', { hasText: /^Live$/ }).waitFor({ timeout: 15000 });
+  await page.locator('[data-testid="service-live"][data-state="live"]').waitFor({ timeout: 15000 });
   await followsTheStore(page.locator('.jc-health-card jc-health').first(), page.locator('[data-testid="service-live-change"]'));
 });
 
 await step('fixed-range-is-paused', async () => {
   const to = new Date(), from = new Date(to.getTime() - 3_600_000);
   await page.goto(`${base}/services/${id}?from=${from.toISOString()}&to=${to.toISOString()}`);
-  await page.locator('[data-testid="service-live"]', { hasText: 'Paused · fixed time range' }).waitFor({ timeout: 15000 });
+  await page.locator('[data-testid="service-live"][data-state="paused"]').waitFor({ timeout: 15000 });
 });
 psql(`DELETE FROM health_snapshots WHERE subject_id = '${id}'; DELETE FROM services WHERE id = '${id}'`);
 await browser.close();

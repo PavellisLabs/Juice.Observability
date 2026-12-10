@@ -54,16 +54,17 @@ export class LiveRefresh {
 
 /**
  * On each live tick, how many items the same search now finds newer than the newest on screen. A list the reader is in
- * stays put and offers them instead; an empty one just reloads. In an injection context.
+ * stays put and offers them instead; an empty one just reloads, unless `reload` is null (a card above the tabs: offered too).
+ * In an injection context.
  */
 export function newOnTicks<T>(live: LiveRefresh | null, shown: Signal<T[]>, at: (item: T) => string,
-  search: () => Observable<T[]>, reload: () => void): Signal<number> {
+  search: () => Observable<T[]>, reload: (() => void) | null): Signal<number> {
   const count = linkedSignal({ source: shown, computation: () => 0 });
   if (!live) return count;
   inject(DestroyRef).onDestroy(() => live.settle(count));
   live.ticks.pipe(
     switchMap(() => {
-      if (!shown().length) { reload(); return EMPTY; }
+      if (!shown().length && reload) { reload(); return EMPTY; }
       return search().pipe(catchError(e => { live.settle(count, e); return EMPTY; }));
     }),
     takeUntilDestroyed(inject(DestroyRef)),

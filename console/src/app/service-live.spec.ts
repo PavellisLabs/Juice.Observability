@@ -61,7 +61,8 @@ describe('Service page: live', () => {
 
   it('reads the service again every 15 s, changes its health in place and says so politely, only on a change', async () => {
     const { f, reads } = await render({ resource: [() => of(detail('Healthy')), () => of(detail('Healthy')), () => of(detail('Unhealthy'))] });
-    expect(text(f, 'service-live')).toBe('Live');
+    expect(q(f, 'service-live')!.dataset['state']).toBe('live');
+    expect(q(f, 'service-live')!.querySelector('[aria-hidden]')!.textContent).toBe('Live');
     expect(q(f, 'service-live')!.getAttribute('role')).toBe('status');
     expect(headerHealth(f)).toContain('Healthy');
     const card = f.nativeElement.querySelector('.jc-health-card');
@@ -82,15 +83,21 @@ describe('Service page: live', () => {
     await tick(f, LIVE_REFRESH_MS);
     expect(headerHealth(f)).toContain('Degraded');
     expect(f.nativeElement.querySelector('jc-load-error')).toBeNull();
-    expect(text(f, 'service-live')).toBe('Live · refresh failed, retrying');
-    expect(q(f, 'service-live')!.title).not.toBe('');
+    expect(q(f, 'service-live')!.dataset['state']).toBe('failed');
+    expect(q(f, 'service-live')!.querySelector('[aria-hidden]')!.textContent).toBe('Retrying');
+    // The reason is read out, not only in the tooltip.
+    expect(q(f, 'service-live')!.querySelector('.jc-sr-only')!.textContent).toContain('the last refresh failed');
+    expect(q(f, 'service-live')!.title).toContain('Trying again in 15 seconds');
     await tick(f, LIVE_REFRESH_MS);
-    expect(text(f, 'service-live')).toBe('Live');
+    expect(q(f, 'service-live')!.dataset['state']).toBe('live');
   });
 
   it('a fixed time range is not refreshed and says so', async () => {
     const { f, reads } = await render({ resource: [() => of(detail('Healthy'))] }, '/?from=2026-12-09T00:00:00.000Z&to=2026-12-09T01:00:00.000Z');
-    expect(text(f, 'service-live')).toBe('Paused · fixed time range');
+    expect(q(f, 'service-live')!.dataset['state']).toBe('paused');
+    expect(q(f, 'service-live')!.title).toBe("Paused: a fixed time range doesn't refresh.");
+    // No reserved "new" line under a fixed range.
+    expect(f.nativeElement.querySelector('jc-new-rows')).toBeNull();
     await tick(f, LIVE_REFRESH_MS * 3);
     expect(reads('resource')).toBe(1);
   });
@@ -126,6 +133,36 @@ describe('Service page: live', () => {
     expect(deps.reads('topology')).toBe(3);
   });
 
+  it('a newly fired alert is offered on the card\'s reserved line; the card doesn\'t grow until "show"', async () => {
+    const alert = (id: string, firedAt: string) => ({ id, rule: id, severity: 'Warning', subjectType: 'service', subjectId: 's1', environment: 'production', firedAt, state: 'Firing' });
+    const old = alert('a1', '2026-12-10T00:00:00Z'), fresh = alert('a2', '2026-12-10T00:01:00Z');
+    const { f } = await render({ resource: [() => of(detail('Healthy'))], allAlerts: [() => of(page([old])), () => of(page([old, fresh]))] });
+    const rows = () => f.nativeElement.querySelectorAll('[data-testid="service-alert"]').length;
+    expect(rows()).toBe(1);
+    await tick(f, LIVE_REFRESH_MS);
+    expect(rows()).toBe(1);
+    expect(text(f, 'alerts-new')).toBe('1 new firing alert · show');
+    q(f, 'alerts-new')!.click();
+    await tick(f, 0);
+    expect(rows()).toBe(2);
+  });
+
+  it('the new line is announced when it first appears and when it reaches the cap, not on every refresh', async () => {
+    const at = (s: number) => new Date(Date.UTC(2026, 11, 10, 0, 0, s)).toISOString();
+    const many = (n: number) => Array.from({ length: n }, (_, i) => trace(`n${i}`, at(10 + i)));
+    const shown = trace('t0', at(0));
+    const { f } = await render({ resource: [() => of(detail('Healthy'))],
+      traces: [() => of(page([shown])), () => of(page([...many(2), shown])), () => of(page([...many(3), shown])), () => of(page(many(50)))] }, '/?tab=traces');
+    const said = () => f.nativeElement.querySelector('jc-trace-table jc-new-rows [role=status]')!.textContent!.trim();
+    await tick(f, LIVE_REFRESH_MS);
+    expect(said()).toBe('2 new traces.');
+    await tick(f, LIVE_REFRESH_MS);
+    expect(text(f, 'traces-new')).toBe('3 new traces · show');
+    expect(said()).toBe('2 new traces.');
+    await tick(f, LIVE_REFRESH_MS);
+    expect(said()).toBe('50+ new traces.');
+  });
+
   it('new traces are offered, not slid in; "show" brings them and keeps the focus on the line', async () => {
     const older = trace('t1', '2026-12-10T00:00:00Z');
     const newer = [trace('t3', '2026-12-10T00:00:30Z'), trace('t2', '2026-12-10T00:00:20Z')];
@@ -142,7 +179,8 @@ describe('Service page: live', () => {
     expect(reads('traces')).toBe(3);
     expect(rows().length).toBe(3);
     expect(q(f, 'traces-new')).toBeNull();
-    expect(document.activeElement?.classList.contains('jc-new-rows')).toBe(true);
+    expect(document.activeElement?.tagName).toBe('JC-NEW-ROWS');
+    expect(document.activeElement?.textContent).toContain('Showing the latest.');
     f.nativeElement.remove();
   });
 });
