@@ -12,7 +12,7 @@ const container = process.env.CLICKHOUSE_CONTAINER ?? `${process.env.COMPOSE_PRO
 const clickhouse = sql => execFileSync('docker', ['exec', '-i', container, 'sh', '-c', 'clickhouse client --user "$CLICKHOUSE_USER" --password "$CLICKHOUSE_PASSWORD" -n'],
   { input: sql }).toString().trim();
 
-const rollup = (metric, target, count, errors, [good, ni, poor], values) => `INSERT INTO rum.rum_rollup_1m SELECT toStartOfMinute(now() - 600), '${tenantKey}', 'fixture',
+const rollup = (metric, target, count, errors, [good, ni, poor], values) => `INSERT INTO rum.rum_rollup_1m SELECT toStartOfMinute(now() - 600), '${tenantKey}', '${service}',
   'shop', '${service}', 'prod', '/cart/:id', 0, '${metric}', '${target}', 'Chrome', 'desktop', '4g', ${count}, ${errors}, ${good}, ${ni}, ${poor},
   quantileTDigestState(toFloat64(arrayJoin([${values}])));`;
 const resource = `map('juice.platform_tenant_id', '${tenantKey}', 'service.namespace', 'shop', 'service.name', '${service}', 'deployment.environment.name', 'prod', 'browser.family', 'Chrome', 'device.type', 'desktop')`;

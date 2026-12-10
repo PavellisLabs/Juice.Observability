@@ -28,11 +28,12 @@ namespace Juice.Observability.Tests.Rum
             Assert.SkipUnless(tables == 3, "no rum tables: start the stack with the rum profile (RUM=1 deploy/local/e2e/run-all.sh)");
         }
 
+        // The rollup keys on the source, not the service (a source is one service): each fixture app is its own source, or apps seeded in one minute merge.
         /// <summary>One app, <c>shop/&lt;service&gt;</c> in prod, ten minutes ago: rollup rows for every metric, two JS errors and two API spans in the raw tables.</summary>
         private static async Task SeedAsync(string service, string tenant)
         {
             static string Rollup(string tenant, string service, string metric, string target, int count, int errors, (int Good, int Ni, int Poor) split, string values) => $"""
-                INSERT INTO rum.rum_rollup_1m SELECT toStartOfMinute(now() - 600), '{tenant}', 'fixture', 'shop', '{service}', 'prod', '/cart/:id', 0, '{metric}', '{target}',
+                INSERT INTO rum.rum_rollup_1m SELECT toStartOfMinute(now() - 600), '{tenant}', '{service}', 'shop', '{service}', 'prod', '/cart/:id', 0, '{metric}', '{target}',
                     'Chrome', 'desktop', '4g', {count}, {errors}, {split.Good}, {split.Ni}, {split.Poor}, quantileTDigestState(toFloat64(arrayJoin([{values}])))
                 """;
             await LocalStack.ClickHouseAsync(Rollup(tenant, service, "page_view", "", 4, 0, (0, 0, 0), "0"));
