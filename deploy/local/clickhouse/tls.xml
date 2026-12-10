@@ -16,7 +16,7 @@
     <openSSL>
         <server>
             <certificateFile>/tls/clickhouse.crt</certificateFile>
-            <privateKeyFile>/tls/clickhouse.key</privateKeyFile>
+            <privateKeyFile>/etc/clickhouse-server/server.key</privateKeyFile>
             <verificationMode>none</verificationMode>
             <disableProtocols>sslv2,sslv3,tlsv1,tlsv1_1</disableProtocols>
         </server>

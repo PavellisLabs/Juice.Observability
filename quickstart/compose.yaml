@@ -9,6 +9,8 @@ services:
   clickhouse:
     extends: { file: ../deploy/local/docker-compose.yml, service: clickhouse }
     ports: !reset []
+    # Plaintext, without tls.xml: no key to copy in, so the image's own entrypoint.
+    entrypoint: !reset null
     # Without the backups mount (a folder inside deploy/local, owned by root on Linux, shared with the other stack): backup is not part of the demo.
     volumes: !override
       - clickhouse-data:/var/lib/clickhouse
