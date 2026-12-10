@@ -1,7 +1,9 @@
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { provideRouter, Router, withComponentInputBinding } from '@angular/router';
+import { provideRouter, Router, withComponentInputBinding, withRouterConfig } from '@angular/router';
+import { NOTIFICATIONS_ADMIN_ROUTES, provideNotificationsAdmin } from '@juice-js/notifications-admin';
+import { NOTIFICATIONS_PAGES } from './app-routing.module';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { firstValueFrom, NEVER, of } from 'rxjs';
@@ -52,6 +54,33 @@ describe('single-tenant: no tenant reaches the Console (W-60)', () => {
     // A settle, not whenStable: the Overview keeps polling.
     for (let i = 0; i < 3; i++) { harness.detectChanges(); await new Promise(r => setTimeout(r, 20)); }
     expectNoTenant(harness.routeNativeElement!, TestBed.inject(Router), `/${path}`);
+  });
+
+  // The notification pages the Console mounts (app-routing), embedded: /access names this deployment's tenant; every other read stays
+  // loading, so the frame is checked here and the journey reads them with data.
+  const NOTIFICATION_PATHS = [...NOTIFICATIONS_PAGES, 'deliveries/x1', 'notifications/x1', 'integrations/x1', 'types/x1', 'correlations/x1/x2'];
+  it.each(NOTIFICATION_PATHS)('/alerts/notifications/%s', async page => {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [provideRouter([{ path: 'alerts/notifications', children: NOTIFICATIONS_ADMIN_ROUTES }], withComponentInputBinding(), withRouterConfig({ paramsInheritanceStrategy: 'always' })),
+        provideNoopAnimations(), provideHttpClient(), provideHttpClientTesting(),
+        provideNotificationsAdmin({ apiBase: '', basePath: '/alerts/notifications', embedded: true, silencesUrl: '/silences', signedIn: () => of('alice') })],
+    });
+    const harness = await RouterTestingHarness.create();
+    const done = harness.navigateByUrl(`/alerts/notifications/${page}`);
+    const http = TestBed.inject(HttpTestingController);
+    let access = http.match(r => r.url.endsWith('/api/v1/access'));
+    for (let i = 0; i < 500 && !access.length; i++) {   // the guard asks once it runs
+      await new Promise(r => setTimeout(r, 10));
+      access = http.match(r => r.url.endsWith('/api/v1/access'));
+    }
+    expect(access).toHaveLength(1);
+    access[0].flush({ mode: 'embedded', tenants: [{ id: TENANT, name: TENANT }], pages: NOTIFICATIONS_PAGES });
+    await done;
+    for (let i = 0; i < 3; i++) { harness.detectChanges(); await new Promise(r => setTimeout(r, 20)); }
+    const router = TestBed.inject(Router);
+    expect(router.url, 'the page opened rather than a no-access page').toBe(`/alerts/notifications/${page}`);
+    expectNoTenant(harness.routeNativeElement!, router, `/alerts/notifications/${page}`);
   });
 
   it('a user the API gives no tenant is told plainly, without the word', async () => {

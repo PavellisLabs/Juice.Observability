@@ -1,5 +1,6 @@
 // W-60 (single-tenant local console): no tenant reaches a user of a local deployment.
-//   1. alice (admin) opens every core page, a service and an alert with the stack's real data, and every embedded Alert notifications page.
+//   1. alice (admin) opens every core page, a service and an alert with the stack's real data, every embedded Alert notifications page, and a
+//      notification's and a delivery's own page.
 //   2. On each: neither "tenant" nor the deployment's tenant Id in the visible text, a title, a label, a placeholder, or the address.
 //   node e2e/single-tenant.mjs
 // Needs the stack up (BASE, KEYCLOAK as for the other journeys).
@@ -47,6 +48,17 @@ try {
   }
   for (const p of NOTIFICATION_PAGES) {
     await step(`notifications-${p}`, async () => { await page.goto(`${base}/alerts/notifications/${p}`); await noTenant(`/alerts/notifications/${p}`); });
+  }
+  // A notification's and a delivery's own page (the escalation policies aren't offered in this Console: app-routing's NOTIFICATIONS_PAGES).
+  for (const list of ['notifications', 'deliveries']) {
+    await step(`first-of-notifications-${list}`, async () => {
+      await page.goto(`${base}/alerts/notifications/${list}`);
+      const link = page.locator(`[role="main"] a[href*="/alerts/notifications/${list}/"]`).first();
+      await link.waitFor({ timeout: 30000 });
+      await link.click();
+      await page.waitForURL(new RegExp(`/alerts/notifications/${list}/.+`));
+      await noTenant(page.url());
+    });
   }
 } finally {
   await browser.close();
