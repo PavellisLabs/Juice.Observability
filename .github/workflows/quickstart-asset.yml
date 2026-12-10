@@ -38,11 +38,4 @@ jobs:
           path: src
           persist-credentials: false
       - name: Build, check and attach the bundle
-        run: |
-          set -euo pipefail
-          bash tools/quickstart-bundle.test.sh src
-          bash tools/quickstart-bundle.sh "$VERSION" bundle src
-          zip="observability-quickstart-$VERSION.zip"
-          (cd bundle && zip -qr "../$zip" .)
-          sha256sum "$zip" > "$zip.sha256"
-          gh release upload "$TAG" "$zip" "$zip.sha256" --clobber --repo "$GITHUB_REPOSITORY"
+        run: bash tools/quickstart-attach.sh "$VERSION" "$TAG" src
