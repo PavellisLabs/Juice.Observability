@@ -88,6 +88,12 @@ test('TO_IMAGE_missing_refused_before_teardown', () => {
   const drill = readFileSync(join(here, 'upgrade-drill.sh'), 'utf8');
   assert.ok(drill.indexOf('require_image') < drill.indexOf('remove_project juice-upgrade'));
 });
+test('MINUTES_below_the_metrics_interval_refused', () => {
+  // #417: a load shorter than discovery's metrics pass leaves the old release's discovery unfinished, so the sums blame the new one.
+  const r = spawnSync('bash', [join(here, 'upgrade-drill.sh')], { encoding: 'utf8', env: { ...process.env, MINUTES: '3' } });
+  assert.equal(r.status, 2, r.stdout + r.stderr);
+  assert.match(r.stderr, /MINUTES=3: at least 5/);
+});
 test('TO_OVERLAY_and_SEED_HOOK_missing_are_refused', () => {
   for (const env of [{ TO_OVERLAY: '/no/such/overlay.yml' }, { SEED_HOOK: '/no/such/seed.sh' }]) {
     const r = spawnSync('bash', [join(here, 'upgrade-drill.sh')], { encoding: 'utf8', env: { ...process.env, FROM: 'HEAD', ...env } });
