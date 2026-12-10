@@ -256,8 +256,8 @@ namespace Juice.Observability.Tests.Rum.Registrations
             using (var updated = await admin.PutAsync(path, RumApi.Update(sampleRate: 0), ifMatch: "1"))
             {
                 var body = await Caller.JsonAsync(updated);
-                Assert.Equal((2, 0.0, 14, ["page"]), (body.GetProperty("version").GetInt32(), body.GetProperty("sampleRate").GetDouble(), body.GetProperty("retentionDays").GetInt32(),
-                    body.GetProperty("queryAllowlist").EnumerateArray().Select(q => q.GetString()).ToArray()));
+                Assert.Equal((2, 0.0, 14), (body.GetProperty("version").GetInt32(), body.GetProperty("sampleRate").GetDouble(), body.GetProperty("retentionDays").GetInt32()));
+                Assert.Equal(["page"], body.GetProperty("queryAllowlist").EnumerateArray().Select(q => q.GetString()));
             }
             using (var stale = await admin.PutAsync(path, RumApi.Update(), ifMatch: "1"))
             {
@@ -423,7 +423,8 @@ namespace Juice.Observability.Tests.Rum.Registrations
             Assert.Equal(before, File.ReadAllText(folder.Snapshot));
             using var scope = factory.Services.CreateScope();
             var rum = scope.ServiceProvider.GetRequiredService<RumDbContext>();
-            Assert.Equal((1, 1f), await rum.Registrations.Select(r => ValueTuple.Create(r.Version, r.SampleRate)).SingleAsync(Ct));
+            var registration = await rum.Registrations.AsNoTracking().SingleAsync(Ct);
+            Assert.Equal((1, 1f), (registration.Version, registration.SampleRate));
             Assert.Equal(1, await rum.AppKeys.CountAsync(Ct));
             await using var db = database.Context();
             Assert.False(await db.AuditRecords.AnyAsync(a => a.Operation == "rum-registration.update", Ct));
