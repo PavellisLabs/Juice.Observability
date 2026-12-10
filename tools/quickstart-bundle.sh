@@ -18,7 +18,6 @@ override="$(mktemp ./override.XXXXXX)"; trap 'rm -f "$override"' EXIT
 cat > "$override" <<YAML
 services:
   platform-api: { build: !reset null, image: $image }
-  platform-migrate: { build: !reset null, image: $image }
   sample-service:
     build: !reset null
     image: python:3.13-slim
@@ -29,6 +28,9 @@ services:
       - ./demo-otlp-token:/run/otlp-token:ro
       - ../deploy/local/tests/sample-service:/app:ro
 YAML
+# Not every release line has the migrator: naming it in the override would add a service to the line without one.
+services="$(docker compose config --services)"
+if grep -qx platform-migrate <<< "$services"; then echo "  platform-migrate: { build: !reset null, image: $image }" >> "$override"; fi
 
 # --no-path-resolution keeps the paths as written in quickstart/compose.yaml (all relative to it); --no-interpolate keeps ${...} for .env.
 config="$(docker compose -f compose.yaml -f "$override" config --no-interpolate --no-path-resolution)"
