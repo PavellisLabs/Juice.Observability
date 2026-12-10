@@ -22,7 +22,7 @@ const INTEGRATION: Record<string, PlatformLevel> = { Enabled: 'ok', Degraded: 'w
 interface Row { key: string; label: string; detail: string; level: PlatformLevel }
 
 /**
- * The Overview's one-line platform status for operators, with its main rows in place on request; the full panel is the Platform page. A viewer sees
+ * The Overview's platform status for operators, its main rows shown until the operator hides them (owner, 10 Dec); the full panel is the Platform page. A viewer sees
  * nothing and asks for nothing (`/platform/overview` is for operators), and a 403 from a role taken away since sign-in hides it.
  */
 @Component({
@@ -58,7 +58,7 @@ interface Row { key: string; label: string; detail: string; level: PlatformLevel
 export class PlatformSummary {
   private readonly api = inject(ApiService);
   private readonly installed = inject(InstalledModules);
-  protected readonly open = signal(false);
+  protected readonly open = signal(true);
 
   private readonly canOperate = toSignal(this.api.tenant$.pipe(map(t => !!t.canOperate), catchError(() => of(false))), { initialValue: false });
   /** Idle (no request) until the tenant says the user is an operator. */
