@@ -91,9 +91,10 @@ describe('Services: live health', () => {
       () => of(page([health('s1', 'Degraded')]))]);
     await tick(f, SERVICES_REFRESH_MS);
     expect(states(f)[0]).toContain('Healthy');
-    expect(text(f, 'services-live-error')).toContain('Trying again in 15 seconds.');
+    expect(text(f, 'services-live-error')).toMatch(/^Couldn't refresh health \([^.]+\)\. Trying again in 15 seconds\.$/);
+    expect(f.nativeElement.querySelector('[data-testid="services-live-error"]').getAttribute('role')).toBe('status');
     await tick(f, SERVICES_REFRESH_MS);
     expect(states(f)[0]).toContain('Degraded');
-    expect(text(f, 'services-live-error')).toBeUndefined();
+    expect(text(f, 'services-live-error')).toBe('');
   });
 });

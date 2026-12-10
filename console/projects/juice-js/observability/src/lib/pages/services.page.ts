@@ -37,7 +37,8 @@ export const SERVICES_REFRESH_MS = 15_000;
     @if (data.isLoading() || refreshing()) { <jc-loading [refresh]="data.hasValue()" /> }
     <p class="jc-sr-only" aria-live="polite" data-testid="services-live">{{ announcement() }}</p>
     @if (data.error()) { <jc-load-error what="services" [detail]="error()" (retry)="data.reload()" /> }
-    @if (liveError()) { <p class="jc-notice jc-small" data-testid="services-live-error">Couldn't refresh health: {{ liveError() }} Trying again in 15 seconds.</p> }
+    <!-- Always present, one line reserved: a failed refresh is said without moving the table. -->
+    <p class="jc-live-note jc-small" role="status" data-testid="services-live-error">@if (liveError()) { Couldn't refresh health ({{ liveError() }}). Trying again in 15 seconds. }</p>
     @if (capped()) { <p class="jc-notice">Showing the first 5,000 only. Narrow the list with the filter field or a state.</p> }
     <table juiceTable class="jc-table">
       <thead><tr><th>Service</th><th>Health by environment</th><th>Why</th><th>Last seen</th></tr></thead>
@@ -106,7 +107,8 @@ export class ServicesPage {
         finalize(() => this.refreshing.set(false)));
     }), startWith(null)),
   });
-  protected readonly liveError = computed(() => (this.liveFailed() ? loadErrorText(this.liveFailed()) : ''));
+  // Its own full stop goes: the note puts the reason in brackets.
+  protected readonly liveError = computed(() => (this.liveFailed() ? loadErrorText(this.liveFailed()).replace(/\.$/, '') : ''));
   private readonly health = computed(() => this.live.value()?.items ?? this.data.value()?.health ?? []);
   protected readonly capped = computed(() => this.data.value()?.capped ?? false);
 

@@ -25,6 +25,7 @@
   // Under a paged list: how many rows are shown, and the button for the next page.
   .jc-more { display: flex; align-items: center; gap: 12px; padding: 8px 0; font-size: var(--jc-font-md); }
   .jc-notice { padding: 8px 12px; border-left: 3px solid var(--jc-warn); background: var(--jc-warn-bg); font-size: var(--jc-font-md); }
+  .jc-live-note { margin: 0; min-block-size: 1lh; color: var(--jc-warn-fg); }
   .jc-spacer { flex: 1; }
 
   // Keyboard focus: a 2 px ring in the accent colour (5:1 on the surface in light, 8:1 in dark), 2 px off the control. The pages' own buttons, links,
