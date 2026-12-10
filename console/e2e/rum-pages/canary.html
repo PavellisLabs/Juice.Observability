@@ -1,0 +1,25 @@
+<!doctype html>
+<!-- rum-sdk journey (AC-53): a page full of things RUM must never store. The journey types a password (the SDK never reads form values), the path holds an e-mail address,
+     the API call a token in its query, and the error a bearer token. None of them may reach rum.*. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>RUM e2e canary</title>
+  <script src="/observability-rum.min.js"></script>
+</head>
+<body>
+  <form onsubmit="return false">
+    <label>Password <input id="password" type="password" autocomplete="off"></label>
+    <button id="sign-in">Sign in</button>
+  </form>
+  <script>
+    JuiceRum.init({ ...window.RUM_E2E, propagateTo: ['https://api.rum-e2e.test'] });
+    document.getElementById('sign-in').addEventListener('click', () => {
+      fetch('https://api.rum-e2e.test/session?token=SECRET123&user=jane.doe@example.com', { method: 'POST' });
+      setTimeout(() => {
+        throw new Error('sign-in failed for jane.doe@example.com, Authorization: Bearer canarybearer0123456789');
+      });
+    });
+  </script>
+</body>
+</html>

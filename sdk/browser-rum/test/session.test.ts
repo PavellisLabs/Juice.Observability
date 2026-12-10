@@ -1,0 +1,41 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { Sessions } from '../src/session';
+
+const minute = 60_000;
+
+describe('Sessions', () => {
+  afterEach(() => sessionStorage.clear());
+
+  it('session_rotates_idle_and_max_age', () => {
+    const sessions = new Sessions(1, true);
+    const first = sessions.current(0).id;
+    expect(first).toMatch(/^[0-9a-f]{32}$/);
+    expect(sessions.current(29 * minute).id).toBe(first);
+    // 31 minutes idle: a new session.
+    const second = sessions.current(60 * minute).id;
+    expect(second).not.toBe(first);
+    // Active every 20 minutes, it still ends 4 hours after it began.
+    let t = 60 * minute;
+    while (t < 60 * minute + 240 * minute) { expect(sessions.current(t).id).toBe(second); t += 20 * minute; }
+    expect(sessions.current(60 * minute + 241 * minute).id).not.toBe(second);
+  });
+
+  it('keeps the session in sessionStorage across page loads', () => {
+    const id = new Sessions(1, true).current(0).id;
+    expect(new Sessions(1, true).current(minute).id).toBe(id);
+  });
+
+  it('samples per session', () => {
+    expect(new Sessions(0, false).current(0).sampled).toBe(false);
+    expect(new Sessions(1, false).current(0).sampled).toBe(true);
+  });
+
+  it('writes nothing until storage is allowed', () => {
+    const sessions = new Sessions(1, false);
+    const id = sessions.current(0).id;
+    expect(sessionStorage.length).toBe(0);
+    sessions.allowStorage();
+    expect(sessionStorage.length).toBe(1);
+    expect(new Sessions(1, true).current(minute).id).toBe(id);
+  });
+});

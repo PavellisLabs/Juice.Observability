@@ -8,6 +8,7 @@ name: Build
 #                              (VersionPrefix in Directory.Build.props)
 #   @juice-js/observability  → <version>-alpha.<run> on npmjs, dist-tag "alpha" (npm i @juice-js/observability@alpha)
 #                              ("version" in console/projects/juice-js/observability/package.json)
+#   @juice-js/observability-rum → <version>-alpha.<run> on npmjs, dist-tag "alpha" ("version" in sdk/browser-rum/package.json)
 # Run it by hand on a release/* branch to publish both. Beta and stable packages come only from a release tag
 # (release.yml).
 on:
@@ -40,6 +41,7 @@ jobs:
     outputs:
       nuget: ${{ steps.diff.outputs.nuget }}
       npm: ${{ steps.diff.outputs.npm }}
+      rum: ${{ steps.diff.outputs.rum }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -51,18 +53,19 @@ jobs:
           BEFORE: ${{ github.event.before }}
         run: |
           if [[ "$EVENT" != push ]]; then
-            echo "nuget=true" >> "$GITHUB_OUTPUT"; echo "npm=true" >> "$GITHUB_OUTPUT"; exit 0
+            echo "nuget=true" >> "$GITHUB_OUTPUT"; echo "npm=true" >> "$GITHUB_OUTPUT"; echo "rum=true" >> "$GITHUB_OUTPUT"; exit 0
           fi
           if [[ "$BEFORE" =~ ^0+$ ]] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
             BEFORE=$(git merge-base origin/main HEAD)
           fi
           files=$(git diff --name-only "$BEFORE" HEAD | grep -v '\.md$' || true)
           echo "$files"
-          nuget=false; npm=false
+          nuget=false; npm=false; rum=false
           grep -qE '^(src/|Directory\.Build\.props$|Directory\.Packages\.props$|nuget\.config$)' <<< "$files" && nuget=true
           grep -qE '^(console/projects/juice-js/observability/|console/package-lock\.json$)' <<< "$files" && npm=true
-          echo "nuget=$nuget" >> "$GITHUB_OUTPUT"; echo "npm=$npm" >> "$GITHUB_OUTPUT"
-          echo "Alpha NuGet: $nuget; alpha npm: $npm"
+          grep -qE '^sdk/browser-rum/' <<< "$files" && rum=true
+          echo "nuget=$nuget" >> "$GITHUB_OUTPUT"; echo "npm=$npm" >> "$GITHUB_OUTPUT"; echo "rum=$rum" >> "$GITHUB_OUTPUT"
+          echo "Alpha NuGet: $nuget; alpha npm: $npm; alpha rum SDK: $rum"
 
   # This repository is public: it names no private package or namespace (W-28, .github/private-names.txt), in any tracked file: code, tests, the Console, deploy
   # files, docs, workflows and the root files. The step first plants a name in a folder of its own and fails unless the scan finds it (Leak_check_fails_on_planted_private_name).
@@ -220,6 +223,33 @@ jobs:
           path: console/dist/juice-js/observability
           retention-days: 1
 
+  # @juice-js/observability-rum, the browser SDK: unit tests (with the shared route and origin vectors), build, and its size in the step summary
+  # (the build fails over the 60 KB min+gzip budget).
+  browser-rum:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: sdk/browser-rum
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: sdk/browser-rum/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+      - run: npm pack
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: rum-sdk-package
+          path: sdk/browser-rum/juice-js-observability-rum-*.tgz
+          retention-days: 1
+
   alpha-nuget:
     needs: [ changes, dotnet, console ]
     if: startsWith(github.ref, 'refs/heads/release/') && needs.changes.outputs.nuget == 'true'
@@ -254,6 +284,34 @@ jobs:
           version="$(node -p "require('./package.json').version")-alpha.${{ github.run_number }}"
           npm version "$version" --no-git-tag-version
           echo "Publishing @juice-js/observability@$version"
+          npm publish --tag alpha
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+  alpha-rum-npm:
+    needs: [ changes, browser-rum ]
+    if: startsWith(github.ref, 'refs/heads/release/') && needs.changes.outputs.rum == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write   # npm provenance
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: rum-sdk-package
+          path: package
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24'
+          registry-url: https://registry.npmjs.org
+      - name: Publish
+        working-directory: package
+        run: |
+          tar -xzf juice-js-observability-rum-*.tgz
+          cd package
+          version="$(node -p "require('./package.json').version")-alpha.${{ github.run_number }}"
+          npm version "$version" --no-git-tag-version
+          echo "Publishing @juice-js/observability-rum@$version"
           npm publish --tag alpha
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
