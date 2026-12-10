@@ -28,6 +28,7 @@ export const SERVICES_REFRESH_MS = 15_000;
   imports: [JuiceCheckbox, FilterToolbar, JuiceInput, JuiceTable, LinkPipe, RouterLink, JuicePaginator, ContextBar, HealthBadge, TimePipe, TimeText, LoadError, Loading],
   template: `
     <jc-context-bar><h1>Services</h1></jc-context-bar>
+    @if (forgot()) { <p class="jc-notice" role="status" data-testid="services-forgot">Forgot {{ forgot() }}.</p> }
     <jc-filter-toolbar label="Filter services" [chips]="chips()" (remove)="go($event.key === 'state' ? { state: null } : { retired: null })" (clear)="clearAll()">
       <input jcFilterSearch juiceInput type="search" data-testid="page-filter" aria-label="Filter services" placeholder="Filter services by name…" [value]="filter()" (input)="onFilter($event)">
       <label class="jc-check" data-testid="services-retired"
@@ -77,6 +78,8 @@ export class ServicesPage {
   readonly state = input<string>();
   /** `?retired=true`: retired services too, listed after the others. */
   readonly retired = input<string>();
+  /** `?forgot=<key>`: the service page just forgot this service. */
+  readonly forgot = input<string>();
   protected readonly showRetired = computed(() => this.retired() === 'true');
   protected readonly filter = signal('');
   private readonly reasonPipe = new ReasonPipe();

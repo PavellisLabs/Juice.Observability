@@ -44,6 +44,9 @@ const CONDITION_WORDS: Record<string, { threshold: string; recoveryThreshold: st
     @if (data.isLoading()) { <jc-loading [refresh]="data.hasValue()" /> }
     @if (data.error()) { <jc-load-error what="rules" [detail]="error()" (retry)="data.reload()" /> }
     @if (actionError()) { <p class="jc-error" role="alert" data-testid="rule-action-error">{{ actionError() }}</p> }
+    @if (service(); as s) {
+      <p class="jc-small" data-testid="rules-service">Rules scoped only to {{ s }}. <a class="jc-text-link" [routerLink]="[]" [queryParams]="{ service: null }" queryParamsHandling="merge">Show all rules</a></p>
+    }
     @if (open(); as o) {
       @for (e of [o]; track e.id) {
         <jc-rule-editor [rule]="o.rule" [templates]="templates()" [packs]="data.value()?.packs ?? []" (saved)="saved()" (closed)="close()" />
@@ -98,7 +101,11 @@ const CONDITION_WORDS: Record<string, { threshold: string; recoveryThreshold: st
           </tr>
         } @empty {
           @if (data.hasValue()) {
-            <tr><td colspan="9" class="jc-muted" data-testid="rules-empty">No rules yet. {{ admin() ? 'New rule starts from a template.' : 'An admin creates rules.' }}</td></tr>
+            @if (service(); as s) {
+              <tr><td colspan="9" class="jc-muted" data-testid="rules-empty">No rules are scoped only to {{ s }}.</td></tr>
+            } @else {
+              <tr><td colspan="9" class="jc-muted" data-testid="rules-empty">No rules yet. {{ admin() ? 'New rule starts from a template.' : 'An admin creates rules.' }}</td></tr>
+            }
           }
         }
       </tbody>
@@ -126,6 +133,8 @@ export class RulesPage {
   private openedFrom = 'rule-new';
   /** A rule key in the address (an alert's link): that rule opens once its list is in. */
   readonly rule = input<string>();
+  /** A service key in the address (from its page): only the rules scoped to it. */
+  readonly service = input<string>();
   private linked = '';
   /** The form that is open, if any: a new rule or one of the list's. `id` is new for each opening, so the form starts from scratch every time. */
   protected readonly open = signal<{ id: number; rule: Rule | null } | null>(null);
@@ -157,7 +166,8 @@ export class RulesPage {
     const d = this.data.value();
     if (!d) return [];
     const open = [...d.firing, ...d.pending];
-    return d.rules.map(r => {
+    const service = this.service();
+    return d.rules.filter(r => !service || r.definition['service'] === service).map(r => {
       const mine = open.filter(a => a.rule === r.key);
       const last = mine.map(a => a.lastEvaluatedAt).sort().at(-1) ?? null;
       return { ...r, open: mine, lastEvaluatedAt: last };
