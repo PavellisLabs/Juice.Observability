@@ -172,6 +172,8 @@ jobs:
       - run: node --test deploy/local/scale/*.test.mjs deploy/local/tests/*.test.mjs deploy/local/e2e/*.test.mjs
       # The quickstart resolves: it extends deploy/local, so a service added there can leave it broken (#316).
       - run: docker compose -f quickstart/compose.yaml config -q
+      # The standalone bundle built from it (tools/quickstart-bundle.sh) resolves alone: no build, no ../, no latest.
+      - run: bash tools/quickstart-bundle.test.sh
 
   # The documentation: every relative link and anchor resolves, and every feature the README lists is named in docs/public-core.md.
   docs:
