@@ -13,7 +13,7 @@ secure, offline, plus the extension points that private modules plug into. See [
 Needs Docker with Compose 2.24 or later. No other setup: no Keycloak, no certificates, no secrets.
 
 ```bash
-git clone -b release/2.0 https://github.com/PavellisLabs/Juice.Observability && cd Juice.Observability/quickstart
+git clone -b release/2.1 https://github.com/PavellisLabs/Juice.Observability && cd Juice.Observability/quickstart
 docker compose up
 ```
 
