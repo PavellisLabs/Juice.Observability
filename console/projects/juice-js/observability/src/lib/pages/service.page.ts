@@ -204,17 +204,17 @@ const UNUSED_DAYS = 7;
     <!-- Last on the page (lead, 10 Dec): an admin's irreversible action, its reason beside the button. -->
     @if (service.value(); as s) {
       @if (admin()) {
-        <div class="jc-row jc-small jc-forget" data-testid="service-forget-area">
+        <div class="jc-small jc-forget" data-testid="service-forget-area">
           <jc-confirm #forgetConfirm label="Forget service" testid="service-forget" [confirmLabel]="'Forget ' + s.key" keepLabel="Cancel" [busy]="forgetting()"
             [danger]="true" [disabled]="!unused(s)" [describedBy]="unused(s) ? null : 'service-forget-why'"
             [question]="'Forget ' + s.key + ' with its instances, dependencies, health history and learned baselines? This can\\'t be undone.'" (confirmed)="forget()" />
           @if (!unused(s)) {
-            <span id="service-forget-why" class="jc-muted" data-testid="service-forget-why">Sent telemetry <jc-time [at]="s.lastSeen" mode="relative" />.
+            <span id="service-forget-why" class="jc-muted jc-forget-why" data-testid="service-forget-why">Sent telemetry <jc-time [at]="s.lastSeen" mode="relative" />.
               A service can be forgotten after {{ unusedDays }} days without telemetry.</span>
           } @else {
-            <span class="jc-muted">Rules, alerts, incidents and the audit log stay; telemetry seen later makes it a new service.
+            <span class="jc-muted jc-forget-why">Rules, alerts, incidents and the audit log stay; telemetry seen later makes it a new service.
               @if (scopedRules(); as n) {
-                <a [routerLink]="['rules'] | jcLink" [queryParams]="ctx.keep({ service: s.key })" data-testid="service-forget-rules">{{ n }} {{ n === 1 ? 'rule is' : 'rules are' }} scoped only to this service</a>.
+                <a class="jc-text-link" [routerLink]="['rules'] | jcLink" [queryParams]="ctx.keep({ service: s.key })" data-testid="service-forget-rules">{{ n }} {{ n === 1 ? 'rule is' : 'rules are' }} scoped only to this service</a>.
               }</span>
           }
           <span class="jc-error" role="alert" data-testid="service-forget-error">{{ forgetError() }}</span>

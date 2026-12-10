@@ -21,7 +21,10 @@
   .jc-bad { color: var(--jc-bad); }
   .jc-error { color: var(--jc-bad); }
   // The page's last block (Forget service): set apart from the tabs above.
-  .jc-forget { margin-block-start: 24px; padding-block-start: 16px; border-block-start: 1px solid var(--jc-border); }
+  .jc-forget { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-block-start: 24px; padding-block-start: 16px; border-block-start: 1px solid var(--jc-border); }
+  .jc-forget-why { flex: 1 1 16rem; }
+  // The error sits on its own line, under the button.
+  .jc-forget > .jc-error { flex-basis: 100%; }
   // A failed read, in place of the list or panel it would have filled (jc-load-error).
   .jc-load-error { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; padding: 8px 0; p { margin: 0; } }
   // Under a paged list: how many rows are shown, and the button for the next page.

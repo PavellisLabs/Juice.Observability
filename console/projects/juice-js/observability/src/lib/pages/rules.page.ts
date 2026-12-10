@@ -45,7 +45,7 @@ const CONDITION_WORDS: Record<string, { threshold: string; recoveryThreshold: st
     @if (data.error()) { <jc-load-error what="rules" [detail]="error()" (retry)="data.reload()" /> }
     @if (actionError()) { <p class="jc-error" role="alert" data-testid="rule-action-error">{{ actionError() }}</p> }
     @if (service(); as s) {
-      <p class="jc-small" data-testid="rules-service">Rules scoped only to {{ s }}. <a [routerLink]="[]" [queryParams]="{ service: null }" queryParamsHandling="merge">Show all rules</a></p>
+      <p class="jc-small" data-testid="rules-service">Rules scoped only to {{ s }}. <a class="jc-text-link" [routerLink]="[]" [queryParams]="{ service: null }" queryParamsHandling="merge">Show all rules</a></p>
     }
     @if (open(); as o) {
       @for (e of [o]; track e.id) {
@@ -101,7 +101,11 @@ const CONDITION_WORDS: Record<string, { threshold: string; recoveryThreshold: st
           </tr>
         } @empty {
           @if (data.hasValue()) {
-            <tr><td colspan="9" class="jc-muted" data-testid="rules-empty">No rules yet. {{ admin() ? 'New rule starts from a template.' : 'An admin creates rules.' }}</td></tr>
+            @if (service(); as s) {
+              <tr><td colspan="9" class="jc-muted" data-testid="rules-empty">No rules are scoped only to {{ s }}.</td></tr>
+            } @else {
+              <tr><td colspan="9" class="jc-muted" data-testid="rules-empty">No rules yet. {{ admin() ? 'New rule starts from a template.' : 'An admin creates rules.' }}</td></tr>
+            }
           }
         }
       </tbody>

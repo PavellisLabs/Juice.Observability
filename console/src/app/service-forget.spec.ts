@@ -117,5 +117,8 @@ describe('forget service', () => {
     expect(keys).toEqual(['promo-errors']);
     expect(q(f, 'rules-service')!.textContent).toContain('Rules scoped only to shop/promo.');
     expect(q(f, 'rules-service')!.querySelector('a')!.textContent).toBe('Show all rules');
+    f.componentRef.setInput('service', 'shop/gone');
+    await flush(f);
+    expect(q(f, 'rules-empty')!.textContent!.trim()).toBe('No rules are scoped only to shop/gone.');
   });
 });
