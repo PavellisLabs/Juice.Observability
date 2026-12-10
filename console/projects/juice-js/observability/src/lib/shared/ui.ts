@@ -66,7 +66,7 @@ export class KeyValueTable {
 
 /**
  * The context bar on every page (Console requirements §13, §17): the page's title and actions, and its scope (environment
- * and time range). Going to an ID is in the shell's top bar (GoToId).
+ * and time range). Going to an ID is the shell's go-to lookup (goToId).
  */
 @Component({
   selector: 'jc-context-bar',
@@ -254,6 +254,13 @@ export class Chart implements OnDestroy {
     });
   });
   private readonly theme = inject(ThemeService);
+  /** The colours and font from CSS, read again only when the theme or accent changes: a hover repaint doesn't force 13 style reads. */
+  private readonly look = computed(() => {
+    this.theme.resolved();
+    this.theme.accent();
+    const host = this.host().nativeElement;
+    return { theme: chartTheme(host), font: consoleFont(host) };
+  });
   private chart?: ECharts;
   private observer?: ResizeObserver;
 
@@ -335,7 +342,7 @@ export class Chart implements OnDestroy {
     if (!this.chart) return;
     const format = this.format();
     const host = this.host().nativeElement;
-    const theme = chartTheme(host);
+    const { theme, font } = this.look();
     const band = this.bandSeries(theme);
     const groups = this.markerGroups(host.clientWidth);
     const lit = this.hovered() ?? this.highlight();
@@ -349,7 +356,7 @@ export class Chart implements OnDestroy {
     ];
     const option: EChartsOption = {
       animation: false,
-      textStyle: { fontFamily: consoleFont(host) },
+      textStyle: { fontFamily: font },
       color: theme.series,
       grid: { left: 56, right: 16, top: band.length || changes.length ? 28 : 16, bottom: 28 },
       tooltip: { trigger: 'axis', valueFormatter: v => (typeof v === 'number' ? format(v) : '—') },

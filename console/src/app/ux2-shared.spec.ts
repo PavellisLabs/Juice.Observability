@@ -9,6 +9,7 @@ import {
   Chart, DurationInput, NeedsRole, OBSERVABILITY_CAN_ADMIN, OBSERVABILITY_CAN_OPERATE, PageHeader, SeverityBadge, consoleFont, evidenceRows, formatUnit, humanise, provideJuiceObservability, templateLabel,
 } from '@juice-js/observability';
 import { PageHeader as LayoutPageHeader } from '@juice-js/layout';
+import { ThemeService } from '@juice-js/ui/theme';
 import { settle } from './modules/testing';
 
 const TEMPLATE_KEYS = ['ErrorRate', 'LatencyP95', 'ThroughputAbsent', 'DeliveryFailureRate', 'HostMemory', 'HostCpu', 'HostDisk', 'MediatorErrors', 'ConsumerFailures',
@@ -264,6 +265,39 @@ describe('Chart font', () => {
     const ts = chart!.getOption().textStyle;
     expect((Array.isArray(ts) ? ts[0] : ts)?.fontFamily).toBe(getComputedStyle(host).fontFamily);
     expect(getComputedStyle(host).fontFamily).toContain('Fira Test');
+    f.nativeElement.remove();
+    vi.unstubAllGlobals();
+    TestBed.resetTestingModule();
+  }, 30_000);
+
+  it('a theme change repaints with the CSS read again; a hover repaint reuses what was read (#373)', async () => {
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} unobserve() {} });
+    TestBed.configureTestingModule({
+      providers: [provideNoopAnimations(), provideHttpClient(), provideHttpClientTesting(), provideRouter([]), provideJuiceObservability({ approvalCount: false })],
+    });
+    const f = TestBed.createComponent(Chart);
+    document.body.appendChild(f.nativeElement);
+    f.componentRef.setInput('series', [{ name: 's', points: [{ at: '2026-12-01T10:00:00Z', value: 1 }] }]);
+    f.detectChanges();
+    const host = f.nativeElement.querySelector('div.jc-chart') as HTMLElement;
+    host.style.fontFamily = 'Before Test, serif';
+    const component = f.componentInstance as unknown as { chart?: { getOption(): { textStyle: { fontFamily: string } | { fontFamily: string }[] } } };
+    for (let i = 0; i < 400 && !component.chart; i++) { await new Promise(r => setTimeout(r, 50)); await settle(1); }
+    // jsdom resolves no var(), so the font stands for the colours: both are read in the one step.
+    const font = () => [component.chart!.getOption().textStyle].flat()[0].fontFamily;
+    expect(font()).toContain('Before Test');
+
+    host.style.fontFamily = 'After Test, serif';
+    f.componentRef.setInput('highlight', '2026-12-01T10:00:00Z');
+    f.detectChanges();
+    await settle(1);
+    expect(font(), 'a hover or highlight repaint keeps what was read').toContain('Before Test');
+
+    const theme = TestBed.inject(ThemeService);
+    theme.setMode(theme.resolved() === 'dark' ? 'light' : 'dark');
+    f.detectChanges();
+    await settle(1);
+    expect(font(), 'a theme change reads it again').toContain('After Test');
     f.nativeElement.remove();
     vi.unstubAllGlobals();
     TestBed.resetTestingModule();

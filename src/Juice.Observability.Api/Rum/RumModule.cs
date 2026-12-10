@@ -22,6 +22,9 @@ namespace Juice.Observability.Api.Rum
 
         /// <summary>The RUM receiver's token file, beside the backend receiver's: <c>RumGateway</c> tokens only (W-83).</summary>
         public string? GatewayTokensFile { get; set; }
+
+        /// <summary>The rows a raw read of the Browser views (errors, URL templates) may read before it answers "narrow the range".</summary>
+        public long RawMaxRowsToRead { get; set; } = 20_000_000;
     }
 
     /// <summary>
@@ -39,12 +42,20 @@ namespace Juice.Observability.Api.Rum
         {
             module.AddModuleData<RumDbContext>();
             module.AddCapability(StorageCapability, StorageAsync);
-            module.Services.Configure<RumOptions>(module.Configuration.GetSection(RumOptions.Section));
+            // 0 would lift the ClickHouse cap (max_rows_to_read = 0 is no limit).
+            module.Services.AddOptions<RumOptions>().Bind(module.Configuration.GetSection(RumOptions.Section))
+                .Validate(o => o.RawMaxRowsToRead > 0, "Rum:RawMaxRowsToRead is a positive number of rows.").ValidateOnStart();
             module.Services.AddSingleton<RumSnapshotFile>();
             module.AddLeasedWorker<RumGatewayWorker>(RumGatewayWorker.Name);
+            module.AddRuleTemplate<Rules.LcpP75>().AddRuleTemplate<Rules.InpP75>().AddRuleTemplate<Rules.ClsP75>()
+                .AddRuleTemplate<Rules.JsErrorRate>().AddRuleTemplate<Rules.ApiP95>();
         }
 
-        public void MapEndpoints(IModuleEndpointsBuilder endpoints) => endpoints.Tenant.MapRumRegistrationEndpoints();
+        public void MapEndpoints(IModuleEndpointsBuilder endpoints)
+        {
+            endpoints.Tenant.MapRumRegistrationEndpoints();
+            Queries.RumQueries.Map(endpoints.Tenant.MapGroup("/rum"));
+        }
 
         /// <summary>Available once the <c>rum</c> compose profile created the tables (deploy/local/clickhouse/rum-tables.sh), as the platform's reader sees them.</summary>
         private static async ValueTask<CapabilityInfo> StorageAsync(IServiceProvider services, CancellationToken ct)

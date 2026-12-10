@@ -56,7 +56,7 @@ namespace Juice.Observability.Tests.Rum
         }
 
         [Fact]
-        public void Rum_on_adds_the_registration_routes_and_the_rum_gateway_worker()
+        public void Rum_on_adds_the_registration_and_read_routes_and_the_rum_gateway_worker()
         {
             using var off = CoreHost.Build();
             using var on = CoreHost.Build(settings: On);
@@ -66,12 +66,29 @@ namespace Juice.Observability.Tests.Rum
                 $"DELETE {registrations}/{{sourceId:guid}}/keys/{{keyId:guid}}", $"GET {registrations}", $"POST {registrations}",
                 $"POST {registrations}/{{sourceId:guid}}/keys", $"PUT {registrations}/{{sourceId:guid}}",
             ];
-            // Under the core's read policy, as every tenant route; the endpoints check the admin role themselves.
-            Assert.Equal(added.Select(r => r + " | platform.read | -").Order(StringComparer.Ordinal),CoreHost.Routes(on).Except(CoreHost.Routes(off)).Order(StringComparer.Ordinal));
+            var routes = CoreHost.Routes(on).Except(CoreHost.Routes(off)).ToList();
+            // Under the core's read policy, as every tenant route; the registration endpoints check the admin role themselves.
+            Assert.Equal(added.Select(r => r + " | platform.read | -").Order(StringComparer.Ordinal),
+                routes.Where(r => r.Contains("/rum/registrations", StringComparison.Ordinal)).Order(StringComparer.Ordinal));
+            // The Browser views' reads (RUM-4): GET only, under the module's tenant group with the read policy.
+            var reads = routes.Where(r => !r.Contains("/rum/registrations", StringComparison.Ordinal)).ToList();
+            Assert.Equal(["/api", "/api/templates", "/apps", "/errors", "/errors/{group}", "/pages", "/pages/api", "/vitals"],
+                reads.Select(r => r.Split(' ', 3)[1][(CoreHost.TenantPrefix + "rum").Length..]).Order(StringComparer.Ordinal));
+            Assert.All(reads, r => Assert.StartsWith($"GET {CoreHost.TenantPrefix}rum/", r, StringComparison.Ordinal));
+            Assert.All(reads, r => Assert.Contains("platform.read", r, StringComparison.Ordinal));
             Assert.Empty(CoreHost.Routes(off).Except(CoreHost.Routes(on)));
             Assert.Contains(on.Services.GetServices<Juice.Observability.Extensibility.LeasedWorkerRegistration>(), w => w is { Module: "rum", Name: "rum-gateway", Enabled: true });
             var registration = Assert.Single(on.Services.GetServices<ModuleDataRegistration>(), r => r.Module == "rum");
             Assert.Equal("rum", registration.Schema);
+        }
+
+        [Fact]
+        public void A_raw_row_cap_of_zero_is_refused_it_would_lift_the_cap()
+        {
+            using var host = CoreHost.Build(settings: new Dictionary<string, string?>(On) { ["Rum:RawMaxRowsToRead"] = "0" });
+            var error = Assert.Throws<Microsoft.Extensions.Options.OptionsValidationException>(
+                () => host.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<Juice.Observability.Api.Rum.RumOptions>>().Value);
+            Assert.Contains("Rum:RawMaxRowsToRead", error.Message);
         }
 
         [Fact]
@@ -181,6 +198,9 @@ namespace Juice.Observability.Tests.Rum
             var none = await ModulesAsync(host, tenant: null);
             Assert.True(JsonNode.DeepEquals(own, other));
             Assert.True(JsonNode.DeepEquals(own, none));
+            // The Browser views' reads and the registrations sit under the tenant route group only: the core's tenant filter answers another tenant's id (the stack test asserts its 403).
+            Assert.All(CoreHost.Routes(host.App).Where(r => r.Contains("/rum", StringComparison.OrdinalIgnoreCase)),
+                r => Assert.Contains($" {CoreHost.TenantPrefix}rum/", r, StringComparison.Ordinal));
         }
 
         private static async Task ExecuteAsync(ScratchDatabase database, string sql)
