@@ -16,4 +16,5 @@ chmod 2750 $d
 [ -s $d/.init ] || od -An -N32 -tx1 /dev/urandom | tr -d ' \n' > $d/.init
 chown "$JUICE_UID:10001" $d/.init
 chmod 640 $d/.init
-mv $d/.init $f
+# In place when it exists, so a Collector already running keeps watching the same file (#334).
+if [ -f $f ]; then cat $d/.init > $f && rm $d/.init; else mv $d/.init $f; fi

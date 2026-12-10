@@ -46,8 +46,9 @@ namespace Juice.Observability.Api.Sources
     /// The one writer of the Collector's token file. The database keeps only hashes, so a rewrite keeps the lines of the file whose token is still
     /// active, adds the one just issued, and appends the shared tokens while they are allowed. It runs inside the caller's transaction and before
     /// its commit, under a lock that every writer takes: a failed write rolls the change back, and a rewrite never drops a token being issued.
-    /// The new file replaces the old by rename, so the Collector never reads half of one. With Browser RUM on, the RUM receiver's file is rewritten the
-    /// same way, and each file gets its own kind's tokens only: <c>Otlp</c> to the backend receiver, <c>RumGateway</c> to the RUM one (W-83).
+    /// The file is rewritten in place, never replaced by rename, so the Collector keeps watching the same file (#334, W-88). With Browser RUM on,
+    /// the RUM receiver's file is rewritten the same way, and each file gets its own kind's tokens only: <c>Otlp</c> to the backend receiver,
+    /// <c>RumGateway</c> to the RUM one (W-83).
     /// </summary>
     public sealed class SourceTokenFile(IOptions<SourceTokenOptions> options, IOptions<RumOptions> rum, TimeProvider clock)
     {
@@ -83,14 +84,26 @@ namespace Juice.Observability.Api.Sources
             // An empty file isn't an empty list to the Collector: keep one line nobody knows, which no sender can use.
             if (lines.Count == 0) lines.Add(Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32)));
 
-            var temp = path + ".tmp";
-            await System.IO.File.WriteAllTextAsync(temp, string.Join('\n', lines.Distinct()) + "\n", ct);
+            // The file is the only place the tokens are kept in full, and a rewrite in place empties it before it writes: the copy is written first,
+            // so a crash between the two loses nothing (Tokens reads both; a token no longer active is dropped either way).
+            var text = Encoding.UTF8.GetBytes(string.Join('\n', lines.Distinct()) + "\n");
+            await WriteInPlaceAsync(path + ".tmp", text, ct);
+            await WriteInPlaceAsync(path, text, ct);
+        }
+
+        private static async Task WriteInPlaceAsync(string path, byte[] text, CancellationToken ct)
+        {
+            var options = new FileStreamOptions { Mode = FileMode.OpenOrCreate, Access = FileAccess.Write, BufferSize = 0 };
             if (!OperatingSystem.IsWindows())
             {
                 // The Collector reads it through its group (the folder's, deploy/local/docker-compose.yml).
-                System.IO.File.SetUnixFileMode(temp, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead);
+                options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead;
             }
-            System.IO.File.Move(temp, path, overwrite: true);
+            await using var file = new FileStream(path, options);
+            // Emptied, then written in one call: the Collector keeps what it has while the file is empty, and the last change it sees is the whole file.
+            file.SetLength(0);
+            await file.WriteAsync(text, ct);
+            file.Flush(flushToDisk: true);
         }
 
         /// <summary>The shared tokens' lines as they are (a token and a name; the Collector reads the first field).</summary>
@@ -100,6 +113,9 @@ namespace Juice.Observability.Api.Sources
                 : [];
 
         private static IEnumerable<string> Tokens(string path)
+            => Lines(path).Concat(Lines(path + ".tmp"));
+
+        private static IEnumerable<string> Lines(string path)
             => System.IO.File.Exists(path) ? System.IO.File.ReadLines(path).Select(l => l.Trim()) : [];
     }
 }

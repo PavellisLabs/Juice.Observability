@@ -41,9 +41,10 @@ them (#292). The `source-tokens-init` service prepares the volume each time it s
 the folder, the Collectors read through its group.
 
 The database keeps hashes only, so a rewrite keeps the lines of the file whose token is still active, adds the one being issued, and
-replaces the file by rename (the Collector never reads half of one). Every writer takes one lock in its transaction, and writes before it
-commits: a failed write rolls the change back. The other way round, if the commit fails after an issue wrote the file, the Collector accepts
-a token the database doesn't know until the next rewrite: the worker rewrites the file every `Otlp:SourceTokens:Interval` (a minute).
+rewrites the file in place, after a copy beside it (`.tmp`) so a crash mid-write loses nothing. Never by rename, so the Collector keeps watching the
+same file (#334). Every writer takes one lock in its transaction, and writes before it commits: a failed write rolls the change back. The other
+way round, if the commit fails after an issue wrote the file, the Collector accepts a token the database doesn't know until the next rewrite:
+the worker rewrites the file every `Otlp:SourceTokens:Interval` (a minute).
 
 Without `Otlp:SourceTokens:File` (`scripts/run-api.sh`, an API outside the stack) the feature is off: `GET` says so and issuing is refused.
 

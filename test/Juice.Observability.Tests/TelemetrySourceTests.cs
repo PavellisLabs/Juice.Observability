@@ -152,10 +152,25 @@ namespace Juice.Observability.Tests
                 Assert.Equal(HttpStatusCode.BadRequest, tooLong.StatusCode);
             }
 
+            // Rewritten in place, so a file opened before sees the revocation: the Collector keeps watching the same file (#334).
+            using var opened = new FileStream(folder.File, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             using var revoked = await admin.SendAsync(HttpMethod.Delete, $"/api/v1/tenants/{tenant}/telemetry/sources/{source}/tokens/{one.GetProperty("id").GetGuid()}");
             Assert.Equal(HttpStatusCode.NoContent, revoked.StatusCode);
             Assert.DoesNotContain(oneText, folder.Lines());
             Assert.Contains(twoText, folder.Lines());
+            Assert.Equal(System.IO.File.ReadAllText(folder.File), await new StreamReader(opened).ReadToEndAsync(Ct));
+            // The copy holds the same tokens: the same content, beside the file, and on Linux the same mode (640).
+            Assert.Equal(System.IO.File.ReadAllText(folder.File), System.IO.File.ReadAllText(folder.File + ".tmp"));
+            if (!OperatingSystem.IsWindows())
+            {
+                Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead, System.IO.File.GetUnixFileMode(folder.File + ".tmp"));
+            }
+
+            // A crash between emptying the file and writing it loses no token: the copy written first still has them.
+            System.IO.File.WriteAllText(folder.File, "");
+            await SourceTokenWorker.PassAsync(factory.Services.GetRequiredService<IServiceScopeFactory>(), Ct);
+            Assert.Contains(twoText, folder.Lines());
+            Assert.DoesNotContain(oneText, folder.Lines());
 
             // The list shows last four only; the database a hash only.
             var listed = await Caller.JsonAsync(await admin.GetAsync($"/api/v1/tenants/{tenant}/telemetry/sources"));
@@ -492,6 +507,40 @@ namespace Juice.Observability.Tests
             await ApiAsync(alice, HttpMethod.Delete, $"{sources}/{source}/tokens/{issued.GetProperty("id").GetGuid()}");
             var took = await UntilAsync(collector, $"zt1-{run}", HttpStatusCode.Unauthorized);
             Assert.True(took < TimeSpan.FromSeconds(5), $"revocation took {took}");
+        }
+
+        [Fact]
+        public async Task Back_to_back_rewrites_all_apply_without_a_restart_Async()
+        {
+            // #334: rewrites in quick succession (issues and revokes on several sources at once). Each round ends with a revocation that must
+            // apply within seconds.
+            LocalStack.RequireAvailable();
+            var alice = await AliceAsync();
+            var tenant = (await ApiAsync(alice, HttpMethod.Get, "/tenants")).GetProperty("items")[0].GetProperty("id").GetGuid();
+            var sources = $"/tenants/{tenant}/telemetry/sources";
+            var run = Guid.NewGuid().ToString("N")[..8];
+            var ids = new List<Guid>();
+            for (var i = 0; i < 4; i++) ids.Add((await ApiAsync(alice, HttpMethod.Post, sources, new { name = $"zt1-{run}-{i}" })).GetProperty("id").GetGuid());
+
+            var watched = ids[0];
+            var current = await ApiAsync(alice, HttpMethod.Post, $"{sources}/{watched}/tokens", new { });
+            for (var round = 0; round < 15; round++)
+            {
+                await Task.WhenAll(ids.Skip(1).Select(async id =>
+                {
+                    var token = await ApiAsync(alice, HttpMethod.Post, $"{sources}/{id}/tokens", new { });
+                    await ApiAsync(alice, HttpMethod.Delete, $"{sources}/{id}/tokens/{token.GetProperty("id").GetGuid()}");
+                }));
+                var next = await ApiAsync(alice, HttpMethod.Post, $"{sources}/{watched}/tokens", new { });
+                await ApiAsync(alice, HttpMethod.Delete, $"{sources}/{watched}/tokens/{current.GetProperty("id").GetGuid()}");
+
+                using var revoked = LocalStack.OtlpClient(LocalStack.CollectorPort, current.GetProperty("token").GetString()!);
+                using var issued = LocalStack.OtlpClient(LocalStack.CollectorPort, next.GetProperty("token").GetString()!);
+                Assert.True(await UntilAsync(revoked, $"zt1-{run}", HttpStatusCode.Unauthorized) < TimeSpan.FromSeconds(5), $"round {round}: revocation late");
+                Assert.True(await UntilAsync(issued, $"zt1-{run}", HttpStatusCode.OK) < TimeSpan.FromSeconds(5), $"round {round}: issue late");
+                current = next;
+            }
+            await ApiAsync(alice, HttpMethod.Delete, $"{sources}/{watched}/tokens/{current.GetProperty("id").GetGuid()}");
         }
     }
 }
