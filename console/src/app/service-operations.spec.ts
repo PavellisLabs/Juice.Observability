@@ -103,4 +103,35 @@ describe('service Operations tab', () => {
     expect(traces).toHaveBeenCalledWith(expect.objectContaining({ operation: 'SELECT 1', entry: true }));
     expect((f.nativeElement as HTMLElement).textContent).toContain('operation: SELECT 1 (entry)');
   });
+
+  it('an operation without a name is listed but neither linked nor selectable (an empty op is no filter)', async () => {
+    const { navigate, f } = await page([op('', 'background', 'Client'), op('GET /orders')]);
+    const host = f.nativeElement as HTMLElement;
+    host.querySelector<HTMLElement>('[data-testid="operations-background"] summary')!.click();
+    f.detectChanges();
+    const row = host.querySelector<HTMLTableRowElement>('[data-testid="operations-background"] [data-testid="operation-row"]')!;
+    expect(row.querySelector('[data-testid="operation-nameless"]')!.textContent).toBe('(no name)');
+    expect(row.querySelectorAll('a').length).toBe(0);
+    expect(row.getAttribute('tabindex')).toBeNull();
+    row.querySelectorAll('td')[2].click();
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('a filtered Background says how many match, in its header and to screen readers', async () => {
+    const { f } = await page([op('SELECT 1', 'background', 'Client'), op('Poll', 'background', 'Internal')]);
+    const host = f.nativeElement as HTMLElement;
+    const filter = host.querySelector<HTMLInputElement>('[data-testid="background-filter"]')!;
+    filter.value = 'select'; filter.dispatchEvent(new Event('input'));
+    f.detectChanges();
+    expect(host.querySelector('[data-testid="operations-background"] summary')!.textContent!.trim()).toBe('Background (1 of 2)');
+    expect(host.querySelector('[data-testid="operations-background"] [role=status]')!.textContent!.trim()).toBe('1 of 2 background operations match.');
+  });
+
+  it('a background operation\'s chart counts runs, not requests', async () => {
+    const serviceStats = () => of({ stepSeconds: 60, points: [{ at: '2026-12-10T00:00:00Z', requestsPerSecond: 1, messagesPerSecond: 0, errorRate: 0, p95Ms: 4 }] });
+    const { f } = await page([op('SELECT 1', 'background', 'Client')], { serviceStats } as never, { tab: 'operations', op: 'SELECT 1' });
+    f.detectChanges(); await f.whenStable(); f.detectChanges();
+    expect((f.nativeElement as HTMLElement).textContent).toContain('Runs per second');
+    expect((f.nativeElement as HTMLElement).textContent).not.toContain('Requests per second');
+  });
 });

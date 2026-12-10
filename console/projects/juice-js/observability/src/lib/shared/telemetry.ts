@@ -390,6 +390,8 @@ export class ServiceStatsCharts {
   private readonly api = inject(ApiService);
   private readonly live = inject(LiveRefresh, { optional: true });
   readonly query = input.required<Query>();
+  /** A background operation's count is runs (polls, jobs, SQL), not requests. */
+  readonly runs = input(false);
   private window = { from: '', to: '' };
   protected readonly percent = (v: number) => `${Math.round(v * 1000) / 10} %`;
   protected readonly ms = (v: number) => `${Math.round(v)} ms`;
@@ -431,7 +433,8 @@ export class ServiceStatsCharts {
   /** Requests and messages are separate lines; a service with only one of them shows only that one. */
   rates() {
     const points = this.stats.value()?.points ?? [];
-    const requests = { title: 'Requests per second', name: 'requests/s', points: this.pick('requestsPerSecond') };
+    const requests = this.runs() ? { title: 'Runs per second', name: 'runs/s', points: this.pick('requestsPerSecond') }
+      : { title: 'Requests per second', name: 'requests/s', points: this.pick('requestsPerSecond') };
     const messages = { title: 'Messages per second', name: 'messages/s', points: this.pick('messagesPerSecond') };
     if (!points.some(p => p.messagesPerSecond > 0)) return [requests];
     return points.some(p => p.requestsPerSecond > 0) ? [requests, messages] : [messages];

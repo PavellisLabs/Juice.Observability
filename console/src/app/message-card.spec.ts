@@ -105,6 +105,14 @@ describe('the trace page\'s scroll regions', () => {
     const regions = ['.jc-waterfall', '.jc-span-detail'].map(s => el.querySelector<HTMLElement>(s)!);
     expect(regions.map(r => [r.getAttribute('aria-label'), r.dataset['juiceScroll'], r.tabIndex])).toEqual([['Spans', 'y', 0], ['Span process orders', 'y', 0]]);
   });
+
+  it('are no tab stops at 900 px or less, where the page stacks them and scrolls as a whole', async () => {
+    window.matchMedia = (() => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} })) as unknown as typeof window.matchMedia;
+    const { f, el } = open([root, deliver(), process()], 'p');
+    await flush(f);
+    expect(['.jc-waterfall', '.jc-span-detail'].map(s => el.querySelector(s)!.getAttribute('tabindex'))).toEqual([null, null]);
+    delete (window as Partial<Window>).matchMedia;
+  });
 });
 
 describe('the transport\'s duplicate span', () => {
@@ -116,6 +124,28 @@ describe('the transport\'s duplicate span', () => {
     expect(facts(el)['Received by']).toBe('RabbitMQ.Client.Subscriber · deliver orders');
     el.querySelector<HTMLElement>('[data-testid="message-transport"]')!.click();
     expect(navigate).toHaveBeenLastCalledWith([], expect.objectContaining({ queryParams: { span: 't' } }));
+  });
+
+  it('opened, it marks its process span\'s row, starts at its top with the focus on its heading, and leads back by "Processed by"', async () => {
+    const { f, el, navigate } = open([root, deliver(), process(), handler], 'p');
+    navigate.mockRestore();
+    await flush(f);
+    const detail = el.querySelector<HTMLElement>('.jc-span-detail')!;
+    detail.scrollTop = 200;
+    el.querySelector<HTMLElement>('[data-testid="message-transport"]')!.click();
+    f.componentRef.setInput('span', 't');
+    await flush(f);
+    expect(el.querySelector('.jc-wf-row.jc-selected')!.getAttribute('data-span-id')).toBe('p');
+    expect(document.activeElement?.getAttribute('data-testid')).toBe('span-detail-title');
+    expect(document.activeElement?.textContent).toContain('deliver orders');
+    expect(el.querySelector<HTMLElement>('.jc-span-detail')!.scrollTop).toBe(0);
+    expect(facts(el)['Processed by']).toBe('process orders');
+  });
+
+  it('gives way to its process span in the trace\'s title', async () => {
+    const { f, el } = open([deliver({ parentSpanId: null }), process(), handler], 'p');
+    await flush(f);
+    expect(el.querySelector('h1')!.textContent).toContain('shop · process orders');
   });
 
   it('is never folded when it failed, has other children, or carries another message', () => {

@@ -48,7 +48,7 @@
   // Keyboard focus: a 2 px ring in the accent colour (5:1 on the surface in light, 8:1 in dark), 2 px off the control. The pages' own buttons, links,
   // selects and inputs only: the shell (toolbar, menu) is juice-layout's. Material draws its buttons and fields without an outline.
   // Every container of a page that holds buttons, links or selects outside a card: the summary and action rows, the filter rows, the waterfall's side panes and so on.
-  $_ring: '.jc-new-rows, .jc-context, .jc-ft, .jc-ft-chips, .jc-ft-more, .jc-card, .jc-form, .jc-filter-form, .jc-table, .jc-more, .jc-load-error, .jc-topology, .jc-trace, .jc-health-strip, .jc-page-header, .jc-actions-row, .jc-summary, .jc-summary-actions, .jc-actions, .jc-filters, .jc-page-filter, .jc-envs, .jc-confirm, .jc-row, .jc-list-row, .jc-wrap, .jc-side, .jc-span-detail, .jc-legend, .jc-evidence, .jc-facts, .jc-module-slot, .jc-field-filters, .jc-waterfall';
+  $_ring: '.jc-op-group, .jc-new-rows, .jc-context, .jc-ft, .jc-ft-chips, .jc-ft-more, .jc-card, .jc-form, .jc-filter-form, .jc-table, .jc-more, .jc-load-error, .jc-topology, .jc-trace, .jc-health-strip, .jc-page-header, .jc-actions-row, .jc-summary, .jc-summary-actions, .jc-actions, .jc-filters, .jc-page-filter, .jc-envs, .jc-confirm, .jc-row, .jc-list-row, .jc-wrap, .jc-side, .jc-span-detail, .jc-legend, .jc-evidence, .jc-facts, .jc-module-slot, .jc-field-filters, .jc-waterfall';
   :is(#{$_ring}) {
     // The juice controls draw their own focus ring; links, summaries and plain buttons get this one.
     :is(a, summary, [role='button'], button:not([juiceButton], [juiceIconButton])):focus-visible { outline: 2px solid var(--jc-accent); outline-offset: 2px; }
@@ -180,7 +180,8 @@
   // Message ids and correlation ids are long unbroken tokens: they wrap rather than scroll the detail pane.
   // Operations groups: a disclosure per group; SQL names (up to 1024 characters) are cut to one line, the full name on hover or focus.
   .jc-op-group { margin-block: 12px; > summary { cursor: pointer; min-block-size: var(--juice-target-size, 24px); h3 { display: inline; margin: 0; } } }
-  .jc-op-name { max-inline-size: 40ch; a { display: block; } }
+  .jc-op-name a { display: block; max-inline-size: 40ch; }
+  @media (width < 48em) { .jc-op-group > summary, .jc-message-card .jc-link-button, .jc-message-card a { display: inline-flex; align-items: center; min-block-size: 40px; } }
   .jc-op-filter { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-block: 8px; }
   .jc-message-card { .jc-facts dd { min-inline-size: 0; overflow-wrap: anywhere; } ul { margin: 0; padding: 0; list-style: none; } }
   .jc-reasons { margin: 6px 0; padding-left: 18px; font-size: var(--jc-font-md); }

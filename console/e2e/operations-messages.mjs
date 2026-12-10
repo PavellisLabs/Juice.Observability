@@ -111,6 +111,12 @@ await step('message-card', async () => {
   for (const want of ['OrderPlacedHandler', 'Failed', '2 · redelivered', 'RabbitMQ.Client.Subscriber · deliver orders']) expect(text.includes(want), `the card lacks "${want}": ${text.slice(0, 300)}`);
   expect(await page.locator('.jc-wf-row').count() === 2, 'the RabbitMQ delivery has its own waterfall row');
   await layout('trace with the message card');
+  // The folded delivery opens with the focus on its heading and its process row marked; "Processed by" leads back.
+  await card.locator('[data-testid=message-transport]').click();
+  await page.waitForFunction(() => document.activeElement?.getAttribute('data-testid') === 'span-detail-title', null, { timeout: 10000 });
+  expect(await page.locator(`.jc-wf-row.jc-selected[data-span-id="${ids.process}"]`).count() === 1, 'the process row isn\'t marked while its delivery is open');
+  await page.locator('[data-testid=message-processed-by]').click();
+  await page.waitForURL(u => new URL(u).searchParams.get('span') === ids.process, { timeout: 10000 });
   await card.locator('[data-testid=message-correlation]').click();
   await page.waitForURL(u => new URL(u).pathname.endsWith('/traces'), { timeout: 10000 });
   await page.getByText(`juice.correlation_id=${CORRELATION}`).first().waitFor({ timeout: 10000 });

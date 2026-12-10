@@ -69,6 +69,10 @@ export function linkableId(id: string | undefined): id is string {
           <dt>Received by</dt>
           <dd><button type="button" class="jc-link-button" data-testid="message-transport" (click)="select.emit(t.spanId)">{{ t.scope }} · {{ t.name }}</button></dd>
         }
+        @if (processedBy(); as p) {
+          <dt>Processed by</dt>
+          <dd><button type="button" class="jc-link-button" data-testid="message-processed-by" (click)="select.emit(p.spanId)">{{ p.name }}</button></dd>
+        }
         @if (a()['juice.correlation_id']; as c) {
           <dt>Correlation</dt>
           <dd>@if (linkable(c)) { <a [routerLink]="['traces'] | jcLink" [queryParams]="search('juice.correlation_id', c)" data-testid="message-correlation">{{ c }}</a> } @else { {{ c }} }</dd>
@@ -110,6 +114,8 @@ export class MessageCard {
     const id = [...foldedTransports(this.spans())].find(([, process]) => process.spanId === this.span().spanId)?.[0];
     return this.spans().find(s => s.spanId === id) ?? null;
   });
+  /** On a folded transport span (it has no waterfall row): its Juice process span, the way back to the waterfall. */
+  protected readonly processedBy = computed(() => foldedTransports(this.spans()).get(this.span().spanId) ?? null);
   /** A transport's delivery whose Juice processing isn't in this trace: the processing's own trace, found by the message id. */
   protected readonly processing = computed(() => {
     const s = this.span();

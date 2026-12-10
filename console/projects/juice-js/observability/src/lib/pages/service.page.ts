@@ -135,9 +135,10 @@ const UNUSED_DAYS = 7;
             @if (operations.isLoading()) { <jc-loading [refresh]="operations.hasValue()" /> }
             @for (g of groups(); track g.key) {
               <details class="jc-op-group" [open]="g.key !== 'background' || backgroundOpen()" (toggle)="g.key === 'background' && backgroundOpen.set($any($event.target).open)" [attr.data-testid]="'operations-' + g.key">
-                <summary><h3>{{ g.title }} <span class="jc-muted">({{ g.all }})</span></h3></summary>
+                <summary><h3>{{ g.title }} <span class="jc-muted">({{ g.rows.length === g.all ? g.all : g.rows.length + " of " + g.all }})</span></h3></summary>
                 @if (g.key === 'background' && g.all) {
                   <label class="jc-op-filter">Filter by name <input juiceInput type="search" [value]="backgroundFilter()" (input)="backgroundFilter.set($any($event.target).value)" data-testid="background-filter"></label>
+                  <p class="jc-sr-only" role="status">{{ backgroundFilter().trim() ? g.rows.length + " of " + g.all + " background operations match." : "" }}</p>
                 }
                 @if (g.rows.length) {
             <juice-table-scroll [label]="g.title">
@@ -145,19 +146,22 @@ const UNUSED_DAYS = 7;
               <thead><tr><th>Operation</th><th>Kind</th><th juiceNum>{{ g.count }}</th><th juiceNum title="Average over the selected time range. The chart shows each moment, so a burst reads higher there.">Avg/s</th><th juiceNum>Errors</th><th juiceNum>p50</th><th juiceNum>p95</th><th juiceNum>p99</th><th>Last seen</th><th><span class="jc-sr-only">Links</span></th></tr></thead>
               <tbody>
                 @for (o of g.rows; track o.name + o.kind) {
-                  <tr class="jc-clickable" [class.jc-selected]="o.name === operation()" [attr.aria-current]="o.name === operation() || null" tabindex="0" data-testid="operation-row"
+                  <!-- A span with no name can't be asked for by name (an empty op is no filter): its row is shown, not selectable, and links nowhere. -->
+                  <tr [class.jc-clickable]="!!o.name" [class.jc-selected]="!!o.name && o.name === operation()" [attr.aria-current]="(!!o.name && o.name === operation()) || null"
+                      [attr.tabindex]="o.name ? 0 : null" data-testid="operation-row"
                       (click)="select(o.name, $event)" (keydown.enter)="select(o.name, $event)" (keydown.space)="select(o.name, $event)">
-                    <td class="jc-op-name"><a [routerLink]="[]" [queryParams]="traces(o.name)" data-testid="operation-traces" juiceTruncate>{{ o.name || "(no name)" }}</a></td>
+                    <td class="jc-op-name">@if (o.name) { <a [routerLink]="[]" [queryParams]="traces(o.name)" data-testid="operation-traces" juiceTruncate>{{ o.name }}</a> }
+                      @else { <span class="jc-muted" data-testid="operation-nameless">(no name)</span> }</td>
                     <td>{{ o.kind }}</td>
                     <td juiceNum>{{ o.count }}</td>
                     <td juiceNum>{{ o.requestsPerSecond.toFixed(2) }}</td>
                     <td juiceNum [class.jc-bad]="o.errorRate >= 0.05">{{ o.errorRate | percent2 }}</td>
                     <td juiceNum>{{ o.p50Ms | duration }}</td><td juiceNum>{{ o.p95Ms | duration }}</td><td juiceNum>{{ o.p99Ms | duration }}</td>
                     <td><jc-time [at]="o.lastSeen" mode="relative" /></td>
-                    <td class="jc-nowrap">
+                    <td class="jc-nowrap">@if (o.name) {
                       <a [routerLink]="[]" [queryParams]="traces(o.name, { status: 'error' })">error traces</a> ·
                       <a [routerLink]="[]" [queryParams]="traces(o.name, { slow: o.p95Ms })">slow traces</a>
-                    </td>
+                    }</td>
                   </tr>
                 }
               </tbody>
@@ -168,7 +172,7 @@ const UNUSED_DAYS = 7;
             }
             @if (operation(); as op) {
               <h3>{{ op }}</h3>
-              <jc-service-stats [query]="{ serviceId: id(), operation: op }" />
+              <jc-service-stats [query]="{ serviceId: id(), operation: op }" [runs]="selectedGroup() === 'background'" />
             }
           }
         </juice-tab>
@@ -286,6 +290,8 @@ export class ServicePage {
   /** Background (polls, SQL, jobs) starts collapsed: it can hold hundreds of names. */
   protected readonly backgroundOpen = signal(false);
   protected readonly backgroundFilter = signal('');
+  /** The group of the selected operation, so a background one's chart counts runs, not requests. */
+  protected readonly selectedGroup = computed(() => this.operations.value()?.items.find(o => o.name === this.operation())?.group ?? null);
   /** The operations as requests, messages and background, in that order; background narrowed by its name filter. */
   protected readonly groups = computed(() => {
     const items = this.operations.value()?.items ?? [];
@@ -410,7 +416,7 @@ export class ServicePage {
 
   /** Selects an operation from its row (a click or Enter/Space); a link in the row opens its own page instead. */
   protected select(op: string, event: Event) {
-    if ((event.target as Element).closest('a')) return;
+    if (!op || (event.target as Element).closest('a')) return;
     event.preventDefault();
     void this.router.navigate([], { queryParams: this.ctx.keep({ tab: 'operations', op }) });
   }

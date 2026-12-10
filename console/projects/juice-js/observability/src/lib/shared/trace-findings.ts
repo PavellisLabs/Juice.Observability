@@ -48,6 +48,8 @@ export class TraceFindingsPanel {
   readonly findings = input.required<TraceFindings>();
   /** The trace's spans, to name a span chip. */
   readonly spans = input<Span[]>([]);
+  /** The root as the page shows it, when it differs from the stored one (a transport's folded delivery span gives way to its process span). */
+  readonly rootName = input<string | null>(null);
   readonly span = output<string>();
   readonly log = output<{ timestamp: string; spanId: string | null }>();
 
@@ -64,7 +66,7 @@ export class TraceFindingsPanel {
   protected readonly summary = computed(() => {
     const s = this.findings().summary;
     const plural = (n: number, one: string) => `${n} ${n === 1 ? one : one + 's'}`;
-    const parts = [[s.rootService, s.rootName].filter(Boolean).join(' ')];
+    const parts = [[s.rootService, this.rootName() ?? s.rootName].filter(Boolean).join(' ')];
     if (s.status) parts.push(s.status);
     if (s.durationMs !== null) {
       const usual = s.usualMs === null ? '' : ` (usual ${formatDuration(s.usualMs)} ${s.usualScope === 'all-routes' ? 'across routes' : 'for this route'})`;
