@@ -10,7 +10,7 @@ bound to 127.0.0.1; do not change that. For a real site see the
 
 ## Requirements
 
-Docker with Compose 2.24 or later, internet access (about 5 GB of images, plus Python libraries for the demo app), and the ports 18180, 18181 and 18318 free
+Docker with Compose 2.24 or later, internet access (about 1 GB to download, plus Python libraries for the demo app), and the ports 18180, 18181 and 18318 free
 on this machine (edit them in `.env`).
 
 ## Start
@@ -19,7 +19,7 @@ on this machine (edit them in `.env`).
 docker compose up -d --wait
 ```
 
-The first start takes 10 minutes or so, depending on bandwidth. When it is healthy, open http://localhost:18180 and sign in as **demo** with the password
+The first start takes about 5 minutes, depending on bandwidth. When it is healthy, open http://localhost:18180 and sign in as **demo** with the password
 **demo**. The demo service `sample-orders` is listed in Services about two minutes later.
 
 Stop and remove all data: `docker compose down -v`.
