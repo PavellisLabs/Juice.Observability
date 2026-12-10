@@ -135,21 +135,27 @@ namespace Juice.Observability.Tests
             }),
         };
 
-        /// <summary>
-        /// One message as a Juice service with RabbitMQ.Client's instrumentation reports it: Juice's <c>process q</c> and the transport's
-        /// <c>deliver q</c>, two consumer spans with the message id (W-86). <paramref name="failed"/> fails the processing.
-        /// </summary>
-        public static JsonObject[] Delivered((string Key, string Value)[] resource, string messageId, DateTimeOffset at, bool failed = false)
+        /// <summary>One resource's spans from the instrumentation scope <paramref name="scope"/>.</summary>
+        public static JsonObject Traces((string Key, string Value)[] resource, string scope, params JsonObject[] spans)
         {
-            JsonObject From(string scope, JsonObject span)
+            var body = Traces(resource, spans);
+            body["resourceSpans"]![0]!["scopeSpans"]![0]!["scope"]!["name"] = scope;
+            return body;
+        }
+
+        /// <summary>
+        /// One message as a Juice service with RabbitMQ.Client's instrumentation reports it, in this order: Juice's <c>process q</c> and the transport's
+        /// <c>deliver q</c>, two consumer spans with the message id (W-86). Either can fail.
+        /// </summary>
+        public static JsonObject[] Delivered((string Key, string Value)[] resource, string messageId, DateTimeOffset at, bool failedProcess = false,
+            bool failedDelivery = false)
+        {
+            JsonObject Consumed(string name, bool failed)
             {
-                var body = Traces(resource, span);
-                body["resourceSpans"]![0]!["scopeSpans"]![0]!["scope"]!["name"] = scope;
-                return body;
+                var span = Span(TraceId(), SpanId(), null, name, Consumer, at, ("messaging.message.id", messageId));
+                return failed ? Failed(span) : span;
             }
-            var process = Span(TraceId(), SpanId(), null, "process q", Consumer, at, ("messaging.message.id", messageId));
-            return [From("Juice", failed ? Failed(process) : process),
-                From("RabbitMQ.Client.Subscriber", Span(TraceId(), SpanId(), null, "deliver q", Consumer, at, ("messaging.message.id", messageId)))];
+            return [Traces(resource, "Juice", Consumed("process q", failedProcess)), Traces(resource, "RabbitMQ.Client.Subscriber", Consumed("deliver q", failedDelivery))];
         }
 
         /// <summary>One resource with its log records: (time, severity number, body, trace id, span id).</summary>

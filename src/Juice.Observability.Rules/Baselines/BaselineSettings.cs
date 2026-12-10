@@ -105,8 +105,8 @@ namespace Juice.Observability.Rules
         }
 
         /// <summary>
-        /// What the learned rows rest on: the template, the scope, the metric, the window and MinimumSamples. A change to any of them relearns; deviations,
-        /// floor, seasonality and history don't.
+        /// What the learned rows rest on: the template and the query it reads with, the scope, the metric, the window and MinimumSamples. A change to any of
+        /// them relearns; deviations, floor, seasonality and history don't.
         /// </summary>
         public static string SourceHash(RuleDefinition rule)
         {
@@ -115,6 +115,9 @@ namespace Juice.Observability.Rules
                 Template = rule.Template.ToString(), rule.Service, rule.Environment, rule.Host, rule.Metric,
                 Window = rule.Window.ToString("c", CultureInfo.InvariantCulture), rule.MinimumSamples,
             });
+            // ErrorRate and LatencyP95 stopped counting RabbitMQ.Client's deliver span beside Juice's process span (#383): rows learned before count
+            // those messages twice. Other templates' hashes are unchanged, so they keep what they learned.
+            if (rule.Template is RuleTemplate.ErrorRate or RuleTemplate.LatencyP95) source += "|messages counted once (#383)";
             return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(source)));
         }
     }
