@@ -113,7 +113,7 @@ describe('Service page: live', () => {
   });
 
   it('the open tab refreshes in place: the selected operation row stays the same row', async () => {
-    const op = (count: number) => ({ name: 'GET /cart', kind: 'Server', count, requestsPerSecond: 1, errorRate: 0, p50Ms: 1, p95Ms: 2, p99Ms: 3, lastSeen: '2026-12-10T00:00:00Z' });
+    const op = (count: number) => ({ name: 'GET /cart', kind: 'Server', count, requestsPerSecond: 1, errorRate: 0, p50Ms: 1, p95Ms: 2, p99Ms: 3, lastSeen: '2026-12-10T00:00:00Z', group: 'request' });
     const { f, reads } = await render({ resource: [() => of(detail('Healthy'))], operations: [() => of(page([op(10)])), () => of(page([op(12)]))] }, '/?tab=operations&op=GET%20%2Fcart');
     const row = q(f, 'operation-row')!;
     expect(row.getAttribute('aria-current')).toBe('true');

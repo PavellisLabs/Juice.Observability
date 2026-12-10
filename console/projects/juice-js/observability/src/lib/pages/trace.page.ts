@@ -14,6 +14,7 @@ import { ContextBar, KeyValueTable } from '../shared/ui';
 import { InstanceMetric, LogTable, TargetMax, loadErrorText, logSeverityClass, logSeverityName, readableName, redirectTarget, requestPath, spanStatusCode, Loading } from '../shared/telemetry';
 import { LogBody } from '../shared/log-body';
 import { TraceFindingsPanel } from '../shared/trace-findings';
+import { MessageCard, foldedTransports, isMessagingSpan } from '../shared/message-card';
 
 interface Row { span: Span; depth: number; children: number; offset: number; selfError: boolean; slowest: boolean; }
 
@@ -82,7 +83,7 @@ export function deepestFailed(spans: Span[]): Span | null {
   // Fills the window; the waterfall and the span scroll on their own (styles.scss).
   host: { class: 'jc-fill-page' },
   providers: OBSERVABILITY_ICON_PROVIDERS,
-  imports: [PluralPipe, JuiceIcon, JuiceIconButton, JuiceButton, JuiceTable, JuiceCard, LinkPipe, RouterLink, TimeText, ContextBar, KeyValueTable, LogTable, LogBody, DurationPipe, InstanceMetric, LoadError, TraceFindingsPanel, Loading],
+  imports: [PluralPipe, JuiceIcon, JuiceIconButton, JuiceButton, JuiceTable, JuiceCard, LinkPipe, RouterLink, TimeText, ContextBar, KeyValueTable, LogTable, LogBody, DurationPipe, InstanceMetric, LoadError, TraceFindingsPanel, Loading, MessageCard],
   template: `
     <jc-context-bar>
       <a [routerLink]="['traces'] | jcLink" [queryParams]="ctx.keep()" class="jc-crumb">Traces</a>
@@ -223,10 +224,11 @@ export function deepestFailed(spans: Span[]): Span | null {
               @if (s.serviceId) {
                 <a juiceButton [routerLink]="['services', s.serviceId] | jcLink" [queryParams]="aroundSpan(s, { tab: 'metrics' })">Metrics around</a>
                 <a juiceButton [routerLink]="['services', s.serviceId] | jcLink" [queryParams]="aroundSpan(s, { tab: 'logs' })">Service logs around</a>
-                <a juiceButton [routerLink]="['services', s.serviceId] | jcLink" [queryParams]="ctx.keep({ tab: 'traces', op: s.name })" [title]="'Other traces of ' + s.name">Other traces of {{ s.name }}</a>
+                <a juiceButton [routerLink]="['services', s.serviceId] | jcLink" [queryParams]="ctx.keep({ tab: 'traces', op: s.name, entry: isEntry(s) ? 1 : null })" [title]="'Other traces of ' + s.name">Other traces of {{ s.name }}</a>
               }
             </nav>
 
+            @if (isMessaging(s)) { <jc-message-card [span]="s" [spans]="spans()" (select)="select($event)" /> }
             <h3>Logs of this span</h3>
             <jc-log-table [query]="spanLogQuery()" [compact]="true" />
             @if (related().length) {
@@ -341,7 +343,7 @@ export class TracePage {
   protected readonly showErrorsOnly = signal(false);
   protected readonly selectedId = computed(() => this.span() ?? null);
 
-  private readonly spans = computed(() => this.trace.value()?.spans ?? []);
+  protected readonly spans = computed(() => this.trace.value()?.spans ?? []);
   // Sub-millisecond precision: spans of a fast in-process flow start microseconds apart.
   protected readonly start = computed(() => Math.min(...this.spans().map(s => preciseTime(s.startedAt))));
   protected readonly startIso = computed(() => (Number.isFinite(this.start()) ? new Date(this.start()).toISOString() : null));
@@ -365,6 +367,11 @@ export class TracePage {
     }
     return { failed, path };
   });
+  protected readonly isMessaging = isMessagingSpan;
+  /** Where a trace starts in this service, as the API's `entry` reads it: a request, a message, or a root. */
+  protected isEntry(s: Span) {
+    return s.kind === 'Server' || s.kind === 'Consumer' || !s.parentSpanId || (s.scope === 'Juice' && s.kind === 'Internal' && s.name.startsWith('deliver '));
+  }
   protected readonly target = spanTarget;
   protected readonly name = spanName;
   protected readonly selected = computed(() => this.spans().find(s => s.spanId === this.selectedId()) ?? null);
@@ -432,11 +439,15 @@ export class TracePage {
 
   /** Depth-first order with depth; spans whose parent is missing are roots. Children start-ordered. */
   private readonly rows = computed<Row[]>(() => {
-    const spans = this.spans();
+    // A transport's duplicate consumer span has no row: its process span takes its place (the message card links to it).
+    const folded = foldedTransports(this.spans());
+    const parentOf = new Map(this.spans().map(s => [s.spanId, s.parentSpanId]));
+    const spans = this.spans().filter(s => !folded.has(s.spanId));
     const ids = new Set(spans.map(s => s.spanId));
     const byParent = new Map<string | null, Span[]>();
     for (const s of spans) {
-      const parent = s.parentSpanId && ids.has(s.parentSpanId) ? s.parentSpanId : null;
+      const up = s.parentSpanId && folded.has(s.parentSpanId) ? parentOf.get(s.parentSpanId) ?? null : s.parentSpanId;
+      const parent = up && ids.has(up) ? up : null;
       byParent.set(parent, [...(byParent.get(parent) ?? []), s]);
     }
     const slowest = new Set([...spans].sort((a, b) => b.durationMs - a.durationMs).slice(0, Math.max(1, Math.ceil(spans.length * 0.05))).map(s => s.spanId));

@@ -177,6 +177,12 @@
     th { text-align: left; color: var(--jc-muted); font-weight: 400; padding: 3px 8px 3px 0; vertical-align: top; width: 38%; word-break: break-all; }
     td { padding: 3px 0; word-break: break-word; white-space: pre-wrap; font-family: 'JetBrains Mono', Consolas, monospace; } }
   .jc-facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 8px 0; dt { color: var(--jc-muted); } dd { margin: 0; } }
+  // Message ids and correlation ids are long unbroken tokens: they wrap rather than scroll the detail pane.
+  // Operations groups: a disclosure per group; SQL names (up to 1024 characters) are cut to one line, the full name on hover or focus.
+  .jc-op-group { margin-block: 12px; > summary { cursor: pointer; min-block-size: var(--juice-target-size, 24px); h3 { display: inline; margin: 0; } } }
+  .jc-op-name { max-inline-size: 40ch; a { display: block; } }
+  .jc-op-filter { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-block: 8px; }
+  .jc-message-card { .jc-facts dd { min-inline-size: 0; overflow-wrap: anywhere; } ul { margin: 0; padding: 0; list-style: none; } }
   .jc-reasons { margin: 6px 0; padding-left: 18px; font-size: var(--jc-font-md); }
 
   .jc-health-strip { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 8px; }
