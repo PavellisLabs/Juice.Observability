@@ -1,5 +1,4 @@
 using System.Net.Http.Headers;
-using System.Text.Json;
 using System.Text.Json.Nodes;
 using Google.Protobuf;
 
@@ -29,8 +28,9 @@ internal static class Otlp
                     return null;
             }
         }
-        catch (Exception ex) when (ex is InvalidProtocolBufferException or InvalidJsonException or JsonException or FormatException or InvalidOperationException)
+        catch (Exception)
         {
+            // The parsers throw many types for a bad body (a duplicate JSON property is an ArgumentException): each is the caller's error.
             return null;
         }
     }

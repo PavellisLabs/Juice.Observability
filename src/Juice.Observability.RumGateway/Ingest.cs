@@ -13,7 +13,7 @@ namespace Juice.Observability.RumGateway;
 /// rate, encoding and size, parse, bot, normalize, forward. Every refusal is counted and carries no body, so no answer tells a wrong key from
 /// a wrong origin.
 /// </summary>
-internal sealed class Ingest(SnapshotStore snapshot, RateLimiter limiter, Forwarder forwarder, IOptions<GatewayOptions> options)
+internal sealed class Ingest(SnapshotStore snapshot, RateLimiter limiter, Forwarder forwarder, TimeProvider clock, IOptions<GatewayOptions> options)
 {
     private readonly IReadOnlyList<IPNetwork> _proxies = options.Value.Proxies();
 
@@ -56,8 +56,9 @@ internal sealed class Ingest(SnapshotStore snapshot, RateLimiter limiter, Forwar
         }
 
         var r = registration.Source;
-        if (!limiter.TryKey(appKey, r.RatePerKeyPerSecond, out var retry)
-            || !limiter.TryClient(RateLimiter.ClientOf(context, _proxies), appKey, r.RatePerClientPerMinute, out retry))
+        // The client first: a client over its own limit must not spend the key's tokens, or one flood would starve every other client.
+        if (!limiter.TryClient(RateLimiter.ClientOf(context, _proxies), appKey, r.RatePerClientPerMinute, out var retry)
+            || !limiter.TryKey(appKey, r.RatePerKeyPerSecond, out retry))
         {
             headers.RetryAfter = retry.ToString(System.Globalization.CultureInfo.InvariantCulture);
             Refuse(context, StatusCodes.Status429TooManyRequests, RumRefusal.Rate, source);
@@ -89,12 +90,14 @@ internal sealed class Ingest(SnapshotStore snapshot, RateLimiter limiter, Forwar
                 : Otlp.Parse<ExportLogsServiceRequest>(request.ContentType, buffer.AsSpan(0, length));
             var userAgent = request.Headers.UserAgent.ToString();
             IMessage? output = null;
+            var untimely = 0;
+            var now = clock.GetUtcNow();
             try
             {
                 output = input switch
                 {
-                    ExportTraceServiceRequest traces => Normalizer.Traces(traces, registration, Agent.Of(userAgent)),
-                    ExportLogsServiceRequest logs => Normalizer.Logs(logs, registration, Agent.Of(userAgent)),
+                    ExportTraceServiceRequest traces => Normalizer.Traces(traces, registration, Agent.Of(userAgent), now, out untimely),
+                    ExportLogsServiceRequest logs => Normalizer.Logs(logs, registration, Agent.Of(userAgent), now, out untimely),
                     _ => null,
                 };
             }
@@ -115,7 +118,8 @@ internal sealed class Ingest(SnapshotStore snapshot, RateLimiter limiter, Forwar
                 return;
             }
             var items = Count(output);
-            if (received > items) GatewayMetrics.Drop("filtered", received - items);
+            if (untimely > 0) GatewayMetrics.Drop("time", untimely);
+            if (received - untimely > items) GatewayMetrics.Drop("filtered", received - untimely - items);
             if (items > 0 && !await forwarder.SendAsync(signal, output, context.RequestAborted))
             {
                 headers.RetryAfter = "5";
