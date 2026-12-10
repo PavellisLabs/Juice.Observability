@@ -81,7 +81,8 @@ export function deepestFailed(spans: Span[]): Span | null {
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
   // Fills the window; the waterfall and the span scroll on their own (styles.scss).
-  host: { class: 'jc-fill-page' },
+  // Side by side (above 900 px) a named scroll region: when findings, logs and usage leave the panes too little room, the page scrolls here (#342).
+  host: { class: 'jc-fill-page', '[attr.role]': 'sideBySide() ? "region" : null', '[attr.aria-label]': 'sideBySide() ? "Trace details" : null', 'data-juice-scroll': 'y' },
   providers: OBSERVABILITY_ICON_PROVIDERS,
   imports: [PluralPipe, JuiceIcon, JuiceIconButton, JuiceButton, JuiceTable, JuiceCard, LinkPipe, RouterLink, TimeText, ContextBar, KeyValueTable, LogTable, LogBody, DurationPipe, InstanceMetric, LoadError, TraceFindingsPanel, Loading, MessageCard],
   template: `
@@ -122,7 +123,7 @@ export function deepestFailed(spans: Span[]): Span | null {
       @if (findings.value(); as f) { <jc-trace-findings [findings]="f" [root]="shownRoot()" [spans]="t.spans" (span)="select($event)" (log)="showLog($event)" /> }
 
       @if (showLogs()) {
-        <section id="jc-trace-logs" juiceCard class="jc-card jc-trace-logs" aria-label="Logs of this trace" data-testid="trace-logs">
+        <section id="jc-trace-logs" juiceCard class="jc-card jc-trace-logs" aria-label="Logs of this trace" data-testid="trace-logs" data-juice-scroll="both">
           @if (logs.isLoading()) { <jc-loading [refresh]="logs.hasValue()" /> }
           @if (logs.error()) { <jc-load-error what="the logs of this trace" [detail]="logsError()" (retry)="logs.reload()" /> }
           @else if (logs.hasValue()) {
@@ -156,7 +157,7 @@ export function deepestFailed(spans: Span[]): Span | null {
       }
 
       @if (showUsage()) {
-        <section juiceCard class="jc-card jc-trace-usage" aria-label="Resource usage">
+        <section juiceCard class="jc-card jc-trace-usage" aria-label="Resource usage" data-juice-scroll="y">
           @for (i of instances(); track i.id) {
             <h3>{{ i.service }} · {{ i.name }}</h3>
             <div class="jc-usage-charts">
