@@ -81,7 +81,7 @@ else
   export GITHUB_PACKAGE_USERNAME=unused GITHUB_PACKAGE_TOKEN=unused
 fi
 
-mkdir -p "$logs"
+mkdir -p "$logs/dumps"
 : > "$summary"
 native() { cygpath -m "$1" 2>/dev/null || echo "$1"; }
 say() { echo "$@" | tee -a "$summary"; }
@@ -117,7 +117,11 @@ restore_oidc2() {
   fi
 }
 
-copy_results() { mkdir -p "$results" && cp -r "$logs" "$results/" 2>/dev/null; cp "$summary" "$results/" 2>/dev/null; }
+# A platform-api crash dump (#338) is named in the summary, so a run that crashed says so.
+copy_results() {
+  local dump; for dump in "$logs"/dumps/*.dmp; do if [[ -f "$dump" ]]; then echo "crash dump: $dump ($(du -h "$dump" | cut -f1))" | tee -a "$summary"; fi; done
+  mkdir -p "$results" && cp -r "$logs" "$results/" 2>/dev/null; cp "$summary" "$results/" 2>/dev/null
+}
 
 teardown() {
   local code=$?
