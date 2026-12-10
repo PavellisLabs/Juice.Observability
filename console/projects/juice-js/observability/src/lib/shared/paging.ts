@@ -47,11 +47,12 @@ export function cursorList<P, T>(params: () => P, query: (params: P) => Query, f
 
 /**
  * Pages a list already in memory for display (the inventory lists, which the Console sorts and filters itself). Goes
- * back to the first page whenever the rows change, for example when a filter narrows them.
+ * back to the first page whenever `resetOn` changes: by default the rows, so a filter that narrows them starts again; a
+ * list refreshed live passes its filters instead, so a refresh keeps the reader's page.
  */
-export function screenPages<T>(rows: Signal<T[]>, sizes = [50, 100, 200]) {
+export function screenPages<T>(rows: Signal<T[]>, sizes = [50, 100, 200], resetOn: Signal<unknown> = rows) {
   const size = signal(sizes[0]);
-  const index = linkedSignal({ source: rows, computation: () => 0 });
+  const index = linkedSignal({ source: resetOn, computation: () => 0 });
   return {
     sizes,
     size: size.asReadonly(),

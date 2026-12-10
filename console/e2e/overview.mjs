@@ -45,12 +45,15 @@ await op('platform summary', async () => {
   const box = operator.getByTestId('platform-summary');
   await box.waitFor({ timeout: 30000 });
   const toggle = operator.getByTestId('platform-summary-toggle');
-  expect(await toggle.getAttribute('aria-expanded') === 'false', 'collapsed by default');
-  expect(!(await operator.locator('#jc-psum-rows').isVisible()), 'the rows are hidden');
+  // Open by default (owner, 10 Dec): the rows show without a click.
+  expect(await toggle.getAttribute('aria-expanded') === 'true', 'open by default');
+  await operator.locator('#jc-psum-rows', { hasText: 'Health and rules engine' }).waitFor({ state: 'visible', timeout: 5000 });
   await toggle.click();
   // The click returns before Angular renders: wait on the state, not on the next read.
+  await operator.locator('[data-testid="platform-summary-toggle"][aria-expanded="false"]').waitFor({ timeout: 5000 });
+  expect(!(await operator.locator('#jc-psum-rows').isVisible()), 'Hide details hides the rows');
+  await toggle.click();
   await operator.locator('[data-testid="platform-summary-toggle"][aria-expanded="true"]').waitFor({ timeout: 5000 });
-  await operator.locator('#jc-psum-rows', { hasText: 'Health and rules engine' }).waitFor({ state: 'visible', timeout: 5000 });
   await operator.getByTestId('open-platform').click();
   await operator.waitForURL(u => new URL(u).pathname.endsWith('/platform'), { timeout: 15000 });
 });
