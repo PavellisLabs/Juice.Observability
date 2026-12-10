@@ -59,15 +59,19 @@ if (await page.locator('button:has-text("Load more")').count()) {
 
 // Trace page: only the panes scroll, not the layout as well.
 await page.goto(`${base}/traces?env=local&range=24h&status=error`);
-await page.click('table.jc-table tbody tr td a >> nth=0');
+// The seeded service's traces (6 spans): other journeys add shorter error traces to this environment.
+await page.click('table.jc-table tbody tr:has-text("e2e-local-app") td a >> nth=0');
 await page.waitForSelector('.jc-waterfall .jc-wf-row');
 await page.click('.jc-wf-row >> nth=3');
 await page.waitForSelector('.jc-span-detail');
 await page.waitForTimeout(1500);
 const scroll = await page.evaluate(sel => {
   const content = document.querySelector(sel);
-  const detail = document.querySelector('.jc-span-detail');
+  const detail = document.querySelector('.jc-span-detail'), host = document.querySelector('.jc-fill-page'), wf = document.querySelector('.jc-waterfall');
+  wf.scrollTop = wf.scrollHeight;
+  const r = wf.getBoundingClientRect();
   return {
+    host: host.scrollHeight - host.clientHeight, top: Math.round(r.top), bottom: Math.round(r.bottom),
     layout: content ? content.scrollHeight - content.clientHeight : -1,
     window: document.documentElement.scrollHeight - document.documentElement.clientHeight,
     detail: detail.scrollHeight > detail.clientHeight, detailBottom: Math.round(detail.getBoundingClientRect().bottom), viewport: innerHeight,
@@ -75,39 +79,53 @@ const scroll = await page.evaluate(sel => {
 }, CONTENT);
 check(scroll.layout <= 0 && scroll.window <= 0, `trace page: layout overflow ${scroll.layout}px, window overflow ${scroll.window}px`);
 check(scroll.detailBottom <= scroll.viewport, `trace page: span pane ends at ${scroll.detailBottom}px of ${scroll.viewport}px, scrolls itself: ${scroll.detail}`);
+// The rows' visually hidden text stays inside the waterfall: the page box doesn't scroll, and the waterfall at its end is still in view (#342).
+check(scroll.host <= 1 && scroll.top >= 0 && scroll.bottom <= scroll.viewport, `trace page: page box overflow ${scroll.host}px; scrolled to its end, the waterfall spans y=${scroll.top}–${scroll.bottom}`);
 await page.screenshot({ path: `${out}02-trace.png` });
 
-// A long findings list (#342): at a desktop and a phone size, with the Logs and Resource usage open too, the window never scrolls, and
-// above 900 px the content area doesn't either (the panes do). The findings come from a stub, so the list is long on any trace.
+// Long lists (#342): 24 findings and, with the Logs open, 200 logs (both stubbed, so the lists are long on any trace). At a desktop and a phone
+// size the window never scrolls. Above 900 px the content area doesn't either, the waterfall keeps min(360px, 60%), and with findings and logs
+// open it starts on screen.
 const traceUrl = page.url();
 await page.route('**/findings*', async route => {
   const real = await (await route.fetch()).json();
   const finding = i => ({ kind: 'telemetry', severity: i % 3 ? 'warning' : 'info', text: `Service svc-${i} sends no telemetry: its calls are timed only from outside.`, evidence: [] });
   await route.fulfill({ json: { ...real, findings: Array.from({ length: 24 }, (_, i) => finding(i)) } });
 });
+await page.route('**/telemetry/logs*', route => route.fulfill({ json: { truncated: false, nextCursor: null, items: Array.from({ length: 200 }, (_, i) => ({
+  timestamp: new Date(Date.now() - i * 1000).toISOString(), severity: 'Information', severityNumber: 9, service: 'e2e-local-app', environment: 'local',
+  instance: null, body: `Handled step ${i} of the order`, bodyTruncated: false, traceId: null, spanId: null, attributes: {} })) } }));
 for (const [width, height] of [[1280, 720], [390, 844]]) {
   await page.setViewportSize({ width, height });
-  for (const open of [[], ['Logs', 'Resource usage']]) {
+  for (const open of [[], ['Logs'], ['Logs', 'Resource usage']]) {
     await page.goto(traceUrl);
     await page.waitForSelector('.jc-waterfall .jc-wf-row');
     await page.locator('[data-testid=finding]').nth(12).waitFor({ timeout: 15000 });
     for (const label of open) await page.locator('.jc-summary button', { hasText: label }).click();
+    if (open.length) await page.locator('#jc-trace-logs tbody tr').nth(20).waitFor({ state: 'attached', timeout: 15000 });
     await page.waitForTimeout(1500);
     const m = await page.evaluate(sel => {
-      const content = document.querySelector(sel), wf = document.querySelector('.jc-waterfall').getBoundingClientRect();
+      const content = document.querySelector(sel), host = document.querySelector('.jc-fill-page'), wf = document.querySelector('.jc-waterfall');
+      wf.scrollTop = wf.scrollHeight;
+      const r = wf.getBoundingClientRect();
       return { window: document.scrollingElement.scrollHeight - innerHeight, layout: content.scrollHeight - content.clientHeight,
-        sidebar: Math.round(document.querySelector('juice-sidebar')?.getBoundingClientRect().bottom ?? innerHeight), waterfall: Math.round(wf.height) };
+        host: host.scrollHeight - host.clientHeight, min: Math.min(360, 0.6 * host.clientHeight),
+        top: Math.round(r.top), bottom: Math.round(r.bottom), waterfall: Math.round(r.height) };
     }, CONTENT);
-    const what = `trace page ${width}×${height} with 24 findings${open.length ? ', ' + open.join(' and ') + ' open' : ''}`;
+    const what = `trace page ${width}×${height} with 24 findings${open.length ? ', ' + open.join(' and ') + ' open (200 logs)' : ''}`;
     check(m.window <= 0, `${what}: window overflow ${m.window}px`);
-    if (width > 900) check(m.layout <= 0 && m.waterfall >= 120, `${what}: content overflow ${m.layout}px, waterfall ${m.waterfall}px tall`);
-    const found = await page.evaluate(`${layoutCheck}
-layoutViolations(document)`);
+    if (width > 900) {
+      check(m.layout <= 0 && m.waterfall >= m.min - 1, `${what}: content overflow ${m.layout}px, waterfall ${m.waterfall}px tall (at least ${Math.round(m.min)})`);
+      // Findings and logs are capped so the waterfall starts on screen; with the usage open as well the page box scrolls to it.
+      if (open.length < 2) check(m.top <= height - 120, `${what}: the waterfall starts at y=${m.top}, at least 120 px of it on screen`);
+    }
+    const found = await page.evaluate(`${layoutCheck}\nlayoutViolations(document)`);
     check(!found.length, `${what}: layout ${JSON.stringify(found).slice(0, 300)}`);
-    await page.screenshot({ path: `${out}03-trace-${width}${open.length ? '-open' : ''}.png` });
+    await page.screenshot({ path: `${out}03-trace-${width}-${open.length}.png` });
   }
 }
 await page.unroute('**/findings*');
+await page.unroute('**/telemetry/logs*');
 
 console.log('\nPROBLEMS:\n' + (problems.length ? [...new Set(problems)].join('\n') : 'none'));
 await browser.close();
