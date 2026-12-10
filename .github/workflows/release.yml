@@ -295,6 +295,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write   # attach the files to this release
+      id-token: write   # the zip's artifact attestation
+      attestations: write
     env:
       VERSION: ${{ needs.check.outputs.version }}
       TAG: ${{ github.event.release.tag_name }}
@@ -303,8 +305,18 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Build, check and attach the bundle
-        run: bash tools/quickstart-attach.sh "$VERSION" "$TAG"
+      - name: Build and check the bundle
+        run: bash tools/quickstart-zip.sh "$VERSION"
+      # Provenance for the zip: the quickstart repository's sync verifies it before unpacking, and so can anyone who downloads it (#398).
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: observability-quickstart-${{ env.VERSION }}.zip
+      - name: Verify the attestation, then attach the bundle
+        run: |
+          set -euo pipefail
+          zip="observability-quickstart-$VERSION.zip"
+          gh attestation verify "$zip" --repo "$GITHUB_REPOSITORY" --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml"
+          gh release upload "$TAG" "$zip" "$zip.sha256" --clobber --repo "$GITHUB_REPOSITORY"
 
   # The dry run of the image job: workflow_dispatch only. A throwaway registry on the runner takes the image; its SBOM and provenance are checked;
   # nothing is signed and nothing reaches ghcr (no packages: write, no id-token).
