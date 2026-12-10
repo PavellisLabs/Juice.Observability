@@ -56,11 +56,17 @@ namespace Juice.Observability.Tests.Rum
         }
 
         [Fact]
-        public void Rum_on_adds_no_route_and_no_hosted_service()
+        public void Rum_on_adds_only_its_read_routes_and_no_hosted_service()
         {
             using var off = CoreHost.Build();
             using var on = CoreHost.Build(settings: On);
-            Assert.Equal(CoreHost.Routes(off), CoreHost.Routes(on));
+            // The Browser views' reads (RUM-4): GET only, under the module's tenant group with the read policy.
+            var added = CoreHost.Routes(on).Except(CoreHost.Routes(off)).ToList();
+            Assert.Equal(["/api", "/api/templates", "/apps", "/errors", "/errors/{group}", "/pages", "/pages/api", "/vitals"],
+                added.Select(r => r.Split(' ', 3)[1][(CoreHost.TenantPrefix + "rum").Length..]).Order(StringComparer.Ordinal));
+            Assert.All(added, r => Assert.StartsWith($"GET {CoreHost.TenantPrefix}rum/", r, StringComparison.Ordinal));
+            Assert.All(added, r => Assert.Contains("platform.read", r, StringComparison.Ordinal));
+            Assert.Empty(CoreHost.Routes(off).Except(CoreHost.Routes(on)));
             var registration = Assert.Single(on.Services.GetServices<ModuleDataRegistration>(), r => r.Module == "rum");
             Assert.Equal("rum", registration.Schema);
         }
@@ -172,8 +178,9 @@ namespace Juice.Observability.Tests.Rum
             var none = await ModulesAsync(host, tenant: null);
             Assert.True(JsonNode.DeepEquals(own, other));
             Assert.True(JsonNode.DeepEquals(own, none));
-            // RUM-0 maps no route of its own: no other tenant can reach a row of the rum schema through it.
-            Assert.DoesNotContain(CoreHost.Routes(host.App), r => r.Contains("/rum", StringComparison.OrdinalIgnoreCase));
+            // The Browser views' reads sit under the tenant route group only: the core's tenant filter answers another tenant's id (the stack test asserts its 403).
+            Assert.All(CoreHost.Routes(host.App).Where(r => r.Contains("/rum", StringComparison.OrdinalIgnoreCase)),
+                r => Assert.StartsWith($"GET {CoreHost.TenantPrefix}rum/", r, StringComparison.Ordinal));
         }
 
         private static async Task ExecuteAsync(ScratchDatabase database, string sql)
