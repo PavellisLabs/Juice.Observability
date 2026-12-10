@@ -56,11 +56,20 @@ namespace Juice.Observability.Tests.Rum
         }
 
         [Fact]
-        public void Rum_on_adds_no_route_and_no_hosted_service()
+        public void Rum_on_adds_the_registration_routes_and_the_rum_gateway_worker()
         {
             using var off = CoreHost.Build();
             using var on = CoreHost.Build(settings: On);
-            Assert.Equal(CoreHost.Routes(off), CoreHost.Routes(on));
+            const string registrations = "/api/v1/tenants/{tenantId:guid}/rum/registrations";
+            string[] added =
+            [
+                $"DELETE {registrations}/{{sourceId:guid}}/keys/{{keyId:guid}}", $"GET {registrations}", $"POST {registrations}",
+                $"POST {registrations}/{{sourceId:guid}}/keys", $"PUT {registrations}/{{sourceId:guid}}",
+            ];
+            // Under the core's read policy, as every tenant route; the endpoints check the admin role themselves.
+            Assert.Equal(added.Select(r => r + " | platform.read | -").Order(StringComparer.Ordinal),CoreHost.Routes(on).Except(CoreHost.Routes(off)).Order(StringComparer.Ordinal));
+            Assert.Empty(CoreHost.Routes(off).Except(CoreHost.Routes(on)));
+            Assert.Contains(on.Services.GetServices<Juice.Observability.Extensibility.LeasedWorkerRegistration>(), w => w is { Module: "rum", Name: "rum-gateway", Enabled: true });
             var registration = Assert.Single(on.Services.GetServices<ModuleDataRegistration>(), r => r.Module == "rum");
             Assert.Equal("rum", registration.Schema);
         }
@@ -172,8 +181,6 @@ namespace Juice.Observability.Tests.Rum
             var none = await ModulesAsync(host, tenant: null);
             Assert.True(JsonNode.DeepEquals(own, other));
             Assert.True(JsonNode.DeepEquals(own, none));
-            // RUM-0 maps no route of its own: no other tenant can reach a row of the rum schema through it.
-            Assert.DoesNotContain(CoreHost.Routes(host.App), r => r.Contains("/rum", StringComparison.OrdinalIgnoreCase));
         }
 
         private static async Task ExecuteAsync(ScratchDatabase database, string sql)
