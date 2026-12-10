@@ -91,9 +91,11 @@ services:
 
   # Prepares the app token volume each time it starts (scripts/source-tokens-init.sh, ZT-1 G2), then idles healthy, like clickhouse-access.
   # An image the stack already has; the script needs only sh.
+  # Also the RUM volumes (W-84), each read by one service through the folder's group (setgid) and written by the API (JUICE_UID): rum-gateway,
+  # the snapshot and the Gateway's token, for the Gateway (group 1654, its image's app user); rum-collector-tokens, for the RUM Collector (10001).
   source-tokens-init:
     image: *clickhouse-image
-    entrypoint: ["sh", "-c", "rm -f /tmp/applied && sh /source-tokens-init.sh && touch /tmp/applied && exec sleep infinity"]
+    entrypoint: ["sh", "-c", "rm -f /tmp/applied && sh /source-tokens-init.sh && chown $$JUICE_UID:1654 /rum && chown $$JUICE_UID:10001 /rum-collector-tokens && chmod 2750 /rum /rum-collector-tokens && touch /tmp/applied && exec sleep infinity"]
     init: true
     environment:
       JUICE_UID: ${JUICE_UID:-1654}
@@ -102,6 +104,8 @@ services:
       - ./scripts/source-tokens-init.sh:/source-tokens-init.sh:ro
       - source-tokens:/source-tokens
       - ./secrets/otlp-tokens:/legacy/otlp-tokens:ro
+      - rum-gateway:/rum
+      - rum-collector-tokens:/rum-collector-tokens
     healthcheck:
       test: ["CMD", "test", "-f", "/tmp/applied"]
       interval: 2s
@@ -365,10 +369,16 @@ services:
       Otlp__SourceTokens__File: /source-tokens/otlp-tokens
       Otlp__SourceTokens__LegacyFile: /secrets/otlp-tokens
       Otlp__SourceTokens__AllowLegacy: ${JUICE_ALLOW_LEGACY_OTLP_TOKENS:-true}
-      # Browser RUM (the rum module): off unless the rum profile below runs too.
+      # Browser RUM (the rum module): off unless the rum profile below runs too. When on, the API writes the Gateway's snapshot and source token
+      # into the Gateway's volume, and the RUM Collector's token file (RumGateway tokens only) into the RUM Collector's volume (W-83, W-84).
       Rum__Enabled: ${JUICE_RUM_ENABLED:-false}
+      Rum__SnapshotPath: /rum/snapshot.json
+      Rum__GatewayTokenFile: /rum/gateway-token
+      Rum__GatewayTokensFile: /rum-collector-tokens/rum-gateway-tokens
     volumes:
       - source-tokens:/source-tokens
+      - rum-gateway:/rum
+      - rum-collector-tokens:/rum-collector-tokens
       - ./secrets/otlp-tokens:/secrets/otlp-tokens:ro
       - ./rules.json:/config/rules.json:ro
       - ./notifications-provisioning.json:/config/notifications-provisioning.json:ro
@@ -454,17 +464,17 @@ services:
   # Browser RUM (W-79, W-83), only with --profile rum and JUICE_RUM_ENABLED=true: the Gateway, a Collector of its own and the rum database.
   # Nothing here runs, and no rum database exists, without the profile.
   #   docker compose --profile platform --profile rum up -d --wait
-  # The RUM Collector's token file, in the app token volume beside otlp-tokens, written by the API (RumGateway tokens only). Until it holds one,
-  # one random line nobody knows: the Collector won't start on a missing or empty file.
+  # The RUM Collector's token file, in a volume of its own (W-84: the RUM Collector faces Gateway-forwarded traffic and never sees otlp-tokens),
+  # written by the API (RumGateway tokens only). Until it holds one, one random line nobody knows: the Collector won't start on a missing or empty file.
   rum-tokens-init:
     profiles: [rum]
     image: *clickhouse-image
-    entrypoint: ["sh", "-c", "rm -f /tmp/applied && f=/source-tokens/rum-gateway-tokens && { [ -s $$f ] || { od -An -N32 -tx1 /dev/urandom | tr -d ' \\n' > $$f.init && chown $$JUICE_UID:10001 $$f.init && chmod 640 $$f.init && mv $$f.init $$f; }; } && touch /tmp/applied && exec sleep infinity"]
+    entrypoint: ["sh", "-c", "rm -f /tmp/applied && f=/rum-collector-tokens/rum-gateway-tokens && { [ -s $$f ] || { od -An -N32 -tx1 /dev/urandom | tr -d ' \\n' > $$f.init && chown $$JUICE_UID:10001 $$f.init && chmod 640 $$f.init && mv $$f.init $$f; }; } && touch /tmp/applied && exec sleep infinity"]
     init: true
     environment:
       JUICE_UID: ${JUICE_UID:-1654}
     volumes:
-      - source-tokens:/source-tokens
+      - rum-collector-tokens:/rum-collector-tokens
     depends_on:
       source-tokens-init:
         condition: service_healthy
@@ -517,23 +527,37 @@ services:
       - ./secrets/tls/rum-collector.crt:/etc/otelcol/tls/rum-collector.crt:ro
       - ./secrets/tls/rum-collector.key:/etc/otelcol/tls/rum-collector.key:ro
       - ./secrets/tls/ca.crt:/etc/otelcol/tls/ca.crt:ro
-      - source-tokens:/etc/otelcol/source-tokens:ro
+      # Its own token volume only: never source-tokens, which holds every backend token.
+      - rum-collector-tokens:/etc/otelcol/rum-tokens:ro
     ports:
-      - "127.0.0.1:4321:4321"     # loopback only, for tests/verify.sh --rum; the Gateway reaches it on the compose network
+      - "127.0.0.1:4321:4321"    # loopback only, for tests/verify.sh --rum; the Gateway reaches it on the compose network
     depends_on:
       clickhouse-rum:
         condition: service_healthy
       rum-tokens-init:
         condition: service_healthy
 
-  # The public ingest point for browsers (skeleton until RUM-1a: /healthz, and 503 on /v1/rum/*). JUICE_RUM_GATEWAY_BIND=0.0.0.0 publishes it
-  # beyond this machine.
+  # The public ingest point for browsers (W-79, W-84): HTTPS on 4330 (secrets/tls/rum-gateway.crt, from init.sh). JUICE_RUM_GATEWAY_BIND=0.0.0.0
+  # publishes it beyond this machine. It refuses everything until the API has written its snapshot, and forwards under the token the API
+  # issued it; both are in its own volume, read-only. It never mounts source-tokens, which holds every backend token.
   rum-gateway:
     profiles: [rum]
     build:
       context: ../..
       dockerfile: src/Juice.Observability.RumGateway/Dockerfile
     restart: unless-stopped
+    environment:
+      RumGateway__SnapshotPath: /rum/snapshot.json
+      RumGateway__TokenFile: /rum/gateway-token
+      RumGateway__CollectorEndpoint: https://rum-collector:4321
+      RumGateway__CaFile: /tls/ca.crt
+      # The proxies in front of it whose X-Forwarded-For is believed (IPs or CIDRs); empty: the socket peer is the client of the per-client limit.
+      RumGateway__KnownProxies: ${JUICE_RUM_GATEWAY_KNOWN_PROXIES:-}
+    volumes:
+      - rum-gateway:/rum:ro
+      - ./secrets/tls/rum-gateway.crt:/tls/rum-gateway.crt:ro
+      - ./secrets/tls/rum-gateway.key:/tls/rum-gateway.key:ro
+      - ./secrets/tls/ca.crt:/tls/ca.crt:ro
     ports:
       - "${JUICE_RUM_GATEWAY_BIND:-127.0.0.1}:4330:4330"
     depends_on:
@@ -557,6 +581,9 @@ volumes:
   grafana-data:
   postgres-data:
   source-tokens:
+  # The RUM Gateway's snapshot and token, and the RUM Collector's token file (W-84): the API writes, the one RUM service reads.
+  rum-gateway:
+  rum-collector-tokens:
 
 configs:
   # The Console sign-in, replacing the image's wwwroot/config.json: the issuer must be Keycloak's public address.
