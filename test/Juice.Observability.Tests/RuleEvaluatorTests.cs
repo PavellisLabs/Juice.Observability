@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Diagnostics.Metrics;
 using System.Globalization;
+using System.Text.Json.Nodes;
 using Juice.Observability.Data;
 using Juice.Observability.Discovery;
 using Juice.Observability.Rules;
@@ -60,6 +61,52 @@ namespace Juice.Observability.Tests
             Assert.NotNull(alert.FiredAt);
             Assert.Equal(["Pending", "Firing", "Resolved"],
                 await db.AlertTransitions.Where(t => t.AlertId == alert.Id).OrderBy(t => t.At).ThenBy(t => t.Id).Select(t => t.ToState.ToString()).ToListAsync());
+        }
+
+        [Fact]
+        public async Task Error_rate_counts_a_message_once_when_rabbitmq_also_reports_its_delivery_Async()
+        {
+            LocalStack.RequireAvailable();
+            var service = $"rules-{_run}-fold";
+            // One failed processing: counted twice, it would be 0.5.
+            Assert.Equal(1.0, await MessageErrorRateAsync(service, Otlp.Delivered(Instance(service), $"rules-{_run}-m", DateTimeOffset.UtcNow.AddMinutes(-1), failedProcess: true)));
+        }
+
+        [Fact]
+        public async Task Error_rate_still_counts_a_failed_delivery_Async()
+        {
+            LocalStack.RequireAvailable();
+            var service = $"rules-{_run}-failed-delivery";
+            // Folded, the failed transport span would leave no error and no alert.
+            Assert.Equal(0.5, await MessageErrorRateAsync(service, Otlp.Delivered(Instance(service), $"rules-{_run}-m", DateTimeOffset.UtcNow.AddMinutes(-1), failedDelivery: true)));
+        }
+
+        [Fact]
+        public async Task Error_rate_does_not_fold_a_delivery_into_another_services_process_span_Async()
+        {
+            LocalStack.RequireAvailable();
+            var (other, service, id, at) = ($"rules-{_run}-other", $"rules-{_run}-deliver-only", $"rules-{_run}-m", DateTimeOffset.UtcNow.AddMinutes(-1));
+            await LocalStack.SendAsync("traces", Otlp.Delivered(Instance(other), id, at)[0]);
+            await LocalStack.WaitForSpansAsync(other, 1);
+            // Folded, the delivery would leave the failed request alone: 1.0.
+            Assert.Equal(0.5, await MessageErrorRateAsync(service, Otlp.Delivered(Instance(service), id, at)[1],
+                Otlp.Traces(Instance(service), Otlp.Failed(Otlp.Span(Otlp.TraceId(), Otlp.SpanId(), null, "GET /orders", Otlp.Server, at)))));
+        }
+
+        private static (string, string)[] Instance(string service) => [("service.name", service), ("service.instance.id", "i1")];
+
+        /// <summary>Sends the bodies (two spans) and evaluates an error-rate rule (threshold 0.4, one sample enough): the rate it alerts on, or null.</summary>
+        private async Task<double?> MessageErrorRateAsync(string service, params JsonObject[] bodies)
+        {
+            await using var database = await LocalStack.CreateDatabaseAsync();
+            var rule = await AddRuleAsync(database, ErrorRate(service, r => (r.MinimumSamples, r.Threshold, r.RecoveryThreshold) = (1, 0.4, 0.2)));
+            foreach (var body in bodies)
+            {
+                await LocalStack.SendAsync("traces", body);
+            }
+            await LocalStack.WaitForSpansAsync(service, 2);
+            await Evaluator(database).EvaluateAsync(rule, Ct);
+            return (await TryAlertAsync(database))?.LastValue;
         }
 
         [Fact]

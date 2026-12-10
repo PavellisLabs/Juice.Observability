@@ -1,6 +1,10 @@
 using System.Data.Common;
 using System.Diagnostics;
 using System.Diagnostics.Metrics;
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
 using Juice.Observability.Api;
 using Juice.Observability.Data;
 using Juice.Observability.Discovery;
@@ -334,6 +338,43 @@ namespace Juice.Observability.Tests.Baselines
 
             await pass;
             Assert.Equal(BaselineSettings.SourceHash(Baseline()), (await CursorAsync(database, rule.Id))!.SourceHash);
+        }
+
+        /// <summary>The source hash as 2.1 wrote it, before ErrorRate and LatencyP95 counted a message once (#383).</summary>
+        private static string HashBefore383(RuleDefinition rule) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new
+        {
+            Template = rule.Template.ToString(), rule.Service, rule.Environment, rule.Host, rule.Metric,
+            Window = rule.Window.ToString("c", CultureInfo.InvariantCulture), rule.MinimumSamples,
+        }))));
+
+        [Fact]
+        public void Only_the_templates_whose_query_changed_relearn()
+        {
+            Assert.NotEqual(HashBefore383(Baseline()), BaselineSettings.SourceHash(Baseline()));
+            Assert.NotEqual(HashBefore383(Baseline(configure: r => r.Template = RuleTemplate.LatencyP95)),
+                BaselineSettings.SourceHash(Baseline(configure: r => r.Template = RuleTemplate.LatencyP95)));
+            var metric = Baseline(configure: r => (r.Template, r.Metric) = (RuleTemplate.MetricThreshold, new MetricSpec { Name = "queue.depth", Kind = MetricKind.Gauge, Aggregation = MetricAggregation.Last }));
+            Assert.Equal(HashBefore383(metric), BaselineSettings.SourceHash(metric));
+        }
+
+        [Fact]
+        public async Task An_error_rate_baseline_learned_before_383_is_reset_Async()
+        {
+            LocalStack.RequireAvailable();
+            await using var database = await LocalStack.CreateDatabaseAsync();
+            var (tenant, rule) = await AddRuleAsync(database, Baseline());
+            await using (var db = database.Context())
+            {
+                db.RuleBaselineCursors.Add(new RuleBaselineCursor { TenantId = tenant, RuleId = rule.Id, SourceHash = HashBefore383(Baseline()), LearningFrom = Start, SampledTo = Start });
+                db.RuleBaselines.Add(new RuleBaseline { TenantId = tenant, RuleId = rule.Id, SubjectKey = Subject, Bucket = -1, Centre = 0.01, Mad = 0.002, Count = 4000, LearnedDays = 14, ComputedAt = Start });
+                await db.SaveChangesAsync(Ct);
+            }
+
+            await Worker(database, new Clock(Start)).PassAsync(Ct);
+
+            Assert.Equal(BaselineSettings.SourceHash(Baseline()), (await CursorAsync(database, rule.Id))!.SourceHash);
+            await using var check = database.Context();
+            Assert.False(await check.RuleBaselines.AnyAsync(b => b.RuleId == rule.Id && b.Centre == 0.01));
         }
 
         [Fact]

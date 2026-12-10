@@ -603,19 +603,6 @@ namespace Juice.Observability.Api.Endpoints
 
         private static string Group(Scope scope) => $"multiIf(SpanKind = 'Server', 'request', {MessageSpan(scope)}, 'message', 'background')";
 
-        /// <summary>
-        /// Leaves out a transport's consumer span (RabbitMQ.Client's <c>deliver</c>) when a Juice process span of the same service and
-        /// window carries its message id, so a processing counts once (W-86). Joined on the id only: the transport span is the process
-        /// span's parent in only about half the demo's traces. A failed transport span is never folded, so its error still counts.
-        /// </summary>
-        private static string Folded(Scope scope) => $"""
-            NOT (SpanKind = 'Consumer' AND (SpanName, Timestamp) IN (
-                SELECT SpanName, Timestamp FROM otel.otel_traces
-                WHERE {scope.Where("Timestamp")} AND SpanKind = 'Consumer' AND ScopeName != 'Juice' AND StatusCode != 'Error'
-                  AND SpanAttributes['messaging.message.id'] IN (
-                    SELECT SpanAttributes['messaging.message.id'] FROM otel.otel_traces
-                    WHERE {scope.Where("Timestamp")} AND SpanKind = 'Consumer' AND ScopeName = 'Juice' AND SpanAttributes['messaging.message.id'] != '')))
-            """;
 
         /// <summary>
         /// A service's operations: its entry spans by name and kind, in groups (request, message, background), requests and messages
@@ -637,7 +624,7 @@ namespace Juice.Observability.Api.Endpoints
                 SELECT SpanName, toString(SpanKind), count() AS n, countIf(StatusCode = 'Error') / n,
                        quantiles(0.5, 0.95, 0.99)(Duration), max(Timestamp), {Group(scope)} AS grp
                 FROM otel.otel_traces
-                WHERE {scope.Where("Timestamp")} AND {EntrySpan(scope)} AND {Folded(scope)}
+                WHERE {scope.Where("Timestamp")} AND {EntrySpan(scope)} AND {Folded(scope.Where("Timestamp"))}
                 GROUP BY SpanName, SpanKind, grp
                 ORDER BY grp = 'background', n DESC
                 LIMIT {ClickHouseTelemetrySource.Limit}
@@ -837,7 +824,7 @@ namespace Juice.Observability.Api.Endpoints
                 SELECT toStartOfInterval(Timestamp, toIntervalSecond({step})) AS b, countIf({group} != 'message') / {step}, countIf({group} = 'message') / {step},
                        countIf(StatusCode = 'Error') / count(), quantile(0.95)(Duration) / 1e6
                 FROM otel.otel_traces
-                WHERE {scope.Where("Timestamp", spans: true)} AND {(operation is { Length: > 0 } ? EntrySpan(scope) : $"{group} != 'background'")} AND {Folded(scope)}
+                WHERE {scope.Where("Timestamp", spans: true)} AND {(operation is { Length: > 0 } ? EntrySpan(scope) : $"{group} != 'background'")} AND {Folded(scope.Where("Timestamp"))}
                 GROUP BY b ORDER BY b
                 LIMIT {ClickHouseTelemetrySource.Limit}
                 """, scope.Window, r => new ServiceStatsPointDto(Utc(r.GetValue(0)), Convert.ToDouble(r.GetValue(1)), Convert.ToDouble(r.GetValue(2)),

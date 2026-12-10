@@ -135,6 +135,29 @@ namespace Juice.Observability.Tests
             }),
         };
 
+        /// <summary>One resource's spans from the instrumentation scope <paramref name="scope"/>.</summary>
+        public static JsonObject Traces((string Key, string Value)[] resource, string scope, params JsonObject[] spans)
+        {
+            var body = Traces(resource, spans);
+            body["resourceSpans"]![0]!["scopeSpans"]![0]!["scope"]!["name"] = scope;
+            return body;
+        }
+
+        /// <summary>
+        /// One message as a Juice service with RabbitMQ.Client's instrumentation reports it, in this order: Juice's <c>process q</c> and the transport's
+        /// <c>deliver q</c>, two consumer spans with the message id (W-86). Either can fail.
+        /// </summary>
+        public static JsonObject[] Delivered((string Key, string Value)[] resource, string messageId, DateTimeOffset at, bool failedProcess = false,
+            bool failedDelivery = false)
+        {
+            JsonObject Consumed(string name, bool failed)
+            {
+                var span = Span(TraceId(), SpanId(), null, name, Consumer, at, ("messaging.message.id", messageId));
+                return failed ? Failed(span) : span;
+            }
+            return [Traces(resource, "Juice", Consumed("process q", failedProcess)), Traces(resource, "RabbitMQ.Client.Subscriber", Consumed("deliver q", failedDelivery))];
+        }
+
         /// <summary>One resource with its log records: (time, severity number, body, trace id, span id).</summary>
         public static JsonObject Logs((string Key, string Value)[] resource,
             params (DateTimeOffset At, int Severity, string Body, string? TraceId, string? SpanId)[] records) => new()

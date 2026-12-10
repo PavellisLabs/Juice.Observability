@@ -39,15 +39,19 @@ namespace Juice.Observability.Health
         private (string Tenant, DateTimeOffset To)? seenThrough;
         private DateTimeOffset lastFullRead;
 
-        private const string RequestsQuery = $"""
+        private const string RequestSpans = $"""
+            {ClickHouseTelemetrySource.Tenant} AND Timestamp >= {ClickHouseTelemetrySource.From}
+              AND Timestamp < {ClickHouseTelemetrySource.To} AND ServiceName != ''
+            """;
+
+        private static readonly string RequestsQuery = $"""
             SELECT JuiceServiceNamespace AS ns, ServiceName AS svc,
                    JuiceEnvironment AS env, JuiceServiceInstance AS inst,
                    JuiceHostName AS host_name, JuiceProcessPid AS pid,
                    countIf(SpanKind IN ('Server', 'Consumer')) AS requests,
                    countIf(SpanKind IN ('Server', 'Consumer') AND StatusCode = 'Error') AS errors
             FROM otel.otel_traces
-            WHERE {ClickHouseTelemetrySource.Tenant} AND Timestamp >= {ClickHouseTelemetrySource.From}
-              AND Timestamp < {ClickHouseTelemetrySource.To} AND ServiceName != ''
+            WHERE {RequestSpans} AND {ClickHouseTelemetrySource.Folded(RequestSpans)}
             GROUP BY ns, svc, env, inst, host_name, pid
             LIMIT {ClickHouseTelemetrySource.Limit}
             """;

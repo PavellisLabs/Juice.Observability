@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text.Json.Nodes;
 using Juice.Observability.Data;
 using Juice.Observability.Discovery;
 using Juice.Observability.Health;
@@ -53,6 +54,59 @@ namespace Juice.Observability.Tests
 
             var transition = await db.HealthTransitions.SingleAsync(t => t.SubjectId == svc.Id);
             Assert.Equal((null, HealthState.Degraded), (transition.FromState, transition.ToState));
+        }
+
+        [Fact]
+        public async Task A_message_counts_once_when_rabbitmq_also_reports_its_delivery_Async()
+        {
+            LocalStack.RequireAvailable();
+            var service = $"health-{_run}-fold";
+            // One failed processing: counted twice, it would be one error in two requests (Degraded), not one in one.
+            Assert.Equal((HealthState.Unhealthy, "error_rate_high"),
+                await MessageHealthAsync(service, Otlp.Delivered(Instance(service), $"health-{_run}-m", DateTimeOffset.UtcNow.AddMinutes(-1), failedProcess: true)));
+        }
+
+        [Fact]
+        public async Task A_failed_delivery_still_counts_as_an_error_Async()
+        {
+            LocalStack.RequireAvailable();
+            var service = $"health-{_run}-failed-delivery";
+            // Folded, the failed transport span would leave one healthy request.
+            Assert.Equal((HealthState.Degraded, "error_rate_elevated"),
+                await MessageHealthAsync(service, Otlp.Delivered(Instance(service), $"health-{_run}-m", DateTimeOffset.UtcNow.AddMinutes(-1), failedDelivery: true)));
+        }
+
+        [Fact]
+        public async Task A_delivery_is_not_folded_by_another_services_process_span_Async()
+        {
+            LocalStack.RequireAvailable();
+            var (other, service, id, at) = ($"health-{_run}-other", $"health-{_run}-deliver-only", $"health-{_run}-m", DateTimeOffset.UtcNow.AddMinutes(-1));
+            await LocalStack.SendAsync("traces", Otlp.Delivered(Instance(other), id, at)[0]);
+            await LocalStack.WaitForSpansAsync(other, 1);
+            // Folded, the delivery would leave the failed request alone: one error in one.
+            Assert.Equal((HealthState.Degraded, "error_rate_elevated"), await MessageHealthAsync(service, Otlp.Delivered(Instance(service), id, at)[1],
+                Otlp.Traces(Instance(service), Otlp.Failed(Otlp.Span(Otlp.TraceId(), Otlp.SpanId(), null, "GET /orders", Otlp.Server, at)))));
+        }
+
+        private static (string, string)[] Instance(string service) => [("service.name", service), ("service.instance.id", "a")];
+
+        /// <summary>Sends the bodies (two spans), runs health with one sample enough and 0.75 unhealthy, and returns the state of the service's one instance.</summary>
+        private static async Task<(HealthState, string)> MessageHealthAsync(string service, params JsonObject[] bodies)
+        {
+            await using var database = await LocalStack.CreateDatabaseAsync();
+            foreach (var body in bodies)
+            {
+                await LocalStack.SendAsync("traces", body);
+            }
+            await LocalStack.WaitForSpansAsync(service, 2);
+            await Discover(database);
+            await Health(database, p => (p.MinimumSamples, p.ErrorRateUnhealthy) = (1, 0.75)).RunOnceAsync(Ct);
+
+            await using var db = database.Context();
+            var svc = await db.Services.SingleAsync(s => s.Name == service);
+            var instance = await db.Instances.SingleAsync(i => i.ServiceId == svc.Id);
+            var state = await db.HealthSnapshots.SingleAsync(h => h.SubjectId == instance.Id);
+            return (state.State, state.ReasonCodes[0]);
         }
 
         [Fact]
