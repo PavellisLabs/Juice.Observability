@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Net;
+using System.Net.Sockets;
 using System.Runtime.CompilerServices;
 
 namespace Juice.Observability.RumGateway;
@@ -73,7 +74,7 @@ internal sealed class RateLimiter(TimeProvider clock)
 
     /// <summary>
     /// The client of a request: the socket peer, or, when the peer is a known proxy, the nearest address in <c>X-Forwarded-For</c> that isn't one.
-    /// Anything unparsable there stops the walk at the last trusted hop's word.
+    /// Anything unparsable there stops the walk at the last trusted hop's word. An IPv6 client is its /64.
     /// </summary>
     public static string ClientOf(HttpContext context, IReadOnlyList<IPNetwork> proxies)
     {
@@ -85,7 +86,11 @@ internal sealed class RateLimiter(TimeProvider clock)
         {
             ip = Plain(hop)!;
         }
-        return ip.ToString();
+        if (ip.AddressFamily != AddressFamily.InterNetworkV6) return ip.ToString();
+        // One IPv6 host usually holds a whole /64: counted per address, it could rotate into a fresh bucket each request.
+        var bytes = ip.GetAddressBytes();
+        bytes.AsSpan(8).Clear();
+        return new IPAddress(bytes) + "/64";
     }
 
     private static IPAddress? Plain(IPAddress? ip) => ip is { IsIPv4MappedToIPv6: true } ? ip.MapToIPv4() : ip;

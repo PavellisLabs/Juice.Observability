@@ -1,10 +1,13 @@
 // The Browser RUM Gateway (W-79, W-83, W-84): the public ingest point for browser telemetry. Kestrel's endpoints (HTTPS on 4330, /healthz on
 // http://127.0.0.1:4331) are configuration: the image sets them.
+using Juice.Observability.Rum.Contracts;
 using Juice.Observability.RumGateway;
 using Microsoft.Extensions.Options;
 
 var builder = WebApplication.CreateSlimBuilder(args);
 builder.WebHost.UseKestrelHttpsConfiguration();
+// One byte over the limit is enough for Ingest to tell 413; Kestrel ends a body past it without waiting for the rest.
+builder.WebHost.ConfigureKestrel(k => k.Limits.MaxRequestBodySize = RumLimits.MaxBodyBytes + 1);
 // The hosting log's "Request starting" lines carry the path, and the path carries the app key.
 builder.Logging.AddFilter("Microsoft.AspNetCore", LogLevel.Warning);
 builder.Logging.AddFilter("System.Net.Http.HttpClient", LogLevel.Warning);

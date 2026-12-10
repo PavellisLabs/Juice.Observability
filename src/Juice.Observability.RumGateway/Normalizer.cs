@@ -26,9 +26,11 @@ internal static partial class Normalizer
     private static readonly HashSet<string> ErrorKinds = ["error", "unhandledrejection", "resource"];
     private static readonly HashSet<string> Connections = ["4g", "3g", "2g", "slow-2g"];
 
-    public static ExportTraceServiceRequest Traces(ExportTraceServiceRequest input, Registration registration, Agent agent)
+    public static ExportTraceServiceRequest Traces(ExportTraceServiceRequest input, Registration registration, Agent agent, DateTimeOffset now, out int untimely)
     {
         CheckCount(input.ResourceSpans.Sum(r => r.ScopeSpans.Sum(s => s.Spans.Count)));
+        var window = Window.Around(now);
+        untimely = 0;
         var output = new ExportTraceServiceRequest();
         foreach (var resourceSpans in input.ResourceSpans)
         {
@@ -41,6 +43,11 @@ internal static partial class Normalizer
                     Id(span.TraceId, 16, false);
                     Id(span.SpanId, 8, false);
                     Id(span.ParentSpanId, 8, true);
+                    if (!window.Holds(span.StartTimeUnixNano) || !window.Holds(span.EndTimeUnixNano))
+                    {
+                        untimely++;
+                        continue;
+                    }
                     if (!Sampled(span.Attributes, registration)) continue;
                     var copy = new Span
                     {
@@ -61,9 +68,11 @@ internal static partial class Normalizer
     }
 
     /// <summary>Only the two RUM events are kept; any other record is dropped.</summary>
-    public static ExportLogsServiceRequest Logs(ExportLogsServiceRequest input, Registration registration, Agent agent)
+    public static ExportLogsServiceRequest Logs(ExportLogsServiceRequest input, Registration registration, Agent agent, DateTimeOffset now, out int untimely)
     {
         CheckCount(input.ResourceLogs.Sum(r => r.ScopeLogs.Sum(s => s.LogRecords.Count)));
+        var window = Window.Around(now);
+        untimely = 0;
         var output = new ExportLogsServiceRequest();
         foreach (var resourceLogs in input.ResourceLogs)
         {
@@ -77,7 +86,13 @@ internal static partial class Normalizer
                     Id(record.SpanId, 8, true);
                     // Older SDKs name the event in an attribute.
                     var name = record.EventName.Length > 0 ? record.EventName : record.Attributes.FirstOrDefault(a => a.Key == "event.name")?.Value?.StringValue;
-                    if (name is not (A.WebVitalEvent or A.ErrorEvent) || (name != A.ErrorEvent && !Sampled(record.Attributes, registration))) continue;
+                    if (name is not (A.WebVitalEvent or A.ErrorEvent)) continue;
+                    if (!window.Holds(record.TimeUnixNano))
+                    {
+                        untimely++;
+                        continue;
+                    }
+                    if (name != A.ErrorEvent && !Sampled(record.Attributes, registration)) continue;
                     var copy = new LogRecord
                     {
                         TimeUnixNano = record.TimeUnixNano, ObservedTimeUnixNano = record.ObservedTimeUnixNano, EventName = name,
@@ -109,6 +124,16 @@ internal static partial class Normalizer
         var session = attributes.FirstOrDefault(a => a.Key == A.Session)?.Value?.StringValue;
         return session is not null && RumSession.Id().IsMatch(session)
             && Convert.ToUInt32(session[..8], 16) / 4294967296.0 < rate;
+    }
+
+    /// <summary>The item times kept, in Unix nanoseconds: a day back to ten minutes ahead. Rows spread over many days break ClickHouse inserts and TTL.</summary>
+    private readonly record struct Window(ulong From, ulong To)
+    {
+        public static Window Around(DateTimeOffset now) => new(Nanos(now.AddHours(-24)), Nanos(now.AddMinutes(10)));
+
+        public bool Holds(ulong time) => time >= From && time <= To;
+
+        private static ulong Nanos(DateTimeOffset time) => (ulong)(time - DateTimeOffset.UnixEpoch).Ticks * 100;
     }
 
     private static void CheckCount(int items)

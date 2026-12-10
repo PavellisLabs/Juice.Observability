@@ -121,7 +121,14 @@ namespace Juice.Observability.RumGateway.Tests
             v2["version"] = 2;
             var dup = JsonNode.Parse(valid)!;
             dup["registrations"]!.AsArray().Add(dup["registrations"]![0]!.DeepClone());
-            foreach (var bad in new[] { null, "", "{not json", "null", "[]", v2.ToJsonString(), dup.ToJsonString(), valid.Replace(gateway.Key, "jrk_short") })
+            string With(string field, double value)
+            {
+                var node = JsonNode.Parse(valid)!;
+                node["registrations"]![0]![field] = value;
+                return node.ToJsonString();
+            }
+            foreach (var bad in new[] { null, "", "{not json", "null", "[]", v2.ToJsonString(), dup.ToJsonString(), valid.Replace(gateway.Key, "jrk_short"),
+                         With("sampleRate", -0.1), With("sampleRate", 1.01), With("retentionDays", 0), With("retentionDays", 91) })
             {
                 if (bad is null)
                 {
@@ -239,6 +246,26 @@ namespace Juice.Observability.RumGateway.Tests
             Assert.Equal(202, (await gateway.RawAsync(OneSpan, proxy, forwardedFor: "junk")).Response.StatusCode);
         }
 
+        // A client over its own limit spends none of the key's tokens, so it can't drain the key for everyone else.
+        [Fact]
+        public async Task One_client_flooding_does_not_starve_other_clients_of_the_key()
+        {
+            await using var gateway = new TestGateway(g => g.Registration(perKey: 5, perClient: 3));
+            var flooder = IPAddress.Parse("198.51.100.1");
+            for (var i = 0; i < 20; i++) await gateway.RawAsync(OneSpan, flooder);
+            for (var i = 0; i < 3; i++) Assert.Equal(202, (await gateway.RawAsync(OneSpan, IPAddress.Parse("198.51.100.2"))).Response.StatusCode);
+        }
+
+        [Fact]
+        public async Task Ipv6_addresses_in_one_64_share_a_client_bucket()
+        {
+            await using var gateway = new TestGateway(g => g.Registration(perClient: 2));
+            Assert.Equal(202, (await gateway.RawAsync(OneSpan, IPAddress.Parse("2001:db8:1:2::1"))).Response.StatusCode);
+            Assert.Equal(202, (await gateway.RawAsync(OneSpan, IPAddress.Parse("2001:db8:1:2:ffff:ffff:ffff:fffe"))).Response.StatusCode);
+            Assert.Equal(429, (await gateway.RawAsync(OneSpan, IPAddress.Parse("2001:db8:1:2:abcd::9"))).Response.StatusCode);
+            Assert.Equal(202, (await gateway.RawAsync(OneSpan, IPAddress.Parse("2001:db8:1:3::1"))).Response.StatusCode);
+        }
+
         [Fact]
         public void Client_map_full_refuses_429()
         {
@@ -322,10 +349,22 @@ namespace Juice.Observability.RumGateway.Tests
         public async Task Items_501_400()
         {
             await using var gateway = new TestGateway();
-            string Many(int n) => Traces(string.Join(',', Enumerable.Range(0, n).Select(_ => $$"""{"traceId":"{{Hex(16)}}","spanId":"{{Hex(8)}}","name":"s"}""")));
-            using (var ok = await gateway.PostAsync(Many(RumLimits.MaxItemsPerRequest))) Assert.Equal(HttpStatusCode.Accepted, ok.StatusCode);
+            // Protobuf: 500 timed spans in JSON pass the body limit.
+            var nanos = ulong.Parse(Nanos(null), System.Globalization.CultureInfo.InvariantCulture);
+            Task<HttpResponseMessage> PostMany(int n)
+            {
+                var scope = new OpenTelemetry.Proto.Trace.V1.ScopeSpans();
+                scope.Spans.Add(Enumerable.Range(0, n).Select(_ => new OpenTelemetry.Proto.Trace.V1.Span
+                {
+                    TraceId = ByteString.CopyFrom(Convert.FromHexString(Hex(16))), SpanId = ByteString.CopyFrom(Convert.FromHexString(Hex(8))),
+                    Name = "s", StartTimeUnixNano = nanos, EndTimeUnixNano = nanos,
+                }));
+                var request = new ExportTraceServiceRequest { ResourceSpans = { new OpenTelemetry.Proto.Trace.V1.ResourceSpans { ScopeSpans = { scope } } } };
+                return gateway.SendAsync(HttpMethod.Post, new ByteArrayContent(request.ToByteArray()), contentType: "application/x-protobuf");
+            }
+            using (var ok = await PostMany(RumLimits.MaxItemsPerRequest)) Assert.Equal(HttpStatusCode.Accepted, ok.StatusCode);
             Assert.Equal(RumLimits.MaxItemsPerRequest, gateway.LastTraces().ResourceSpans[0].ScopeSpans[0].Spans.Count);
-            using (var over = await gateway.PostAsync(Many(RumLimits.MaxItemsPerRequest + 1))) Assert.Equal(HttpStatusCode.BadRequest, over.StatusCode);
+            using (var over = await PostMany(RumLimits.MaxItemsPerRequest + 1)) Assert.Equal(HttpStatusCode.BadRequest, over.StatusCode);
             var logs = string.Join(',', Enumerable.Range(0, RumLimits.MaxItemsPerRequest + 1).Select(_ => """{"eventName":"juice.rum.error"}"""));
             using (var overLogs = await gateway.PostAsync($$"""{"resourceLogs":[{"scopeLogs":[{"logRecords":[{{logs}}]}]}]}""", signal: "logs"))
             {
@@ -336,6 +375,43 @@ namespace Juice.Observability.RumGateway.Tests
             using (var ok = await gateway.PostAsync(Attrs(RumLimits.MaxAttributesPerItem))) Assert.Equal(HttpStatusCode.Accepted, ok.StatusCode);
             using (var over = await gateway.PostAsync(Attrs(RumLimits.MaxAttributesPerItem + 1))) Assert.Equal(HttpStatusCode.BadRequest, over.StatusCode);
             Assert.Equal(2, gateway.Collector.Requests.Count);
+        }
+
+        // Rows spread over many days break ClickHouse inserts and TTL: a day back to ten minutes ahead, edges kept.
+        [Fact]
+        public async Task Items_outside_the_time_window_dropped()
+        {
+            await using var gateway = new TestGateway();
+            using var recorded = new Recorded();
+            var now = ManualClock.Start;
+            var kept = new[] { now.AddHours(-24), now, now.AddMinutes(10).AddSeconds(-1) };   // a span ends a second after it starts
+            var outside = new[] { DateTimeOffset.UnixEpoch, now.AddHours(-24).AddTicks(-10), now.AddMinutes(10), new DateTimeOffset(2100, 1, 1, 0, 0, 0, TimeSpan.Zero) };
+            var spans = kept.Concat(outside).Select(at => Span(name: at.ToUnixTimeSeconds().ToString(System.Globalization.CultureInfo.InvariantCulture), at: at));
+            using (var response = await gateway.PostAsync(Traces(string.Join(',', spans)))) Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+            Assert.Equal(kept.Select(at => at.ToUnixTimeSeconds().ToString(System.Globalization.CultureInfo.InvariantCulture)),
+                gateway.LastTraces().ResourceSpans[0].ScopeSpans[0].Spans.Select(s => s.Name));
+            Assert.Equal(outside.Length, recorded.Dropped("time"));
+            Assert.Equal(0, recorded.Dropped("filtered"));
+
+            var forwarded = gateway.Collector.Requests.Count;
+            foreach (var at in new[] { DateTimeOffset.UnixEpoch, now.AddDays(-2), now.AddHours(1) })
+            {
+                using var response = await gateway.PostAsync(Logs("", eventName: RumAttributes.ErrorEvent, at: at), signal: "logs");
+                Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+            }
+            Assert.Equal(forwarded, gateway.Collector.Requests.Count);
+            Assert.Equal(outside.Length + 3, recorded.Dropped("time"));
+            using (var inside = await gateway.PostAsync(Logs("", at: now.AddMinutes(-5)), signal: "logs")) Assert.Equal(forwarded + 1, gateway.Collector.Requests.Count);
+        }
+
+        [Fact]
+        public async Task Duplicate_json_property_400_schema()
+        {
+            await using var gateway = new TestGateway();
+            using var recorded = new Recorded();
+            using var response = await gateway.PostAsync("""{"resourceSpans":[],"resourceSpans":[]}""");
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+            Assert.Equal(1, recorded.Refusals(RumRefusal.Schema, gateway.SourceId));
         }
 
         [Fact]
@@ -406,7 +482,7 @@ namespace Juice.Observability.RumGateway.Tests
             }
 
             // The status keeps its code; its message is the caller's text and goes.
-            using (var status = await gateway.PostAsync(Traces($$$"""{"traceId":"{{{Hex(16)}}}","spanId":"{{{Hex(8)}}}","name":"s","status":{"code":2,"message":"user a@b.co"}}""")))
+            using (var status = await gateway.PostAsync(Traces($$$"""{"traceId":"{{{Hex(16)}}}","spanId":"{{{Hex(8)}}}","name":"s","startTimeUnixNano":"{{{Nanos(null)}}}","endTimeUnixNano":"{{{Nanos(null)}}}","status":{"code":2,"message":"user a@b.co"}}""")))
             {
                 var sent = gateway.LastTraces().ResourceSpans[0].ScopeSpans[0].Spans[0].Status;
                 Assert.Equal((OpenTelemetry.Proto.Trace.V1.Status.Types.StatusCode.Error, ""), (sent.Code, sent.Message));

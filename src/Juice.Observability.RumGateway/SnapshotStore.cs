@@ -51,7 +51,8 @@ internal sealed class SnapshotStore(IOptions<GatewayOptions> options, ILogger<Sn
         return snapshot.Registrations.SelectMany(r =>
         {
             if (r is not { AppKeys: not null, AllowedOrigins: not null, QueryAllowlist: not null, ServiceName: not null, ServiceNamespace: not null, Environment: not null }
-                || r.AppKeys.Any(k => k is null || !RumAppKey.Format().IsMatch(k)) || r.RatePerKeyPerSecond < 1 || r.RatePerClientPerMinute < 1)
+                || r.AppKeys.Any(k => k is null || !RumAppKey.Format().IsMatch(k)) || r.RatePerKeyPerSecond < 1 || r.RatePerClientPerMinute < 1
+                || r.SampleRate is not (>= 0 and <= 1) || r.RetentionDays is not (>= 1 and <= 90))
             {
                 throw new InvalidDataException();
             }

@@ -123,14 +123,17 @@ namespace Juice.Observability.RumGateway.Tests
 
         public static string Attr(string key, string value) => $$$"""{"key":"{{{key}}}","value":{"stringValue":{{{JsonSerializer.Serialize(value)}}}}}""";
 
-        public static string Span(string attributes = "", string name = "documentLoad")
-            => $$"""{"traceId":"{{Hex(16)}}","spanId":"{{Hex(8)}}","name":{{JsonSerializer.Serialize(name)}},"kind":3,"startTimeUnixNano":"1700000000000000000","endTimeUnixNano":"1700000001000000000","attributes":[{{attributes}}]}""";
+        public static string Span(string attributes = "", string name = "documentLoad", DateTimeOffset? at = null)
+            => $$"""{"traceId":"{{Hex(16)}}","spanId":"{{Hex(8)}}","name":{{JsonSerializer.Serialize(name)}},"kind":3,"startTimeUnixNano":"{{Nanos(at)}}","endTimeUnixNano":"{{Nanos((at ?? ManualClock.Start).AddSeconds(1))}}","attributes":[{{attributes}}]}""";
 
         public static string Traces(string spans, string resource = "", string scope = """{"name":"@opentelemetry/instrumentation-fetch"}""")
             => $$"""{"resourceSpans":[{"resource":{"attributes":[{{resource}}]},"scopeSpans":[{"scope":{{scope}},"spans":[{{spans}}]}]}]}""";
 
-        public static string Logs(string attributes, string body = "", string eventName = RumAttributes.ErrorEvent)
-            => $$"""{"resourceLogs":[{"resource":{"attributes":[]},"scopeLogs":[{"scope":{"name":"rum"},"logRecords":[{"timeUnixNano":"1700000000000000000","eventName":"{{eventName}}","severityNumber":17,"body":{"stringValue":{{JsonSerializer.Serialize(body)}}},"attributes":[{{attributes}}]}]}]}]}""";
+        public static string Logs(string attributes, string body = "", string eventName = RumAttributes.ErrorEvent, DateTimeOffset? at = null)
+            => $$"""{"resourceLogs":[{"resource":{"attributes":[]},"scopeLogs":[{"scope":{"name":"rum"},"logRecords":[{"timeUnixNano":"{{Nanos(at)}}","eventName":"{{eventName}}","severityNumber":17,"body":{"stringValue":{{JsonSerializer.Serialize(body)}}},"attributes":[{{attributes}}]}]}]}]}""";
+
+        /// <summary>Unix nanoseconds; by default the test clock's start, inside the Gateway's time window.</summary>
+        public static string Nanos(DateTimeOffset? at) => ((ulong)((at ?? ManualClock.Start) - DateTimeOffset.UnixEpoch).Ticks * 100).ToString(System.Globalization.CultureInfo.InvariantCulture);
 
         public static string Hex(int bytes) => Convert.ToHexStringLower(System.Security.Cryptography.RandomNumberGenerator.GetBytes(bytes));
     }
@@ -153,7 +156,8 @@ namespace Juice.Observability.RumGateway.Tests
 
     internal sealed class ManualClock : TimeProvider
     {
-        public DateTimeOffset Now = new(2026, 12, 10, 10, 0, 0, TimeSpan.Zero);
+        public static readonly DateTimeOffset Start = new(2026, 12, 10, 10, 0, 0, TimeSpan.Zero);
+        public DateTimeOffset Now = Start;
 
         public override DateTimeOffset GetUtcNow() => Now;
     }
@@ -171,6 +175,8 @@ namespace Juice.Observability.RumGateway.Tests
                 Measurements.Enqueue((i.Name, value, tags.ToArray().ToDictionary(t => t.Key, t => t.Value?.ToString()))));
             _listener.Start();
         }
+
+        public long Dropped(string reason) => Measurements.Where(m => m.Instrument == "juice.rum.gateway.dropped" && m.Tags["reason"] == reason).Sum(m => m.Value);
 
         public long Refusals(string reason, Guid source) => Measurements
             .Where(m => m.Instrument == "juice.security.refusals" && m.Tags["reason"] == reason && m.Tags["juice.source.id"] == source.ToString("N")).Sum(m => m.Value);
