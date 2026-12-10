@@ -51,7 +51,7 @@ export function formatAgo(iso: string | null | undefined): string {
 
 /**
  * Copies text to the clipboard. Over plain HTTP at an address the browser has no clipboard API: the element showing the text is selected instead,
- * ready for Ctrl+C. Says which happened.
+ * ready for Ctrl+C / ⌘C. Says which happened.
  */
 export async function copyText(text: string, shownIn: Element | null): Promise<'copied' | 'selected'> {
   try {

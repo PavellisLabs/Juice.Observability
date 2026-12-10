@@ -1,3 +1,4 @@
+import { CopyId } from './copy-id';
 import { LinkPipe } from '../core/options';
 import { JuiceOption, JuiceSelect, JuiceField, JuiceButton, JuiceProgress, JuiceSpinner, JuiceTable } from '@juice-js/ui';
 import { JuiceGrid } from '@juice-js/layout';
@@ -121,7 +122,7 @@ export class Loading {
 @Component({
   selector: 'jc-trace-table',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PluralPipe, JuiceButton, JuiceTable, LinkPipe, RouterLink, TimeText, DurationPipe, LoadError, Loading],
+  imports: [PluralPipe, JuiceButton, JuiceTable, LinkPipe, RouterLink, TimeText, DurationPipe, LoadError, Loading, CopyId],
   template: `
     @if (traces.first.isLoading()) { <jc-loading [request]="request()" [refresh]="traces.first.hasValue()" /> }
     @if (traces.first.error()) { <jc-load-error what="traces" [detail]="error()" (retry)="traces.first.reload()" /> }
@@ -135,6 +136,7 @@ export class Loading {
               <tr>
                 <td class="jc-nowrap"><jc-time [at]="t.startedAt" precision="millisecond" /></td>
                 <td><a [routerLink]="['traces', t.traceId] | jcLink" [queryParams]="ctx.keep()">{{ t.rootService }} · {{ name(t) }}</a>
+                  <jc-copy-id [value]="t.traceId" what="trace ID" />
                   @if (path(t)) { <div class="jc-muted jc-small">{{ t.rootOperation }}</div> }
                   @if (t.services.length > 1) { <div class="jc-muted jc-small">{{ t.services.join(' → ') }}</div> }</td>
                 <td class="jc-nowrap"><span class="jc-bar" [style.width.px]="barWidth(t.durationMs)"></span>{{ t.durationMs | duration }}</td>
