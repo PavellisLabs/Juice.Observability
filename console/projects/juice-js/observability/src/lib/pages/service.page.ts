@@ -1,15 +1,15 @@
 import { LinkPipe, OBSERVABILITY_CAN_ADMIN, ObservabilityLinks } from '../core/options';
 import { InlineConfirm } from '../shared/confirm';
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, linkedSignal, signal, untracked, viewChild } from '@angular/core';
 import { LiveRefresh, newOnTicks } from '../shared/live';
 import { NewRows } from '../shared/new-rows';
 import { apiResource } from '../shared/resource';
-import { JuiceButton, JuiceTable, JuiceCard, JuiceTab, JuiceTabs } from '@juice-js/ui';
+import { JuiceBadge, JuiceButton, JuiceTable, JuiceCard, JuiceTab, JuiceTabs } from '@juice-js/ui';
 import { Router, RouterLink } from '@angular/router';
 import { ApiService } from '../core/api.service';
 import { ContextService } from '../core/context.service';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { catchError, map, of } from 'rxjs';
+import { catchError, map, of, tap } from 'rxjs';
 import { DurationPipe, PercentPipe, ReasonPipe, TimeText } from '../shared/format';
 import { LoadError } from '../shared/load-error';
 import { ConfidenceBadge, ContextBar, HealthBadge } from '../shared/ui';
@@ -34,7 +34,7 @@ const UNUSED_DAYS = 7;
   changeDetection: ChangeDetectionStrategy.OnPush,
   // Live while the time range is relative: every read below and in the tabs refreshes in place.
   providers: [LiveRefresh],
-  imports: [JuiceButton, JuiceTable, JuiceCard, LinkPipe, RouterLink, JuiceTabs, JuiceTab, ContextBar, ReleaseList, HealthBadge, ConfidenceBadge, TraceTable, LogTable, MetricExplorer, ServiceStatsCharts, TimeText, DurationPipe, PercentPipe, ReasonPipe, ModuleSlots, EvidenceSections, LoadError, SeverityBadge, Loading, InlineConfirm, NewRows],
+  imports: [JuiceButton, JuiceTable, JuiceCard, LinkPipe, RouterLink, JuiceTabs, JuiceTab, ContextBar, ReleaseList, HealthBadge, ConfidenceBadge, TraceTable, LogTable, MetricExplorer, ServiceStatsCharts, TimeText, DurationPipe, PercentPipe, ReasonPipe, ModuleSlots, EvidenceSections, LoadError, SeverityBadge, Loading, InlineConfirm, NewRows, JuiceBadge],
   template: `
     <jc-context-bar>
       <a [routerLink]="['services'] | jcLink" [queryParams]="ctx.keep()" class="jc-crumb">Services</a>
@@ -79,7 +79,7 @@ const UNUSED_DAYS = 7;
       </div>
 
       <section juiceCard class="jc-card" data-testid="service-alerts">
-        <h2>Firing alerts @if (alerts.hasValue() && !alerts.error()) { <span class="jc-muted" data-testid="service-alerts-count">({{ firing().length }})</span> }</h2>
+        <h2>Firing alerts @if (alerts.hasValue() && !alerts.error()) { <span class="jc-muted" data-testid="service-alerts-count">({{ firing().length - resolved().size }})</span> }</h2>
         @if (alerts.error()) {
           <jc-load-error what="firing alerts" [detail]="alertsError()" (retry)="alerts.reload()" />
         } @else if (alerts.hasValue()) {
@@ -89,6 +89,7 @@ const UNUSED_DAYS = 7;
               <a [routerLink]="['alerts', a.id] | jcLink" [queryParams]="ctx.keep()">{{ a.rule }}</a>
               <span class="jc-muted">{{ a.environment ?? '—' }}</span>
               <span class="jc-muted">fired <jc-time [at]="a.firedAt" mode="relative" /></span>
+              @if (resolved().has(a.id)) { <juice-badge tone="ok" data-testid="service-alert-resolved">Resolved</juice-badge> }
             </div>
           } @empty { <p class="jc-muted">No firing alerts.</p> }
           @if (live.on()) { <jc-new-rows [count]="newAlerts()" [cap]="200" [noun]="['firing alert', 'firing alerts']" testid="alerts-new" (show)="alerts.reload()" /> }
@@ -280,9 +281,19 @@ export class ServicePage {
   }
   protected readonly firing = computed(() => this.mine(this.alerts.value() ?? [])
     .sort((a, b) => Number(b.severity === 'Critical') - Number(a.severity === 'Critical') || (b.firedAt ?? '').localeCompare(a.firedAt ?? '')));
+  /** Shown alerts a refresh no longer finds firing: marked Resolved in place (and announced), so their rows don't move. */
+  protected readonly resolved = linkedSignal<Alert[], ReadonlySet<string>>({ source: this.firing, computation: () => new Set() });
   /** On a live page, alerts fired since: offered on the card's reserved line, so the tabs below never move. */
   protected readonly newAlerts = newOnTicks(this.live, this.firing, a => a.firedAt ?? '',
-    () => this.api.allAlerts({ state: 'firing', environment: this.ctx.environment() }).pipe(map(p => this.mine(p.items))), null);
+    () => this.api.allAlerts({ state: 'firing', environment: this.ctx.environment() })
+      .pipe(map(p => this.mine(p.items)), tap(items => this.markResolved(items))), null);
+  private markResolved(firing: Alert[]): void {
+    const now = new Set(firing.map(a => a.id)), was = this.resolved();
+    const gone = this.firing().filter(a => !now.has(a.id));
+    const fresh = gone.filter(a => !was.has(a.id));
+    if (fresh.length) this.announcement.set(fresh.map(a => `Alert ${a.rule}${a.environment ? ' in ' + a.environment : ''} resolved.`).join(' '));
+    if (fresh.length || gone.length !== was.size) this.resolved.set(new Set(gone.map(a => a.id)));
+  }
   private readonly canAdmin = inject(OBSERVABILITY_CAN_ADMIN);
   protected readonly admin = () => this.canAdmin();
   protected readonly unusedDays = UNUSED_DAYS;

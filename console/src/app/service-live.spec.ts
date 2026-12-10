@@ -147,6 +147,19 @@ describe('Service page: live', () => {
     expect(rows()).toBe(2);
   });
 
+  it('an alert that resolves is marked Resolved in its row and announced; the row stays until "show"', async () => {
+    const alert = (id: string, firedAt: string) => ({ id, rule: id, severity: 'Warning', subjectType: 'service', subjectId: 's1', environment: 'production', firedAt, state: 'Firing' });
+    const a1 = alert('a1', '2026-12-10T00:00:00Z'), a2 = alert('a2', '2026-12-10T00:01:00Z');
+    const { f } = await render({ resource: [() => of(detail('Healthy'))], allAlerts: [() => of(page([a1, a2])), () => of(page([a2])), () => of(page([a2]))] });
+    const rows = () => f.nativeElement.querySelectorAll('[data-testid="service-alert"]').length;
+    await tick(f, LIVE_REFRESH_MS);
+    expect(rows()).toBe(2);
+    expect(f.nativeElement.querySelectorAll('[data-testid="service-alert-resolved"]').length).toBe(1);
+    expect(text(f, 'service-alerts-count')).toBe('(1)');
+    expect(text(f, 'service-live-change')).toBe('Alert a1 in production resolved.');
+    expect(q(f, 'alerts-new')).toBeNull();
+  });
+
   it('the new line is announced when it first appears and when it reaches the cap, not on every refresh', async () => {
     const at = (s: number) => new Date(Date.UTC(2026, 11, 10, 0, 0, s)).toISOString();
     const many = (n: number) => Array.from({ length: n }, (_, i) => trace(`n${i}`, at(10 + i)));
