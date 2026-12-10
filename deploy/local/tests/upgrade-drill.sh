@@ -38,6 +38,9 @@ keep=false; [[ "${1:-}" == "--keep" ]] && keep=true
 from=${FROM:-api-1.2.0}
 to=$(git -C "$root" rev-parse HEAD)
 minutes=${MINUTES:-10}
+# Discovery reads metrics every 5 min (Discovery:MetricsInterval): a shorter load can end before the old release's first metrics pass, and the
+# new one's then creates what the old one would have, such as the host-only telemetry's environment (#417).
+(( minutes >= 5 )) || { echo "MINUTES=$minutes: at least 5, discovery's metrics interval (#417)" >&2; exit 2; }
 stamp=$(date -u +%Y%m%dT%H%M)
 out="$root/build/upgrade-drill-$stamp"; mkdir -p "$out"
 tree="$root/build/upgrade-drill"
