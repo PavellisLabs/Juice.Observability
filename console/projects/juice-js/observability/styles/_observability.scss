@@ -33,6 +33,14 @@
   .jc-live-note { margin: 0; min-block-size: 1lh; color: var(--jc-warn-fg); }
   // Narrow screens wrap the note: reserve two lines and never grow past them, so the table stays put.
   @media (width < 48em) { .jc-live-note { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; min-block-size: 2lh; } }
+  // A live page says so beside its title: a dot while it refreshes itself, the reason in the tooltip when a refresh failed.
+  .jc-live-state { color: var(--jc-muted); white-space: nowrap; }
+  .jc-live-state.jc-live-on::before { content: ""; display: inline-block; inline-size: 8px; block-size: 8px; margin-inline-end: 6px; border-radius: 50%; background: var(--jc-ok); }
+  .jc-live-state.jc-live-failed { color: var(--jc-warn-fg); }
+  .jc-live-state.jc-live-failed::before { background: var(--jc-warn); }
+  // Newer rows on a live list are offered on a line kept for them, so the table never moves under the reader.
+  .jc-new-rows { margin: 0; min-block-size: 24px; }
+  .jc-new-rows .jc-link-button { min-block-size: 24px; }
   .jc-spacer { flex: 1; }
 
   // Keyboard focus: a 2 px ring in the accent colour (5:1 on the surface in light, 8:1 in dark), 2 px off the control. The pages' own buttons, links,

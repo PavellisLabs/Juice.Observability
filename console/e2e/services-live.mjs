@@ -1,5 +1,5 @@
-// Live Services (owner, 10 Dec), through the browser on a stack of its own: a service's health changes in Postgres while the Services page is open,
-// and its row shows the new state within one refresh (15 s), without a reload.
+// Live Services and service page (owner, 10 Dec), through the browser on a stack of its own: a service's health changes in Postgres while the page is open,
+// and it shows the new state within one refresh (15 s), without a reload; a fixed time range is paused.
 //   node e2e/services-live.mjs   (JUICE_STACK_DEPLOY and COMPOSE_PROJECT_NAME of the stack, as run-all.sh sets them)
 import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
@@ -35,6 +35,26 @@ await step('state-changes-without-reload', async () => {
   expect(!reloaded, 'the page reloaded to show the change');
   const said = (await page.locator('[data-testid="services-live"]').textContent()).trim();
   expect(said === `e2e/${name} is now Critical.`, `the live region says "${said}"`);
+});
+
+await step('service-page-changes-without-reload', async () => {
+  await page.goto(`${base}/services/${id}`);
+  const card = page.locator('.jc-health-card jc-health');
+  await card.filter({ hasText: 'Critical' }).waitFor({ timeout: 15000 });
+  expect((await page.locator('[data-testid="service-live"]').textContent()).trim() === 'Live', 'the page doesn\'t say it is live');
+  let reloaded = false;
+  page.on('framenavigated', f => { if (f === page.mainFrame()) reloaded = true; });
+  psql(`UPDATE health_snapshots SET state = 'Healthy', since = now(), evaluated_at = now() WHERE subject_id = '${id}'`);
+  await card.filter({ hasText: 'Healthy' }).waitFor({ timeout: 25000 });
+  expect(!reloaded, 'the page reloaded to show the change');
+  const said = (await page.locator('[data-testid="service-live-change"]').textContent()).trim();
+  expect(said === `e2e/${name} is now Healthy.`, `the live region says "${said}"`);
+});
+
+await step('fixed-range-is-paused', async () => {
+  const to = new Date(), from = new Date(to.getTime() - 3_600_000);
+  await page.goto(`${base}/services/${id}?from=${from.toISOString()}&to=${to.toISOString()}`);
+  await page.locator('[data-testid="service-live"]', { hasText: 'Paused · fixed time range' }).waitFor({ timeout: 15000 });
 });
 
 psql(`DELETE FROM health_snapshots WHERE subject_id = '${id}'; DELETE FROM services WHERE id = '${id}'`);

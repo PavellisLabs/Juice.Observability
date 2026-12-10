@@ -1,6 +1,7 @@
 import { LinkPipe, OBSERVABILITY_CAN_ADMIN, ObservabilityLinks } from '../core/options';
 import { InlineConfirm } from '../shared/confirm';
-import { ChangeDetectionStrategy, Component, computed, inject, input, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
+import { LiveRefresh } from '../shared/live';
 import { apiResource } from '../shared/resource';
 import { JuiceButton, JuiceTable, JuiceCard, JuiceTab, JuiceTabs } from '@juice-js/ui';
 import { Router, RouterLink } from '@angular/router';
@@ -29,6 +30,8 @@ const UNUSED_DAYS = 7;
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
+  // Live while the time range is relative: every read below and in the tabs refreshes in place.
+  providers: [LiveRefresh],
   imports: [JuiceButton, JuiceTable, JuiceCard, LinkPipe, RouterLink, JuiceTabs, JuiceTab, ContextBar, ReleaseList, HealthBadge, ConfidenceBadge, TraceTable, LogTable, MetricExplorer, ServiceStatsCharts, TimeText, DurationPipe, PercentPipe, ReasonPipe, ModuleSlots, EvidenceSections, LoadError, SeverityBadge, Loading, InlineConfirm],
   template: `
     <jc-context-bar>
@@ -37,7 +40,9 @@ const UNUSED_DAYS = 7;
       <h1>{{ service.value()?.key ?? '…' }}</h1>
       @if (service.value()?.signalPacks?.includes('juice')) { <span class="jc-badge jc-health-none" data-testid="service-juice" title="Sends Juice signals: the Juice rule templates and outbox figures apply">Juice</span> }
       @for (l of service.value()?.links ?? []; track l.url) { <a juiceButton variant="ghost" [href]="l.url" target="_blank" rel="noopener">{{ l.title }} ↗</a> }
+      <span class="jc-live-state jc-small" [class.jc-live-on]="live.on()" [class.jc-live-failed]="!!liveError()" role="status" data-testid="service-live" [attr.title]="liveError() || null">{{ liveText() }}</span>
     </jc-context-bar>
+    <p class="jc-sr-only" aria-live="polite" data-testid="service-live-change">{{ announcement() }}</p>
     @if (service.isLoading()) { <jc-loading [refresh]="service.hasValue()" /> }
     @if (service.error()) { <jc-load-error what="the service" [detail]="error()" (retry)="service.reload()" /> }
 
@@ -229,6 +234,7 @@ export class ServicePage {
   private readonly api = inject(ApiService);
   private readonly router = inject(Router);
   private readonly links = inject(ObservabilityLinks);
+  protected readonly live = inject(LiveRefresh);
 
   readonly id = input.required<string>();
   readonly tab = input<string>();
@@ -243,11 +249,13 @@ export class ServicePage {
   protected readonly operation = computed(() => this.op() ?? null);
   protected readonly instanceFilter = computed(() => this.instance() ?? null);
 
-  protected readonly service = apiResource({ params: () => this.id(), stream: ({ params }) => this.api.resource(params) });
-  protected readonly topology = apiResource({ params: () => this.ctx.environment(), stream: ({ params }) => this.api.topology(params || null) });
+  protected readonly service = apiResource({ params: () => this.id(), stream: ({ params }) => this.api.resource(params), live: this.live });
+  protected readonly topology = apiResource({ params: () => this.ctx.environment(), stream: ({ params }) => this.api.topology(params || null), live: this.live });
   protected readonly operations = apiResource({
-    params: () => ({ id: this.id(), env: this.ctx.environment(), range: this.ctx.range(), abs: this.ctx.absolute(), on: this.current() === 'operations' }),
+    // Read on the Operations tab only, afresh each time it opens.
+    params: () => (this.current() === 'operations' ? { id: this.id(), env: this.ctx.environment(), range: this.ctx.range(), abs: this.ctx.absolute() } : undefined),
     stream: ({ params }) => this.api.operations({ serviceId: params.id, environment: params.env, ...this.ctx.window(), limit: 200 }),
+    live: this.live,
   });
 
   protected readonly error = computed(() => loadErrorText(this.service.error()));
@@ -258,6 +266,7 @@ export class ServicePage {
   protected readonly alerts = apiResource({
     params: () => ({ env: this.ctx.environment(), tenant: this.tenantId() }),
     stream: ({ params }) => this.api.allAlerts({ state: 'firing', environment: params.env }).pipe(map(p => p.items)),
+    live: this.live,
   });
   protected readonly alertsError = computed(() => loadErrorText(this.alerts.error()));
   protected readonly firing = computed(() => {
@@ -276,6 +285,27 @@ export class ServicePage {
   private readonly rules = apiResource({ params: () => (this.admin() && this.service.value()?.key) || undefined, stream: () => this.api.rules() });
   protected readonly scopedRules = computed(() => (this.rules.value()?.items ?? []).filter(r => r.definition['service'] === this.service.value()?.key).length);
   protected readonly health = computed(() => (this.service.value()?.health ?? []).filter(h => h.subjectType === 'service'));
+
+  protected readonly liveError = computed(() => (this.live.failure() ? loadErrorText(this.live.failure()) : ''));
+  protected readonly liveText = computed(() => !this.live.on() ? 'Paused · fixed time range'
+    : this.liveError() ? 'Live · refresh failed, retrying' : 'Live');
+  /** Said politely when a refresh changes the service's health; not on the first read, another service or environment. */
+  protected readonly announcement = signal('');
+  private seen = { id: '', states: new Map<string | null, string>() };
+  constructor() {
+    effect(() => {
+      const id = this.id(), env = this.ctx.environment(), health = this.health();
+      untracked(() => {
+        const was = this.seen.id === id ? this.seen.states : new Map<string | null, string>();
+        const changed = health.filter(h => (!env || h.environment === env) && was.has(h.environment) && was.get(h.environment) !== h.state);
+        if (changed.length) {
+          const key = this.service.value()?.key ?? 'The service';
+          this.announcement.set(changed.map(h => `${key}${h.environment ? ' in ' + h.environment : ''} is now ${h.state}.`).join(' '));
+        }
+        this.seen = { id, states: new Map(health.map(h => [h.environment, h.state])) };
+      });
+    });
+  }
   protected readonly instances = computed(() => {
     const env = this.ctx.environment();
     return (this.service.value()?.instances ?? []).filter(i => !env || i.environment === env);

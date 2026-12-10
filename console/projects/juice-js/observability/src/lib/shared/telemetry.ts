@@ -4,6 +4,7 @@ import { JuiceOption, JuiceSelect, JuiceField, JuiceButton, JuiceProgress, Juice
 import { JuiceGrid } from '@juice-js/layout';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, linkedSignal, signal } from '@angular/core';
 import { apiResource } from './resource';
+import { LiveRefresh, newOnTicks } from './live';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { ApiService, Query } from '../core/api.service';
@@ -129,6 +130,10 @@ export class Loading {
     @if (traces.first.hasValue()) {
       @if (rows().length === 0) { <p class="jc-muted">No traces match in this window.</p> }
       @else {
+        @if (live) {
+          <p class="jc-new-rows" role="status" tabindex="-1" #line>@if (fresh(); as n) {
+            <button type="button" class="jc-link-button" data-testid="traces-new" (click)="traces.first.reload(); line.focus()">{{ n }}{{ n >= limit() ? '+' : '' }} new {{ n | jcPlural: 'trace' }} · show</button> }</p>
+        }
         <table juiceTable class="jc-table">
           <thead><tr><th>Start</th><th>Root operation</th><th>Duration</th><th juiceNum>Spans</th><th>HTTP</th><th>Status</th><th>Instance</th></tr></thead>
           <tbody>
@@ -167,11 +172,13 @@ export class TraceTable {
 
   /** "Older traces" appends the next page of the same search, over the same window. */
   protected readonly request = computed(() => ({ query: this.query(), env: this.ctx.environment(), range: this.ctx.range(), abs: this.ctx.absolute(), limit: this.limit() }));
-  protected readonly traces = cursorList(
-    () => this.request(),
-    p => ({ environment: p.env, ...this.ctx.window(MAX_SEARCH_MS), limit: p.limit, ...p.query }),
-    q => this.api.traces(q));
+  private readonly search = (p: ReturnType<typeof this.request>) => ({ environment: p.env, ...this.ctx.window(MAX_SEARCH_MS), limit: p.limit, ...p.query });
+  protected readonly traces = cursorList(() => this.request(), this.search, q => this.api.traces(q));
   protected readonly rows = this.traces.items;
+  protected readonly live = inject(LiveRefresh, { optional: true });
+  /** On a live page, the newer traces the search finds now: offered, not slid in under the reader. */
+  protected readonly fresh = newOnTicks(this.live, this.rows, t => t.startedAt,
+    () => this.api.traces(this.search(this.request())).pipe(map(p => p.items)), () => this.traces.first.reload());
   protected readonly path = (t: TraceSummary) => requestPath(t.rootOperation, t.rootPath);
   protected readonly name = (t: TraceSummary) => readableName(t.rootOperation, t.rootPath);
   protected readonly statusClass = httpStatusClass;
@@ -196,6 +203,10 @@ export class TraceTable {
     @if (logs.first.hasValue()) {
       @if (rows().length === 0) { <p class="jc-muted">No log records match in this window.</p> }
       @else {
+        @if (live) {
+          <p class="jc-new-rows" role="status" tabindex="-1" #line>@if (fresh(); as n) {
+            <button type="button" class="jc-link-button" data-testid="logs-new" (click)="logs.first.reload(); line.focus()">{{ n }}{{ n >= 200 ? '+' : '' }} new {{ n | jcPlural: 'record' }} · show</button> }</p>
+        }
         <div class="jc-logs-wrap"><table juiceTable class="jc-table jc-logs">
           <thead><tr><th>Time</th><th>Severity</th>@if (!compact()) { <th>Service</th> }<th>Message</th>@if (!compact()) { <th>Trace</th> }</tr></thead>
           <tbody>
@@ -238,11 +249,13 @@ export class LogTable {
 
   /** "Older logs" appends the next page of the same search, over the same window. */
   protected readonly request = computed(() => ({ query: this.query(), env: this.ctx.environment(), range: this.ctx.range(), abs: this.ctx.absolute() }));
-  protected readonly logs = cursorList(
-    () => this.request(),
-    p => ({ environment: p.env, ...this.ctx.window(MAX_SEARCH_MS), limit: 200, ...p.query }),
-    q => this.api.logs(q));
+  private readonly search = (p: ReturnType<typeof this.request>) => ({ environment: p.env, ...this.ctx.window(MAX_SEARCH_MS), limit: 200, ...p.query });
+  protected readonly logs = cursorList(() => this.request(), this.search, q => this.api.logs(q));
   protected readonly rows = this.logs.items;
+  protected readonly live = inject(LiveRefresh, { optional: true });
+  /** On a live page, the newer records the search finds now: offered, not slid in under the reader. */
+  protected readonly fresh = newOnTicks(this.live, this.rows, l => l.timestamp,
+    () => this.api.logs(this.search(this.request())).pipe(map(p => p.items)), () => this.logs.first.reload());
   protected readonly error = computed(() => loadErrorText(this.logs.first.error()));
   protected readonly moreError = computed(() => problemText(this.logs.moreError()));
 
@@ -278,6 +291,7 @@ export class LogTable {
 export class MetricExplorer {
   private readonly ctx = inject(ContextService);
   private readonly api = inject(ApiService);
+  private readonly live = inject(LiveRefresh, { optional: true });
   readonly scope = input<Query>({});
   readonly initial = input<string | null>(null);
 
@@ -300,6 +314,7 @@ export class MetricExplorer {
       this.window = this.ctx.window();
       return this.api.series({ name: params.name, environment: params.env, ...this.window, ...params.scope });
     },
+    live: this.live,
   });
   private window = { from: '', to: '' };
   protected readonly points = computed(() => {
@@ -378,6 +393,7 @@ export class InstanceMetric {
 export class ServiceStatsCharts {
   private readonly ctx = inject(ContextService);
   private readonly api = inject(ApiService);
+  private readonly live = inject(LiveRefresh, { optional: true });
   readonly query = input.required<Query>();
   private window = { from: '', to: '' };
   protected readonly percent = (v: number) => `${Math.round(v * 1000) / 10} %`;
@@ -390,6 +406,7 @@ export class ServiceStatsCharts {
       this.window = this.ctx.window();
       return this.api.serviceStats({ environment: params.env, ...this.window, ...params.query });
     },
+    live: this.live,
   });
   /** The normal ranges baseline rules learned for the whole service in the chosen environment (none for one operation, or all environments). */
   private readonly baselines = apiResource({
@@ -404,6 +421,7 @@ export class ServiceStatsCharts {
   private readonly timeline = apiResource({
     params: () => (this.query()['serviceId'] ? { serviceId: this.query()['serviceId'], env: this.ctx.environment(), range: this.ctx.range(), abs: this.ctx.absolute() } : undefined),
     stream: ({ params }) => this.api.timeline({ serviceId: params.serviceId, environment: params.env, ...this.ctx.window() }),
+    live: this.live,
   });
   protected readonly changes = computed(() => (this.timeline.value()?.entries ?? [])
     .filter(e => e.type === 'change')

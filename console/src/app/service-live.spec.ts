@@ -1,0 +1,139 @@
+import { DOCUMENT } from '@angular/common';
+import { TestBed } from '@angular/core/testing';
+import { Router, provideRouter } from '@angular/router';
+import { provideNoopAnimations } from '@angular/platform-browser/animations';
+import { EMPTY, Observable, of, throwError } from 'rxjs';
+import { ApiService, OBSERVABILITY_CAN_ADMIN, OBSERVABILITY_CAN_OPERATE, OBSERVABILITY_OPTIONS } from '@juice-js/observability';
+import { ServicePage } from '../../projects/juice-js/observability/src/lib/pages/service.page';
+import { LIVE_REFRESH_MS } from '../../projects/juice-js/observability/src/lib/shared/live';
+
+// Live service page (owner, 10 Dec): with a relative range the page reads again every 15 s while the tab is visible: header health
+// (announced politely only when it changes), the charts and the open tab, in place. A fixed range doesn't refresh and says so.
+// New traces and logs are offered, not slid in under the reader. A failed refresh keeps what is shown and says so.
+
+type Handlers = Record<string, (...args: never[]) => Observable<unknown>>;
+const fake = (handlers: Handlers) => new Proxy({}, { get: (_, name: string) => (name === 'tenant$' ? EMPTY : handlers[name] ?? (() => EMPTY)) });
+const health = (state: string) => ({ subjectType: 'service', subjectId: 's1', environment: 'production', state, stale: false, reasons: [], since: '2026-12-10T00:00:00Z', evaluatedAt: '2026-12-10T00:00:00Z' });
+const detail = (state: string) => ({ id: 's1', key: 'shop/promo', type: 'service', retiredAt: null, lastSeen: new Date().toISOString(), signalPacks: [], links: [], health: [health(state)], instances: [] });
+const trace = (id: string, at: string) => ({ traceId: id, startedAt: at, rootService: 'shop/promo', rootOperation: 'GET /', rootPath: null, durationMs: 5, spanCount: 1,
+  errorCount: 0, rootStatusCode: null, services: ['shop/promo'], environment: 'production', rootInstance: null, rootHost: null });
+const page = <T>(items: T[]) => ({ items, nextCursor: null });
+
+let visibility: DocumentVisibilityState = 'visible';
+type Fx = { nativeElement: HTMLElement; detectChanges(): void };
+
+/** `answers[name]` answers each read of that API call in turn, the last one again after that. */
+async function render(answers: Record<string, (() => Observable<unknown>)[]>, url = '/') {
+  const reads: Record<string, number> = {};
+  const handlers: Handlers = {};
+  const quiet = { allAlerts: [() => of(page([]))], topology: [() => of({ environment: null, nodes: [], edges: [], truncated: false })] };
+  for (const [name, list] of Object.entries({ ...quiet, ...answers })) {
+    handlers[name] = () => { const n = reads[name] = (reads[name] ?? 0) + 1; return list[Math.min(n - 1, list.length - 1)](); };
+  }
+  TestBed.resetTestingModule();
+  TestBed.configureTestingModule({
+    providers: [provideRouter([{ path: '**', children: [] }]), provideNoopAnimations(), { provide: ApiService, useValue: fake(handlers) },
+      { provide: OBSERVABILITY_CAN_OPERATE, useValue: () => true }, { provide: OBSERVABILITY_CAN_ADMIN, useValue: () => false },
+      { provide: OBSERVABILITY_OPTIONS, useValue: { apiBase: '', basePath: '/', notificationsLink: null } }],
+  });
+  const document = TestBed.inject(DOCUMENT);
+  visibility = 'visible';
+  Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => visibility });
+  await TestBed.inject(Router).navigateByUrl(url);
+  const f = TestBed.createComponent(ServicePage);
+  f.componentRef.setInput('id', 's1');
+  const params = new URL(url, 'http://x').searchParams;
+  if (params.get('tab')) f.componentRef.setInput('tab', params.get('tab'));
+  if (params.get('op')) f.componentRef.setInput('op', params.get('op'));
+  f.detectChanges();
+  await vi.advanceTimersByTimeAsync(0);
+  f.detectChanges();
+  return { f, document, reads: (name: string) => reads[name] ?? 0 };
+}
+const tick = async (f: Fx, ms: number) => { await vi.advanceTimersByTimeAsync(ms); f.detectChanges(); };
+const q = (f: Fx, id: string) => f.nativeElement.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+const text = (f: Fx, id: string) => q(f, id)?.textContent?.trim();
+const headerHealth = (f: Fx) => f.nativeElement.querySelector('.jc-health-card jc-health')?.textContent?.trim();
+
+describe('Service page: live', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it('reads the service again every 15 s, changes its health in place and says so politely, only on a change', async () => {
+    const { f, reads } = await render({ resource: [() => of(detail('Healthy')), () => of(detail('Healthy')), () => of(detail('Unhealthy'))] });
+    expect(text(f, 'service-live')).toBe('Live');
+    expect(q(f, 'service-live')!.getAttribute('role')).toBe('status');
+    expect(headerHealth(f)).toContain('Healthy');
+    const card = f.nativeElement.querySelector('.jc-health-card');
+    await tick(f, LIVE_REFRESH_MS - 1);
+    expect(reads('resource')).toBe(1);
+    await tick(f, 1);
+    expect(reads('resource')).toBe(2);
+    expect(text(f, 'service-live-change')).toBe('');
+    await tick(f, LIVE_REFRESH_MS);
+    expect(headerHealth(f)).toContain('Unhealthy');
+    expect(f.nativeElement.querySelector('.jc-health-card')).toBe(card);
+    expect(q(f, 'service-live-change')!.getAttribute('aria-live')).toBe('polite');
+    expect(text(f, 'service-live-change')).toBe('shop/promo in production is now Unhealthy.');
+  });
+
+  it('a failed refresh keeps the last health and says so; the next good one clears it', async () => {
+    const { f } = await render({ resource: [() => of(detail('Degraded')), () => throwError(() => ({ status: 503, error: { title: 'Store unavailable.' } })), () => of(detail('Degraded'))] });
+    await tick(f, LIVE_REFRESH_MS);
+    expect(headerHealth(f)).toContain('Degraded');
+    expect(f.nativeElement.querySelector('jc-load-error')).toBeNull();
+    expect(text(f, 'service-live')).toBe('Live · refresh failed, retrying');
+    expect(q(f, 'service-live')!.title).not.toBe('');
+    await tick(f, LIVE_REFRESH_MS);
+    expect(text(f, 'service-live')).toBe('Live');
+  });
+
+  it('a fixed time range is not refreshed and says so', async () => {
+    const { f, reads } = await render({ resource: [() => of(detail('Healthy'))] }, '/?from=2026-12-09T00:00:00.000Z&to=2026-12-09T01:00:00.000Z');
+    expect(text(f, 'service-live')).toBe('Paused · fixed time range');
+    await tick(f, LIVE_REFRESH_MS * 3);
+    expect(reads('resource')).toBe(1);
+  });
+
+  it('reads nothing while the browser tab is hidden, and at once when it is shown again', async () => {
+    const { f, document, reads } = await render({ resource: [() => of(detail('Healthy'))] });
+    visibility = 'hidden'; document.dispatchEvent(new Event('visibilitychange'));
+    await tick(f, LIVE_REFRESH_MS * 3);
+    expect(reads('resource')).toBe(1);
+    visibility = 'visible'; document.dispatchEvent(new Event('visibilitychange'));
+    await tick(f, 0);
+    expect(reads('resource')).toBe(2);
+  });
+
+  it('the open tab refreshes in place: the selected operation row stays the same row', async () => {
+    const op = (count: number) => ({ name: 'GET /cart', kind: 'Server', count, requestsPerSecond: 1, errorRate: 0, p50Ms: 1, p95Ms: 2, p99Ms: 3, lastSeen: '2026-12-10T00:00:00Z' });
+    const { f, reads } = await render({ resource: [() => of(detail('Healthy'))], operations: [() => of(page([op(10)])), () => of(page([op(12)]))] }, '/?tab=operations&op=GET%20%2Fcart');
+    const row = q(f, 'operation-row')!;
+    expect(row.getAttribute('aria-current')).toBe('true');
+    await tick(f, LIVE_REFRESH_MS);
+    expect(reads('operations')).toBe(2);
+    expect(q(f, 'operation-row')).toBe(row);
+    expect(row.getAttribute('aria-current')).toBe('true');
+    expect(row.textContent).toContain('12');
+  });
+
+  it('new traces are offered, not slid in; "show" brings them and keeps the focus on the line', async () => {
+    const older = trace('t1', '2026-12-10T00:00:00Z');
+    const newer = [trace('t3', '2026-12-10T00:00:30Z'), trace('t2', '2026-12-10T00:00:20Z')];
+    const { f, reads } = await render({ resource: [() => of(detail('Healthy'))], traces: [() => of(page([older])), () => of(page([...newer, older]))] }, '/?tab=traces');
+    document.body.appendChild(f.nativeElement);
+    const rows = () => [...f.nativeElement.querySelectorAll('jc-trace-table tbody tr')];
+    const first = rows()[0];
+    await tick(f, LIVE_REFRESH_MS);
+    expect(rows().length).toBe(1);
+    expect(rows()[0]).toBe(first);
+    expect(text(f, 'traces-new')).toBe('2 new traces · show');
+    q(f, 'traces-new')!.click();
+    await tick(f, 0);
+    expect(reads('traces')).toBe(3);
+    expect(rows().length).toBe(3);
+    expect(q(f, 'traces-new')).toBeNull();
+    expect(document.activeElement?.classList.contains('jc-new-rows')).toBe(true);
+    f.nativeElement.remove();
+  });
+});
