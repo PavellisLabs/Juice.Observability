@@ -1,15 +1,17 @@
 #!/usr/bin/env bash
 # Writes the standalone quickstart (the PavellisLabs/observability-quickstart repository's content) from this repository:
-#   bash tools/quickstart-bundle.sh <version> <empty-or-new-dir>
+#   bash tools/quickstart-bundle.sh <version> <empty-or-new-dir> [<source-checkout>]
 # quickstart/compose.yaml with its `extends` flattened, every file it mounts, the API image pinned to <version> instead of built, a README and the LICENSE.
 # tools/quickstart-bundle.test.sh checks the result stands alone.
 set -euo pipefail
 version="${1:?usage: quickstart-bundle.sh <version> <dir>}"; out="${2:?usage: quickstart-bundle.sh <version> <dir>}"
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "version must be a stable X.Y.Z, not '$version'" >&2; exit 2; }
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# The files the bundle is made of come from <source> (a checkout of a release tag), the README template from here.
+from="$(cd "${3:-$root}" && pwd)"
 [[ ! -e "$out" || -z "$(ls -A "$out")" ]] || { echo "$out is not empty" >&2; exit 2; }
 mkdir -p "$out"; out="$(cd "$out" && pwd)"
-cd "$root/quickstart"
+cd "$from/quickstart"
 
 # The two API services run the published image; the demo app (a Python image built from deploy/local) runs from a stock image with its files mounted.
 image="ghcr.io/pavellislabs/juice-observability:$version"
@@ -48,5 +50,5 @@ done < <(sed -n -E 's/^ +source: (\.\.?\/.*)$/\1/p' <<< "$config" | sort -u)
 { echo "# DEMO ONLY quickstart $version, generated from PavellisLabs/Juice.Observability by tools/quickstart-bundle.sh: do not edit here."; echo "# Compose 2.24 or later. Every port binds to 127.0.0.1; never change that (the demo credentials in .env are public)."
   echo "$config"; } > "$out/compose.yaml"
 cp .env "$out/.env"
-cp "$root/LICENSE" "$out/LICENSE"
+cp "$from/LICENSE" "$out/LICENSE"
 sed -e "s/@VERSION@/$version/g" -e "s#@BRANCH@#release/${version%.*}#g" "$root/tools/quickstart-bundle/README.md" > "$out/README.md"
