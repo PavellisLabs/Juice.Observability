@@ -36,7 +36,7 @@ namespace Juice.Observability.Api.Endpoints
         bool? Sampled = null);
 
     public sealed record OperationDto(string Name, string Kind, long Count, double RequestsPerSecond, double ErrorRate,
-        double P50Ms, double P95Ms, double P99Ms, DateTimeOffset LastSeen);
+        double P50Ms, double P95Ms, double P99Ms, DateTimeOffset LastSeen, string Group);
 
     /// <summary>A reported metric. <c>Monotonic</c>, for a sum only: true for a counter, false for an up-down counter.</summary>
     public sealed record MetricInfoDto(string Name, string Type, string Unit, string Description, bool? Monotonic = null);
@@ -81,6 +81,8 @@ namespace Juice.Observability.Api.Endpoints
         public const int MaxBody = 4096;
         public const int MaxAttributes = 64;
         public const int MaxText = 256;
+        /// <summary>Background operations are named by their SQL text.</summary>
+        public const int MaxOperation = 1024;
         public const int MaxAttributeFilters = 5;
 
         private static readonly Regex TraceIdPattern = new("^[0-9a-f]{32}$", RegexOptions.Compiled);
@@ -226,7 +228,7 @@ namespace Juice.Observability.Api.Endpoints
             }
             if (filter.Operation is { Length: > 0 } operation)
             {
-                if (operation.Length > MaxText) throw Invalid("Invalid operation", $"operation is at most {MaxText} characters.");
+                if (operation.Length > MaxOperation) throw Invalid("Invalid operation", $"operation is at most {MaxOperation} characters.");
                 scope.SpanConditions.Add($"SpanName = {scope.Add("String", operation)}");
             }
             if (filter.TraceId is { Length: > 0 } traceId)
@@ -361,11 +363,11 @@ namespace Juice.Observability.Api.Endpoints
         /// with a failed span, <c>status=ok</c> traces without one; the duration bounds apply to the matching span. Traces are
         /// ordered by their latest matching span; to page back, pass <c>nextCursor</c> as <c>cursor</c> with the same window.
         /// <c>httpStatus=4xx</c> (2xx to 5xx) keeps traces whose root span answered with an HTTP status of that class, whichever span the
-        /// other filters match (#263).
+        /// other filters match (#263). <c>entry=true</c> keeps only matching spans that are entry spans, so <c>operation</c> names where the trace entered the service.
         /// </summary>
         private static Task<IResult> SearchTracesAsync(HttpContext http, PlatformDbContext db, ClickHouseTelemetrySource clickHouse,
             TimeProvider clock, [AsParameters] Filter filter, string? status, string? httpStatus, double? minDurationMs, double? maxDurationMs, int? limit,
-            string? cursor, CancellationToken ct) => Run(async () =>
+            string? cursor, bool? entry, CancellationToken ct) => Run(async () =>
         {
             if (Limit(limit, out var take) is { } invalid) return invalid;
             if (!Position.TryParse(cursor, out var after) || after is { Key: var key } && !TraceIdPattern.IsMatch(key)) return BadCursor();
@@ -374,6 +376,7 @@ namespace Juice.Observability.Api.Endpoints
             if (minDurationMs is < 0 || maxDurationMs is < 0) return Bad("Invalid duration", "Durations are zero or more.");
             var scope = await ScopeAsync(http, db, clock, filter, take + 1, MaxSearchRange, ct);
             if (status == "error") scope.SpanConditions.Add("StatusCode = 'Error'");
+            if (entry == true) scope.SpanConditions.Add(EntrySpan(scope, $" AND Timestamp >= {SliceFrom}"));
             if (httpStatus is not null)
             {
                 scope.SpanConditions.Add($"""
@@ -581,10 +584,43 @@ namespace Juice.Observability.Api.Endpoints
 
         // ─── operations ───
 
+        // Cost (W-86): ScopeName is a plain String, and read for every span of a service it tripled the operations query's read_bytes;
+        // the attributes map read for every consumer span took 45 times its memory. So only the subqueries read them, where kind and
+        // name prune the granules, and the outer queries match on columns they read anyway: the service, the name, and the start time.
+
         /// <summary>
-        /// A service's operations: its entry spans (server, consumer, or a trace root other than a client span, which is a
-        /// background poll such as an outbox worker's SELECT) by name and kind, busiest first, with
-        /// throughput, error rate and latency percentiles over the window.
+        /// A message's processing: a consumer span, or a Juice outbox delivery (an internal <c>deliver</c> span, W-86). <paramref name="slice"/>
+        /// narrows the subquery further, as a newest-first search's slice.
+        /// </summary>
+        private static string MessageSpan(Scope scope, string slice = "") => $"""
+            (SpanKind = 'Consumer' OR (SpanKind = 'Internal' AND startsWith(SpanName, 'deliver ') AND (ServiceName, JuiceServiceNamespace, SpanName) IN (
+                SELECT ServiceName, JuiceServiceNamespace, SpanName FROM otel.otel_traces
+                WHERE {scope.Where("Timestamp")}{slice} AND SpanKind = 'Internal' AND startsWith(SpanName, 'deliver ') AND ScopeName = 'Juice')))
+            """;
+
+        /// <summary>Where a trace enters a service: a request, a message, or a root (background work such as a poll).</summary>
+        private static string EntrySpan(Scope scope, string slice = "") => $"(SpanKind = 'Server' OR {MessageSpan(scope, slice)} OR ParentSpanId = '')";
+
+        private static string Group(Scope scope) => $"multiIf(SpanKind = 'Server', 'request', {MessageSpan(scope)}, 'message', 'background')";
+
+        /// <summary>
+        /// Leaves out a transport's consumer span (RabbitMQ.Client's <c>deliver</c>) when a Juice process span of the same service and
+        /// window carries its message id, so a processing counts once (W-86). Joined on the id only: the transport span is the process
+        /// span's parent in only about half the demo's traces. A failed transport span is never folded, so its error still counts.
+        /// </summary>
+        private static string Folded(Scope scope) => $"""
+            NOT (SpanKind = 'Consumer' AND (SpanName, Timestamp) IN (
+                SELECT SpanName, Timestamp FROM otel.otel_traces
+                WHERE {scope.Where("Timestamp")} AND SpanKind = 'Consumer' AND ScopeName != 'Juice' AND StatusCode != 'Error'
+                  AND SpanAttributes['messaging.message.id'] IN (
+                    SELECT SpanAttributes['messaging.message.id'] FROM otel.otel_traces
+                    WHERE {scope.Where("Timestamp")} AND SpanKind = 'Consumer' AND ScopeName = 'Juice' AND SpanAttributes['messaging.message.id'] != '')))
+            """;
+
+        /// <summary>
+        /// A service's operations: its entry spans by name and kind, in groups (request, message, background), requests and messages
+        /// first, then busiest first, with throughput, error rate and latency percentiles over the window. The count is of processing
+        /// spans: a retried message counts once per attempt, a folded transport span not at all.
         /// </summary>
         private static Task<IResult> ListOperationsAsync(HttpContext http, PlatformDbContext db, ClickHouseTelemetrySource clickHouse,
             TimeProvider clock, Guid? serviceId, string? environment, Guid? instanceId, DateTimeOffset? from, DateTimeOffset? to, int? limit,
@@ -599,18 +635,18 @@ namespace Juice.Observability.Api.Endpoints
             var seconds = Math.Max(1, (scope.Window.To - scope.Window.From).TotalSeconds);
             var rows = await clickHouse.QueryAsync($"""
                 SELECT SpanName, toString(SpanKind), count() AS n, countIf(StatusCode = 'Error') / n,
-                       quantiles(0.5, 0.95, 0.99)(Duration), max(Timestamp)
+                       quantiles(0.5, 0.95, 0.99)(Duration), max(Timestamp), {Group(scope)} AS grp
                 FROM otel.otel_traces
-                WHERE {scope.Where("Timestamp")} AND (SpanKind IN ('Server', 'Consumer') OR (ParentSpanId = '' AND SpanKind != 'Client'))
-                GROUP BY SpanName, SpanKind
-                ORDER BY n DESC
+                WHERE {scope.Where("Timestamp")} AND {EntrySpan(scope)} AND {Folded(scope)}
+                GROUP BY SpanName, SpanKind, grp
+                ORDER BY grp = 'background', n DESC
                 LIMIT {ClickHouseTelemetrySource.Limit}
                 """, scope.Window, r =>
                 {
                     var q = ((Array)r.GetValue(4)).Cast<object>().Select(Ms).ToArray();
                     var count = Convert.ToInt64(r.GetValue(2));
                     return new OperationDto(r.GetString(0), r.GetString(1), count, count / seconds, Convert.ToDouble(r.GetValue(3)),
-                        q[0], q[1], q[2], Utc(r.GetValue(5)));
+                        q[0], q[1], q[2], Utc(r.GetValue(5)), r.GetString(6));
                 }, ct, scope.Parameters);
             return Results.Ok(new TelemetryPage<OperationDto>(rows.Take(take).ToList(), rows.Count > take));
         });
@@ -783,8 +819,8 @@ namespace Juice.Observability.Api.Endpoints
         /// <summary>
         /// Throughput, error rate and p95 latency of a service's entry spans, per bucket; empty buckets have no point. A rate is
         /// spans divided by the length of the period: here a bucket, in the operations list the whole window, so a burst shows
-        /// higher here. Consumer spans are messages, the other entry spans requests: a request and the message it causes are
-        /// not one rate.
+        /// higher here. Message spans are counted per processing attempt, the other entry spans as requests: a request and the
+        /// message it causes are not one rate. Without <c>operation</c>, background roots (polls, jobs) are left out.
         /// </summary>
         private static Task<IResult> GetServiceStatsAsync(HttpContext http, PlatformDbContext db, ClickHouseTelemetrySource clickHouse,
             TimeProvider clock, Guid? serviceId, string? environment, Guid? instanceId, string? operation, DateTimeOffset? from,
@@ -796,11 +832,12 @@ namespace Juice.Observability.Api.Endpoints
                 ServiceId = serviceId, Environment = environment, InstanceId = instanceId, Operation = operation, From = from, To = to,
             }, MaxPoints, MaxSeriesRange, ct);
             var step = scope.Add("UInt32", (uint)Step(scope.Window, stepSeconds));
+            var group = Group(scope);
             var points = await clickHouse.QueryAsync($"""
-                SELECT toStartOfInterval(Timestamp, toIntervalSecond({step})) AS b, countIf(SpanKind != 'Consumer') / {step}, countIf(SpanKind = 'Consumer') / {step},
+                SELECT toStartOfInterval(Timestamp, toIntervalSecond({step})) AS b, countIf({group} != 'message') / {step}, countIf({group} = 'message') / {step},
                        countIf(StatusCode = 'Error') / count(), quantile(0.95)(Duration) / 1e6
                 FROM otel.otel_traces
-                WHERE {scope.Where("Timestamp", spans: true)} AND (SpanKind IN ('Server', 'Consumer') OR (ParentSpanId = '' AND SpanKind != 'Client'))
+                WHERE {scope.Where("Timestamp", spans: true)} AND {(operation is { Length: > 0 } ? EntrySpan(scope) : $"{group} != 'background'")} AND {Folded(scope)}
                 GROUP BY b ORDER BY b
                 LIMIT {ClickHouseTelemetrySource.Limit}
                 """, scope.Window, r => new ServiceStatsPointDto(Utc(r.GetValue(0)), Convert.ToDouble(r.GetValue(1)), Convert.ToDouble(r.GetValue(2)),

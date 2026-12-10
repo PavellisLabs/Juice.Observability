@@ -435,9 +435,10 @@ namespace Juice.Observability.Tests
 
             var operations = (await JsonAsync(await Get(client, $"/api/v1/tenants/{tenant}/telemetry/operations?{query}", token))).GetProperty("items")
                 .EnumerateArray().Select(o => o.GetProperty("name").GetString()).Order().ToList();
-            Assert.Equal(["GET /orders", "nightly job"], operations);
+            Assert.Equal(["GET /orders", "nightly job", "SELECT outbox"], operations);
+            // Polls and jobs are background (W-86): only the request is a request.
             var points = (await JsonAsync(await Get(client, $"/api/v1/tenants/{tenant}/telemetry/service-stats?{query}&stepSeconds=60", token))).GetProperty("points").EnumerateArray();
-            Assert.Equal(2d / 60, points.Sum(p => p.GetProperty("requestsPerSecond").GetDouble()), 6);
+            Assert.Equal(1d / 60, points.Sum(p => p.GetProperty("requestsPerSecond").GetDouble()), 6);
         }
 
         [Fact]
