@@ -18,7 +18,7 @@ const Severity = { error: 'Error', warning: 'Warning', info: 'Info' } as const;
   providers: OBSERVABILITY_ICON_PROVIDERS,
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <section juiceCard class="jc-card jc-findings" aria-labelledby="jc-findings-title" data-testid="trace-findings" data-juice-scroll="y">
+    <section juiceCard class="jc-card jc-findings" aria-labelledby="jc-findings-title" tabindex="0" data-testid="trace-findings" data-juice-scroll="y">
       <h2 id="jc-findings-title">Findings</h2>
       <p class="jc-findings-summary" data-testid="findings-summary">{{ summary() }}</p>
       @if (problems().length) {

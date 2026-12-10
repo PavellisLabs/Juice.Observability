@@ -58,7 +58,7 @@
   }
   // A page's top-level table or button row sits outside those: a table is its own scope.
   // A heading focused after its button went (Resume live, a message card link) shows the same ring, not the browser default.
-  :is(h1, h2)[tabindex="-1"]:focus-visible, table.jc-table:focus-visible, .jc-trace-logs:focus-visible, a.jc-chip:focus-visible, jc-new-rows:focus-visible, .jc-waterfall:focus-visible, .jc-span-detail:focus-visible { outline: 2px solid var(--jc-accent); outline-offset: 2px; }
+  :is(h1, h2)[tabindex="-1"]:focus-visible, table.jc-table:focus-visible, .jc-trace-logs:focus-visible, .jc-findings:focus-visible, a.jc-chip:focus-visible, jc-new-rows:focus-visible, .jc-waterfall:focus-visible, .jc-span-detail:focus-visible { outline: 2px solid var(--jc-accent); outline-offset: 2px; }
 
   .jc-context h1 { font-size: var(--jc-font-2xl); margin: 0; font-weight: 500; }
   .jc-card h2 { font-size: var(--jc-font-xl); }
@@ -191,6 +191,8 @@
     .jc-message-card .jc-link-button, .jc-message-card a { display: inline-flex; align-items: center; min-block-size: 40px; }
   }
   .jc-op-filter { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-block: 8px; }
+  // A name filter: a normal input width, not the table's (#408).
+  .jc-op-filter > input { max-inline-size: 320px; }
   .jc-message-card { .jc-facts dd { min-inline-size: 0; overflow-wrap: anywhere; } ul { margin: 0; padding: 0; list-style: none; } }
   .jc-reasons { margin: 6px 0; padding-left: 18px; font-size: var(--jc-font-md); }
 
@@ -247,6 +249,8 @@
   // Room kept for what is still loading, so the content below doesn't jump when it arrives.
   .jc-reserve-rows { min-height: 48px; }
   .jc-trace-logs { overflow-x: auto; }
+  // A figure doesn't break across lines ("40 ms").
+  .jc-table td[juiceNum] { white-space: nowrap; }
   // Trace findings (#267): a summary line, then one row per finding: severity as an icon and a word, the text, its evidence chips.
   .jc-findings { margin-bottom: 12px;
     h2 { margin: 0 0 4px; font-size: var(--jc-font-md); }
@@ -306,7 +310,9 @@
   .jc-trace { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .jc-trace.jc-with-detail { grid-template-columns: minmax(0, 1.6fr) minmax(340px, 1fr); }
   .jc-waterfall { background: var(--jc-surface); border: 1px solid var(--jc-border); border-radius: var(--jc-radius); font-size: var(--jc-font-sm); overflow: hidden;
-    container-type: inline-size; }
+    container-type: inline-size;
+    // Room for the last span's duration, which hangs below its bar (#415).
+    padding-block-end: 16px; }
   .jc-wf-head, .jc-wf-row { display: grid; grid-template-columns: minmax(260px, 40%) 1fr; align-items: center; }
   .jc-wf-head { color: var(--jc-muted); border-bottom: 1px solid var(--jc-border); padding: 4px 8px; }
   .jc-wf-scale { position: relative; height: 16px; span { position: absolute; transform: translateX(-2px); } }
@@ -376,6 +382,8 @@
   // would stop it filling a wide page.
   @media (max-width: 1200px) {
     .jc-table { display: block; overflow-x: auto; max-width: 100%; }
+    // A table in a named scroller (juice-table-scroll, the trace's Logs card) doesn't scroll again inside it (#415).
+    :is(juice-table-scroll, .jc-trace-logs) .jc-table { display: table; }
   }
 
   @media (max-width: 900px) {
@@ -383,6 +391,8 @@
     // Stacked panes: the page scrolls as a whole again.
     .juice-shell__content > .jc-fill-page { height: auto; display: block; overflow: visible; }
     .jc-fill-page > .jc-trace > .jc-waterfall, .jc-fill-page > .jc-trace > .jc-span-detail { overflow: visible; }
+    // Long findings and logs still scroll in their cards, so the waterfall stays within reach (#415).
+    .jc-fill-page > jc-trace-findings > .jc-findings, .jc-fill-page > .jc-trace-logs { max-height: 60vh; overflow: auto; }
     .jc-field-wide, juice-field.jc-field-wide { min-width: 0; }
     // In a form a wide field still wraps to a row of its own before it gets narrower than a label can be read.
     .jc-form:not(.jc-form-grid) > juice-field.jc-field-wide { flex: 1 1 240px; min-width: min(100%, 200px); }
