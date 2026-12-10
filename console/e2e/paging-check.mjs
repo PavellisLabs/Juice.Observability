@@ -95,7 +95,7 @@ await page.route('**/findings*', async route => {
 await page.route('**/telemetry/logs*', route => route.fulfill({ json: { truncated: false, nextCursor: null, items: Array.from({ length: 200 }, (_, i) => ({
   timestamp: new Date(Date.now() - i * 1000).toISOString(), severity: 'Information', severityNumber: 9, service: 'e2e-local-app', environment: 'local',
   instance: null, body: `Handled step ${i} of the order`, bodyTruncated: false, traceId: null, spanId: null, attributes: {} })) } }));
-for (const [width, height] of [[1280, 720], [390, 844]]) {
+for (const [width, height] of [[1280, 720], [1024, 768], [390, 844]]) {
   await page.setViewportSize({ width, height });
   for (const open of [[], ['Logs'], ['Logs', 'Resource usage']]) {
     await page.goto(traceUrl);
@@ -110,7 +110,9 @@ for (const [width, height] of [[1280, 720], [390, 844]]) {
       const r = wf.getBoundingClientRect();
       return { window: document.scrollingElement.scrollHeight - innerHeight, layout: content.scrollHeight - content.clientHeight,
         host: host.scrollHeight - host.clientHeight, min: Math.min(360, 0.6 * host.clientHeight),
-        top: Math.round(r.top), bottom: Math.round(r.bottom), waterfall: Math.round(r.height) };
+        top: Math.round(r.top), bottom: Math.round(r.bottom), waterfall: Math.round(r.height),
+        label: Math.round([...wf.querySelectorAll('.jc-wf-row')].at(-1)?.querySelector('.jc-wf-time')?.getBoundingClientRect().bottom ?? 0) - Math.round(r.bottom),
+        lists: [...document.querySelectorAll('.jc-findings, #jc-trace-logs')].map(e => Math.round(e.getBoundingClientRect().height)) };
     }, CONTENT);
     const what = `trace page ${width}×${height} with 24 findings${open.length ? ', ' + open.join(' and ') + ' open (200 logs)' : ''}`;
     check(m.window <= 0, `${what}: window overflow ${m.window}px`);
@@ -119,8 +121,11 @@ for (const [width, height] of [[1280, 720], [390, 844]]) {
       // Findings and logs are capped so the waterfall starts on screen; with the usage open as well the page box scrolls to it.
       if (open.length < 2) check(m.top <= height - 120, `${what}: the waterfall starts at y=${m.top}, at least 120 px of it on screen`);
     }
+    // Stacked, the page scrolls as a whole, but long findings and logs scroll in their cards (at most 60vh each), so the waterfall stays within reach.
+    else check(m.lists.every(h => h <= 0.6 * height + 1), `${what}: findings and logs cards ${m.lists.join(', ')}px tall (at most ${Math.round(0.6 * height)})`);
     const found = await page.evaluate(`${layoutCheck}\nlayoutViolations(document)`);
     check(!found.length, `${what}: layout ${JSON.stringify(found).slice(0, 300)}`);
+    check(m.label <= 0, `${what}: the last duration label ends ${m.label}px past the waterfall`);
     await page.screenshot({ path: `${out}03-trace-${width}-${open.length}.png` });
   }
 }
