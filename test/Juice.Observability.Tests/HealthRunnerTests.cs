@@ -56,6 +56,29 @@ namespace Juice.Observability.Tests
         }
 
         [Fact]
+        public async Task A_message_counts_once_when_rabbitmq_also_reports_its_delivery_Async()
+        {
+            LocalStack.RequireAvailable();
+            await using var database = await LocalStack.CreateDatabaseAsync();
+            var service = $"health-{_run}-fold";
+            // One failed processing: counted twice, it would be one error in two requests (Degraded), not one in one.
+            foreach (var body in Otlp.Delivered([("service.name", service), ("service.instance.id", "a")], $"health-{_run}-m", DateTimeOffset.UtcNow.AddMinutes(-1), failed: true))
+            {
+                await LocalStack.SendAsync("traces", body);
+            }
+            await LocalStack.WaitForSpansAsync(service, 2);
+
+            await Discover(database);
+            await Health(database, p => (p.MinimumSamples, p.ErrorRateUnhealthy) = (1, 0.75)).RunOnceAsync(Ct);
+
+            await using var db = database.Context();
+            var svc = await db.Services.SingleAsync(s => s.Name == service);
+            var instance = await db.Instances.SingleAsync(i => i.ServiceId == svc.Id);
+            var state = await db.HealthSnapshots.SingleAsync(h => h.SubjectId == instance.Id);
+            Assert.Equal((HealthState.Unhealthy, "error_rate_high"), (state.State, state.ReasonCodes[0]));
+        }
+
+        [Fact]
         public async Task Failing_critical_dependency_makes_the_caller_critical_Async()
         {
             LocalStack.RequireAvailable();

@@ -112,6 +112,26 @@ namespace Juice.Observability.Tests.Releases.Comparison
         }
 
         [Fact]
+        public async Task A_message_counts_once_when_rabbitmq_also_reports_its_delivery()
+        {
+            LocalStack.RequireAvailable();
+            await using var database = await LocalStack.CreateDatabaseAsync();
+            var rollout = await SeedAsync(database);
+            foreach (var body in Otlp.Delivered([("service.name", rollout.Service), ("service.instance.id", "i-0"), ("deployment.environment.name", "production")],
+                $"cmp-{_run}-m", rollout.Start.AddMinutes(1)))
+            {
+                await LocalStack.SendAsync("traces", body);
+            }
+            await LocalStack.WaitForSpansAsync(rollout.Service, 2);
+            await using var host = await HostAsync(database);
+            using var client = host.As("viewer");
+
+            var comparison = await ReadAsync(client, rollout, "?window=15m");
+
+            Assert.Equal(1, Row(comparison, "errorRate").GetProperty("after").GetProperty("samples").GetInt32());
+        }
+
+        [Fact]
         public async Task Twenty_concurrent_reads_run_one_query_set_of_three_at_most()
         {
             LocalStack.RequireAvailable();

@@ -148,7 +148,7 @@ namespace Juice.Observability.Api.Releases.Comparison
                 scope.Conditions.Add($"JuiceServiceVersion IN {scope.Add("Array(String)", versions.ToArray())}");
             }
             // Each subject's condition is written once, as d0 (the entry spans), d1 ... (the edges).
-            var flags = new[] { EntrySpans }.Concat(edges.Select(e => TelemetryEndpoints.DependencyCondition(scope, e.Source, e.Target, e.Resource))).ToList();
+            var flags = new[] { $"{EntrySpans} AND {Folded(scope.Where("Timestamp"))}" }.Concat(edges.Select(e => TelemetryEndpoints.DependencyCondition(scope, e.Source, e.Target, e.Resource))).ToList();
             var aliases = string.Join(", ", flags.Select((f, i) => $"({f}) AS d{i}"));
             var columns = string.Join(", ", flags.Select((_, i) => $"countIf(d{i}), countIf(StatusCode = 'Error' AND d{i}), quantileDeterministicIf(0.95)(Duration, cityHash64(SpanId), d{i}), uniqExactIf(toStartOfMinute(Timestamp), d{i})"));
             var rows = await clickHouse.QueryAsync($"""

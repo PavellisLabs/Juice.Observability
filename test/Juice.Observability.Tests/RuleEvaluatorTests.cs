@@ -63,6 +63,24 @@ namespace Juice.Observability.Tests
         }
 
         [Fact]
+        public async Task Error_rate_counts_a_message_once_when_rabbitmq_also_reports_its_delivery_Async()
+        {
+            LocalStack.RequireAvailable();
+            await using var database = await LocalStack.CreateDatabaseAsync();
+            var service = $"rules-{_run}-fold";
+            var rule = await AddRuleAsync(database, ErrorRate(service, r => (r.MinimumSamples, r.Threshold, r.RecoveryThreshold) = (1, 0.75, 0.5)));
+            // One failed processing: counted twice, it would be an error rate of 0.5, under the threshold.
+            foreach (var body in Otlp.Delivered([("service.name", service), ("service.instance.id", "i1")], $"rules-{_run}-m", DateTimeOffset.UtcNow.AddMinutes(-1), failed: true))
+            {
+                await LocalStack.SendAsync("traces", body);
+            }
+            await LocalStack.WaitForSpansAsync(service, 2);
+
+            Assert.Equal(1, (await Evaluator(database).EvaluateAsync(rule, Ct)).Opened);
+            Assert.Equal(1.0, (await AlertAsync(database)).LastValue);
+        }
+
+        [Fact]
         public async Task Too_few_samples_is_no_data_not_an_alert_Async()
         {
             LocalStack.RequireAvailable();

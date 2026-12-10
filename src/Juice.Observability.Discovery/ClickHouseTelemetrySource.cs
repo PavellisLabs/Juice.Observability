@@ -56,6 +56,21 @@ namespace Juice.Observability.Discovery
         public const string EnvironmentKey = "if(trim(BOTH ' ' FROM JuiceEnvironment) = '', 'unspecified', lower(trim(BOTH ' ' FROM JuiceEnvironment)))";
         public const string CountFrom = "{count_from:DateTime64(9)}";
 
+        /// <summary>
+        /// Leaves out a transport's consumer span (RabbitMQ.Client's <c>deliver</c>) when a Juice process span of the same service carries
+        /// its message id, so a processing counts once (W-86). Joined on the id only: the transport span is the process span's parent in
+        /// only about half the demo's traces. A failed transport span is never folded, so its error still counts. <paramref name="where"/>
+        /// is the reader's own tenant, time and service scope.
+        /// </summary>
+        public static string Folded(string where) => $"""
+            NOT (SpanKind = 'Consumer' AND (ServiceName, JuiceServiceNamespace, SpanName, Timestamp) IN (
+                SELECT ServiceName, JuiceServiceNamespace, SpanName, Timestamp FROM otel.otel_traces
+                WHERE {where} AND SpanKind = 'Consumer' AND ScopeName != 'Juice' AND StatusCode != 'Error'
+                  AND (ServiceName, JuiceServiceNamespace, SpanAttributes['messaging.message.id']) IN (
+                    SELECT ServiceName, JuiceServiceNamespace, SpanAttributes['messaging.message.id'] FROM otel.otel_traces
+                    WHERE {where} AND SpanKind = 'Consumer' AND ScopeName = 'Juice' AND SpanAttributes['messaging.message.id'] != '')))
+            """;
+
         // Phase 11 R4: every platform query, timed and sized per caller (PlatformCaller: a worker, or an API endpoint). The same caller is in
         // ClickHouse's own system.query_log as log_comment = juice:<caller>, the authoritative cross-check (the summary header the driver reads
         // its statistics from can be partial for a streamed result).

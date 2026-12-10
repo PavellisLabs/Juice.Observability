@@ -46,12 +46,13 @@ namespace Juice.Observability.Rules
             AND ({Svc} = '' OR (ServiceName = {Svc} AND JuiceServiceNamespace = {Ns}))
             AND ({EnvParam} = '' OR {Env} = {EnvParam})
             """;
+        private const string ServiceSpans = $"{Tenant} AND Timestamp >= {From} AND Timestamp < {To} AND {ServiceScope}";
         private const string ServiceKeys = $"JuiceServiceNamespace AS ns, ServiceName AS svc, {Env} AS env";
 
         private static readonly string ErrorRate = $"""
             SELECT {ServiceKeys}, countIf(StatusCode = 'Error') AS errors, count() AS requests
             FROM otel.otel_traces
-            WHERE {Tenant} AND Timestamp >= {From} AND Timestamp < {To} AND SpanKind IN ('Server', 'Consumer') AND {ServiceScope}
+            WHERE {ServiceSpans} AND SpanKind IN ('Server', 'Consumer') AND {Folded(ServiceSpans)}
             GROUP BY ns, svc, env
             LIMIT {Limit}
             """;
@@ -59,7 +60,7 @@ namespace Juice.Observability.Rules
         private static readonly string LatencyP95 = $"""
             SELECT {ServiceKeys}, quantile(0.95)(Duration) / 1e6 AS p95_ms, count() AS requests
             FROM otel.otel_traces
-            WHERE {Tenant} AND Timestamp >= {From} AND Timestamp < {To} AND SpanKind IN ('Server', 'Consumer') AND {ServiceScope}
+            WHERE {ServiceSpans} AND SpanKind IN ('Server', 'Consumer') AND {Folded(ServiceSpans)}
             GROUP BY ns, svc, env
             LIMIT {Limit}
             """;
