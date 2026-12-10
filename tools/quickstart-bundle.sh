@@ -59,4 +59,6 @@ done < <(sed -n -E 's/^ +source: (\.\.?\/.*)$/\1/p' <<< "$config" | sort -u)
 # Without what only the source repository's tests or an extended service needed.
 sed -E -e '/^GRAFANA_/d' -e '/^# Grafana is not part/d' -e 's/^# The Console login .*/# The Console login password./' .env > "$out/.env"
 cp "$from/LICENSE" "$out/LICENSE"
+# The sync into observability-quickstart deletes every root file but .git and .github, so the bundle carries its own LF rule.
+cp "$root/.gitattributes" "$out/.gitattributes"
 sed -e "s/@VERSION@/$version/g" -e "s#@BRANCH@#release/${version%.*}#g" "$root/tools/quickstart-bundle/README.md" > "$out/README.md"
