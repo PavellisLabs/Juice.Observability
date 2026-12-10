@@ -5,13 +5,16 @@ using Microsoft.EntityFrameworkCore;
 namespace Juice.Observability.Api.Endpoints
 {
     /// <summary>
-    /// Forgetting a retired service (<c>DELETE …/resources/{id}</c>, admin): the service and what discovery and health keep about it go.
-    /// Discovery retires a service after <c>Discovery:ServiceRetireAfter</c> without telemetry; only then can it be forgotten, so a service
-    /// in use is never deleted by mistake. Alerts, incidents, audit records and change events stay as history: they name the service
-    /// by its key, and a change event's link to it is cleared. Telemetry seen afterwards makes it a new service.
+    /// Forgetting an unused service (<c>DELETE …/resources/{id}</c>, admin): the service, what discovery and health keep
+    /// about it, and the baselines learned for it go. Unused is no telemetry for <see cref="UnusedAfter"/>, retired or not, so a service in use is never
+    /// forgotten by mistake. Rules, alerts, incidents, silences, audit records and change events stay: they name the service by its key (a rule resumes
+    /// if it comes back), and a change event's link to it is cleared. Telemetry seen afterwards makes it a new service.
     /// </summary>
     internal static class ServiceRetirement
     {
+        /// <summary>How long a service must have sent nothing before it can be forgotten (owner, 10 Dec).</summary>
+        public static readonly TimeSpan UnusedAfter = TimeSpan.FromDays(7);
+
         public static async Task<IResult> ForgetAsync(Guid tenantId, Guid resourceId, HttpContext http, PlatformDbContext db, TimeProvider clock,
             CancellationToken ct)
         {
@@ -33,10 +36,11 @@ namespace Juice.Observability.Api.Endpoints
                 return Mutation.Problem(StatusCodes.Status404NotFound, "Resource not found", "No such service.");
             }
             var name = HealthRunner.Name(service);
-            if (service.RetiredAt is null)
+            var now = clock.GetUtcNow();
+            if (now - service.LastSeen < UnusedAfter)
             {
                 return await RefuseAsync(db, transaction, mutation, target, "in_use", StatusCodes.Status409Conflict, "Service in use",
-                    $"{name} is not retired. Discovery retires a service after Discovery:ServiceRetireAfter without telemetry; it can be forgotten then.", ct);
+                    $"{name} sent telemetry at {service.LastSeen:u}. A service can be forgotten once it has sent nothing for {UnusedAfter.TotalDays:0} days.", ct);
             }
             var open = await db.Alerts.AsNoTracking().CountAsync(a => a.TenantId == tenantId && a.SubjectId == service.Id && a.State != AlertState.Resolved, ct);
             if (open > 0)
@@ -50,6 +54,10 @@ namespace Juice.Observability.Api.Endpoints
             subjects.Add(service.Id);
             await db.HealthSnapshots.Where(h => h.TenantId == tenantId && subjects.Contains(h.SubjectId)).ExecuteDeleteAsync(ct);
             await db.HealthTransitions.Where(h => h.TenantId == tenantId && subjects.Contains(h.SubjectId)).ExecuteDeleteAsync(ct);
+            // Baselines learned for it, in every environment (subject key service:<name>@<env>); the rules that learned them stay.
+            var subjectKeys = $"service:{name}@";
+            var baselines = await db.RuleBaselines.Where(b => b.TenantId == tenantId && b.SubjectKey.StartsWith(subjectKeys)).ExecuteDeleteAsync(ct);
+            await db.RuleBaselineSamples.Where(b => b.TenantId == tenantId && b.SubjectKey.StartsWith(subjectKeys)).ExecuteDeleteAsync(ct);
             // Instances, service environments and dependencies go with the row (cascade); change events keep theirs without the link.
             await db.Services.Where(s => s.Id == service.Id).ExecuteDeleteAsync(ct);
 
@@ -62,10 +70,10 @@ namespace Juice.Observability.Api.Endpoints
                 application = await db.Applications.Where(a => a.TenantId == tenantId && a.Id == applicationId).ExecuteDeleteAsync(ct) > 0;
             }
 
-            var now = clock.GetUtcNow();
             mutation.Audit(AuditOutcome.Succeeded, target, new()
             {
-                ["service"] = name, ["retiredAt"] = service.RetiredAt.Value.ToString("O"), ["lastSeen"] = service.LastSeen.ToString("O"),
+                ["service"] = name, ["retiredAt"] = service.RetiredAt?.ToString("O") ?? "", ["lastSeen"] = service.LastSeen.ToString("O"),
+                ["baselinesRemoved"] = baselines.ToString(System.Globalization.CultureInfo.InvariantCulture),
                 ["applicationRemoved"] = application ? "true" : "false",
             });
             mutation.RecordChange($"Service {name}: forgotten", now);
