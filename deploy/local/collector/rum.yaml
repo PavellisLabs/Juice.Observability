@@ -12,7 +12,7 @@
 extensions:
   bearertokenauth/rum:
     scheme: Bearer
-    filename: /etc/otelcol/source-tokens/rum-gateway-tokens
+    filename: /etc/otelcol/rum-tokens/rum-gateway-tokens
 
 receivers:
   otlp/rum:
@@ -119,9 +119,63 @@ processors:
           - replace_pattern(body, "(?i)bearer\\s+[A-Za-z0-9._~+/=-]{8,}", "Bearer ***")
           - replace_pattern(body, "eyJ[A-Za-z0-9_-]+\\.eyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]*", "***jwt***")
 
-  # Browser-specific redaction: RUM-1a fills it.
+  # Browser-specific redaction (W-80, AC-53): the Gateway's masks (RumGateway/RumMasks.cs), again, on error messages, stacks and log bodies, in
+  # the same order; DeployTests pins every list here equal to the Gateway's. A URL or path loses its query and fragment; bearer tokens, JWTs,
+  # name=value credentials, e-mail addresses, card-like numbers, IPv4 addresses and runs of 24+ token characters are masked.
+  # $$ is a literal $ in Collector configuration.
   transform/redact_rum:
     error_mode: ignore
+    trace_statements:
+      - context: span
+        statements:
+          - replace_pattern(attributes["exception.message"], "(?i)(https?://[^\\s?#\"'<>)]*)[?#][^\\s\"'<>)]*", "$$1")
+          - replace_pattern(attributes["exception.message"], "(\\/[^\\s?#\"'<>]*)[?#][^\\s\"'<>]*", "$$1")
+          - replace_pattern(attributes["exception.message"], "(?i)bearer\\s+[A-Za-z0-9._~+/=-]{8,}", "Bearer ***")
+          - replace_pattern(attributes["exception.message"], "eyJ[A-Za-z0-9_-]+\\.eyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]*", "***jwt***")
+          - replace_pattern(attributes["exception.message"], "(?i)\\b(password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key|authorization)\\b\\s*[:=]\\s*[^\\s&\"',;]+", "$$1=***")
+          - replace_pattern(attributes["exception.message"], "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}", "***email***")
+          - replace_pattern(attributes["exception.message"], "\\b(?:\\d[ -]?){12,18}\\d\\b", "***number***")
+          - replace_pattern(attributes["exception.message"], "\\b[0-9]{1,3}(\\.[0-9]{1,3}){3}\\b", "***ip***")
+          - replace_pattern(attributes["exception.message"], "[A-Za-z0-9_-]{24,}", "***token***")
+          - replace_pattern(attributes["exception.stacktrace"], "(?i)(https?://[^\\s?#\"'<>)]*)[?#][^\\s\"'<>)]*", "$$1")
+          - replace_pattern(attributes["exception.stacktrace"], "(\\/[^\\s?#\"'<>]*)[?#][^\\s\"'<>]*", "$$1")
+          - replace_pattern(attributes["exception.stacktrace"], "(?i)bearer\\s+[A-Za-z0-9._~+/=-]{8,}", "Bearer ***")
+          - replace_pattern(attributes["exception.stacktrace"], "eyJ[A-Za-z0-9_-]+\\.eyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]*", "***jwt***")
+          - replace_pattern(attributes["exception.stacktrace"], "(?i)\\b(password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key|authorization)\\b\\s*[:=]\\s*[^\\s&\"',;]+", "$$1=***")
+          - replace_pattern(attributes["exception.stacktrace"], "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}", "***email***")
+          - replace_pattern(attributes["exception.stacktrace"], "\\b(?:\\d[ -]?){12,18}\\d\\b", "***number***")
+          - replace_pattern(attributes["exception.stacktrace"], "\\b[0-9]{1,3}(\\.[0-9]{1,3}){3}\\b", "***ip***")
+          - replace_pattern(attributes["exception.stacktrace"], "[A-Za-z0-9_-]{24,}", "***token***")
+    log_statements:
+      - context: log
+        statements:
+          - replace_pattern(attributes["exception.message"], "(?i)(https?://[^\\s?#\"'<>)]*)[?#][^\\s\"'<>)]*", "$$1")
+          - replace_pattern(attributes["exception.message"], "(\\/[^\\s?#\"'<>]*)[?#][^\\s\"'<>]*", "$$1")
+          - replace_pattern(attributes["exception.message"], "(?i)bearer\\s+[A-Za-z0-9._~+/=-]{8,}", "Bearer ***")
+          - replace_pattern(attributes["exception.message"], "eyJ[A-Za-z0-9_-]+\\.eyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]*", "***jwt***")
+          - replace_pattern(attributes["exception.message"], "(?i)\\b(password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key|authorization)\\b\\s*[:=]\\s*[^\\s&\"',;]+", "$$1=***")
+          - replace_pattern(attributes["exception.message"], "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}", "***email***")
+          - replace_pattern(attributes["exception.message"], "\\b(?:\\d[ -]?){12,18}\\d\\b", "***number***")
+          - replace_pattern(attributes["exception.message"], "\\b[0-9]{1,3}(\\.[0-9]{1,3}){3}\\b", "***ip***")
+          - replace_pattern(attributes["exception.message"], "[A-Za-z0-9_-]{24,}", "***token***")
+          - replace_pattern(attributes["exception.stacktrace"], "(?i)(https?://[^\\s?#\"'<>)]*)[?#][^\\s\"'<>)]*", "$$1")
+          - replace_pattern(attributes["exception.stacktrace"], "(\\/[^\\s?#\"'<>]*)[?#][^\\s\"'<>]*", "$$1")
+          - replace_pattern(attributes["exception.stacktrace"], "(?i)bearer\\s+[A-Za-z0-9._~+/=-]{8,}", "Bearer ***")
+          - replace_pattern(attributes["exception.stacktrace"], "eyJ[A-Za-z0-9_-]+\\.eyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]*", "***jwt***")
+          - replace_pattern(attributes["exception.stacktrace"], "(?i)\\b(password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key|authorization)\\b\\s*[:=]\\s*[^\\s&\"',;]+", "$$1=***")
+          - replace_pattern(attributes["exception.stacktrace"], "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}", "***email***")
+          - replace_pattern(attributes["exception.stacktrace"], "\\b(?:\\d[ -]?){12,18}\\d\\b", "***number***")
+          - replace_pattern(attributes["exception.stacktrace"], "\\b[0-9]{1,3}(\\.[0-9]{1,3}){3}\\b", "***ip***")
+          - replace_pattern(attributes["exception.stacktrace"], "[A-Za-z0-9_-]{24,}", "***token***")
+          - replace_pattern(body, "(?i)(https?://[^\\s?#\"'<>)]*)[?#][^\\s\"'<>)]*", "$$1")
+          - replace_pattern(body, "(\\/[^\\s?#\"'<>]*)[?#][^\\s\"'<>]*", "$$1")
+          - replace_pattern(body, "(?i)bearer\\s+[A-Za-z0-9._~+/=-]{8,}", "Bearer ***")
+          - replace_pattern(body, "eyJ[A-Za-z0-9_-]+\\.eyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]*", "***jwt***")
+          - replace_pattern(body, "(?i)\\b(password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key|authorization)\\b\\s*[:=]\\s*[^\\s&\"',;]+", "$$1=***")
+          - replace_pattern(body, "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}", "***email***")
+          - replace_pattern(body, "\\b(?:\\d[ -]?){12,18}\\d\\b", "***number***")
+          - replace_pattern(body, "\\b[0-9]{1,3}(\\.[0-9]{1,3}){3}\\b", "***ip***")
+          - replace_pattern(body, "[A-Za-z0-9_-]{24,}", "***token***")
 
 exporters:
   clickhouse/rum_traces: &clickhouse
