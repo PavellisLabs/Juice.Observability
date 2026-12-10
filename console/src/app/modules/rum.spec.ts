@@ -26,9 +26,9 @@ describe('Browser RUM area (RUM-0 C)', () => {
     expect(build()).toContain('browser');
   });
 
-  it('sdk_package_is_private_and_mit', () => {
+  it('sdk_package_is_public_and_mit', () => {
     expect(sdk.name).toBe('@juice-js/observability-rum');
     expect(sdk.license).toBe('MIT');
-    expect(sdk.private).toBe(true);
+    expect('private' in sdk).toBe(false);
   });
 });
