@@ -71,6 +71,23 @@ namespace Juice.Observability.Tests
         }
 
         [Fact]
+        public async Task A_failed_transport_span_is_never_folded()
+        {
+            LocalStack.RequireAvailable();
+            var (service, id) = (Name("failed"), Name("m"));
+            await SendAsync(service, Rabbit, Otlp.Failed(Otlp.Span(Otlp.TraceId(), Otlp.SpanId(), null, "deliver q", Otlp.Consumer, _at, ("messaging.message.id", id))));
+            await SendAsync(service, Juice, Otlp.Span(Otlp.TraceId(), Otlp.SpanId(), null, "process q", Otlp.Consumer, _at, ("messaging.message.id", id)));
+            await using var api = await StartAsync(service, 2);
+
+            var operations = await api.OperationsAsync(service);
+            Assert.Equal([("deliver q", 1L), ("process q", 1L)], Counts(operations).Order());
+            Assert.Equal(1.0, operations.Single(o => o.GetProperty("name").GetString() == "deliver q").GetProperty("errorRate").GetDouble());
+            var points = await api.StatsAsync(service, null);
+            Assert.Equal(2d / 60, points.Sum(p => p.GetProperty("messagesPerSecond").GetDouble()), 6);
+            Assert.Contains(points, p => p.GetProperty("errorRate").GetDouble() > 0);
+        }
+
+        [Fact]
         public async Task An_empty_message_id_never_folds()
         {
             LocalStack.RequireAvailable();
@@ -180,6 +197,22 @@ namespace Juice.Observability.Tests
             var points = await api.StatsAsync(service, "SELECT outbox");
             Assert.NotEmpty(points);
             Assert.Equal(1d / 60, points.Sum(p => p.GetProperty("requestsPerSecond").GetDouble()), 6);
+        }
+
+        [Fact]
+        public async Task A_juice_deliver_name_makes_a_message_only_in_its_own_service()
+        {
+            LocalStack.RequireAvailable();
+            var (a, b, deliver) = (Name("deliver-a"), Name("deliver-b"), $"deliver x-{_run}");
+            var (ta, tb, ra, rb) = (Otlp.TraceId(), Otlp.TraceId(), Otlp.SpanId(), Otlp.SpanId());
+            // The same internal span name in two services: Juice's outbox in b, something else in a.
+            await SendAsync(a, null, Otlp.Span(ta, ra, null, "GET /a", Otlp.Server, _at), Otlp.Span(ta, Otlp.SpanId(), ra, deliver, Otlp.Internal, _at));
+            await SendAsync(b, null, Otlp.Span(tb, rb, null, "GET /b", Otlp.Server, _at));
+            await SendAsync(b, Juice, Otlp.Span(tb, Otlp.SpanId(), rb, deliver, Otlp.Internal, _at));
+            await LocalStack.WaitForSpansAsync(a, 2);
+            await using var api = await StartAsync(b, 2);
+
+            Assert.Equal([tb], await api.TracesAsync($"entry=true&operation={Uri.EscapeDataString(deliver)}"));
         }
 
         [Fact]

@@ -376,7 +376,7 @@ namespace Juice.Observability.Api.Endpoints
             if (minDurationMs is < 0 || maxDurationMs is < 0) return Bad("Invalid duration", "Durations are zero or more.");
             var scope = await ScopeAsync(http, db, clock, filter, take + 1, MaxSearchRange, ct);
             if (status == "error") scope.SpanConditions.Add("StatusCode = 'Error'");
-            if (entry == true) scope.SpanConditions.Add(EntrySpan(scope));
+            if (entry == true) scope.SpanConditions.Add(EntrySpan(scope, $" AND Timestamp >= {SliceFrom}"));
             if (httpStatus is not null)
             {
                 scope.SpanConditions.Add($"""
@@ -586,29 +586,33 @@ namespace Juice.Observability.Api.Endpoints
 
         // Cost (W-86): ScopeName is a plain String, and read for every span of a service it tripled the operations query's read_bytes;
         // the attributes map read for every consumer span took 45 times its memory. So only the subqueries read them, where kind and
-        // name prune the granules, and the outer queries match on columns they read anyway: the name, and the start time.
+        // name prune the granules, and the outer queries match on columns they read anyway: the service, the name, and the start time.
 
-        /// <summary>A message's processing: a consumer span, or a Juice outbox delivery (an internal <c>deliver</c> span, W-86).</summary>
-        private static string MessageSpan(Scope scope) => $"""
-            (SpanKind = 'Consumer' OR (SpanKind = 'Internal' AND startsWith(SpanName, 'deliver ') AND SpanName IN (
-                SELECT SpanName FROM otel.otel_traces
-                WHERE {scope.Where("Timestamp")} AND SpanKind = 'Internal' AND startsWith(SpanName, 'deliver ') AND ScopeName = 'Juice')))
+        /// <summary>
+        /// A message's processing: a consumer span, or a Juice outbox delivery (an internal <c>deliver</c> span, W-86). <paramref name="slice"/>
+        /// narrows the subquery further, as a newest-first search's slice.
+        /// </summary>
+        private static string MessageSpan(Scope scope, string slice = "") => $"""
+            (SpanKind = 'Consumer' OR (SpanKind = 'Internal' AND startsWith(SpanName, 'deliver ') AND (ServiceName, JuiceServiceNamespace, SpanName) IN (
+                SELECT ServiceName, JuiceServiceNamespace, SpanName FROM otel.otel_traces
+                WHERE {scope.Where("Timestamp")}{slice} AND SpanKind = 'Internal' AND startsWith(SpanName, 'deliver ') AND ScopeName = 'Juice')))
             """;
 
         /// <summary>Where a trace enters a service: a request, a message, or a root (background work such as a poll).</summary>
-        private static string EntrySpan(Scope scope) => $"(SpanKind = 'Server' OR {MessageSpan(scope)} OR ParentSpanId = '')";
+        private static string EntrySpan(Scope scope, string slice = "") => $"(SpanKind = 'Server' OR {MessageSpan(scope, slice)} OR ParentSpanId = '')";
 
         private static string Group(Scope scope) => $"multiIf(SpanKind = 'Server', 'request', {MessageSpan(scope)}, 'message', 'background')";
 
         /// <summary>
         /// Leaves out a transport's consumer span (RabbitMQ.Client's <c>deliver</c>) when a Juice process span of the same service and
         /// window carries its message id, so a processing counts once (W-86). Joined on the id only: the transport span is the process
-        /// span's parent in only about half the demo's traces.
+        /// span's parent in only about half the demo's traces. A failed transport span is never folded, so its error still counts.
         /// </summary>
         private static string Folded(Scope scope) => $"""
             NOT (SpanKind = 'Consumer' AND (SpanName, Timestamp) IN (
                 SELECT SpanName, Timestamp FROM otel.otel_traces
-                WHERE {scope.Where("Timestamp")} AND SpanKind = 'Consumer' AND ScopeName != 'Juice' AND SpanAttributes['messaging.message.id'] IN (
+                WHERE {scope.Where("Timestamp")} AND SpanKind = 'Consumer' AND ScopeName != 'Juice' AND StatusCode != 'Error'
+                  AND SpanAttributes['messaging.message.id'] IN (
                     SELECT SpanAttributes['messaging.message.id'] FROM otel.otel_traces
                     WHERE {scope.Where("Timestamp")} AND SpanKind = 'Consumer' AND ScopeName = 'Juice' AND SpanAttributes['messaging.message.id'] != '')))
             """;
