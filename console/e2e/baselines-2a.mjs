@@ -53,9 +53,10 @@ const ruleOf = async key => ((await api('GET', `${root}/rules?limit=200`)).body?
 const service = await waitFor(`${SERVICE} discovered`, async () => ((await api('GET', `${root}/resources?type=service&limit=200`)).body?.items ?? []).find(r => r.key === SERVICE), 120000)
   .catch(() => skip(`${SERVICE} isn't discovered: start e2e/demo-traffic.mjs`));
 
-/** BaselineSettings.SourceHash: SHA-256 of the definition's learning inputs, serialized as System.Text.Json writes the anonymous object. */
+/** BaselineSettings.SourceHash: SHA-256 of the definition's learning inputs, serialized as System.Text.Json writes the anonymous object, with the query mark of #383. */
 const sourceHash = d => createHash('sha256').update(JSON.stringify({ Template: d.template, Service: d.service, Environment: d.environment, Host: d.host,
-  Metric: d.metric ?? null, Window: d.window, MinimumSamples: d.minimumSamples })).digest('hex');
+  Metric: d.metric ?? null, Window: d.window, MinimumSamples: d.minimumSamples })
+  + (['ErrorRate', 'LatencyP95'].includes(d.template) ? '|messages counted once (#383)' : '')).digest('hex');
 
 /** Writes a learned day (all of yesterday, UTC, and today so far) of a constant value, as the worker stores and computes it. */
 const learn = (rule, value, computedAgo) => {
