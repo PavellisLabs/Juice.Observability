@@ -131,7 +131,7 @@ await step('topology-edge', async () => {
 });
 await step('global-search', async () => {
   await page.goto(`${base}/services?env=production&range=15m`); await page.waitForSelector('text=demo-shop/payments');
-  await page.fill('.jc-lookup input', 'checkout'); await page.press('.jc-lookup input', 'Enter');
+  await page.fill('[data-testid=go-to]', 'checkout'); await page.press('[data-testid=go-to]', 'Enter');
   await page.waitForURL(/\/services\/[0-9a-f-]{36}/); await page.waitForSelector('text=Instances');
 });
 await step('alerts', async () => { await page.goto(`${base}/alerts?env=production`); await page.waitForSelector('text=service-error-rate'); });
