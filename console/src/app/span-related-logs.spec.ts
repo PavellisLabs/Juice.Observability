@@ -45,7 +45,7 @@ async function open(selected?: string) {
   f.componentRef.setInput('traceId', id);
   if (selected) f.componentRef.setInput('span', selected);
   for (let i = 0; i < 4; i++) { f.detectChanges(); await f.whenStable(); }
-  return { el: f.nativeElement as HTMLElement, navigate, reads };
+  return { f, el: f.nativeElement as HTMLElement, navigate, reads };
 }
 const text = (e: Element | null) => e?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
 
@@ -63,10 +63,16 @@ describe('span logs: exact first, then related by trace and time', () => {
     expect(reads.find(q => q['spanId'] === 'token')).toBeDefined();
   });
 
-  it('a related log\'s span label selects that span', async () => {
-    const { el, navigate } = await open('token');
-    (el.querySelector('[data-testid=related-log-span]') as HTMLButtonElement).click();
-    expect(navigate).toHaveBeenLastCalledWith([], expect.objectContaining({ queryParams: { span: 'menu' } }));
+  it('a related log\'s span label is a chip link to that span; following it focuses the span\'s row', async () => {
+    const { f, el } = await open('token');
+    document.body.appendChild(el); // focus needs a page
+    const link = el.querySelector('[data-testid=related-log-span]') as HTMLAnchorElement;
+    expect([link.tagName, link.classList.contains('jc-chip')]).toEqual(['A', true]);
+    expect(new URL(link.href).searchParams.get('span')).toBe('menu');
+    link.click();
+    for (let i = 0; i < 3; i++) { f.detectChanges(); await f.whenStable(); }
+    expect((document.activeElement as HTMLElement).dataset['spanId']).toBe('menu');
+    el.remove();
   });
 
   it('a warning whose span isn\'t in the trace selects the innermost span running when it was written', async () => {

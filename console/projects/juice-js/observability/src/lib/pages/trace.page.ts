@@ -236,7 +236,11 @@ export function deepestFailed(spans: Span[]): Span | null {
                 @for (l of related(); track $index) {
                   <li data-testid="span-related-log"><jc-time [at]="l.log.timestamp" precision="millisecond" />
                     <span class="jc-badge" [class]="severityClass(l.log.severityNumber)">{{ severityName(l.log.severityNumber, l.log.severity) }}</span>
-                    @if (l.span; as owner) { <button type="button" class="jc-chip" data-testid="related-log-span" (click)="select(owner.spanId)">{{ l.label }}</button> }
+                    @if (l.span; as owner) {
+                      <!-- A link to the span (the Console's chip, its touch size); following it moves the focus to that span's row. -->
+                      <a class="jc-chip" data-testid="related-log-span" [routerLink]="[]" [queryParams]="{ span: owner.spanId }" queryParamsHandling="merge" [replaceUrl]="true"
+                        (click)="focusSpan(owner.spanId)">{{ l.label }}</a>
+                    }
                     @else { <span class="jc-chip jc-muted">{{ l.label }}</span> }
                     <span class="jc-related-body">{{ l.log.body }}</span></li>
                 }
@@ -528,6 +532,9 @@ export class TracePage {
     this.select(null);
     this.reveal(spanId, true);
   }
+
+  /** Focuses a span's row once it is selected (a related log's span link). */
+  protected focusSpan(spanId: string) { this.reveal(spanId, true); }
 
   private reveal(spanId: string, focus: boolean) {
     afterNextRender(() => {
