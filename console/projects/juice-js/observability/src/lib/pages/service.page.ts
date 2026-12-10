@@ -128,8 +128,9 @@ const TABS = ['overview', 'operations', 'dependencies', 'traces', 'logs', 'metri
               <thead><tr><th>Operation</th><th>Kind</th><th juiceNum>Requests</th><th juiceNum title="Average over the selected time range. The chart shows each moment, so a burst reads higher there.">Avg/s</th><th juiceNum>Errors</th><th juiceNum>p50</th><th juiceNum>p95</th><th juiceNum>p99</th><th>Last seen</th><th><span class="jc-sr-only">Links</span></th></tr></thead>
               <tbody>
                 @for (o of operations.value()?.items ?? []; track o.name + o.kind) {
-                  <tr [class.jc-selected]="o.name === operation()">
-                    <td><a [routerLink]="[]" [queryParams]="ctx.keep({ tab: 'operations', op: o.name })">{{ o.name }}</a></td>
+                  <tr class="jc-clickable" [class.jc-selected]="o.name === operation()" [attr.aria-current]="o.name === operation() || null" tabindex="0" data-testid="operation-row"
+                      (click)="select(o.name, $event)" (keydown.enter)="select(o.name, $event)" (keydown.space)="select(o.name, $event)">
+                    <td><a [routerLink]="[]" [queryParams]="traces(o.name)" data-testid="operation-traces">{{ o.name }}</a></td>
                     <td>{{ o.kind }}</td>
                     <td juiceNum>{{ o.count }}</td>
                     <td juiceNum>{{ o.requestsPerSecond.toFixed(2) }}</td>
@@ -137,8 +138,8 @@ const TABS = ['overview', 'operations', 'dependencies', 'traces', 'logs', 'metri
                     <td juiceNum>{{ o.p50Ms | duration }}</td><td juiceNum>{{ o.p95Ms | duration }}</td><td juiceNum>{{ o.p99Ms | duration }}</td>
                     <td><jc-time [at]="o.lastSeen" mode="relative" /></td>
                     <td class="jc-nowrap">
-                      <a [routerLink]="[]" [queryParams]="ctx.keep({ tab: 'traces', op: o.name, status: 'error' })">error traces</a> ·
-                      <a [routerLink]="[]" [queryParams]="ctx.keep({ tab: 'traces', op: o.name, slow: o.p95Ms })">slow traces</a>
+                      <a [routerLink]="[]" [queryParams]="traces(o.name, { status: 'error' })">error traces</a> ·
+                      <a [routerLink]="[]" [queryParams]="traces(o.name, { slow: o.p95Ms })">slow traces</a>
                     </td>
                   </tr>
                 } @empty { <tr><td colspan="10" class="jc-muted">No operations in this window.</td></tr> }
@@ -296,6 +297,16 @@ export class ServicePage {
     if (this.dependency()) filters.push({ label: 'through one dependency', clear: { dependency: null } });
     return filters;
   });
+
+  /** The Traces tab for one operation, narrowed further by `filter` (errors, or slower than its p95). */
+  protected traces(op: string, filter: Record<string, string | number> = {}) { return this.ctx.keep({ tab: 'traces', op, ...filter }); }
+
+  /** Selects an operation from its row (a click or Enter/Space); a link in the row opens its own page instead. */
+  protected select(op: string, event: Event) {
+    if ((event.target as Element).closest('a')) return;
+    event.preventDefault();
+    void this.router.navigate([], { queryParams: this.ctx.keep({ tab: 'operations', op }) });
+  }
 
   openTab(tab: string | null) {
     void this.router.navigate([], { queryParams: { tab }, queryParamsHandling: 'merge' });
