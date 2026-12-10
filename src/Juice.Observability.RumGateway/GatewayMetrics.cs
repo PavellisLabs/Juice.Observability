@@ -63,13 +63,19 @@ internal sealed class MetricsExport(GatewayToken token, IOptions<GatewayOptions>
         }
     }
 
-    // The token as it is now on every export: it rotates without a restart.
-    private sealed class Bearer(GatewayToken token) : DelegatingHandler
+    // The token as it is now on every export: it rotates without a restart. Both paths: the OTLP exporter sends with the synchronous Send.
+    internal sealed class Bearer(GatewayToken token) : DelegatingHandler
     {
+        protected override HttpResponseMessage Send(HttpRequestMessage request, CancellationToken cancellationToken)
+            => base.Send(Authorize(request), cancellationToken);
+
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            => base.SendAsync(Authorize(request), cancellationToken);
+
+        private HttpRequestMessage Authorize(HttpRequestMessage request)
         {
             request.Headers.Authorization = token.Current() is { } bearer ? new("Bearer", bearer) : null;
-            return base.SendAsync(request, cancellationToken);
+            return request;
         }
     }
 }

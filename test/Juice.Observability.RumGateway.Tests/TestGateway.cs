@@ -152,6 +152,10 @@ namespace Juice.Observability.RumGateway.Tests
                 await request.Content!.ReadAsByteArrayAsync(cancellationToken)));
             return new HttpResponseMessage(Status);
         }
+
+        // HttpMessageHandler's own Send throws: a real socket handler serves both paths.
+        protected override HttpResponseMessage Send(HttpRequestMessage request, CancellationToken cancellationToken)
+            => SendAsync(request, cancellationToken).GetAwaiter().GetResult();
     }
 
     internal sealed class ManualClock : TimeProvider

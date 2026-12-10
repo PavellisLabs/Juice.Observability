@@ -79,7 +79,15 @@ internal sealed class Ingest(SnapshotStore snapshot, RateLimiter limiter, Forwar
         var buffer = ArrayPool<byte>.Shared.Rent(RumLimits.MaxBodyBytes + 1);
         try
         {
-            var length = await ReadAsync(request.Body, buffer, context.RequestAborted);
+            int length;
+            try
+            {
+                length = await ReadAsync(request.Body, buffer, context.RequestAborted);
+            }
+            catch (BadHttpRequestException ex) when (ex.StatusCode == StatusCodes.Status413PayloadTooLarge)
+            {
+                length = int.MaxValue;   // Kestrel's own body limit (Program.cs): the same refusal as below
+            }
             if (length > RumLimits.MaxBodyBytes)
             {
                 Refuse(context, StatusCodes.Status413PayloadTooLarge, RumRefusal.Size, source);
