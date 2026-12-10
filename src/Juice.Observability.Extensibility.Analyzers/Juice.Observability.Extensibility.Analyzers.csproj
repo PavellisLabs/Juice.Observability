@@ -14,7 +14,8 @@
 
   <ItemGroup>
     <!-- No PrivateAssets: the analyzer's tests (a project reference) need Roslyn too. -->
-    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
+    <!-- 4.8 loads in every compiler from .NET SDK 8. -->
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" VersionOverride="4.8.0" />
   </ItemGroup>
 
 </Project>
