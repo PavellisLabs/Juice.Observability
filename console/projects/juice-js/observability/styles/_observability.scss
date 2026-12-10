@@ -58,7 +58,7 @@
   }
   // A page's top-level table or button row sits outside those: a table is its own scope.
   // A heading focused after its button went (Resume live, a message card link) shows the same ring, not the browser default.
-  :is(h1, h2)[tabindex="-1"]:focus-visible, table.jc-table:focus-visible, .jc-trace-logs:focus-visible, a.jc-chip:focus-visible, jc-new-rows:focus-visible, .jc-waterfall:focus-visible, .jc-span-detail:focus-visible { outline: 2px solid var(--jc-accent); outline-offset: 2px; }
+  :is(h1, h2)[tabindex="-1"]:focus-visible, table.jc-table:focus-visible, .jc-trace-logs:focus-visible, .jc-findings:focus-visible, a.jc-chip:focus-visible, jc-new-rows:focus-visible, .jc-waterfall:focus-visible, .jc-span-detail:focus-visible { outline: 2px solid var(--jc-accent); outline-offset: 2px; }
 
   .jc-context h1 { font-size: var(--jc-font-2xl); margin: 0; font-weight: 500; }
   .jc-card h2 { font-size: var(--jc-font-xl); }
@@ -191,6 +191,8 @@
     .jc-message-card .jc-link-button, .jc-message-card a { display: inline-flex; align-items: center; min-block-size: 40px; }
   }
   .jc-op-filter { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-block: 8px; }
+  // A name filter: a normal input width, not the table's (#408).
+  .jc-op-filter > input { max-inline-size: 320px; }
   .jc-message-card { .jc-facts dd { min-inline-size: 0; overflow-wrap: anywhere; } ul { margin: 0; padding: 0; list-style: none; } }
   .jc-reasons { margin: 6px 0; padding-left: 18px; font-size: var(--jc-font-md); }
 
@@ -380,8 +382,8 @@
   // would stop it filling a wide page.
   @media (max-width: 1200px) {
     .jc-table { display: block; overflow-x: auto; max-width: 100%; }
-    // The trace's Logs card already scrolls both ways (a named region): its table doesn't scroll again inside it (#415).
-    .jc-trace-logs .jc-table { display: table; }
+    // A table in a named scroller (juice-table-scroll, the trace's Logs card) doesn't scroll again inside it (#415).
+    :is(juice-table-scroll, .jc-trace-logs) .jc-table { display: table; }
   }
 
   @media (max-width: 900px) {

@@ -112,7 +112,9 @@ for (const [width, height] of [[1280, 720], [1024, 768], [390, 844]]) {
         host: host.scrollHeight - host.clientHeight, min: Math.min(360, 0.6 * host.clientHeight),
         top: Math.round(r.top), bottom: Math.round(r.bottom), waterfall: Math.round(r.height),
         label: Math.round([...wf.querySelectorAll('.jc-wf-row')].at(-1)?.querySelector('.jc-wf-time')?.getBoundingClientRect().bottom ?? 0) - Math.round(r.bottom),
-        lists: [...document.querySelectorAll('.jc-findings, #jc-trace-logs')].map(e => Math.round(e.getBoundingClientRect().height)) };
+        lists: [...document.querySelectorAll('.jc-findings, #jc-trace-logs')].map(e => Math.round(e.getBoundingClientRect().height)),
+        // A capped card scrolls, so a keyboard reaches it as one stop (#415).
+        stops: [...document.querySelectorAll('.jc-findings, #jc-trace-logs')].map(e => e.tabIndex) };
     }, CONTENT);
     const what = `trace page ${width}×${height} with 24 findings${open.length ? ', ' + open.join(' and ') + ' open (200 logs)' : ''}`;
     check(m.window <= 0, `${what}: window overflow ${m.window}px`);
@@ -126,6 +128,7 @@ for (const [width, height] of [[1280, 720], [1024, 768], [390, 844]]) {
     const found = await page.evaluate(`${layoutCheck}\nlayoutViolations(document)`);
     check(!found.length, `${what}: layout ${JSON.stringify(found).slice(0, 300)}`);
     check(m.label <= 0, `${what}: the last duration label ends ${m.label}px past the waterfall`);
+    check(m.stops.every(t => t === 0), `${what}: findings and logs tab indexes ${m.stops.join(', ')}`);
     await page.screenshot({ path: `${out}03-trace-${width}-${open.length}.png` });
   }
 }
