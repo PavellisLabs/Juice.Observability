@@ -6,7 +6,7 @@ import { OBSERVABILITY_ICON_PROVIDERS } from './icons';
 
 /**
  * A button that copies an ID (a trace's, say) without opening what its row links to. Where the browser has no clipboard API (plain HTTP at a LAN
- * address), it shows the ID selected instead and says to press Ctrl+C (⌘C on a Mac). The outcome is said politely and clears after a moment.
+ * address), it shows the ID selected instead and says to press Ctrl+C (⌘C on a Mac). The outcome is said politely ("Copied" shows too) and clears after a moment.
  */
 @Component({
   selector: 'jc-copy-id',
@@ -18,7 +18,7 @@ import { OBSERVABILITY_ICON_PROVIDERS } from './icons';
       <juice-icon [name]="state() === 'copied' ? 'check' : 'content_copy'" />
     </button>
     <span #shown class="jc-mono jc-small" [class.jc-sr-only]="state() !== 'selected'">{{ value() }}</span>
-    <span class="jc-sr-only" role="status" data-testid="copy-id-status">{{ state() === 'copied' ? 'Copied' : state() === 'selected' ? 'Selected: press Ctrl+C / ⌘C to copy' : '' }}</span>`,
+    <span class="jc-small" [class.jc-sr-only]="state() !== 'copied'" role="status" data-testid="copy-id-status">{{ state() === 'copied' ? 'Copied' : state() === 'selected' ? 'Selected: press Ctrl+C / ⌘C to copy' : '' }}</span>`,
 })
 export class CopyId {
   readonly value = input.required<string>();

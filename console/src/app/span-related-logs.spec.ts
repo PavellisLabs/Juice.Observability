@@ -1,7 +1,8 @@
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
-import { EMPTY, of } from 'rxjs';
+import { EMPTY, of, throwError } from 'rxjs';
+import { HttpErrorResponse } from '@angular/common/http';
 import { describe, expect, it, vi } from 'vitest';
 import { ApiService, OBSERVABILITY_OPTIONS } from '@juice-js/observability';
 import { LogRecord, Span, TraceFindings } from '../../projects/juice-js/observability/src/lib/core/models';
@@ -32,10 +33,10 @@ const findings: TraceFindings = {
   findings: [{ kind: 'log', severity: 'warning', text: 'Warning log in hd-contents-demo: [gRPC] GetMenu has no access token', evidence: [{ log: { timestamp: '2026-12-10T02:36:23.954Z', spanId: '9f9f9f9f9f9f9f9f' } }] }],
 };
 
-async function open(selected?: string) {
+async function open(selected?: string, failRelated = 0) {
   const reads: Record<string, unknown>[] = [];
   const api = { tenant$: EMPTY, tenantKnown: () => false, trace: () => of({ traceId: id, truncated: false, spans }), traceFindings: () => of(findings),
-    logs: (q: Record<string, unknown>) => { reads.push(q); return of({ items: q['spanId'] ? [own] : inTrace, nextCursor: null, truncated: false }); } } as Record<string, unknown>;
+    logs: (q: Record<string, unknown>) => { reads.push(q); if (!q['spanId'] && failRelated-- > 0) return throwError(() => new HttpErrorResponse({ status: 500 })); return of({ items: q['spanId'] ? [own] : inTrace, nextCursor: null, truncated: false }); } } as Record<string, unknown>;
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({ providers: [provideRouter([{ path: '**', children: [] }]), provideNoopAnimations(),
     { provide: ApiService, useValue: new Proxy(api, { get: (t, name: string) => (name in t ? t[name] : () => EMPTY) }) },
@@ -61,6 +62,16 @@ describe('span logs: exact first, then related by trace and time', () => {
     // A second either side of the span, by trace id, not span id.
     expect(reads).toContainEqual(expect.objectContaining({ traceId: id, from: '2026-12-10T02:36:22.930Z', to: '2026-12-10T02:36:24.955Z' }));
     expect(reads.find(q => q['spanId'] === 'token')).toBeDefined();
+  });
+
+  it('a failed related read says so, and Retry reads again', async () => {
+    const { f, el } = await open('token', 1);
+    const error = el.querySelector('[data-testid=load-error]')!;
+    expect(text(error)).toContain('related logs');
+    error.querySelector<HTMLButtonElement>('[data-testid=load-error-retry]')!.click();
+    for (let i = 0; i < 4; i++) { f.detectChanges(); await f.whenStable(); }
+    expect(el.querySelector('[data-testid=load-error]')).toBeNull();
+    expect(el.querySelectorAll('[data-testid=span-related-log]')).toHaveLength(2);
   });
 
   it('a related log\'s span label is a chip link to that span; following it focuses the span\'s row', async () => {

@@ -36,10 +36,18 @@ await step('quiet-is-forgotten', async () => {
   await testid(admin, 'service-forget').click();
   const area = testid(admin, 'service-forget-area');
   await area.getByText('can\'t be undone').waitFor({ timeout: 5000 });
+  // Escape cancels the question; asked again, it goes ahead.
+  await admin.keyboard.press('Escape');
+  await testid(admin, 'service-forget-confirm').waitFor({ state: 'detached', timeout: 5000 });
+  await testid(admin, 'service-forget').click();
   await testid(admin, 'service-forget-confirm').click();
   await admin.waitForURL(u => new URL(u).pathname.endsWith('/services'), { timeout: 15000 });
   const note = (await testid(admin, 'services-forgot').textContent()).trim();
   expect(note === `Forgot e2e/quiet-${run}.`, `the note reads "${note}"`);
+  await testid(admin, 'services-forgot-dismiss').click();
+  // Dismiss hides the note and drops it from the address.
+  await testid(admin, 'services-forgot').waitFor({ state: 'detached', timeout: 5000 });
+  await admin.waitForURL(u => !new URL(u).searchParams.has('forgot'), { timeout: 5000 });
   expect(psql(`SELECT count(*) FROM services WHERE id = '${quiet}'`) === '0', 'the service row is still there');
 });
 

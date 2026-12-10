@@ -35,7 +35,7 @@ const CONDITION_WORDS: Record<string, { threshold: string; recoveryThreshold: st
   imports: [JuiceBadge, JuiceButton, JuiceTable, LinkPipe, RouterLink, ContextBar, TimeText, NeedsRole, RuleEditor, LoadError, SeverityBadge, InlineConfirm, SubjectPipe, Loading],
   template: `
     <jc-context-bar>
-      <h1>Rules</h1>
+      <h1 tabindex="-1">Rules</h1>
       <span class="jc-spacer"></span>
       <button juiceButton variant="primary" type="button" data-testid="rule-new" [disabled]="!admin()" [attr.aria-describedby]="admin() ? null : 'rule-new-needs'" (click)="startNew()">New rule</button>
       <jc-needs-role role="admin" id="rule-new-needs" />
@@ -45,7 +45,7 @@ const CONDITION_WORDS: Record<string, { threshold: string; recoveryThreshold: st
     @if (data.error()) { <jc-load-error what="rules" [detail]="error()" (retry)="data.reload()" /> }
     @if (actionError()) { <p class="jc-error" role="alert" data-testid="rule-action-error">{{ actionError() }}</p> }
     @if (service(); as s) {
-      <p class="jc-small" data-testid="rules-service">Rules scoped only to {{ s }}. <a class="jc-text-link" [routerLink]="[]" [queryParams]="{ service: null }" queryParamsHandling="merge">Show all rules</a></p>
+      <p class="jc-small" data-testid="rules-service">Rules scoped only to {{ s }}. <a class="jc-text-link jc-target" [routerLink]="[]" [queryParams]="{ service: null }" queryParamsHandling="merge">Show all rules</a></p>
     }
     @if (open(); as o) {
       @for (e of [o]; track e.id) {
@@ -175,6 +175,8 @@ export class RulesPage {
   });
 
   constructor() {
+    // Arriving scoped to a service (the service page's Forget link): focus starts at the heading, not where the link was.
+    afterNextRender(() => { if (this.service() && !this.rule()) this.host.nativeElement.querySelector<HTMLElement>('h1')?.focus(); });
     effect(() => {
       const key = this.rule();
       const rule = this.data.value()?.rules.find(r => r.key === key);

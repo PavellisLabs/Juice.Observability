@@ -81,6 +81,18 @@ describe('forget service', () => {
     expect(navigate).toHaveBeenCalledWith(['/', 'services'], { queryParams: { forgot: 'shop/promo' } });
   });
 
+  it('Escape cancels the open question, and focus returns to the button', async () => {
+    const f = await page({ resource: () => of(service(daysAgo(8))) });
+    document.body.appendChild(f.nativeElement); // focus needs a page
+    q(f, 'service-forget')!.click();
+    await flush(f);
+    q(f, 'service-forget-keep')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await flush(f);
+    expect(q(f, 'service-forget-confirm')).toBeNull();
+    expect(document.activeElement).toBe(q(f, 'service-forget'));
+    f.nativeElement.remove();
+  });
+
   it('shows the API\'s refusal and stays on the page', async () => {
     const f = await page({ resource: () => of(service(daysAgo(8))),
       forgetService: () => throwError(() => ({ status: 409, error: { title: 'Open alerts', detail: 'shop/promo has 1 open alert(s).' } })) });
@@ -105,14 +117,32 @@ describe('forget service', () => {
     expect(q(f, 'services-forgot')!.getAttribute('role')).toBe('status');
   });
 
+  it('the note can be dismissed: it leaves the address, and focus goes to the heading', async () => {
+    setup({ resources: () => of({ items: [], nextCursor: null }), health: () => of({ items: [], nextCursor: null }) });
+    const f = TestBed.createComponent(ServicesPage);
+    f.componentRef.setInput('forgot', 'shop/promo');
+    await flush(f);
+    document.body.appendChild(f.nativeElement);
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    q(f, 'services-forgot-dismiss')!.click();
+    expect(navigate).toHaveBeenCalledWith([], { queryParams: { forgot: null }, queryParamsHandling: 'merge', replaceUrl: true });
+    f.detectChanges();
+    expect(q(f, 'services-forgot')).toBeNull();
+    expect(document.activeElement).toBe(f.nativeElement.querySelector('h1'));
+    f.nativeElement.remove();
+  });
+
   it('Rules narrowed to one service (the forget link) shows only the rules scoped to it, and a way back to all', async () => {
     const rule = (key: string, service?: string) => ({ key, name: key, template: 'ErrorRate', severity: 'Warning', enabled: true, managedBy: 'api', etag: 'e',
       definition: service ? { service } : {} });
     setup({ rules: () => of({ items: [rule('promo-errors', 'shop/promo'), rule('orders-errors', 'shop/orders'), rule('all-errors')], nextCursor: null }),
       allAlerts: () => of({ items: [], nextCursor: null }), signalPacks: () => of([]) });
     const f = TestBed.createComponent(RulesPage);
+    document.body.appendChild(f.nativeElement); // focus needs a page
     f.componentRef.setInput('service', 'shop/promo');
     await flush(f);
+    // Arriving from the link, focus starts at the heading.
+    expect(document.activeElement).toBe(f.nativeElement.querySelector('h1'));
     const keys = [...(f.nativeElement as HTMLElement).querySelectorAll('[data-testid="rules"] tbody tr strong')].map(e => e.textContent);
     expect(keys).toEqual(['promo-errors']);
     expect(q(f, 'rules-service')!.textContent).toContain('Rules scoped only to shop/promo.');
@@ -120,5 +150,6 @@ describe('forget service', () => {
     f.componentRef.setInput('service', 'shop/gone');
     await flush(f);
     expect(q(f, 'rules-empty')!.textContent!.trim()).toBe('No rules are scoped only to shop/gone.');
+    f.nativeElement.remove();
   });
 });

@@ -131,6 +131,9 @@ try {
     await chart(alice, 'Error rate').locator('[data-testid="chart-table-toggle"][aria-expanded="true"]').waitFor({ timeout: 5000 });   // Show as table is expanded
     const table = alice.locator('jc-chart').filter({ hasText: 'Error rate' }).getByTestId('chart-table');
     await table.getByRole('columnheader', { name: 'Normal range' }).waitFor({ timeout: 5000 });
+    // Its figures don't break across lines (#415).
+    const wrapped = await table.locator('td[juiceNum]').evaluateAll(cells => cells.filter(c => getComputedStyle(c).whiteSpace !== 'nowrap').length);
+    expect(wrapped === 0, `${wrapped} chart-table figures may wrap`);
   });
   await s('rules-list-ready-and-stale', async () => {
     age(p95Rule);   // a worker pass since step 2 would have refreshed it

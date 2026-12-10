@@ -116,7 +116,7 @@ const UNUSED_DAYS = 7;
           @if (current() === 'overview') {
             <jc-service-stats [query]="{ serviceId: id() }" />
             <h3>Instances</h3>
-            <table juiceTable class="jc-table">
+            <juice-table-scroll label="Instances"><table juiceTable class="jc-table">
               <thead><tr><th>Instance</th><th>Environment</th><th>Health</th><th>Version</th><th>State</th><th>Last seen</th><th><span class="jc-sr-only">Links</span></th></tr></thead>
               <tbody>
                 @for (i of instances(); track i.id) {
@@ -135,7 +135,7 @@ const UNUSED_DAYS = 7;
                   </tr>
                 } @empty { <tr><td colspan="7" class="jc-muted">No instances.</td></tr> }
               </tbody>
-            </table>
+            </table></juice-table-scroll>
           }
         </juice-tab>
 
@@ -189,7 +189,7 @@ const UNUSED_DAYS = 7;
         <juice-tab value="dependencies" label="Dependencies">
           @if (current() === 'dependencies') {
             <h3>Calls and uses</h3>
-            <table juiceTable class="jc-table">
+            <juice-table-scroll label="Calls and uses"><table juiceTable class="jc-table">
               <thead><tr><th>Target</th><th>Relation</th><th>Evidence</th><th juiceNum>Spans seen</th><th>Last seen</th><th><span class="jc-sr-only">Links</span></th></tr></thead>
               <tbody>
                 @for (d of downstream(); track d.edge.id) {
@@ -204,9 +204,9 @@ const UNUSED_DAYS = 7;
                   </tr>
                 } @empty { <tr><td colspan="6" class="jc-muted">No downstream dependencies seen.</td></tr> }
               </tbody>
-            </table>
+            </table></juice-table-scroll>
             <h3>Called by</h3>
-            <table juiceTable class="jc-table">
+            <juice-table-scroll label="Called by"><table juiceTable class="jc-table">
               <tbody>
                 @for (d of upstream(); track d.edge.id) {
                   <tr><td><a [routerLink]="d.link" [queryParams]="ctx.keep()">{{ d.name }}</a></td><td>{{ relation(d.edge.relation) }}</td>
@@ -214,7 +214,7 @@ const UNUSED_DAYS = 7;
                       <td><a [routerLink]="['topology'] | jcLink" [queryParams]="ctx.keep({ edge: d.edge.id })">evidence</a></td></tr>
                 } @empty { <tr><td class="jc-muted">No callers seen.</td></tr> }
               </tbody>
-            </table>
+            </table></juice-table-scroll>
           }
         </juice-tab>
 
@@ -245,7 +245,7 @@ const UNUSED_DAYS = 7;
     <!-- Last on the page (lead, 10 Dec): an admin's irreversible action, its reason beside the button. -->
     @if (service.value(); as s) {
       @if (admin()) {
-        <div class="jc-small jc-forget" data-testid="service-forget-area">
+        <div class="jc-small jc-forget" data-testid="service-forget-area" (keydown.escape)="forgetConfirm.isOpen() && forgetConfirm.dismiss()">
           <jc-confirm #forgetConfirm label="Forget service" testid="service-forget" [confirmLabel]="'Forget ' + s.key" keepLabel="Cancel" [busy]="forgetting()"
             [danger]="true" [disabled]="!unused(s)" [describedBy]="unused(s) ? null : 'service-forget-why'"
             [question]="'Forget ' + s.key + ' with its instances, dependencies, health history and learned baselines? This can\\'t be undone.'" (confirmed)="forget()" />

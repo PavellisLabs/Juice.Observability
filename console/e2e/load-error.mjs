@@ -73,6 +73,7 @@ await step('platform-summary-read-fails-then-retry', async () => {
     await page.getByTestId('platform-summary').waitFor({ timeout: 30000 });
     await blocks().first().waitFor({ timeout: 30000 });
     expect((await blocks().first().innerText()).includes("Couldn't load platform status"), "says it couldn't load platform status");
+    expect(await page.getByTestId('platform-summary-toggle').count() === 0, 'no "Hide details" with nothing to hide');
   });
   await retry().click();
   // While the read fails the title already says "Platform", so wait for the status itself (OK, degraded or failing), then for the block to go.

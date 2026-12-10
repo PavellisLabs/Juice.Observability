@@ -103,7 +103,7 @@ await step('operations-in-groups', async () => {
   // The shell reflows to the new width a moment after the resize: check once the page fits again.
   for (const width of [1024, 390]) {
     await page.setViewportSize({ width, height: 844 });
-    await page.waitForFunction(() => document.scrollingElement.scrollWidth <= innerWidth, null, { timeout: 5000 }).catch(() => {});
+    await page.waitForFunction(() => [document.scrollingElement, document.querySelector('#main-content')].every(e => !e || e.scrollWidth <= e.clientWidth), null, { timeout: 5000 }).catch(() => {});
     await layout(`Operations tab at ${width} px`);
   }
   await page.setViewportSize(size);

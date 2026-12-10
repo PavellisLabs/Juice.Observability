@@ -1,6 +1,6 @@
 import { LinkPipe } from '../core/options';
 import { JuiceCheckbox, JuiceInput, JuicePaginator, JuiceTable } from '@juice-js/ui';
-import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, input, signal } from '@angular/core';
 import { apiResource } from '../shared/resource';
 import { Router, RouterLink } from '@angular/router';
 import { EMPTY, catchError, exhaustMap, finalize, forkJoin, map, of, skip, startWith, switchMap, tap } from 'rxjs';
@@ -25,8 +25,11 @@ const SEVERITY: HealthState[] = ['Critical', 'Unhealthy', 'Degraded', 'Offline',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [JuiceCheckbox, FilterToolbar, JuiceInput, JuiceTable, LinkPipe, RouterLink, JuicePaginator, ContextBar, HealthBadge, TimePipe, TimeText, LoadError, Loading],
   template: `
-    <jc-context-bar><h1>Services</h1></jc-context-bar>
-    @if (forgot()) { <p class="jc-notice" role="status" data-testid="services-forgot">Forgot {{ forgot() }}.</p> }
+    <jc-context-bar><h1 tabindex="-1">Services</h1></jc-context-bar>
+    @if (forgot() && !forgotDismissed()) {
+      <p class="jc-notice"><span role="status" data-testid="services-forgot">Forgot {{ forgot() }}.</span>
+        <button type="button" class="jc-link-button" data-testid="services-forgot-dismiss" (click)="dismissForgot()">Dismiss</button></p>
+    }
     <jc-filter-toolbar label="Filter services" [chips]="chips()" (remove)="go($event.key === 'state' ? { state: null } : { retired: null })" (clear)="clearAll()">
       <input jcFilterSearch juiceInput type="search" data-testid="page-filter" aria-label="Filter services" placeholder="Filter services by name…" [value]="filter()" (input)="onFilter($event)">
       <label class="jc-check" data-testid="services-retired"
@@ -73,11 +76,13 @@ const SEVERITY: HealthState[] = ['Critical', 'Unhealthy', 'Degraded', 'Offline',
 export class ServicesPage {
   protected readonly ctx = inject(ContextService);
   private readonly api = inject(ApiService);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   readonly state = input<string>();
   /** `?retired=true`: retired services too, listed after the others. */
   readonly retired = input<string>();
   /** `?forgot=<key>`: the service page just forgot this service. */
   readonly forgot = input<string>();
+  protected readonly forgotDismissed = signal(false);
   protected readonly showRetired = computed(() => this.retired() === 'true');
   protected readonly filter = signal('');
   private readonly reasonPipe = new ReasonPipe();
@@ -162,4 +167,10 @@ export class ServicesPage {
   ]);
   protected go(change: Record<string, string | null>) { void this.router.navigate([], { queryParams: change, queryParamsHandling: 'merge' }); }
   protected clearAll() { this.filter.set(''); void this.router.navigate([], { queryParams: this.ctx.keep() }); }
+  /** Hides the note and drops it from the address, so a reload doesn't bring it back; focus goes to the heading, as the button is gone. */
+  protected dismissForgot() {
+    this.forgotDismissed.set(true);
+    void this.router.navigate([], { queryParams: { forgot: null }, queryParamsHandling: 'merge', replaceUrl: true });
+    this.host.nativeElement.querySelector('h1')?.focus();
+  }
 }

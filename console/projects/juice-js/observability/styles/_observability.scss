@@ -58,7 +58,7 @@
   }
   // A page's top-level table or button row sits outside those: a table is its own scope.
   // A heading focused after its button went (Resume live, a message card link) shows the same ring, not the browser default.
-  :is(h1, h2)[tabindex="-1"]:focus-visible, table.jc-table:focus-visible, .jc-trace-logs:focus-visible, .jc-findings:focus-visible, a.jc-chip:focus-visible, jc-new-rows:focus-visible, .jc-waterfall:focus-visible, .jc-span-detail:focus-visible { outline: 2px solid var(--jc-accent); outline-offset: 2px; }
+  :is(h1, h2)[tabindex="-1"]:focus-visible, a.jc-text-link:focus-visible, table.jc-table:focus-visible, .jc-trace-logs:focus-visible, .jc-findings:focus-visible, a.jc-chip:focus-visible, jc-new-rows:focus-visible, .jc-waterfall:focus-visible, .jc-span-detail:focus-visible { outline: 2px solid var(--jc-accent); outline-offset: 2px; }
 
   .jc-context h1 { font-size: var(--jc-font-2xl); margin: 0; font-weight: 500; }
   .jc-card h2 { font-size: var(--jc-font-xl); }
@@ -249,8 +249,8 @@
   // Room kept for what is still loading, so the content below doesn't jump when it arrives.
   .jc-reserve-rows { min-height: 48px; }
   .jc-trace-logs { overflow-x: auto; }
-  // A figure doesn't break across lines ("40 ms").
-  .jc-table td[juiceNum] { white-space: nowrap; }
+  // A figure doesn't break across lines ("40 ms"), in any table (a chart's "as a table" view too).
+  table[juiceTable] td[juiceNum] { white-space: nowrap; }
   // Trace findings (#267): a summary line, then one row per finding: severity as an icon and a word, the text, its evidence chips.
   .jc-findings { margin-bottom: 12px;
     h2 { margin: 0 0 4px; font-size: var(--jc-font-md); }
@@ -267,6 +267,8 @@
   }
   @media (width < 48em) { .jc-findings button.jc-chip { min-height: 44px; } }
   .jc-trace-logs .jc-log-msg { max-width: 60ch; min-width: 12rem; }
+  // The capped card scrolls: its column headings stay at its top edge (over its padding), on the card's own surface so rows don't show through (#415).
+  .jc-trace-logs thead th { position: sticky; inset-block-start: calc(-1 * var(--juice-card-padding-y)); z-index: 1; background: var(--juice-card-bg); }
   .jc-trace-logs tr.jc-clickable, .jc-table tr.jc-clickable { cursor: pointer; }
   .jc-table tr.jc-clickable:focus-visible { outline: 2px solid var(--jc-accent); outline-offset: -2px; }
   // A real button that reads as a link: Enter and Space work natively.
@@ -332,6 +334,8 @@
   @container (width < 36rem) {
     .jc-wf-head, .jc-wf-row { grid-template-columns: minmax(0, 1fr); }
     .jc-wf-head > span:first-child { display: none; }
+    // The duration label hangs below its bar: room for it, so it doesn't sit on the next row (#415).
+    .jc-wf-track { margin-block-end: 12px; }
   }
   .jc-wf-icon { font-size: var(--jc-font-lg); height: 14px; width: 14px; }
   .jc-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; }
@@ -350,7 +354,9 @@
   .juice-shell__content > .jc-fill-page { box-sizing: border-box; height: 100%; display: flex; flex-direction: column; overflow: auto; position: relative; }
   .jc-fill-page > * { flex-shrink: 0; }
   .jc-fill-page > .jc-trace { flex: 1 0 0; min-height: min(360px, 60%); grid-template-rows: minmax(0, 1fr); }
-  .jc-fill-page > .jc-trace-usage { flex: none; max-height: 40%; overflow: auto; margin-bottom: 12px; }
+  // The charts scroll in a region inside the card: a tab stop only while it overflows (Safari doesn't make a scroller one by itself, #415).
+  .jc-fill-page > .jc-trace-usage { flex: none; max-height: 40%; display: flex; flex-direction: column; margin-bottom: 12px; }
+  .jc-trace-usage > juice-scroll-region { flex: 1 1 auto; }
   // A long findings list scrolls in its own card and leaves the waterfall its room (#342).
   .jc-fill-page > jc-trace-findings { display: contents; }
   // Capped so part of the waterfall shows on load even with both open: the lists scroll in their own cards.

@@ -1,6 +1,6 @@
 import { CopyId } from './copy-id';
 import { LinkPipe } from '../core/options';
-import { JuiceOption, JuiceSelect, JuiceField, JuiceButton, JuiceProgress, JuiceSpinner, JuiceTable } from '@juice-js/ui';
+import { JuiceOption, JuiceSelect, JuiceField, JuiceButton, JuiceProgress, JuiceSpinner, JuiceTable, JuiceTableScroll } from '@juice-js/ui';
 import { JuiceGrid } from '@juice-js/layout';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, linkedSignal, signal } from '@angular/core';
 import { apiResource } from './resource';
@@ -124,7 +124,7 @@ export class Loading {
 @Component({
   selector: 'jc-trace-table',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PluralPipe, JuiceButton, JuiceTable, LinkPipe, RouterLink, TimeText, DurationPipe, LoadError, Loading, CopyId, NewRows],
+  imports: [PluralPipe, JuiceButton, JuiceTable, JuiceTableScroll, LinkPipe, RouterLink, TimeText, DurationPipe, LoadError, Loading, CopyId, NewRows],
   template: `
     @if (traces.first.isLoading()) { <jc-loading [request]="request()" [refresh]="traces.first.hasValue()" /> }
     @if (traces.first.error()) { <jc-load-error what="traces" [detail]="error()" (retry)="traces.first.reload()" /> }
@@ -132,7 +132,7 @@ export class Loading {
       @if (rows().length === 0) { <p class="jc-muted">No traces match in this window.</p> }
       @else {
         @if (live?.on()) { <jc-new-rows [count]="fresh()" [cap]="limit()" [noun]="['trace', 'traces']" testid="traces-new" (show)="traces.first.reload()" /> }
-        <table juiceTable class="jc-table">
+        <juice-table-scroll label="Traces"><table juiceTable class="jc-table">
           <thead><tr><th>Start</th><th>Root operation</th><th>Duration</th><th juiceNum>Spans</th><th>HTTP</th><th>Status</th><th>Instance</th></tr></thead>
           <tbody>
             @for (t of rows(); track t.traceId) {
@@ -151,7 +151,7 @@ export class Loading {
               </tr>
             }
           </tbody>
-        </table>
+        </table></juice-table-scroll>
         <div class="jc-more">
           <span class="jc-muted">{{ rows().length }} {{ rows().length | jcPlural: 'trace' }}{{ traces.hasMore() ? ', newest first' : '' }}</span>
           @if (traces.hasMore()) {

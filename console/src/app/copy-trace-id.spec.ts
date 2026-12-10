@@ -48,6 +48,8 @@ describe('copy trace ID', () => {
     expect(navigate).not.toHaveBeenCalled();
     expect(root.querySelector('[data-testid="copy-id-status"]')!.getAttribute('role')).toBe('status');
     expect(status()).toBe('Copied');
+    // Seen as well as heard.
+    expect(root.querySelector('[data-testid="copy-id-status"]')!.classList.contains('jc-sr-only')).toBe(false);
     expect(button.querySelector('[data-icon-fallback]')).toBeNull(); // the check mark too
   });
 
