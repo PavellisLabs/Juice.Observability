@@ -26,9 +26,10 @@ const process = (attributes: Record<string, string> = {}, over: Partial<Span> = 
 const handler = span('h', 'p', { name: 'handle OrderPlacedHandler', startedAt: at(2), durationMs: 30, attributes: { 'juice.handler': 'OrderPlacedHandler' } });
 const root = span('r', null, { name: 'GET /checkout', kind: 'Server' });
 
-function open(spans: Span[], selected: string) {
+function open(spans: Span[], selected: string, findings?: unknown) {
   const fake = new Proxy({ tenant$: EMPTY, tenantKnown: () => false } as Record<string, unknown>, {
-    get: (t, name: string) => name in t ? t[name] : name === 'trace' ? (id: string) => of({ traceId: id, truncated: false, spans }) : () => EMPTY,
+    get: (t, name: string) => name in t ? t[name] : name === 'trace' ? (id: string) => of({ traceId: id, truncated: false, spans })
+      : name === 'traceFindings' && findings ? () => of(findings) : () => EMPTY,
   });
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({ providers: [provideRouter([{ path: '**', children: [] }]), provideNoopAnimations(), { provide: ApiService, useValue: fake },
@@ -140,6 +141,14 @@ describe('the transport\'s duplicate span', () => {
     expect(document.activeElement?.textContent).toContain('deliver orders');
     expect(el.querySelector<HTMLElement>('.jc-span-detail')!.scrollTop).toBe(0);
     expect(facts(el)['Processed by']).toBe('process orders');
+  });
+
+  it('gives way to its process span in the findings: name, status and duration all from that span', async () => {
+    // The API describes the stored root, the delivery: an Ok 100 ms "deliver orders" over a failed 40 ms process span.
+    const summary = { rootService: 'shop', rootName: 'deliver orders', status: 'Ok', durationMs: 100, usualMs: 60, usualScope: 'route', spans: 3, services: 1, logs: 0 };
+    const { f, el } = open([deliver({ parentSpanId: null }), process({}, { status: 'Error' }), handler], 'p', { traceId: 'aa'.repeat(16), summary, findings: [] });
+    await flush(f);
+    expect(el.querySelector('[data-testid="findings-summary"]')!.textContent!.trim()).toBe('shop process orders · Error · 40 ms · 3 spans in 1 service');
   });
 
   it('gives way to its process span in the trace\'s title', async () => {

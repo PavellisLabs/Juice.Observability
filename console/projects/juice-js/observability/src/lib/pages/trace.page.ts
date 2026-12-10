@@ -94,7 +94,7 @@ export function deepestFailed(spans: Span[]): Span | null {
     @if (trace.isLoading()) { <jc-loading [refresh]="trace.hasValue()" /> }
     @if (noSpans(); as f) {
       <!-- No span has this id, but logs carry it: the findings say why (not sampled, or spans missing), and the logs are what there is. -->
-      <jc-trace-findings [findings]="f" [rootName]="rootName()" (log)="showLog($event)" />
+      <jc-trace-findings [findings]="f" [root]="shownRoot()" (log)="showLog($event)" />
       <section id="jc-trace-logs" juiceCard class="jc-card" aria-label="Logs of this trace" data-testid="trace-logs"><jc-log-table [query]="orphanLogs()" /></section>
     } @else if (trace.error() && !(missing() && findings.isLoading())) { <jc-load-error what="the trace" [detail]="error()" (retry)="trace.reload()" /> }
 
@@ -119,7 +119,7 @@ export function deepestFailed(spans: Span[]): Span | null {
       </div>
       <div class="jc-legend">@for (s of busiest().slice(0, 5); track s) { <span><i [style.background]="color(s)"></i>{{ s }}</span> }
         @if (busiest().length > 5) { <span><i [style.background]="color('')"></i>Other: {{ busiest().slice(5).join(', ') }}</span> }</div>
-      @if (findings.value(); as f) { <jc-trace-findings [findings]="f" [rootName]="rootName()" [spans]="t.spans" (span)="select($event)" (log)="showLog($event)" /> }
+      @if (findings.value(); as f) { <jc-trace-findings [findings]="f" [root]="shownRoot()" [spans]="t.spans" (span)="select($event)" (log)="showLog($event)" /> }
 
       @if (showLogs()) {
         <section id="jc-trace-logs" juiceCard class="jc-card jc-trace-logs" aria-label="Logs of this trace" data-testid="trace-logs">
@@ -367,8 +367,11 @@ export class TracePage {
   /** The trace's root as the waterfall shows it: a transport's folded delivery span gives way to its process span. */
   private readonly storedRoot = computed(() => this.spans().find(s => !s.parentSpanId) ?? this.spans()[0]);
   protected readonly root = computed(() => { const r = this.storedRoot(); return (r && this.folded().get(r.spanId)) ?? r; });
-  /** For the findings' summary, which names the stored root: only when that is a folded delivery span. */
-  protected readonly rootName = computed(() => (this.root() !== this.storedRoot() ? spanName(this.root()) : null));
+  /** For the findings' summary, which describes the stored root: the shown root's name, status and duration, only when that is a folded delivery span. */
+  protected readonly shownRoot = computed(() => {
+    const r = this.root();
+    return r && r !== this.storedRoot() ? { name: spanName(r), status: r.status, durationMs: r.durationMs } : null;
+  });
   protected readonly rootStatus = computed(() => { const r = this.root(); return r ? spanStatusCode(r) : null; });
   protected readonly statusCode = spanStatusCode;
   protected readonly redirect = redirectTarget;

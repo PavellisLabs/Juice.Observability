@@ -54,7 +54,7 @@
     :is(a, summary, [role='button'], button:not([juiceButton], [juiceIconButton])):focus-visible { outline: 2px solid var(--jc-accent); outline-offset: 2px; }
   }
   // A page's top-level table or button row sits outside those: a table is its own scope.
-  table.jc-table:focus-visible, .jc-trace-logs:focus-visible, a.jc-chip:focus-visible { outline: 2px solid var(--jc-accent); outline-offset: 2px; }
+  table.jc-table:focus-visible, .jc-trace-logs:focus-visible, a.jc-chip:focus-visible, .jc-waterfall:focus-visible, .jc-span-detail:focus-visible { outline: 2px solid var(--jc-accent); outline-offset: 2px; }
 
   .jc-context h1 { font-size: var(--jc-font-2xl); margin: 0; font-weight: 500; }
   .jc-card h2 { font-size: var(--jc-font-xl); }
@@ -181,7 +181,11 @@
   // Operations groups: a disclosure per group; SQL names (up to 1024 characters) are cut to one line, the full name on hover or focus.
   .jc-op-group { margin-block: 12px; > summary { cursor: pointer; min-block-size: var(--juice-target-size, 24px); h3 { display: inline; margin: 0; } } }
   .jc-op-name a { display: block; max-inline-size: 40ch; }
-  @media (width < 48em) { .jc-op-group > summary, .jc-message-card .jc-link-button, .jc-message-card a { display: inline-flex; align-items: center; min-block-size: 40px; } }
+  // Below 48em: 40 px targets. The summary keeps its list-item display, so its disclosure triangle stays.
+  @media (width < 48em) {
+    .jc-op-group > summary { min-block-size: 40px; padding-block: 8px; box-sizing: border-box; }
+    .jc-message-card .jc-link-button, .jc-message-card a { display: inline-flex; align-items: center; min-block-size: 40px; }
+  }
   .jc-op-filter { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-block: 8px; }
   .jc-message-card { .jc-facts dd { min-inline-size: 0; overflow-wrap: anywhere; } ul { margin: 0; padding: 0; list-style: none; } }
   .jc-reasons { margin: 6px 0; padding-left: 18px; font-size: var(--jc-font-md); }
