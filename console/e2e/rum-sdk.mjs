@@ -72,7 +72,8 @@ const ours = `ResourceAttributes['service.name'] = '${name}'`;
 
 // A public origin calling the stack's local Gateway: let Chromium's private network checks pass, as lib.launch does for a served Console.
 const browser = await chromium.launch({ executablePath: process.env.BROWSER ?? 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', headless: true,
-  args: ['--disable-features=LocalNetworkAccessChecks,PrivateNetworkAccessSendPreflights,BlockInsecurePrivateNetworkRequests'] });
+  // The context's user agent doesn't reach a keepalive post made at pagehide: that one would carry HeadlessChrome and be dropped as a bot.
+  args: ['--disable-features=LocalNetworkAccessChecks,PrivateNetworkAccessSendPreflights,BlockInsecurePrivateNetworkRequests', `--user-agent=${userAgent}`] });
 const context = await browser.newContext({ ignoreHTTPSErrors: true, userAgent });   // the Gateway's certificate is from the stack's local CA
 // A cookie the Gateway's host would get on a credentialed request: the SDK's posts must never carry it.
 await context.addCookies([{ name: 'rum_e2e', value: 'cookie-canary', url: gateway, sameSite: 'None', secure: true }]);
