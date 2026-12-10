@@ -13,7 +13,8 @@ namespace Juice.Observability.Api.Rum.Queries
     /// <summary>
     /// The Browser views' reads (RUM-4), under <c>/api/v1/tenants/{id}/rum</c>. A browser application is its browser service: <c>namespace</c> and <c>service</c>
     /// as the Gateway stamps them. Aggregates read the rollup <c>rum.rum_rollup_1m</c> (§3.5); the error list and the drills to URL templates read the raw tables,
-    /// over at most <see cref="RawMaxRange"/>, with a row and a time cap, and answer "narrow the range" (<see cref="RawPage{T}.Narrow"/>) instead of scanning on.
+    /// over at most <see cref="RawMaxRange"/>, with a row cap (past it: "narrow the range", <see cref="RawPage{T}.Narrow"/>) and a time cap (past it: busy, 503).
+    /// Environments are keyed as rules and SLOs key them: trimmed, lower case, <c>unspecified</c> when blank.
     /// </summary>
     internal static class RumQueries
     {
@@ -22,16 +23,19 @@ namespace Juice.Observability.Api.Rum.Queries
         public static readonly TimeSpan DefaultRange = TimeSpan.FromHours(1);
         public const int RowLimit = 500;
 
-        /// <summary>The seconds a raw read may take; the rows it may read are <c>Rum:RawMaxRowsToRead</c>. Past either, the answer is <see cref="RawPage{T}.Narrow"/>.</summary>
+        /// <summary>The most seconds a raw read may take, lowered to <c>ClickHouse:Api:MaxExecutionSeconds</c> when that is less.</summary>
         public const int RawMaxSeconds = 10;
         private const int MaxText = 256;
-        // TOO_MANY_ROWS (max_rows_to_read) and TIMEOUT_EXCEEDED (max_execution_time).
-        private static readonly int[] CapCodes = [158, 159];
+        // TOO_MANY_ROWS: past max_rows_to_read.
+        private const int TooManyRows = 158;
+        // The error kinds the rollup counts as js_error; resource failures are resource_failed.
+        private const string ScriptErrors = "LogAttributes['juice.rum.error.kind'] IN ('error', 'unhandledrejection')";
 
         private const string Rollup = "rum.rum_rollup_1m";
         private const string RollupWhere = "JuiceTenant = {tenant:String} AND Minute >= {from:DateTime64(9)} AND Minute < {to:DateTime64(9)}";
         private const string RawWhere = "JuiceTenant = {tenant:String} AND Timestamp >= {from:DateTime64(9)} AND Timestamp < {to:DateTime64(9)}";
-        private static readonly string RawSettings = $"SETTINGS max_execution_time = {RawMaxSeconds}, timeout_overflow_mode = 'throw', read_overflow_mode = 'throw', max_rows_to_read = ";
+        private static string EnvKey(string column) => $"if(trim(BOTH ' ' FROM {column}) = '', 'unspecified', lower(trim(BOTH ' ' FROM {column})))";
+        private static readonly string RollupEnv = EnvKey("Environment");
 
         private static string P75(string metric) => $"quantileTDigestMergeIf(0.75)(Value, Metric = '{metric}')";
         private static string Sum(string column, string metric) => $"sumIf({column}, Metric = '{metric}')";
@@ -71,17 +75,17 @@ namespace Juice.Observability.Api.Rum.Queries
         /// <summary>A raw read: its rows, or <see cref="Narrow"/> with nothing when it would read past its caps (ask again over a shorter range).</summary>
         public sealed record RawPage<T>(IReadOnlyList<T> Items, bool Narrow);
 
-        internal sealed record Query(TelemetryWindow Window, Dictionary<string, object> Parameters, string Where, long MaxRowsToRead);
+        internal sealed record Query(TelemetryWindow Window, Dictionary<string, object> Parameters, string Where, long MaxRowsToRead, int MaxSeconds);
 
         private static async Task<IResult> AppsAsync(HttpContext http, ClickHouseTelemetrySource clickHouse, TimeProvider clock, string? environment, DateTimeOffset? from,
             DateTimeOffset? to, CancellationToken ct)
         {
             if (!TryScope(http, clock, from, to, MaxRange, environment, null, null, out var q, out var problem)) return problem;
             var rows = await clickHouse.QueryAsync($$"""
-                SELECT ServiceNamespace, ServiceName, Environment, {{Sum("Count", "page_view")}}, {{P75("lcp")}}, {{P75("inp")}}, {{P75("cls")}},
+                SELECT ServiceNamespace, ServiceName, {{RollupEnv}} AS env, {{Sum("Count", "page_view")}}, {{P75("lcp")}}, {{P75("inp")}}, {{P75("cls")}},
                        {{Sum("Count", "js_error")}}, quantileTDigestMergeIf(0.95)(Value, Metric = 'api_duration')
                 FROM {{Rollup}} WHERE {{RollupWhere}}{{q.Where}}
-                GROUP BY ServiceNamespace, ServiceName, Environment ORDER BY 4 DESC LIMIT {limit:UInt32}
+                GROUP BY ServiceNamespace, ServiceName, env ORDER BY 4 DESC LIMIT {limit:UInt32}
                 """, q.Window, r => new App(r.GetString(0), r.GetString(1), r.GetString(2), Long(r, 3), Num(r, 4), Num(r, 5), Num(r, 6), Long(r, 7), Num(r, 8)),
                 ct, q.Parameters);
             return Results.Ok(new { items = rows });
@@ -175,7 +179,7 @@ namespace Juice.Observability.Api.Rum.Queries
             return await RawAsync(clickHouse, $$"""
                 SELECT {{ErrorGroupOf}} AS g, any(LogAttributes['exception.type']), any(LogAttributes['exception.message']), any(LogAttributes['juice.rum.error.kind']),
                        count(), groupUniqArray(5)(LogAttributes['juice.rum.route']), max(Timestamp)
-                FROM rum.rum_logs WHERE {{RawWhere}}{{q.Where}} AND LogAttributes['juice.rum.error.kind'] != ''
+                FROM rum.rum_logs WHERE {{RawWhere}}{{q.Where}} AND {{ScriptErrors}}
                 GROUP BY g ORDER BY 5 DESC LIMIT {limit:UInt32}
                 """, q, r => new ErrorGroup(r.GetString(0), r.GetString(1), r.GetString(2), r.GetString(3), Long(r, 4), (string[])r.GetValue(5), r.GetDateTime(6)), ct);
         }
@@ -188,7 +192,7 @@ namespace Juice.Observability.Api.Rum.Queries
             var page = await ReadRawAsync(clickHouse, $$"""
                 SELECT {{ErrorGroupOf}}, LogAttributes['exception.type'], LogAttributes['exception.message'], LogAttributes['juice.rum.error.kind'],
                        LogAttributes['exception.stacktrace'], LogAttributes['juice.rum.route'], ResourceAttributes['browser.family'], ResourceAttributes['device.type'], Timestamp
-                FROM rum.rum_logs WHERE {{RawWhere}}{{q.Where}} AND LogAttributes['juice.rum.error.kind'] != '' AND {{ErrorGroupOf}} = {group:String}
+                FROM rum.rum_logs WHERE {{RawWhere}}{{q.Where}} AND {{ScriptErrors}} AND {{ErrorGroupOf}} = {group:String}
                 ORDER BY Timestamp DESC LIMIT 1
                 """, q with { Parameters = new(q.Parameters) { ["group"] = group.ToLowerInvariant() } },
                 r => new ErrorSample(r.GetString(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetString(4), r.GetString(5), r.GetString(6), r.GetString(7), r.GetDateTime(8)), ct);
@@ -200,26 +204,21 @@ namespace Juice.Observability.Api.Rum.Queries
         private static async Task<IResult> RawAsync<T>(ClickHouseTelemetrySource clickHouse, string sql, Query q, Func<DbDataReader, T> map, CancellationToken ct)
             => Results.Ok(await ReadRawAsync(clickHouse, sql, q, map, ct));
 
-        /// <summary>A raw read under its caps: past them, <see cref="RawPage{T}.Narrow"/> rather than a longer scan or an error.</summary>
+        /// <summary>
+        /// A raw read under its caps: past the rows, <see cref="RawPage{T}.Narrow"/> rather than a longer scan; past the time, the source's busy answer (503), as
+        /// for any API query cut under load.
+        /// </summary>
         internal static async Task<RawPage<T>> ReadRawAsync<T>(ClickHouseTelemetrySource clickHouse, string sql, Query q, Func<DbDataReader, T> map, CancellationToken ct)
         {
             try
             {
-                return new(await clickHouse.QueryAsync(sql + "\n" + RawSettings + q.MaxRowsToRead, q.Window, map, ct, q.Parameters), false);
+                return new(await clickHouse.QueryAsync($"{sql}\nSETTINGS max_execution_time = {q.MaxSeconds}, read_overflow_mode = 'throw', max_rows_to_read = {q.MaxRowsToRead}",
+                    q.Window, map, ct, q.Parameters), false);
             }
-            catch (Exception e) when (Capped(e))
+            catch (ClickHouseServerException e) when (e.ErrorCode == TooManyRows)
             {
                 return new([], true);
             }
-        }
-
-        private static bool Capped(Exception e)
-        {
-            for (var inner = e; inner is not null; inner = inner.InnerException)
-            {
-                if (inner is ClickHouseServerException server && CapCodes.Contains(server.ErrorCode)) return true;
-            }
-            return false;
         }
 
         private static bool TryApp(HttpContext http, TimeProvider clock, DateTimeOffset? from, DateTimeOffset? to, TimeSpan maxRange, string? environment,
@@ -252,9 +251,10 @@ namespace Juice.Observability.Api.Rum.Queries
                 return false;
             }
             q = new Query(new TelemetryWindow((string)http.Items[TelemetryEndpoints.TenantKeyItem]!, start, end, RowLimit), [], "",
-                http.RequestServices.GetRequiredService<IOptions<RumOptions>>().Value.RawMaxRowsToRead);
+                http.RequestServices.GetRequiredService<IOptions<RumOptions>>().Value.RawMaxRowsToRead,
+                Math.Min(RawMaxSeconds, http.RequestServices.GetRequiredService<IOptions<ClickHouseOptions>>().Value.Api.MaxExecutionSeconds));
             // The rollup names its columns; the raw tables keep the resource attributes (and the materialized JuiceEnvironment).
-            var where = (env is null ? "" : Add(q, "env", env.ToLowerInvariant(), raw ? " AND lower(JuiceEnvironment) = {env:String}" : " AND lower(Environment) = {env:String}"))
+            var where = (env is null ? "" : Add(q, "env", env.ToLowerInvariant(), $" AND {EnvKey(raw ? "JuiceEnvironment" : "Environment")} = {{env:String}}"))
                 + (ns is null ? "" : Add(q, "ns", ns, raw ? " AND JuiceServiceNamespace = {ns:String}" : " AND ServiceNamespace = {ns:String}"))
                 + (svc is null ? "" : Add(q, "svc", svc, raw ? " AND ServiceName = {svc:String}" : " AND ServiceName = {svc:String}"));
             q = q with { Where = where };

@@ -49,7 +49,9 @@ namespace Juice.Observability.Tests.Rum
                 (now() - 600, '{service}', '', {resource}, map('juice.rum.error.kind', 'error', 'exception.type', 'TypeError', 'exception.message', 'x is undefined',
                     'exception.stacktrace', 'at cart.js:1:1', 'juice.rum.route', '/cart/:id')),
                 (now() - 300, '{service}', '', {resource}, map('juice.rum.error.kind', 'error', 'exception.type', 'TypeError', 'exception.message', 'x is undefined',
-                    'exception.stacktrace', 'at cart.js:1:1', 'juice.rum.route', '/cart/:id'))
+                    'exception.stacktrace', 'at cart.js:1:1', 'juice.rum.route', '/cart/:id')),
+                (now() - 200, '{service}', '', {resource}, map('juice.rum.error.kind', 'resource', 'exception.type', '', 'exception.message', 'https://cdn/app.css',
+                    'juice.rum.route', '/cart/:id'))
                 """);
             await LocalStack.ClickHouseAsync($"""
                 INSERT INTO rum.rum_traces (Timestamp, TraceId, SpanId, ServiceName, SpanName, SpanKind, Duration, StatusCode, ResourceAttributes, SpanAttributes) VALUES
@@ -87,6 +89,8 @@ namespace Juice.Observability.Tests.Rum
             var apps = (await GetAsync(viewer, $"{rum}/apps?{Window}"))["items"]!.AsArray().Single(a => (string)a!["service"]! == service)!;
             Assert.Equal(4, (long)apps["pageViews"]!);           // this tenant's rows only, not another's
             Assert.Equal(2, (long)apps["errors"]!);
+            // The environment is keyed as rules key it: " Prod " is prod.
+            Assert.Contains((await GetAsync(viewer, $"{rum}/apps?environment=%20Prod%20&{Window}"))["items"]!.AsArray(), a => (string)a!["service"]! == service && (string)a["environment"]! == "prod");
             Assert.InRange((double)apps["lcp"]!, 3000, 5000);     // the p75 of 1000, 3000, 5000
 
             var page = Assert.Single((await GetAsync(viewer, $"{rum}/pages?{app}"))["items"]!.AsArray())!;
@@ -107,6 +111,7 @@ namespace Juice.Observability.Tests.Rum
             Assert.Single((await GetAsync(viewer, $"{rum}/pages/api?{app}&route=%2Fcart%2F%3Aid"))["items"]!.AsArray());
 
             var errors = await GetAsync(viewer, $"{rum}/errors?{app}");
+            // Script errors only, as the rollup counts them: the failed stylesheet (kind resource) is not a JavaScript error.
             var group = Assert.Single(errors["items"]!.AsArray())!;
             Assert.Equal(("TypeError", 2L), ((string)group["type"]!, (long)group["count"]!));
             var sample = (await GetAsync(viewer, $"{rum}/errors/{(string)group["group"]!}?{app}"))["item"]!;

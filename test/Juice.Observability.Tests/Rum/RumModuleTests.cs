@@ -72,6 +72,15 @@ namespace Juice.Observability.Tests.Rum
         }
 
         [Fact]
+        public void A_raw_row_cap_of_zero_is_refused_it_would_lift_the_cap()
+        {
+            using var host = CoreHost.Build(settings: new Dictionary<string, string?>(On) { ["Rum:RawMaxRowsToRead"] = "0" });
+            var error = Assert.Throws<Microsoft.Extensions.Options.OptionsValidationException>(
+                () => host.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<Juice.Observability.Api.Rum.RumOptions>>().Value);
+            Assert.Contains("Rum:RawMaxRowsToRead", error.Message);
+        }
+
+        [Fact]
         public async Task Rum_on_lists_module_manifest_and_capability()
         {
             await using var host = await ModuleTestHost.StartAsync(settings: On);

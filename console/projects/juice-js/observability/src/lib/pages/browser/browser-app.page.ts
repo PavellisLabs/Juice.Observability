@@ -9,7 +9,7 @@ import { LoadError } from '../../shared/load-error';
 import { apiResource } from '../../shared/resource';
 import { loadErrorText, Loading } from '../../shared/telemetry';
 import { Chart, ChartSeries, ContextBar } from '../../shared/ui';
-import { ApiTemplate, BrowserApi, RawPage } from './browser-api';
+import { BrowserApi } from './browser-api';
 import { VitalValue, formatVital } from './vitals';
 
 const TABS = ['pages', 'vitals', 'errors', 'api'] as const;
@@ -17,7 +17,7 @@ const TABS = ['pages', 'vitals', 'errors', 'api'] as const;
 /**
  * One browser application (RUM-4): its pages, Core Web Vitals, JavaScript errors and API requests, in the context's environment and range. A slow page
  * opens its API requests (`?route=`); a host opens its URL templates (`?host=`). Those drills and the error list read raw telemetry, so they cover at
- * most the last 24 hours of the range and say "narrow the range" when even that holds too much. Backend traces join the API rows with RUM-5.
+ * most the last 24 hours of the range and say "narrow the range" when even that holds too much.
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -41,8 +41,9 @@ const TABS = ['pages', 'vitals', 'errors', 'api'] as const;
               <tbody>
                 @for (p of pages.value()?.items ?? []; track p.route) {
                   <tr data-testid="browser-page">
-                    <td><a class="jc-mono" [routerLink]="[]" [queryParams]="ctx.keep({ tab: 'pages', route: p.route })">{{ p.route }}</a>
-                      @if (p.overflow) { <span class="jc-badge jc-health-none" title="Routes past the source's limit are counted together">other routes</span> }</td>
+                    <td>@if (p.overflow) { <span class="jc-mono">{{ p.route }}</span>
+                        <span class="jc-badge jc-health-none" title="Routes past the source's limit are counted together: no single page to open">other routes</span> }
+                      @else { <a class="jc-mono" [routerLink]="[]" [queryParams]="ctx.keep({ tab: 'pages', route: p.route })">{{ p.route }}</a> }</td>
                     <td>{{ p.views }}</td><td>{{ ms(p.load) }}</td>
                     <td><jc-vital vital="lcp" [value]="p.lcp" /></td><td><jc-vital vital="inp" [value]="p.inp" /></td><td><jc-vital vital="cls" [value]="p.cls" /></td>
                     <td>{{ p.errors }}</td>
@@ -149,15 +150,14 @@ const TABS = ['pages', 'vitals', 'errors', 'api'] as const;
       @else {
         <p class="jc-muted jc-small">{{ rawNote }}</p>
         <table juiceTable class="jc-table" data-testid="browser-requests">
-          <thead><tr><th>Request</th><th>Host</th><th>Requests</th><th>Errors</th><th>p50</th><th>p95</th><th>Backend traces</th></tr></thead>
+          <thead><tr><th>Request</th><th>Host</th><th>Requests</th><th>Errors</th><th>p50</th><th>p95</th></tr></thead>
           <tbody>
-            @for (t of rows(data.value()); track t.host + t.method + t.template) {
+            @for (t of data.value()?.items ?? []; track t.host + t.method + t.template) {
               <tr data-testid="browser-request">
                 <td class="jc-mono">{{ t.method }} {{ t.template || '—' }}</td><td class="jc-mono">{{ t.host }}</td>
                 <td>{{ t.count }}</td><td>{{ t.errors }}</td><td>{{ ms(t.p50) }}</td><td>{{ ms(t.p95) }}</td>
-                <td class="jc-muted" title="Backend traces link here with trace correlation">—</td>
               </tr>
-            } @empty { @if (data.hasValue()) { <tr><td colspan="7" class="jc-muted">No API requests in this window.</td></tr> } }
+            } @empty { @if (data.hasValue()) { <tr><td colspan="6" class="jc-muted">No API requests in this window.</td></tr> } }
           </tbody>
         </table>
       }
@@ -183,7 +183,12 @@ export class BrowserAppPage {
   protected readonly rawNote = 'Read from raw telemetry: at most the last 24 hours of the range.';
 
   private readonly context = () => ({ app: this.app(), env: this.ctx.environment(), range: this.ctx.range(), abs: this.ctx.absolute() });
-  private query(maxMs?: number) { return { app: this.app(), environment: this.ctx.environment(), ...this.ctx.window(maxMs) }; }
+  /** The read's window: a raw read (maxMs) takes the last maxMs of the range, a custom range too (ContextService.window shortens only relative ones). */
+  private query(maxMs?: number) {
+    const { from, to } = this.ctx.window(maxMs);
+    const start = maxMs ? Math.max(Date.parse(from), Date.parse(to) - maxMs) : Date.parse(from);
+    return { app: this.app(), environment: this.ctx.environment(), from: new Date(start).toISOString(), to };
+  }
   /** A read for one tab, keyed on the context and its own drill value; none while another tab (or another drill) is open. */
   private when<T>(tab: string, extra: () => T | undefined): () => { extra: T } | undefined {
     return () => {
@@ -199,8 +204,6 @@ export class BrowserAppPage {
   protected readonly sample = apiResource({ params: this.when('errors', () => this.group()), stream: () => this.api.error(this.group()!, this.query(MAX_SEARCH_MS)) });
   protected readonly hosts = apiResource({ params: this.when('api', () => (this.host() ? undefined : true)), stream: () => this.api.api(this.query()) });
   protected readonly templates = apiResource({ params: this.when('api', () => this.host()), stream: () => this.api.templates({ ...this.query(MAX_SEARCH_MS), host: this.host()! }) });
-
-  protected rows(page: RawPage<ApiTemplate> | undefined) { return page?.items ?? []; }
 
   protected series(vital: 'lcp' | 'inp' | 'cls'): ChartSeries[] {
     return [{ name: vital.toUpperCase(), points: (this.vitals.value()?.series ?? []).map(p => ({ at: p.at, value: p[vital] })) }];

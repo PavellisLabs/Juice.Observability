@@ -31,7 +31,9 @@ namespace Juice.Observability.Api.Rum
         {
             module.AddModuleData<RumDbContext>();
             module.AddCapability(StorageCapability, StorageAsync);
-            module.Services.Configure<RumOptions>(module.Configuration.GetSection(RumOptions.Section));
+            // 0 would lift the ClickHouse cap (max_rows_to_read = 0 is no limit).
+            module.Services.AddOptions<RumOptions>().Bind(module.Configuration.GetSection(RumOptions.Section))
+                .Validate(o => o.RawMaxRowsToRead > 0, "Rum:RawMaxRowsToRead is a positive number of rows.").ValidateOnStart();
             module.AddRuleTemplate<Rules.LcpP75>().AddRuleTemplate<Rules.InpP75>().AddRuleTemplate<Rules.ClsP75>()
                 .AddRuleTemplate<Rules.JsErrorRate>().AddRuleTemplate<Rules.ApiP95>();
         }

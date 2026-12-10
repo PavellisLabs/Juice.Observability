@@ -1,7 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { provideJuiceObservability } from '@juice-js/observability';
 import { BrowserApi } from '../../../projects/juice-js/observability/src/lib/pages/browser/browser-api';
 import { BrowserAppPage } from '../../../projects/juice-js/observability/src/lib/pages/browser/browser-app.page';
@@ -108,7 +108,7 @@ describe('Browser views (RUM-4)', () => {
     expect(el.querySelector('[data-testid="browser-errors"]')).toBeNull();
   });
 
-  it('a_slow_page_opens_its_api_requests_with_the_trace_column_waiting', async () => {
+  it('a_slow_page_opens_its_api_requests', async () => {
     const http = setup();
     const fixture = TestBed.createComponent(BrowserAppPage);
     fixture.componentRef.setInput('app', 'shop/web');
@@ -126,7 +126,43 @@ describe('Browser views (RUM-4)', () => {
     expect(el.querySelector('[data-testid="browser-route"]')!.textContent).toBe('/cart');
     const cells = [...el.querySelectorAll('[data-testid="browser-request"] td')].map(td => td.textContent!.trim());
     expect(cells[0]).toBe('GET /api/cart/{id}');
-    expect(cells[6]).toBe('—');
+    expect(cells.length).toBe(6);
     http.expectNone(r => r.url.endsWith('/rum/pages'));
+  });
+
+  it('a_custom_range_over_24_hours_reads_its_last_24_hours_raw_and_the_whole_range_from_the_rollup', async () => {
+    const http = setup();
+    await TestBed.inject(Router).navigateByUrl('/x?from=2026-12-01T00:00:00.000Z&to=2026-12-05T00:00:00.000Z');
+    const fixture = TestBed.createComponent(BrowserAppPage);
+    fixture.componentRef.setInput('app', 'web');
+    fixture.componentRef.setInput('tab', 'errors');
+    fixture.detectChanges();
+    await tenant(http);
+    const raw = http.expectOne(r => r.url === '/api/v1/tenants/t1/rum/errors').request.params;
+    expect([raw.get('from'), raw.get('to')]).toEqual(['2026-12-04T00:00:00.000Z', '2026-12-05T00:00:00.000Z']);
+
+    fixture.componentRef.setInput('tab', 'pages');
+    fixture.detectChanges();
+    await settle(2);
+    const rollup = http.expectOne(r => r.url === '/api/v1/tenants/t1/rum/pages').request.params;
+    expect([rollup.get('from'), rollup.get('to')]).toEqual(['2026-12-01T00:00:00.000Z', '2026-12-05T00:00:00.000Z']);
+  });
+
+  it('the_other_routes_row_has_no_drill', async () => {
+    const http = setup();
+    const fixture = TestBed.createComponent(BrowserAppPage);
+    fixture.componentRef.setInput('app', 'web');
+    fixture.detectChanges();
+    await tenant(http);
+    http.expectOne(r => r.url === '/api/v1/tenants/t1/rum/pages').flush({ items: [
+      { route: '/cart/:id', overflow: false, views: 3, load: 900, lcp: 1000, inp: 90, cls: 0.01, errors: 0 },
+      { route: '(other)', overflow: true, views: 9, load: 900, lcp: 1000, inp: 90, cls: 0.01, errors: 0 },
+    ] });
+    await settle(2);
+    fixture.detectChanges();
+    const [page, other] = [...(fixture.nativeElement as HTMLElement).querySelectorAll('[data-testid="browser-page"]')];
+    expect(page.querySelector('a')).not.toBeNull();
+    expect(other.querySelector('a')).toBeNull();
+    expect(other.textContent).toContain('other routes');
   });
 });
