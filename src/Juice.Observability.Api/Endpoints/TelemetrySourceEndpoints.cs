@@ -48,7 +48,7 @@ namespace Juice.Observability.Api.Endpoints
         /// The Collector stamps every request with the deployment's tenant (<c>Platform:TenantKey</c>), whatever tenant a token was issued under, so a
         /// token of another tenant would write into this one. Sources belong to the deployment's tenant only, until the tenant is in the token.
         /// </summary>
-        private static IResult? NotTheDeploymentsTenant(HttpContext http, IOptions<Discovery.PlatformOptions> platform) =>
+        internal static IResult? NotTheDeploymentsTenant(HttpContext http, IOptions<Discovery.PlatformOptions> platform) =>
             platform.Value.TenantKey is { Length: > 0 } key && (string?)http.Items[TelemetryEndpoints.TenantKeyItem] == key ? null
                 : Mutation.Problem(StatusCodes.Status409Conflict, "Not this deployment",
                     "Telemetry sources belong to this deployment, whose Collector stamps their telemetry.");
@@ -77,6 +77,11 @@ namespace Juice.Observability.Api.Endpoints
             if (NotTheDeploymentsTenant(http, platform) is { } other) return other;
             var name = request?.Name?.Trim() ?? "";
             if (name.Length is 0 or > 100 || name.Any(char.IsControl)) return Mutation.Invalid(["name is 1 to 100 characters, no control characters."]);
+            // The rum module names its sources so; taken here first, a name would block a registration or the Gateway's token.
+            if (name.Equals("rum-gateway", StringComparison.OrdinalIgnoreCase) || name.StartsWith("browser:", StringComparison.OrdinalIgnoreCase))
+            {
+                return Mutation.Problem(StatusCodes.Status409Conflict, "Reserved for Browser RUM", "rum-gateway and names starting with browser: are Browser RUM's.");
+            }
             if (await db.TelemetrySources.AnyAsync(s => s.TenantId == tenantId && s.Name == name, ct))
             {
                 return Mutation.Problem(StatusCodes.Status409Conflict, "Name taken", $"A source named {name} exists.");
