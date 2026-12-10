@@ -9,6 +9,11 @@ export function newId(): string {
   return Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
 }
 
+/** Whether a session is sampled: the Gateway's draw from the same id, so SDK and Gateway agree and the effective rate is `rate`. */
+export function isSampled(sessionId: string, rate: number): boolean {
+  return parseInt(sessionId.slice(0, 8), 16) / 2 ** 32 < rate;
+}
+
 /**
  * The browser session: a random id, linked to no user, kept in sessionStorage (once storage is allowed) and replaced after 30 minutes idle
  * or 4 hours. Sampling is decided once per session.
@@ -22,8 +27,9 @@ export class Sessions {
   current(now = Date.now()): Session {
     let s = this.session ?? read();
     const changed = !s || now - s.last > idleMs || now - s.start > maxAgeMs;
-    if (changed) s = { id: newId(), start: now, last: now, sampled: Math.random() < this.sampleRate };
+    if (changed) s = { id: newId(), start: now, last: now, sampled: false };
     s!.last = now;
+    s!.sampled = isSampled(s!.id, this.sampleRate);
     this.session = s;
     // Stored when it changes; its last activity at most once a minute, enough for the 30-minute idle rule across page loads.
     if (changed || now - this.saved >= 60_000) this.save();
