@@ -34,6 +34,8 @@ YAML
 config="$(docker compose -f compose.yaml -f "$override" config --no-interpolate --no-path-resolution)"
 # What compose writes for the project's own names is dropped: they would pin the project name (-p) into the volumes and configs.
 config="$(sed -E '/^ +name: juice-quickstart_/d' <<< "$config")"
+# A docker for Windows writes some of the paths with backslashes.
+config="$(sed -E '/^ +source: /s#\\#/#g' <<< "$config")"
 
 while IFS= read -r src; do
   dest="${src#./}"; dest="${dest/#..\/deploy\/local\//deploy/}"
