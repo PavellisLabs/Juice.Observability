@@ -287,19 +287,21 @@ describe('Overview page: platform summary', () => {
     expect(calls['tenantGet']).toBeUndefined();
   });
 
-  it('an operator\'s is collapsed, "Show details" opens it in place, and it links to the Platform page', async () => {
+  it('an operator\'s is open with its rows, "Hide details" folds it in place, and it links to the Platform page', async () => {
     const f = await open({ platformOverview: () => of(platform) }, { tenant: operator });
     const box = q(f, 'platform-summary')!;
     expect(text(box.querySelector('h2'))).toBe('Platform OK');
     const toggle = q(f, 'platform-summary-toggle')!;
-    expect(toggle.getAttribute('aria-expanded')).toBe('false');
-    expect(box.querySelector<HTMLElement>('#jc-psum-rows')!.hidden).toBe(true);
-    toggle.click();
-    await flush(f);
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
     expect(box.querySelector<HTMLElement>('#jc-psum-rows')!.hidden).toBe(false);
     expect(text(box)).toContain('Health and rules engine');
+    expect(text(toggle)).toBe('Hide details');
     expect(q(f, 'open-platform')!.getAttribute('href')).toBe('/platform');
+    toggle.click();
+    await flush(f);
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(box.querySelector<HTMLElement>('#jc-psum-rows')!.hidden).toBe(true);
+    expect(text(toggle)).toBe('Show details');
   });
 
   it('is hidden on a 403 (a role taken away)', async () => {
