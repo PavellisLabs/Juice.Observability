@@ -9,6 +9,9 @@
     <PackageVersion Include="System.Text.Json" Version="10.0.16" />
     <PackageVersion Include="ClickHouse.Driver" Version="1.5.0" />
     <PackageVersion Include="EFCore.NamingConventions" Version="10.0.1" />
+    <!-- The RUM Gateway's OTLP messages, compiled from the vendored opentelemetry-proto files (RumGateway/Protos). -->
+    <PackageVersion Include="Google.Protobuf" Version="3.34.1" />
+    <PackageVersion Include="Grpc.Tools" Version="2.76.0" />
     <!-- The mediator's TransactionBehavior and the outbox: alert transitions reach notifications through them. -->
     <PackageVersion Include="Juice.EF" Version="10.13.1" />
     <PackageVersion Include="Juice.MediatR" Version="10.13.1" />

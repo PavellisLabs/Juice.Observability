@@ -1,9 +1,24 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
 
-  <!-- The Browser RUM Gateway (W-79, W-83): the public ingest point for browser telemetry, in its own image. Not packed. -->
+  <!-- The Browser RUM Gateway (W-79, W-83, W-84): the public ingest point for browser telemetry, in its own image. Not packed. -->
   <PropertyGroup>
     <IsPackable>false</IsPackable>
   </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Juice.Observability.RumGateway.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Google.Protobuf" />
+    <PackageReference Include="Grpc.Tools" PrivateAssets="all" />
+    <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" />
+  </ItemGroup>
+
+  <!-- opentelemetry-proto v1.5.0 (Apache-2.0, Protos/LICENSE): the messages only. -->
+  <ItemGroup>
+    <Protobuf Include="Protos/opentelemetry/proto/**/*.proto" ProtoRoot="Protos" GrpcServices="None" />
+  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\Juice.Observability.Rum.Contracts\Juice.Observability.Rum.Contracts.csproj" />

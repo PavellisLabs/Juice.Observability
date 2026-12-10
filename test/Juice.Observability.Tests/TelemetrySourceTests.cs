@@ -6,6 +6,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Juice.Observability.Api.Sources;
 using Juice.Observability.Data;
+using Juice.Observability.Tests.Rum.Registrations;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -215,6 +216,136 @@ namespace Juice.Observability.Tests
             using var issue = await IssueAsync(admin, tenant, source);
             Assert.Equal(HttpStatusCode.Conflict, issue.StatusCode);
             Assert.False((await Caller.JsonAsync(await admin.GetAsync($"/api/v1/tenants/{tenant}/telemetry/sources"))).GetProperty("enabled").GetBoolean());
+        }
+
+        // ─── token separation (W-83, rum-0 §11): each receiver's file holds its own kind's tokens only ─────────────
+
+        /// <summary>An OTLP source with an active token, and the Gateway's token from one pass of the rum worker.</summary>
+        private static async Task<(string Otlp, string Gateway)> BothKindsAsync(Caller admin, Guid tenant, IServiceProvider services, RumFolder folder)
+        {
+            var source = await SourceAsync(admin, tenant);
+            await RumApi.PassAsync(services);
+            var gateway = File.ReadAllText(folder.GatewayToken).Trim();
+            var otlp = (await Caller.JsonAsync(await IssueAsync(admin, tenant, source))).GetProperty("token").GetString()!;
+            return (otlp, gateway);
+        }
+
+        [Fact]
+        public async Task Otlp_file_never_holds_rumgateway_token()
+        {
+            LocalStack.RequireAvailable();
+            using var folder = new RumFolder();
+            await using var database = await LocalStack.CreateDatabaseAsync();
+            await using var factory = new ApiTests.ApiFactory(database, settings: folder.Settings());
+            using var client = factory.CreateClient();
+            var (_, _, admin, tenant) = await Caller.AllAsync(client, database);
+            var (otlp, gateway) = await BothKindsAsync(admin, tenant, factory.Services, folder);
+
+            await SourceTokenWorker.PassAsync(factory.Services.GetRequiredService<IServiceScopeFactory>(), Ct);
+            Assert.Equal([otlp, "sharedA juice-sample"], RumFolder.Lines(folder.OtlpTokens).Order(StringComparer.Ordinal));
+            Assert.DoesNotContain(gateway, File.ReadAllText(folder.OtlpTokens));
+        }
+
+        [Fact]
+        public async Task Rum_file_holds_only_rumgateway_tokens()
+        {
+            LocalStack.RequireAvailable();
+            using var folder = new RumFolder();
+            await using var database = await LocalStack.CreateDatabaseAsync();
+            await using var factory = new ApiTests.ApiFactory(database, settings: folder.Settings());
+            using var client = factory.CreateClient();
+            var (_, _, admin, tenant) = await Caller.AllAsync(client, database);
+            var (otlp, gateway) = await BothKindsAsync(admin, tenant, factory.Services, folder);
+
+            await SourceTokenWorker.PassAsync(factory.Services.GetRequiredService<IServiceScopeFactory>(), Ct);
+            Assert.Equal([gateway], RumFolder.Lines(folder.RumTokens));
+            Assert.DoesNotContain(otlp, File.ReadAllText(folder.RumTokens));
+
+            // The Gateway's token revoked: the file keeps one line nobody knows, never an empty list or a shared token.
+            await using (var db = database.Context())
+            {
+                await db.SourceTokens.Where(t => t.Hash == SourceTokenText.Hash(gateway)).ExecuteUpdateAsync(s => s.SetProperty(t => t.RevokedAt, DateTimeOffset.UtcNow), Ct);
+            }
+            await SourceTokenWorker.PassAsync(factory.Services.GetRequiredService<IServiceScopeFactory>(), Ct);
+            var left = Assert.Single(RumFolder.Lines(folder.RumTokens));
+            Assert.False(SourceTokenText.IsToken(left));
+            Assert.DoesNotContain("shared", left);
+        }
+
+        [Fact]
+        public async Task Existing_otlp_tokens_survive_upgrade_rewrite()
+        {
+            LocalStack.RequireAvailable();
+            using var folder = new RumFolder();
+            await using var database = await LocalStack.CreateDatabaseAsync();
+            string otlp;
+            await using (var before = new ApiTests.ApiFactory(database, settings: folder.Settings(rum: false)))
+            {
+                using var client = before.CreateClient();
+                var (_, _, admin, tenant) = await Caller.AllAsync(client, database);
+                otlp = (await Caller.JsonAsync(await IssueAsync(admin, tenant, await SourceAsync(admin, tenant)))).GetProperty("token").GetString()!;
+            }
+
+            // The same deployment with RUM turned on: its first rewrite keeps every backend token and the shared ones.
+            await using var after = new ApiTests.ApiFactory(database, settings: folder.Settings());
+            await SourceTokenWorker.PassAsync(after.Services.GetRequiredService<IServiceScopeFactory>(), Ct);
+            Assert.Equal([otlp, "sharedA juice-sample"], RumFolder.Lines(folder.OtlpTokens).Order(StringComparer.Ordinal));
+            Assert.False(SourceTokenText.IsToken(Assert.Single(RumFolder.Lines(folder.RumTokens))));
+        }
+
+        [Fact]
+        public async Task Issue_for_browser_source_still_409()
+        {
+            LocalStack.RequireAvailable();
+            using var folder = new RumFolder();
+            await using var database = await LocalStack.CreateDatabaseAsync();
+            await using var factory = new ApiTests.ApiFactory(database, settings: folder.Settings());
+            using var client = factory.CreateClient();
+            var (_, _, admin, tenant) = await Caller.AllAsync(client, database);
+            var browser = (await RumApi.CreateAsync(admin, tenant)).GetProperty("sourceId").GetGuid();
+            await RumApi.PassAsync(factory.Services);
+            await using var db = database.Context();
+            var gateway = (await db.TelemetrySources.SingleAsync(s => s.Kind == TelemetrySourceKind.RumGateway, Ct)).Id;
+
+            foreach (var source in new[] { browser, gateway })
+            {
+                using var issue = await IssueAsync(admin, tenant, source);
+                Assert.Equal(HttpStatusCode.Conflict, issue.StatusCode);
+            }
+            Assert.Equal(1, await db.SourceTokens.CountAsync(Ct));   // the worker's own
+        }
+
+        [Fact]
+        public async Task Generic_source_cannot_take_rum_names()
+        {
+            LocalStack.RequireAvailable();
+            using var folder = new RumFolder();
+            await using var database = await LocalStack.CreateDatabaseAsync();
+            await using var factory = new ApiTests.ApiFactory(database, settings: folder.Settings());
+            using var client = factory.CreateClient();
+            var (_, _, admin, tenant) = await Caller.AllAsync(client, database);
+            foreach (var name in new[] { "rum-gateway", "RUM-Gateway", "browser:shop/web/production", "Browser:x" })
+            {
+                using var refused = await admin.PostAsync($"/api/v1/tenants/{tenant}/telemetry/sources", new { name });
+                Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
+                Assert.Contains("Reserved for Browser RUM", await refused.Content.ReadAsStringAsync(Ct));
+            }
+
+            // A source of another kind that took the Gateway's name before the rule: the worker says so once and skips, every pass.
+            await using (var db = database.Context())
+            {
+                db.TelemetrySources.Add(new TelemetrySource { TenantId = tenant, Name = "rum-gateway", CreatedBy = "seed", CreatedAt = DateTimeOffset.UtcNow });
+                await db.SaveChangesAsync(Ct);
+            }
+            var logs = new LogCapture();
+            await RumApi.PassAsync(factory.Services, logs);
+            await RumApi.PassAsync(factory.Services);
+            Assert.Contains(logs.At(Microsoft.Extensions.Logging.LogLevel.Error), e => e.Message.Contains("rum-gateway"));
+            Assert.False(File.Exists(folder.GatewayToken));
+            Assert.True(File.Exists(folder.Snapshot));
+            await using var check = database.Context();
+            Assert.False(await check.SourceTokens.AnyAsync(Ct));
+            Assert.False(await check.TelemetrySources.AnyAsync(s => s.Kind == TelemetrySourceKind.RumGateway, Ct));
         }
 
         [Fact]

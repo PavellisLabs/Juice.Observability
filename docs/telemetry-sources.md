@@ -55,7 +55,8 @@ shows in the data, and `GET …/telemetry/sources` counts them. Move each sender
 `JUICE_ALLOW_LEGACY_OTLP_TOKENS=false` in `.env` (the API's `Otlp:SourceTokens:AllowLegacy`) and recreate the stack. Shared tokens are
 planned to be removed in 2.3.
 
-## Browser applications (planned)
+<a id="browser-applications-planned"></a>
+## Browser applications
 
 Browser Real User Monitoring (the RUM track in the [roadmap](observability-platform-roadmap.md#browser-rum-track-decided-2026-12-09))
 adds sources of kind `browser`. A browser can't keep a secret, so a browser source has **public app keys** instead of tokens. An app key
@@ -63,7 +64,34 @@ identifies one browser application in one environment and grants nothing else. I
 accepts a payload only for a known, unrevoked key from an allowed origin, within rate and size limits. It stamps tenant, application,
 service, environment and `juice.source.id` from the source, never from the payload, and it forwards under its own source token, which works
 like the tokens above. App keys don't expire, because they are compiled into deployed pages. They rotate with two active at once and are
-revoked at once. None of this is built.
+revoked at once.
+
+RUM is in alpha and off by default: it needs the compose profile `rum` and `JUICE_RUM_ENABLED=true`. An admin registers a browser
+application with `POST /api/v1/tenants/{tenantId}/rum/registrations` (namespace, name, environment, allowed origins), which answers
+with its first app key.
+
+### The browser SDK
+
+`@juice-js/observability-rum` (`npm i @juice-js/observability-rum@alpha`, or the `dist/observability-rum.min.js` script) sends page views,
+web vitals, errors, page load and API calls to the Gateway:
+
+```ts
+import { init } from '@juice-js/observability-rum';
+init({ endpoint: 'https://rum.example.com', appKey: 'jrk_…', sampleRate: 0.1, propagateTo: ['https://api.example.com'] });
+```
+
+- **Privacy by default.** Paths become route templates (`/orders/42` → `/orders/:id`), queries and fragments are dropped (except
+  `queryAllowlist` keys on API calls), error messages are masked, and no form value, cookie, header, body, user agent string or user id
+  is collected. The Gateway applies the same rules again, so data sent without the SDK is held to them too.
+- **Consent.** With `consent: 'pending'` nothing is stored (not even the session id in `sessionStorage`), nothing is sent and no
+  `traceparent` is added; up to 100 items wait in memory. `setConsent('granted')` sends them; `setConsent('denied')` drops them, removes
+  the stored session id and stops the SDK.
+- **Sampling.** Per session (`sampleRate`, default 1): page views, vitals and API calls of sampled sessions only; errors always.
+- **Trace context.** `traceparent` goes only to the page's own origin and the exact origins in `propagateTo` (no wildcards), only from
+  sampled sessions, and never to the Gateway. Those backends must allow the `traceparent` header in their CORS answer.
+- **Units.** `juice.rum.vital.value` is in milliseconds for LCP, INP, FCP and TTFB; CLS is its unitless score.
+
+The package's [README](../sdk/browser-rum/README.md) has every option.
 
 ## Not yet
 

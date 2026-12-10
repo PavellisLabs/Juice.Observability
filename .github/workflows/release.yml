@@ -5,6 +5,7 @@ name: Release
 #   api-1.2.0       → Juice.Observability.*    → nuget.org
 #                   → the core image           → ghcr.io/pavellislabs/juice-observability (public, signed; W-34)
 #   console-1.4.0   → @juice-js/observability  → npmjs
+#   rum-sdk-0.1.0-beta.1 → @juice-js/observability-rum → npmjs (pre-release versions only until RUM ships in a stable release)
 # A pre-release version (api-1.2.0-beta.1, console-1.4.0-rc.1) is published as a pre-release.
 # npm dist-tag: "latest" for a stable release, unless npm's latest is already a newer stable version (patching an older
 # line: then the branch name, such as "release-1.0"); for a pre-release, its label ("beta", "rc").
@@ -46,12 +47,18 @@ jobs:
         env:
           TAG: ${{ github.event.release.tag_name }}
           TARGET: ${{ github.event.release.target_commitish }}
-          NPM_PACKAGE: '@juice-js/observability'
         run: |
-          if ! [[ "$TAG" =~ ^(api|console)-([0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?)$ ]]; then
-            echo "::error::The release tag must be api-<version> or console-<version>, for example api-1.2.0 or console-1.4.0-rc.1 (no 'v'), not '$TAG'"; exit 1
+          if ! [[ "$TAG" =~ ^(api|console|rum-sdk)-([0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?)$ ]]; then
+            echo "::error::The release tag must be api-<version>, console-<version> or rum-sdk-<version>, for example api-1.2.0 or console-1.4.0-rc.1 (no 'v'), not '$TAG'"; exit 1
           fi
           package=${BASH_REMATCH[1]}; version=${BASH_REMATCH[2]}
+          NPM_PACKAGE='@juice-js/observability'
+          if [[ "$package" == rum-sdk ]]; then
+            NPM_PACKAGE='@juice-js/observability-rum'
+            if [[ "$version" != *-* ]]; then
+              echo "::error::@juice-js/observability-rum is pre-release only until RUM ships in a stable release: tag rum-sdk-$version-beta.N or -rc.N"; exit 1
+            fi
+          fi
           if [[ "$TARGET" != "main" && "$TARGET" != release/* ]]; then
             echo "::error::Release from main or a release/* branch, not '$TARGET'"; exit 1
           fi
@@ -77,6 +84,8 @@ jobs:
         with:
           persist-credentials: false
       - name: A stable tag pins nothing prerelease
+        # rum-sdk tags are pre-release only (refused above otherwise), and the SDK pins no @juice-js package.
+        if: steps.tag.outputs.package != 'rum-sdk'
         env:
           TAG: ${{ github.event.release.tag_name }}
         run: bash tools/gate/check-stable-pins.sh "$TAG"
@@ -344,6 +353,36 @@ jobs:
         working-directory: console/dist/juice-js/observability
         run: |
           npm version "$VERSION" --no-git-tag-version --allow-same-version   # a stable tag matches package.json
+          npm publish --tag "${{ needs.check.outputs.dist-tag }}"
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+  npm-rum:
+    needs: check
+    if: needs.check.outputs.package == 'rum-sdk'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write   # npm provenance
+    defaults:
+      run:
+        working-directory: sdk/browser-rum
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24'
+          registry-url: https://registry.npmjs.org
+          cache: npm
+          cache-dependency-path: sdk/browser-rum/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - name: Publish ${{ env.VERSION }}
+        run: |
+          npm version "$VERSION" --no-git-tag-version --allow-same-version
           npm publish --tag "${{ needs.check.outputs.dist-tag }}"
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

@@ -370,7 +370,7 @@ if [[ "${1:-}" == "--rum" ]]; then
   rc() { docker compose --profile rum "$@"; }
   as() { docker compose exec -T clickhouse clickhouse client --user "$1" --password "$2" -q "$3" </dev/null 2>&1; }
   RUM_OTLP=https://$HOST:${JUICE_STACK_RUM_COLLECTOR_PORT:-4321}
-  RUM_TOKEN=$(rc exec -T rum-tokens-init head -n1 /source-tokens/rum-gateway-tokens </dev/null)
+  RUM_TOKEN=$(rc exec -T rum-tokens-init head -n1 /rum-collector-tokens/rum-gateway-tokens </dev/null)
   rum_post() {
     curl -s -m 30 -o /dev/null -w '%{http_code}' --ssl-no-revoke --cacert "$CA" -H 'Content-Type: application/json' "${@:2}" -d "$1" "$RUM_OTLP/v1/logs"
   }
@@ -381,16 +381,17 @@ if [[ "${1:-}" == "--rum" ]]; then
   check "backend_receiver_refuses_gateway_token" "$(post logs "$logs" -H "Authorization: Bearer $RUM_TOKEN")" "401"
 
   # What the Gateway stamps is kept, a caller's tenant is not, and a resource without a 32-hex source is dropped.
+  # Bodies in words under 24 characters: redact_rum masks any longer run of [A-Za-z0-9_-] as a token.
   sid=$(openssl rand -hex 16)
-  rum_log() { echo '{"resource":{"attributes":[{"key":"juice.source.id","value":{"stringValue":"'$1'"}},{"key":"juice.platform_tenant_id","value":{"stringValue":"forged"}}]},"scopeLogs":[{"logRecords":[{"timeUnixNano":"'$now'","body":{"stringValue":"verify-'$RUN'-'$2'"}}]}]}'; }
+  rum_log() { echo '{"resource":{"attributes":[{"key":"juice.source.id","value":{"stringValue":"'$1'"}},{"key":"juice.platform_tenant_id","value":{"stringValue":"forged"}}]},"scopeLogs":[{"logRecords":[{"timeUnixNano":"'$now'","body":{"stringValue":"verify '$RUN' '$2'"}}]}]}'; }
   check "rum receiver: logs accepted" "$(rum_post '{"resourceLogs":['"$(rum_log "$sid" source),$(rum_log not-hex nosource)"']}' -H "Authorization: Bearer $RUM_TOKEN")" "200"
   for _ in $(seq 1 60); do
-    [[ "$(ch "SELECT count() FROM rum.rum_logs WHERE Body = 'verify-$RUN-source'")" == 1 ]] && break
+    [[ "$(ch "SELECT count() FROM rum.rum_logs WHERE Body = 'verify $RUN source'")" == 1 ]] && break
     sleep 1
   done
   check "rum log stored with the Gateway's source and this deployment's tenant" \
-    "$(ch "SELECT JuiceSourceId, JuiceTenant FROM rum.rum_logs WHERE Body = 'verify-$RUN-source' FORMAT TSV")" "$sid	$JUICE_PLATFORM_TENANT_ID"
-  check "rum log without a 32-hex juice.source.id dropped" "$(ch "SELECT count() FROM rum.rum_logs WHERE Body = 'verify-$RUN-nosource'")" "0"
+    "$(ch "SELECT JuiceSourceId, JuiceTenant FROM rum.rum_logs WHERE Body = 'verify $RUN source' FORMAT TSV")" "$sid	$JUICE_PLATFORM_TENANT_ID"
+  check "rum log without a 32-hex juice.source.id dropped" "$(ch "SELECT count() FROM rum.rum_logs WHERE Body = 'verify $RUN nosource'")" "0"
 
   echo "RUM storage access"
   check "rum_writer_cannot_insert_or_select_otel" \
@@ -421,8 +422,132 @@ if [[ "${1:-}" == "--rum" ]]; then
   rum_tables; c=$?
   check "rum_tables_script_is_idempotent_twice_and_concurrently" "$a $b $c" "0 0 0"
 
+  echo "RUM Gateway (W-79, W-84; AC-51, AC-52, AC-53)"
+  GATEWAY=https://$HOST:${JUICE_STACK_RUM_GATEWAY_PORT:-4330}
+  ORIGIN=https://verify-$RUN.example.com
+  js() { node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const r=JSON.parse(s);console.log($1)})"; }
+  # gw_post <key> <signal> <json> [curl args...] → HTTP status
+  gw_post() {
+    curl -s -m 30 -o /dev/null -w '%{http_code}' --ssl-no-revoke --cacert "$CA" -H 'Content-Type: text/plain;charset=UTF-8' -H "Origin: $ORIGIN" \
+      -A 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36' "${@:4}" -d "$3" "$GATEWAY/v1/rum/$1/$2"
+  }
+  for container in rum-collector rum-gateway; do
+    check "$container mounts no backend token volume (no otlp-tokens)" \
+      "$(docker inspect "$(rc ps -q $container)" --format '{{range .Mounts}}{{.Name}}{{.Source}} {{end}}' | grep -c 'source-tokens')" "0"
+  done
+  check "the Gateway's container holds no otlp-tokens" "$(rc exec -T rum-gateway sh -c 'find /rum /tls /app -name otlp-tokens | wc -l' </dev/null | tr -d ' \r')" "0"
+  admin=$(curl -s -m 30 -d grant_type=password -d client_id=juice-platform-cli -d username=alice --data-urlencode "password=$KEYCLOAK_DEMO_PASSWORD" \
+    "$KEYCLOAK/realms/juice/protocol/openid-connect/token" | js 'r.access_token')
+  API=http://$HOST:$API_PORT/api/v1
+  tenant=$(curl -s -m 30 -H "Authorization: Bearer $admin" "$API/tenants" | KEY=$JUICE_PLATFORM_TENANT_ID js 'r.items.find(t => t.key === process.env.KEY)?.id')
+  registration=$(curl -s -m 30 -H "Authorization: Bearer $admin" -H 'Content-Type: application/json' "$API/tenants/$tenant/rum/registrations" \
+    -d '{"serviceNamespace":"verify","serviceName":"web-'$RUN'","environment":"verify","profile":"internal","allowedOrigins":["'$ORIGIN'"],"queryAllowlist":["page"]}')
+  key=$(js 'r.keys[0].key' <<<"$registration")
+  source_id=$(js 'r.sourceId.replaceAll("-", "")' <<<"$registration")
+  check "registration created with one app key" "$([[ $key =~ ^jrk_[0-9a-f]{32}$ ]] && echo yes)" "yes"
+  check "/rum files are 0640 and the non-root Gateway reads them through its group" \
+    "$(rc exec -T rum-gateway sh -c 'for f in /rum/snapshot.json /rum/gateway-token; do [ "$(stat -c %a $f)" = 640 ] && [ "$(stat -c %g $f)" = "$(id -g)" ] && head -c1 $f >/dev/null && echo ok; done; id -u' </dev/null | tr -d '\r' | tr '\n' ' ')" "ok ok 1654 "
+  # The other way round from rum_receiver_refuses_backend_source_token: the token the Gateway itself sends.
+  gw_token=$(rc exec -T rum-gateway head -n1 /rum/gateway-token </dev/null | tr -d '\r')
+  check "the Gateway's own token → 401 at the backend collector, 200 at rum-collector" \
+    "$(post logs "$logs" -H "Authorization: Bearer $gw_token") $(rum_post "$empty" -H "Authorization: Bearer $gw_token")" "401 200"
+
+  # A caller's identity at every level, a canary of everything AC-53 forbids, and the raw user agent: none of it is stored.
+  forged_attrs='{"key":"service.name","value":{"stringValue":"forged"}},{"key":"juice.source.id","value":{"stringValue":"0123456789abcdef0123456789abcdef"}},{"key":"juice.platform_tenant_id","value":{"stringValue":"forged"}},{"key":"deployment.environment.name","value":{"stringValue":"forged"}}'
+  span='{"resourceSpans":[{"resource":{"attributes":['$forged_attrs']},"scopeSpans":[{"scope":{"name":"verify","attributes":['$forged_attrs']},"spans":[{"traceId":"'$(openssl rand -hex 16)'","spanId":"'$(openssl rand -hex 8)'","name":"verify-'$RUN'","kind":3,"startTimeUnixNano":"'$now'","endTimeUnixNano":"'$now'","attributes":['$forged_attrs',{"key":"juice.rum.route","value":{"stringValue":"/users/jane@example.com/orders/42"}}]}]}]}]}'
+  canary="password=hunter2 jane.doe@example.com Bearer abcdefgh12345678 https://app.example.com/a.js?token=s3cr3t 4111 1111 1111 1111"
+  error='{"resourceLogs":[{"scopeLogs":[{"logRecords":[{"timeUnixNano":"'$now'","eventName":"juice.rum.error","body":{"stringValue":"'$canary'"},"attributes":[{"key":"exception.type","value":{"stringValue":"Canary_'$RUN'"}},{"key":"exception.message","value":{"stringValue":"'$canary'"}},{"key":"exception.stacktrace","value":{"stringValue":"at x ('$canary')"}},{"key":"user_agent.original","value":{"stringValue":"Mozilla/5.0 canary"}},{"key":"password","value":{"stringValue":"hunter2"}}]}]}]}]}'
+  status=
+  for _ in $(seq 1 30); do   # the Gateway polls the snapshot every 5 s
+    status=$(gw_post "$key" traces "$span")
+    [[ $status == 202 ]] && break
+    sleep 1
+  done
+  check "Gateway: the registered key from its origin → 202" "$status" "202"
+  check "Gateway: canary error → 202" "$(gw_post "$key" logs "$error")" "202"
+  timed() { echo '{"traceId":"'$(openssl rand -hex 16)'","spanId":"'$(openssl rand -hex 8)'","name":"verify-'$RUN'-'$1'","kind":3,"startTimeUnixNano":"'$2'","endTimeUnixNano":"'$2'"}'; }
+  check "Gateway: spans dated now, 1970 and 2100 in one request → 202" \
+    "$(gw_post "$key" traces '{"resourceSpans":[{"scopeSpans":[{"spans":['"$(timed now "$now"),$(timed 1970 1000000000),$(timed 2100 4102444800000000000)"']}]}]}')" "202"
+  check "Gateway: an unknown key and a stranger's origin → the same 403" \
+    "$(gw_post jrk_$(openssl rand -hex 16) traces "$span") $(gw_post "$key" traces "$span" -H 'Origin: https://evil.example.com')" "403 403"
+  for _ in $(seq 1 60); do
+    [[ "$(ch "SELECT count() FROM rum.rum_logs WHERE LogAttributes['exception.type'] = 'Canary_$RUN'")" == 1 ]] && break
+    sleep 1
+  done
+  check "spoofed identity stored with the registration's (AC-51)" \
+    "$(ch "SELECT ResourceAttributes['service.name'], JuiceSourceId, JuiceTenant, ResourceAttributes['deployment.environment.name'], mapContains(SpanAttributes, 'service.name')
+           FROM rum.rum_traces WHERE SpanName = 'verify-$RUN' FORMAT TSV")" "web-$RUN	$source_id	$JUICE_PLATFORM_TENANT_ID	verify	0"
+  check "route stored as a template" "$(ch "SELECT SpanAttributes['juice.rum.route'] FROM rum.rum_traces WHERE SpanName = 'verify-$RUN'")" "/users/:email/orders/:id"
+  check "canary stored once, with none of it (AC-53)" \
+    "$(ch "SELECT count(), countIf(multiSearchAnyCaseInsensitive(concat(Body, toString(LogAttributes), toString(ResourceAttributes)),
+           ['hunter2', 'jane.doe', 'abcdefgh12345678', 's3cr3t', '4111 1111', 'Mozilla'])) FROM rum.rum_logs WHERE LogAttributes['exception.type'] = 'Canary_$RUN' FORMAT TSV")" "1	0"
+  for _ in $(seq 1 60); do
+    [[ "$(ch "SELECT count() FROM rum.rum_traces WHERE SpanName = 'verify-$RUN-now'")" == 1 ]] && break
+    sleep 1
+  done
+  check "spans dated 1970 and 2100 dropped, nothing stored (the one dated now is)" \
+    "$(ch "SELECT countIf(SpanName = 'verify-$RUN-now'), countIf(SpanName IN ('verify-$RUN-1970', 'verify-$RUN-2100')) FROM rum.rum_traces FORMAT TSV")" "1	0"
+  refused=0
+  for _ in $(seq 1 60); do   # the Gateway exports every 15 s
+    refused=$(ch "SELECT count() > 0 FROM rum.gateway_metrics_sum WHERE MetricName = 'juice.security.refusals' AND Attributes['reason'] = 'unknown_key' AND TimeUnix > now() - INTERVAL 5 MINUTE")
+    [[ $refused == 1 ]] && break
+    sleep 2
+  done
+  check "the Gateway's refusals are in rum.gateway_metrics_sum" "$refused" "1"
+  big=$(head -c 10485760 /dev/zero | tr '\0' ' ' | curl -s -m 30 -o /dev/null -w '%{http_code} %{time_total}' --http1.1 --ssl-no-revoke --cacert "$CA" -X POST -T - \
+    -H 'Content-Type: text/plain' -H "Origin: $ORIGIN" "$GATEWAY/v1/rum/$key/traces")
+  echo "  info  10 MB chunked post: $big"
+  check "a 10 MB chunked post → 413 within 5 s" "$(read -r code secs <<<"$big"; [[ $code == 413 ]] && awk "BEGIN { exit !($secs < 5) }" && echo yes)" "yes"
+
+  # AC-52: a flood on one key (one sender per core, 20 s) is refused at the Gateway, and backend ingest stays fresh.
+  flood_run=$(openssl rand -hex 8)
+  flood_log=$(mktemp)
+  senders=()
+  for _ in $(seq 1 "$(nproc)"); do
+    # One write per answer: separate writes from parallel senders interleave in the shared file.
+    (end=$((SECONDS + 20)); while ((SECONDS < end)); do echo "$(gw_post "$key" traces "$span")"; done >>"$flood_log") &
+    senders+=($!)
+  done
+  trap 'kill "${senders[@]}" 2>/dev/null' EXIT
+  sleep 5
+  # The host's requests all reach the Gateway from Docker's one NAT address, so that is the flooding client; the second client is the
+  # Gateway's own loopback (busybox wget). Over its own limit, the flooder spends none of the key's tokens, and a forged hop can't free it.
+  gw_inside() {
+    rc exec -T rum-gateway wget -q -S -O /dev/null --no-check-certificate -U Mozilla/5.0 --header "Origin: $ORIGIN" --header 'Content-Type: text/plain' \
+      --post-data "$span" "https://127.0.0.1:4330/v1/rum/$key/traces" </dev/null 2>&1 | grep -o 'HTTP/1\.1 [0-9]*' | tail -1 | cut -d' ' -f2
+  }
+  other=
+  for _ in 1 2 3; do other=$(gw_inside); [[ $other == 202 ]] && break; sleep 1; done
+  check "while one client floods a key, another client of it is admitted" "$other" "202"
+  xff=
+  for _ in 1 2 3; do xff=$(gw_post "$key" traces "$span" -H 'X-Forwarded-For: 203.0.113.9'); [[ $xff == 429 ]] && break; sleep 1; done
+  check "a spoofed X-Forwarded-For is ignored with no KnownProxies (the flooder stays limited)" "$xff" "429"
+  sent_ms=$(date +%s%3N)
+  post logs "${logs//verify-$RUN/verify-$flood_run}" -H "Authorization: Bearer $TOKEN" >/dev/null
+  flood_ms=
+  for _ in $(seq 1 100); do
+    [[ "$(ch "SELECT count() FROM otel.otel_logs WHERE ServiceName = 'verify-$flood_run'")" == 1 ]] && { flood_ms=$(( $(date +%s%3N) - sent_ms )); break; }
+    sleep 0.2
+  done
+  wait "${senders[@]}"
+  trap - EXIT
+  echo "  info  backend freshness during the flood ${flood_ms:-timeout} ms (before: ${freshness_ms:-timeout} ms); Gateway answers: $(sort "$flood_log" | uniq -c | tr '\n' ' ')"
+  check "backend ingest fresh (< 10 s) during a RUM flood" "$([[ -n $flood_ms && $flood_ms -lt 10000 ]] && echo yes)" "yes"
+  check "the flood was rate-limited (429s)" "$(grep -qx 429 "$flood_log" && echo yes)" "yes"
+  rm -f "$flood_log"
+
+  # Fail closed: no snapshot, nothing admitted; the API's worker writes it again on its next pass (60 s).
+  rc exec -T platform-api rm -f /rum/snapshot.json </dev/null
+  status=
+  for _ in $(seq 1 15); do status=$(gw_post "$key" traces "$span"); [[ $status == 503 ]] && break; sleep 1; done
+  check "snapshot deleted → 503" "$status" "503"
+  for _ in $(seq 1 90); do status=$(gw_post "$key" traces "$span"); [[ $status == 503 ]] || break; sleep 1; done
+  check "snapshot rewritten by the worker → admitted again" "$([[ $status == 202 || $status == 429 ]] && echo yes)" "yes"
+
   echo "RUM Collector down"
   rc stop rum-collector >/dev/null 2>&1
+  sleep $((61 - 10#$(date +%S)))   # into a new minute: the per-client limit the flood used up starts again
+  check "rum-collector stopped: the Gateway answers 503" "$(gw_post "$key" traces "$span")" "503"
   down_run=$(openssl rand -hex 8)
   check "rum_collector_down_backend_ingest_unaffected: accepted" "$(post logs "${logs//verify-$RUN/verify-$down_run}" -H "Authorization: Bearer $TOKEN")" "200"
   for _ in $(seq 1 60); do

@@ -157,6 +157,7 @@ if $force || [[ ! -f secrets/tls/server.crt ]]; then
   issue_cert clickhouse clickhouse
   issue_cert keycloak keycloak
   issue_cert rum-collector rum-collector
+  issue_cert rum-gateway rum-gateway
 elif $reissue; then
   [[ -f secrets/tls/ca.key ]] || { echo "no secrets/tls/ca.key: this certificate comes from another CA" >&2; exit 1; }
   issue_cert server otel-collector
@@ -164,13 +165,14 @@ elif $reissue; then
   issue_cert clickhouse clickhouse
   issue_cert keycloak keycloak
   issue_cert rum-collector rum-collector
-  echo "restart the Collector, PostgreSQL and ClickHouse to use them: docker compose restart otel-collector postgres clickhouse (keycloak.crt: a stack's own Keycloak; rum-collector.crt: the RUM Collector)"
+  issue_cert rum-gateway rum-gateway
+  echo "restart the Collector, PostgreSQL and ClickHouse to use them: docker compose restart otel-collector postgres clickhouse (keycloak.crt: a stack's own Keycloak; rum-collector.crt and rum-gateway.crt: the rum profile's)"
 else
-  # An install from before PostgreSQL's and ClickHouse's TLS (2.2, G1), or before the RUM Collector's.
-  for service in postgres clickhouse rum-collector; do
+  # An install from before PostgreSQL's and ClickHouse's TLS (2.2, G1), or before the RUM Collector's or the RUM Gateway's.
+  for service in postgres clickhouse rum-collector rum-gateway; do
     [[ ! -f secrets/tls/$service.crt ]] || continue
-    # The RUM Collector only runs under the rum profile, which fails clearly on a missing certificate: never stop a RUM-off re-run.
-    [[ -f secrets/tls/ca.key || $service != rum-collector ]] || { echo "no secrets/tls/ca.key: put rum-collector's certificate from your CA in secrets/tls/rum-collector.crt and .key before using the rum profile" >&2; continue; }
+    # The RUM services only run under the rum profile, which fails clearly on a missing certificate: never stop a RUM-off re-run.
+    [[ -f secrets/tls/ca.key || $service != rum-* ]] || { echo "no secrets/tls/ca.key: put $service's certificate from your CA in secrets/tls/$service.crt and .key before using the rum profile" >&2; continue; }
     [[ -f secrets/tls/ca.key ]] || { echo "no secrets/tls/ca.key: put $service's certificate from your CA in secrets/tls/$service.crt and .key" >&2; exit 1; }
     issue_cert $service $service
   done
