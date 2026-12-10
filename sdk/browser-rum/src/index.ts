@@ -143,6 +143,8 @@ export function init(config: RumConfig): RumHandle {
   document.addEventListener('visibilitychange', onHidden);
   addEventListener('pagehide', flush);
   viewed();
+  // The first page view goes out at once, not on the 1 s batch: Edge drops a pagehide keepalive post to an origin the page never reached.
+  flush();
 
   const stop = async () => {
     if (stopped) return;

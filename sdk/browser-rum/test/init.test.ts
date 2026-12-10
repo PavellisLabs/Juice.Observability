@@ -122,6 +122,23 @@ describe('init', () => {
     await vi.waitFor(() => expect(spans().map(s => s.name)).toContain('page_view'), { timeout: 2500, interval: 100 });
   });
 
+  it('first_page_view_sent_at_once_later_items_batched', async () => {
+    vi.useFakeTimers();
+    try {
+      start();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(spans().map(s => s.name)).toEqual(['page_view']);
+      handle!.setRoute('/next');
+      throwError('boom');
+      await vi.advanceTimersByTimeAsync(900);
+      expect([spans().length, logs().length]).toEqual([1, 0]);
+      await vi.advanceTimersByTimeAsync(200);
+      expect([spans().length, logs().length]).toEqual([2, 1]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('keepalive_bodies_stay_within_the_shared_64kib_quota', async () => {
     // The browser refuses a keepalive request once the page's keepalive bodies in flight pass 64 KiB together.
     vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
@@ -186,8 +203,9 @@ describe('init', () => {
     start();
     expect(sessionStorage.getItem('juice.rum.session')).not.toBeNull();
     await handle!.shutdown();
-    sent = [];
     start();
+    await tick();   // the first page view went out at once, while consent was granted
+    sent = [];
     throwError('held');
     handle!.setConsent('denied');
     await tick();
