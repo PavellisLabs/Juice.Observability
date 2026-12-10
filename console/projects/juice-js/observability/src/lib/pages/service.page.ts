@@ -250,7 +250,9 @@ export class ServicePage {
   protected readonly instanceFilter = computed(() => this.instance() ?? null);
 
   protected readonly service = apiResource({ params: () => this.id(), stream: ({ params }) => this.api.resource(params), live: this.live });
-  protected readonly topology = apiResource({ params: () => this.ctx.environment(), stream: ({ params }) => this.api.topology(params || null), live: this.live });
+  // The whole environment's graph: refreshed only while the Dependencies tab shows it; the reason links use the last read.
+  protected readonly topology = apiResource({ params: () => this.ctx.environment(), stream: ({ params }) => this.api.topology(params || null),
+    live: this.live, liveWhile: () => this.current() === 'dependencies' });
   protected readonly operations = apiResource({
     // Read on the Operations tab only, afresh each time it opens.
     params: () => (this.current() === 'operations' ? { id: this.id(), env: this.ctx.environment(), range: this.ctx.range(), abs: this.ctx.absolute() } : undefined),

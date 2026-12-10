@@ -117,6 +117,15 @@ describe('Service page: live', () => {
     expect(row.textContent).toContain('12');
   });
 
+  it('the environment graph refreshes only while the Dependencies tab shows it', async () => {
+    const elsewhere = await render({ resource: [() => of(detail('Healthy'))] });
+    await tick(elsewhere.f, LIVE_REFRESH_MS * 2);
+    expect(elsewhere.reads('topology')).toBe(1);
+    const deps = await render({ resource: [() => of(detail('Healthy'))] }, '/?tab=dependencies');
+    await tick(deps.f, LIVE_REFRESH_MS * 2);
+    expect(deps.reads('topology')).toBe(3);
+  });
+
   it('new traces are offered, not slid in; "show" brings them and keeps the focus on the line', async () => {
     const older = trace('t1', '2026-12-10T00:00:00Z');
     const newer = [trace('t3', '2026-12-10T00:00:30Z'), trace('t2', '2026-12-10T00:00:20Z')];

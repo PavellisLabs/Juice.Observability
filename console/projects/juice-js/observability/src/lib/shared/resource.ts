@@ -11,17 +11,17 @@ export type ApiResource<T> = Omit<ResourceRef<T | undefined>, 'value'> & { reado
  * select's options. Here `value()` reads `undefined` then, and `error()` says why.
  *
  * With `live` (a live page's), it reads again on each of the page's ticks, keeping what is on screen until the answer
- * arrives, and a failed refresh keeps it too (the page says why).
+ * arrives, and a failed refresh keeps it too (the page says why). `liveWhile` limits the ticks to when it is true.
  */
-export function apiResource<T, P>(options: RxResourceOptions<T, P> & { live?: LiveRefresh | null }): ApiResource<T> {
-  const { live, ...rest } = options;
+export function apiResource<T, P>(options: RxResourceOptions<T, P> & { live?: LiveRefresh | null; liveWhile?: () => boolean }): ApiResource<T> {
+  const { live, liveWhile, ...rest } = options;
   const ref: ResourceRef<T | undefined> = rxResource<T, P>(live
     // A reload keeps the value (a params change doesn't), so a value here means this read is a refresh.
     ? { ...rest, stream: request => live.keep(ref, rest.stream(request), ref.hasValue() ? ref.value() : undefined) }
     : rest);
   if (live) {
     const destroyRef = inject(DestroyRef);
-    live.ticks.pipe(takeUntilDestroyed(destroyRef)).subscribe(() => ref.reload());
+    live.ticks.pipe(takeUntilDestroyed(destroyRef)).subscribe(() => { if (liveWhile?.() ?? true) ref.reload(); });
     destroyRef.onDestroy(() => live.settle(ref));
   }
   const value = computed(() => (ref.hasValue() ? ref.value() : undefined));
