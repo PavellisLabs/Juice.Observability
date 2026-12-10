@@ -42,6 +42,14 @@ describe('Admin › Platform page (Overview 2.2 C)', () => {
     expect(needsRole(f)).toBeNull();
   });
 
+  it('#393: the running ClickHouse queries read "1 query", "3 queries"', async () => {
+    for (const [n, text] of [[1, '1 query running'], [3, '3 queries running']] as const) {
+      const { f } = setup(true, () => of({ ...overview, clickHouse: { ...overview.clickHouse!, runningQueries: n } }));
+      await settle(f);
+      expect(f.nativeElement.textContent).toContain(text);
+    }
+  });
+
   it("a viewer's direct URL shows the role it needs and asks nothing", async () => {
     const { f, calls } = setup(false, () => of(overview));
     await settle(f);
