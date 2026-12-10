@@ -28,6 +28,8 @@ public static class RumAttributes
     public const string HttpMethod = "http.request.method";
     public const string UrlTemplate = "url.template";
     public const string ServerAddress = "server.address";
+    /// <summary>Allowlisted <c>k=v&amp;k2=v2</c> pairs only, on raw rows only (never in a rollup).</summary>
+    public const string Query = "url.query";
     public const string Status = "http.response.status_code";
     /// <summary><c>LCP</c>, <c>INP</c>, <c>CLS</c>, <c>FCP</c> or <c>TTFB</c>.</summary>
     public const string VitalName = "juice.rum.vital.name";
@@ -62,10 +64,11 @@ public static class RumLimits
 public static class RumRefusal
 {
     public const string UnknownKey = "unknown_key";
-    public const string RevokedKey = "revoked_key";
     public const string Origin = "origin";
     public const string Rate = "rate";
     public const string Size = "size";
     public const string Schema = "schema";
     public const string Unavailable = "collector_unavailable";
+    /// <summary>The Gateway has no readable snapshot, so it refuses everything.</summary>
+    public const string NoSnapshot = "no_snapshot";
 }
