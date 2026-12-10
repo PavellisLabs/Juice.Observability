@@ -42,6 +42,25 @@ namespace Juice.Observability.Tests.Rum
         }
 
         [Fact]
+        public void RumRoute_vectors()
+        {
+            var vectors = JsonNode.Parse(File.ReadAllText(VectorsPath("routes.json")))!.AsArray();
+            var wrong = vectors.Select(v => ((string)v!["input"]!, (string)v["expected"]!))
+                .Where(v => RumRoute.Normalize(v.Item1) != v.Item2)
+                .Select(v => $"{JsonSerializer.Serialize(v.Item1)}: expected {v.Item2}, got {RumRoute.Normalize(v.Item1)}").ToList();
+            Assert.Empty(wrong);
+            Assert.All(vectors, v => Assert.Equal((string)v!["expected"]!, RumRoute.Normalize((string)v["expected"]!)));
+        }
+
+        [Fact]
+        public void RumSession_id_format()
+        {
+            Assert.Matches(RumSession.Id(), "0123456789abcdef0123456789abcdef");
+            Assert.DoesNotMatch(RumSession.Id(), "0123456789ABCDEF0123456789abcdef");
+            Assert.DoesNotMatch(RumSession.Id(), "0123456789abcdef0123456789abcdef\n");
+        }
+
+        [Fact]
         public void RumAppKey_format()
         {
             var hex = "0123456789abcdef0123456789abcdef";
