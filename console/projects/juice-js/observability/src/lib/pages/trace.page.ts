@@ -205,7 +205,8 @@ export function deepestFailed(spans: Span[]): Span | null {
         </div>
 
         @if (selected(); as s) {
-          <aside juiceCard class="jc-card jc-span-detail">
+          <!-- On a wide page the detail scrolls on its own (a message card makes it long): a named scroll region, reachable by keyboard. -->
+          <aside juiceCard class="jc-card jc-span-detail" data-juice-scroll="y" tabindex="0" [attr.aria-label]="'Span ' + name(s)">
             <div class="jc-row"><h2>{{ name(s) }}@if (target(s); as t) { <span class="jc-muted jc-small"> {{ t }}</span> }</h2><button juiceIconButton (click)="close(s.spanId)" aria-label="Close"><juice-icon name="close" /></button></div>
             <div class="jc-span-facts">
               <span class="jc-badge" [class.jc-health-unhealthy]="s.status === 'Error'" [class.jc-health-healthy]="s.status === 'Ok'">{{ s.status }}</span>

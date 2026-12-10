@@ -88,6 +88,8 @@ await step('operations-in-groups', async () => {
   expect(!(await group('background').evaluate(d => d.open)), 'Background starts open');
   await group('background').locator('summary').click();
   await page.locator('[data-testid=background-filter]').fill('SELECT');
+  // The filter applies on input: the poll's row goes, the SQL's stays.
+  await group('background').locator('[data-testid=operation-row]', { hasText: 'Poll' }).waitFor({ state: 'detached', timeout: 5000 });
   const sql = group('background').locator('[data-testid=operation-row]');
   expect(await sql.count() === 1, `the filter leaves ${await sql.count()} background rows`);
   await sql.locator('td').nth(2).click();
