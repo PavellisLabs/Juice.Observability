@@ -13,11 +13,9 @@ import { ContextBar, HealthBadge } from '../shared/ui';
 import { loadErrorText, Loading } from '../shared/telemetry';
 import { screenPages } from '../shared/paging';
 import { FilterChip, FilterToolbar } from '../shared/filter-toolbar';
-import { visibleTicks } from '../shared/live';
+import { LIVE_REFRESH_MS, visibleTicks } from '../shared/live';
 
 const SEVERITY: HealthState[] = ['Critical', 'Unhealthy', 'Degraded', 'Offline', 'Unknown', 'Healthy'];
-/** Health is read again this often while the tab is visible: the evaluator decides every 30 s (Health:Interval), so faster adds nothing. */
-export const SERVICES_REFRESH_MS = 15_000;
 
 /**
  * The service catalog (Console requirements §8): one row per service, environment-independent, with its health in
@@ -97,7 +95,7 @@ export class ServicesPage {
     }))),
   });
   /** The latest health, read again every 15 s (none while the tab is hidden); a failed read keeps the last one on screen. */
-  private readonly ticks = visibleTicks(SERVICES_REFRESH_MS);
+  private readonly ticks = visibleTicks(LIVE_REFRESH_MS);
   private readonly liveFailed = signal<unknown>(undefined);
   protected readonly refreshing = signal(false);
   protected readonly live = apiResource({

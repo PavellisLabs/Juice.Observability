@@ -1,13 +1,15 @@
 import { LinkPipe, OBSERVABILITY_CAN_ADMIN, ObservabilityLinks } from '../core/options';
 import { InlineConfirm } from '../shared/confirm';
-import { ChangeDetectionStrategy, Component, computed, inject, input, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, linkedSignal, signal, untracked, viewChild } from '@angular/core';
+import { LiveRefresh, newOnTicks } from '../shared/live';
+import { NewRows } from '../shared/new-rows';
 import { apiResource } from '../shared/resource';
-import { JuiceButton, JuiceTable, JuiceCard, JuiceTab, JuiceTabs } from '@juice-js/ui';
+import { JuiceBadge, JuiceButton, JuiceTable, JuiceCard, JuiceTab, JuiceTabs } from '@juice-js/ui';
 import { Router, RouterLink } from '@angular/router';
 import { ApiService } from '../core/api.service';
 import { ContextService } from '../core/context.service';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { catchError, map, of } from 'rxjs';
+import { catchError, map, of, tap } from 'rxjs';
 import { DurationPipe, PercentPipe, ReasonPipe, TimeText } from '../shared/format';
 import { LoadError } from '../shared/load-error';
 import { ConfidenceBadge, ContextBar, HealthBadge } from '../shared/ui';
@@ -17,6 +19,7 @@ import { ModuleSlots } from '../modules/module-slots';
 import { EvidenceSections } from '../shared/evidence-sections';
 import { SeverityBadge } from '../shared/severity';
 import { relationText } from './topology.page';
+import { Alert } from '../core/models';
 
 const TABS = ['overview', 'operations', 'dependencies', 'traces', 'logs', 'metrics', 'releases'] as const;
 /** The days without telemetry after which an admin can forget a service (ServiceRetirement.UnusedAfter). */
@@ -29,7 +32,9 @@ const UNUSED_DAYS = 7;
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [JuiceButton, JuiceTable, JuiceCard, LinkPipe, RouterLink, JuiceTabs, JuiceTab, ContextBar, ReleaseList, HealthBadge, ConfidenceBadge, TraceTable, LogTable, MetricExplorer, ServiceStatsCharts, TimeText, DurationPipe, PercentPipe, ReasonPipe, ModuleSlots, EvidenceSections, LoadError, SeverityBadge, Loading, InlineConfirm],
+  // Live while the time range is relative: every read below and in the tabs refreshes in place.
+  providers: [LiveRefresh],
+  imports: [JuiceButton, JuiceTable, JuiceCard, LinkPipe, RouterLink, JuiceTabs, JuiceTab, ContextBar, ReleaseList, HealthBadge, ConfidenceBadge, TraceTable, LogTable, MetricExplorer, ServiceStatsCharts, TimeText, DurationPipe, PercentPipe, ReasonPipe, ModuleSlots, EvidenceSections, LoadError, SeverityBadge, Loading, InlineConfirm, NewRows, JuiceBadge],
   template: `
     <jc-context-bar>
       <a [routerLink]="['services'] | jcLink" [queryParams]="ctx.keep()" class="jc-crumb">Services</a>
@@ -37,7 +42,10 @@ const UNUSED_DAYS = 7;
       <h1>{{ service.value()?.key ?? '…' }}</h1>
       @if (service.value()?.signalPacks?.includes('juice')) { <span class="jc-badge jc-health-none" data-testid="service-juice" title="Sends Juice signals: the Juice rule templates and outbox figures apply">Juice</span> }
       @for (l of service.value()?.links ?? []; track l.url) { <a juiceButton variant="ghost" [href]="l.url" target="_blank" rel="noopener">{{ l.title }} ↗</a> }
+      <span class="jc-live-state jc-small" [class.jc-live-on]="live.on()" [class.jc-live-failed]="liveState() === 'failed'" role="status" data-testid="service-live"
+        [attr.data-state]="liveState()" [attr.title]="liveSentence()"><span aria-hidden="true">{{ liveText() }}</span><span class="jc-sr-only">{{ liveSentence() }}</span></span>
     </jc-context-bar>
+    <p class="jc-sr-only" aria-live="polite" data-testid="service-live-change">{{ announcement() }}</p>
     @if (service.isLoading()) { <jc-loading [refresh]="service.hasValue()" /> }
     @if (service.error()) { <jc-load-error what="the service" [detail]="error()" (retry)="service.reload()" /> }
 
@@ -71,7 +79,7 @@ const UNUSED_DAYS = 7;
       </div>
 
       <section juiceCard class="jc-card" data-testid="service-alerts">
-        <h2>Firing alerts @if (alerts.hasValue() && !alerts.error()) { <span class="jc-muted" data-testid="service-alerts-count">({{ firing().length }})</span> }</h2>
+        <h2>Firing alerts @if (alerts.hasValue() && !alerts.error()) { <span class="jc-muted" data-testid="service-alerts-count">({{ firing().length - resolved().size }})</span> }</h2>
         @if (alerts.error()) {
           <jc-load-error what="firing alerts" [detail]="alertsError()" (retry)="alerts.reload()" />
         } @else if (alerts.hasValue()) {
@@ -81,8 +89,10 @@ const UNUSED_DAYS = 7;
               <a [routerLink]="['alerts', a.id] | jcLink" [queryParams]="ctx.keep()">{{ a.rule }}</a>
               <span class="jc-muted">{{ a.environment ?? '—' }}</span>
               <span class="jc-muted">fired <jc-time [at]="a.firedAt" mode="relative" /></span>
+              @if (resolved().has(a.id)) { <juice-badge tone="ok" data-testid="service-alert-resolved">Resolved</juice-badge> }
             </div>
           } @empty { <p class="jc-muted">No firing alerts.</p> }
+          @if (live.on()) { <jc-new-rows [count]="newAlerts()" [cap]="200" [noun]="['firing alert', 'firing alerts']" testid="alerts-new" (show)="alerts.reload()" /> }
         } @else { <div class="jc-reserve-rows" aria-hidden="true"></div> }
       </section>
 
@@ -229,6 +239,7 @@ export class ServicePage {
   private readonly api = inject(ApiService);
   private readonly router = inject(Router);
   private readonly links = inject(ObservabilityLinks);
+  protected readonly live = inject(LiveRefresh);
 
   readonly id = input.required<string>();
   readonly tab = input<string>();
@@ -243,11 +254,15 @@ export class ServicePage {
   protected readonly operation = computed(() => this.op() ?? null);
   protected readonly instanceFilter = computed(() => this.instance() ?? null);
 
-  protected readonly service = apiResource({ params: () => this.id(), stream: ({ params }) => this.api.resource(params) });
-  protected readonly topology = apiResource({ params: () => this.ctx.environment(), stream: ({ params }) => this.api.topology(params || null) });
+  protected readonly service = apiResource({ params: () => this.id(), stream: ({ params }) => this.api.resource(params), live: this.live });
+  // The whole environment's graph: refreshed only while the Dependencies tab shows it; the reason links use the last read.
+  protected readonly topology = apiResource({ params: () => this.ctx.environment(), stream: ({ params }) => this.api.topology(params || null),
+    live: this.live, liveWhile: () => this.current() === 'dependencies' });
   protected readonly operations = apiResource({
-    params: () => ({ id: this.id(), env: this.ctx.environment(), range: this.ctx.range(), abs: this.ctx.absolute(), on: this.current() === 'operations' }),
+    // Read on the Operations tab only, afresh each time it opens.
+    params: () => (this.current() === 'operations' ? { id: this.id(), env: this.ctx.environment(), range: this.ctx.range(), abs: this.ctx.absolute() } : undefined),
     stream: ({ params }) => this.api.operations({ serviceId: params.id, environment: params.env, ...this.ctx.window(), limit: 200 }),
+    live: this.live,
   });
 
   protected readonly error = computed(() => loadErrorText(this.service.error()));
@@ -260,12 +275,25 @@ export class ServicePage {
     stream: ({ params }) => this.api.allAlerts({ state: 'firing', environment: params.env }).pipe(map(p => p.items)),
   });
   protected readonly alertsError = computed(() => loadErrorText(this.alerts.error()));
-  protected readonly firing = computed(() => {
+  private mine(alerts: Alert[]) {
     const env = this.ctx.environment();
-    return (this.alerts.value() ?? [])
-      .filter(a => a.subjectType === 'service' && a.subjectId === this.id() && (!env || a.environment === env))
-      .sort((a, b) => Number(b.severity === 'Critical') - Number(a.severity === 'Critical') || (b.firedAt ?? '').localeCompare(a.firedAt ?? ''));
-  });
+    return alerts.filter(a => a.subjectType === 'service' && a.subjectId === this.id() && (!env || a.environment === env));
+  }
+  protected readonly firing = computed(() => this.mine(this.alerts.value() ?? [])
+    .sort((a, b) => Number(b.severity === 'Critical') - Number(a.severity === 'Critical') || (b.firedAt ?? '').localeCompare(a.firedAt ?? '')));
+  /** Shown alerts a refresh no longer finds firing: marked Resolved in place (and announced), so their rows don't move. */
+  protected readonly resolved = linkedSignal<Alert[], ReadonlySet<string>>({ source: this.firing, computation: () => new Set() });
+  /** On a live page, alerts fired since: offered on the card's reserved line, so the tabs below never move. */
+  protected readonly newAlerts = newOnTicks(this.live, this.firing, a => a.firedAt ?? '',
+    () => this.api.allAlerts({ state: 'firing', environment: this.ctx.environment() })
+      .pipe(map(p => this.mine(p.items)), tap(items => this.markResolved(items))), null);
+  private markResolved(firing: Alert[]): void {
+    const now = new Set(firing.map(a => a.id)), was = this.resolved();
+    const gone = this.firing().filter(a => !now.has(a.id));
+    const fresh = gone.filter(a => !was.has(a.id));
+    if (fresh.length) this.announcement.set(fresh.map(a => `Alert ${a.rule}${a.environment ? ' in ' + a.environment : ''} resolved.`).join(' '));
+    if (fresh.length || gone.length !== was.size) this.resolved.set(new Set(gone.map(a => a.id)));
+  }
   private readonly canAdmin = inject(OBSERVABILITY_CAN_ADMIN);
   protected readonly admin = () => this.canAdmin();
   protected readonly unusedDays = UNUSED_DAYS;
@@ -276,6 +304,33 @@ export class ServicePage {
   private readonly rules = apiResource({ params: () => (this.admin() && this.service.value()?.key) || undefined, stream: () => this.api.rules() });
   protected readonly scopedRules = computed(() => (this.rules.value()?.items ?? []).filter(r => r.definition['service'] === this.service.value()?.key).length);
   protected readonly health = computed(() => (this.service.value()?.health ?? []).filter(h => h.subjectType === 'service'));
+
+  protected readonly liveError = computed(() => (this.live.failure() ? loadErrorText(this.live.failure()) : ''));
+  /** A short label in a fixed slot, so the header never reflows; the full sentence for screen readers and the tooltip. */
+  protected readonly liveState = computed(() => !this.live.on() ? 'paused' : this.liveError() ? 'failed' : 'live');
+  protected readonly liveText = computed(() => ({ paused: 'Paused', failed: 'Retrying', live: 'Live' })[this.liveState()]);
+  protected readonly liveSentence = computed(() => ({
+    paused: 'Paused: a fixed time range doesn\'t refresh.',
+    failed: `Live, but the last refresh failed: ${this.liveError()} Trying again in 15 seconds.`,
+    live: 'Live: refreshes every 15 seconds.',
+  })[this.liveState()]);
+  /** Said politely when a refresh changes the service's health; not on the first read, another service or environment. */
+  protected readonly announcement = signal('');
+  private seen = { id: '', states: new Map<string | null, string>() };
+  constructor() {
+    effect(() => {
+      const id = this.id(), env = this.ctx.environment(), health = this.health();
+      untracked(() => {
+        const was = this.seen.id === id ? this.seen.states : new Map<string | null, string>();
+        const changed = health.filter(h => (!env || h.environment === env) && was.has(h.environment) && was.get(h.environment) !== h.state);
+        if (changed.length) {
+          const key = this.service.value()?.key ?? 'The service';
+          this.announcement.set(changed.map(h => `${key}${h.environment ? ' in ' + h.environment : ''} is now ${h.state}.`).join(' '));
+        }
+        this.seen = { id, states: new Map(health.map(h => [h.environment, h.state])) };
+      });
+    });
+  }
   protected readonly instances = computed(() => {
     const env = this.ctx.environment();
     return (this.service.value()?.instances ?? []).filter(i => !env || i.environment === env);
