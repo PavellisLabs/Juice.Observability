@@ -1,0 +1,48 @@
+name: Quickstart asset
+
+# Builds the standalone quickstart for a release that is already published (release.yml attaches it only when a release is published) and attaches
+# observability-quickstart-<version>.zip and its .sha256 to that release. Run it from the release branch that has tools/quickstart-bundle.sh;
+# the bundle's files come from the tag's own commit. Stable api-X.Y.Z releases only. Needs: contents: write, no other secret.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "The release tag, such as api-2.1.1 (stable, api-* only)"
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  quickstart:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write   # attach the files to the release
+    env:
+      TAG: ${{ inputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Stable api release only
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^api-([0-9]+\.[0-9]+\.[0-9]+)$ ]] || { echo "::error::The tag must be a stable api-X.Y.Z, not '$TAG'"; exit 1; }
+          echo "VERSION=${BASH_REMATCH[1]}" >> "$GITHUB_ENV"
+          [[ "$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isPrerelease,isDraft --jq '.isPrerelease or .isDraft')" == false ]] \
+            || { echo "::error::$TAG is a prerelease or a draft"; exit 1; }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          path: src
+          persist-credentials: false
+      - name: Build, check and attach the bundle
+        run: |
+          set -euo pipefail
+          bash tools/quickstart-bundle.test.sh src
+          bash tools/quickstart-bundle.sh "$VERSION" bundle src
+          zip="observability-quickstart-$VERSION.zip"
+          (cd bundle && zip -qr "../$zip" .)
+          sha256sum "$zip" > "$zip.sha256"
+          gh release upload "$TAG" "$zip" "$zip.sha256" --clobber --repo "$GITHUB_REPOSITORY"
