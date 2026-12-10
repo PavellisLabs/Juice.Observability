@@ -4,6 +4,8 @@ name: Release
 # (no "v"); each package has its own version and is released on its own:
 #   api-1.2.0       → Juice.Observability.*    → nuget.org
 #                   → the core image           → ghcr.io/pavellislabs/juice-observability (public, signed; W-34)
+#                   → (stable only) observability-quickstart-<version>.zip + .sha256 attached to the release
+#                                              → synced into PavellisLabs/observability-quickstart by that repository's workflow
 #   console-1.4.0   → @juice-js/observability  → npmjs
 # A pre-release version (api-1.2.0-beta.1, console-1.4.0-rc.1) is published as a pre-release.
 # npm dist-tag: "latest" for a stable release, unless npm's latest is already a newer stable version (patching an older
@@ -275,6 +277,32 @@ jobs:
             echo "- commit: $GITHUB_SHA"
             echo "- verify: \`cosign verify $IMAGE@$DIGEST --certificate-oidc-issuer $OIDC_ISSUER --certificate-identity-regexp '$IDENTITY_REGEX'\`"
           } >> "$GITHUB_STEP_SUMMARY"
+
+  # The standalone quickstart (tools/quickstart-bundle.sh), pinned to the image just pushed, attached to this release for the PavellisLabs/observability-quickstart
+  # repository to pick up (its sync workflow reads the asset; this job holds no secret of that repository). Stable api releases only.
+  quickstart:
+    needs: [check, image]
+    if: needs.check.outputs.package == 'api' && !contains(needs.check.outputs.version, '-')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write   # attach the files to this release
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+      TAG: ${{ github.event.release.tag_name }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build, check and attach the bundle
+        run: |
+          set -euo pipefail
+          bash tools/quickstart-bundle.test.sh
+          bash tools/quickstart-bundle.sh "$VERSION" bundle
+          zip="observability-quickstart-$VERSION.zip"
+          (cd bundle && zip -qr "../$zip" .)
+          sha256sum "$zip" > "$zip.sha256"
+          gh release upload "$TAG" "$zip" "$zip.sha256" --clobber --repo "$GITHUB_REPOSITORY"
 
   # The dry run of the image job: workflow_dispatch only. A throwaway registry on the runner takes the image; its SBOM and provenance are checked;
   # nothing is signed and nothing reaches ghcr (no packages: write, no id-token).

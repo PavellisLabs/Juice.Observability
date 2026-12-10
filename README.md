@@ -12,6 +12,10 @@ secure, offline, plus the extension points that private modules plug into. See [
 
 Needs Docker with Compose 2.24 or later. No other setup: no Keycloak, no certificates, no secrets.
 
+**To try it, without the source:** clone [PavellisLabs/observability-quickstart](https://github.com/PavellisLabs/observability-quickstart) (the same
+stack with the published image pinned; nothing to build) and run `docker compose up -d --wait` there. It is generated from each stable release by
+`tools/quickstart-bundle.sh`. The rest of this page builds the quickstart from source, as contributors do:
+
 ```bash
 git clone -b release/2.1 https://github.com/PavellisLabs/Juice.Observability && cd Juice.Observability/quickstart
 docker compose up

@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Writes the standalone quickstart (the PavellisLabs/observability-quickstart repository's content) from this repository:
+#   bash tools/quickstart-bundle.sh <version> <empty-or-new-dir>
+# quickstart/compose.yaml with its `extends` flattened, every file it mounts, the API image pinned to <version> instead of built, a README and the LICENSE.
+# tools/quickstart-bundle.test.sh checks the result stands alone.
+set -euo pipefail
+version="${1:?usage: quickstart-bundle.sh <version> <dir>}"; out="${2:?usage: quickstart-bundle.sh <version> <dir>}"
+[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "version must be a stable X.Y.Z, not '$version'" >&2; exit 2; }
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+[[ ! -e "$out" || -z "$(ls -A "$out")" ]] || { echo "$out is not empty" >&2; exit 2; }
+mkdir -p "$out"; out="$(cd "$out" && pwd)"
+cd "$root/quickstart"
+
+# The two API services run the published image; the demo app (a Python image built from deploy/local) runs from a stock image with its files mounted.
+image="ghcr.io/pavellislabs/juice-observability:$version"
+# The override is made in this folder: a docker for Windows cannot open a /tmp path.
+override="$(mktemp ./override.XXXXXX)"; trap 'rm -f "$override"' EXIT
+cat > "$override" <<YAML
+services:
+  platform-api: { build: !reset null, image: $image }
+  platform-migrate: { build: !reset null, image: $image }
+  sample-service:
+    build: !reset null
+    image: python:3.13-slim
+    working_dir: /app
+    # Installs its libraries on start (the one step that needs the internet besides the pulls).
+    entrypoint: ["sh", "-c", "pip install -q --no-cache-dir --root-user-action=ignore -r requirements.txt && exec sh entrypoint.sh"]
+    volumes: !override
+      - ./demo-otlp-token:/run/otlp-token:ro
+      - ../deploy/local/tests/sample-service:/app:ro
+YAML
+
+# --no-path-resolution keeps the paths as written in quickstart/compose.yaml (all relative to it); --no-interpolate keeps ${...} for .env.
+config="$(docker compose -f compose.yaml -f "$override" config --no-interpolate --no-path-resolution)"
+# What compose writes for the project's own names is dropped: they would pin the project name (-p) into the volumes and configs.
+config="$(sed -E '/^ +name: juice-quickstart_/d' <<< "$config")"
+
+while IFS= read -r src; do
+  dest="${src#./}"; dest="${dest/#..\/deploy\/local\//deploy/}"
+  mkdir -p "$out/$(dirname "$dest")"; cp -r "$src" "$out/$dest"
+  config="${config//"source: $src"/"source: ./$dest"}"
+done < <(sed -n -E 's/^ +source: (\.\.?\/.*)$/\1/p' <<< "$config" | sort -u)
+
+{ echo "# DEMO ONLY quickstart $version, generated from PavellisLabs/Juice.Observability by tools/quickstart-bundle.sh: do not edit here."; echo "# Compose 2.24 or later. Every port binds to 127.0.0.1; never change that (the demo credentials in .env are public)."
+  echo "$config"; } > "$out/compose.yaml"
+cp .env "$out/.env"
+cp "$root/LICENSE" "$out/LICENSE"
+sed -e "s/@VERSION@/$version/g" -e "s#@BRANCH@#release/${version%.*}#g" "$root/tools/quickstart-bundle/README.md" > "$out/README.md"
