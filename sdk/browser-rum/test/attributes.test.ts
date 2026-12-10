@@ -2,7 +2,7 @@ import type { ReadableSpan } from '@opentelemetry/sdk-trace';
 import { describe, expect, it } from 'vitest';
 import { cleanSpan } from '../src/attributes';
 
-const span = (attributes: ReadableSpan['attributes']) => ({ name: 'HTTP GET', attributes, events: [{ name: 'fetchStart', attributes: { x: 1 } }],
+const span = (attributes: ReadableSpan['attributes']) => ({ name: 'HTTP GET', attributes, status: { code: 2, message: 'Failed for jane@example.com' }, events: [{ name: 'fetchStart', attributes: { x: 1 } }],
   links: [{ context: {} }], spanContext: () => ({ traceId: 't' }) }) as unknown as ReadableSpan;
 
 describe('cleanSpan', () => {
@@ -29,6 +29,7 @@ describe('cleanSpan', () => {
     });
     expect(out.events).toEqual([{ name: 'fetchStart', attributes: {} }]);
     expect(out.links).toEqual([]);
+    expect(out.status).toEqual({ code: 2 });
     expect(out.spanContext().traceId).toBe('t');
   });
 

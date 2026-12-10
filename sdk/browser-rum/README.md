@@ -32,6 +32,9 @@ Without a bundler: `dist/observability-rum.min.js` sets the global `JuiceRum` (`
 - Never form values, cookies, headers, request or response bodies, the user agent string or a user id. The session id is random, rotates
   after 30 minutes idle or 4 hours, and lives in `sessionStorage` only once consent is given.
 - `traceparent` goes only to the page's own origin and `propagateTo`, only for sampled sessions, never to the Gateway.
-- Delivery: `fetch` with `keepalive`; when the page is hidden for good (`pagehide`), `sendBeacon` as `text/plain` (no CORS preflight).
+- Delivery: `fetch` with `keepalive` (it outlives the page, so `pagehide` flushes too), no credentials, `text/plain` (no CORS preflight).
+- Consent pending: no API call is traced and no `traceparent` is added until consent is given. A page that already set up OpenTelemetry
+  keeps its own globals; the SDK then traces no API call. One `init()` per page at a time.
+- Errors: at most 100 per page view, a repeated message once.
 
 See [docs/telemetry-sources.md](../../docs/telemetry-sources.md#browser-applications) for registering a browser application.

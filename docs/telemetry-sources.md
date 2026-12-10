@@ -83,8 +83,9 @@ init({ endpoint: 'https://rum.example.com', appKey: 'jrk_…', sampleRate: 0.1, 
 - **Privacy by default.** Paths become route templates (`/orders/42` → `/orders/:id`), queries and fragments are dropped (except
   `queryAllowlist` keys on API calls), error messages are masked, and no form value, cookie, header, body, user agent string or user id
   is collected. The Gateway applies the same rules again, so data sent without the SDK is held to them too.
-- **Consent.** With `consent: 'pending'` nothing is stored (not even the session id in `sessionStorage`) and nothing is sent; up to
-  100 items wait in memory. `setConsent('granted')` sends them; `setConsent('denied')` drops them and stops the SDK.
+- **Consent.** With `consent: 'pending'` nothing is stored (not even the session id in `sessionStorage`), nothing is sent and no
+  `traceparent` is added; up to 100 items wait in memory. `setConsent('granted')` sends them; `setConsent('denied')` drops them, removes
+  the stored session id and stops the SDK.
 - **Sampling.** Per session (`sampleRate`, default 1): page views, vitals and API calls of sampled sessions only; errors always.
 - **Trace context.** `traceparent` goes only to the page's own origin and the exact origins in `propagateTo` (no wildcards), only from
   sampled sessions, and never to the Gateway. Those backends must allow the `traceparent` header in their CORS answer.

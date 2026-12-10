@@ -28,7 +28,13 @@ describe('errors', () => {
   it('masks credentials and personal data in messages', () => {
     const jwt = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2lnbmF0dXJl';
     expect(mask(`GET https://api.example.com/x?token=abc#frag failed: Authorization: Bearer abcdefgh123 ${jwt} from 10.0.0.12 key a1b2c3d4e5f6a7b8c9d0e1f2a3 by jane.doe@example.com`, 1024))
-      .toBe('GET https://api.example.com/x failed: Authorization: Bearer *** ***jwt*** from ***ip*** key ***token*** by ***email***');
+      .toBe('GET https://api.example.com/x failed: Authorization=*** *** ***jwt*** from ***ip*** key ***token*** by ***email***');
+    // A query after any path, credentials as key=value, card-like numbers.
+    expect(mask('POST /api/reset?token=canaryrel42 failed', 1024)).toBe('POST /api/reset failed');
+    expect(mask('login with password=hunter2-msg; Secret: s3 api_key=abc&x=1 pwd = p', 1024))
+      .toBe('login with password=***; Secret=*** api_key=***&x=1 pwd=***');
+    expect(mask('card 4111 1111 1111 1111 or 4111-1111-1111-1111 or 4111111111111111, order 12345', 1024))
+      .toBe('card ***number*** or ***number*** or ***number***, order 12345');
     expect(mask('handleSubmitButtonClickEventListener', 1024)).toBe('handleSubmitButtonClickEventListener');
     expect(mask('x'.repeat(2000), 1024)).toHaveLength(1024);
   });
@@ -40,5 +46,15 @@ describe('errors', () => {
     expect(errorAttributes('unhandledrejection', 'nope')).toEqual({ 'juice.rum.error.kind': 'unhandledrejection', 'exception.type': 'string',
       'exception.message': 'nope' });
     expect(errorAttributes('error', new Error('x'.repeat(10000)))['exception.stacktrace']).toHaveLength(8192);
+  });
+
+  it('exception_type_kept_only_when_an_identifier', () => {
+    const custom = new Error('x');
+    custom.name = 'jane.doe@example.com';
+    expect(errorAttributes('error', custom)['exception.type']).toBe('Error');
+    custom.name = 'App.ValidationError$1';
+    expect(errorAttributes('error', custom)['exception.type']).toBe('App.ValidationError$1');
+    custom.name = 'A'.repeat(65);
+    expect(errorAttributes('error', custom)['exception.type']).toBe('Error');
   });
 });

@@ -16,8 +16,6 @@ import { newId, Sessions } from './session.js';
 import { watchVitals } from './vitals/index.js';
 
 export { RumAttributes, RumEvents, type RumErrorKind, type RumVitalName, type RumVitalRating } from './attributes.js';
-export { normalizeOrigin } from './origin.js';
-export { normalizeRoute } from './route.js';
 
 export interface RumConfig {
   /** The Gateway, such as `https://rum.example.com`. */
@@ -30,7 +28,7 @@ export interface RumConfig {
   propagateTo?: string[];
   /** Query parameter names kept on API calls (their values normalized); every other one is dropped. */
   queryAllowlist?: string[];
-  /** `pending`: nothing is stored or sent until `setConsent('granted')`. Default `granted`. */
+  /** `pending`: nothing is stored or sent, and no trace context added, until `setConsent('granted')`. Default `granted`. */
   consent?: 'granted' | 'pending';
   /** The current route template (`/orders/:id`) from the app's router; the normalized path when it gives none. */
   route?: () => string | undefined;
@@ -44,9 +42,14 @@ export interface RumHandle {
 }
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
+/** Errors sent per page view; a message already sent in it is not sent again. */
+const maxErrorsPerPageView = 100;
+let live = false;
 
-/** Starts browser monitoring: page views, web vitals, errors, page load and API calls, sent to the Gateway. */
+/** Starts browser monitoring: page views, web vitals, errors, page load and API calls, sent to the Gateway. One at a time per page. */
 export function init(config: RumConfig): RumHandle {
+  if (live) throw new Error('@juice-js/observability-rum: init() is already running on this page; call shutdown() first');
+  live = true;
   const sampleRate = Math.min(Math.max(config.sampleRate ?? 1, 0), 1);
   const queryAllowlist = config.queryAllowlist ?? [];
   const origins = [location.origin];
@@ -62,16 +65,19 @@ export function init(config: RumConfig): RumHandle {
   const sessions = new Sessions(sampleRate, config.consent !== 'pending');
   let routeSet: string | undefined;
   let pageView = newId();
+  let errorsSent = new Set<string>();
   const common = (): Attributes => ({
     [RumAttributes.Route]: normalizeRoute(config.route?.() ?? routeSet ?? location.pathname),
     [RumAttributes.Session]: sessions.current().id,
     [RumAttributes.PageView]: pageView,
   });
 
-  // The SDK's own posts use fetch as it is before the instrumentations wrap it: never traced, never given traceparent.
+  // The SDK's own posts use fetch as it is before the instrumentations wrap it, and the instrumentations ignore the endpoint too:
+  // never traced, never given traceparent.
   const endpoint = config.endpoint.replace(/\/+$/, '');
   const delivery = new Delivery(signal => `${endpoint}/v1/rum/${encodeURIComponent(config.appKey)}/${signal}`, globalThis.fetch.bind(globalThis),
     span => cleanSpan(span, queryAllowlist, propagates), config.consent === 'pending' ? 'pending' : 'granted');
+  const ignoreUrls = [new RegExp(`^${escape(endpoint)}([/?#]|$)`)];
 
   const resource = resourceFromAttributes({ 'network.effective_type': (navigator as { connection?: { effectiveType?: string } }).connection?.effectiveType ?? 'unknown' });
   const batch = { maxExportBatchSize: 100, disableAutoFlushOnDocumentHide: true };
@@ -97,55 +103,71 @@ export function init(config: RumConfig): RumHandle {
     extract: ctx => ctx,
     fields: () => w3c.fields(),
   };
-  context.setGlobalContextManager(new StackContextManager().enable());
-  propagation.setGlobalPropagator(sampledOnly);
-  const unregister = registerInstrumentations({
-    tracerProvider,
-    instrumentations: [
-      new DocumentLoadInstrumentation(),
-      new FetchInstrumentation({ propagateTraceHeaderCorsUrls: propagateTo }),
-      new XMLHttpRequestInstrumentation({ propagateTraceHeaderCorsUrls: propagateTo }),
-    ],
-  });
+  // A page that set up OpenTelemetry itself keeps its globals: then the SDK traces no API call (its propagator can't vouch for the host's).
+  const globals = context.setGlobalContextManager(new StackContextManager().enable())
+    && (propagation.setGlobalPropagator(sampledOnly) || (context.disable(), false));
+  if (!globals) console.warn('@juice-js/observability-rum: the page already has an OpenTelemetry context manager or propagator; API calls are not traced');
+
+  const unregisterDocumentLoad = registerInstrumentations({ tracerProvider, instrumentations: [new DocumentLoadInstrumentation()] });
+  let unregisterApi: (() => void) | undefined;
+  // API calls (and their traceparent) only once consent is given.
+  const traceApiCalls = () => {
+    if (!globals || unregisterApi) return;
+    unregisterApi = registerInstrumentations({
+      tracerProvider,
+      instrumentations: [
+        new FetchInstrumentation({ propagateTraceHeaderCorsUrls: propagateTo, ignoreUrls }),
+        new XMLHttpRequestInstrumentation({ propagateTraceHeaderCorsUrls: propagateTo, ignoreUrls }),
+      ],
+    });
+  };
+  if (delivery.consent === 'granted') traceApiCalls();
 
   let stopped = false;
   const event = (eventName: string, attributes: Attributes) => {
     if (!stopped) logger.emit({ eventName, attributes: { ...common(), ...attributes } });
   };
   const viewed = () => tracer.startSpan('page_view').end();
-  const stopErrors = watchErrors(a => event(RumEvents.Error, a));
+  const stopErrors = watchErrors(a => {
+    const message = String(a[RumAttributes.ExceptionMessage]);
+    if (errorsSent.size >= maxErrorsPerPageView || errorsSent.has(message)) return;
+    errorsSent.add(message);
+    event(RumEvents.Error, a);
+  });
   // Registered before the flush listeners below, so the final INP and CLS go out with the flush when the page is hidden.
   watchVitals(a => sessions.current().sampled && event(RumEvents.WebVital, a));
-  const flush = () => Promise.all([tracerProvider.forceFlush(), loggerProvider.forceFlush()]).then(() => {});
-  const onHidden = () => document.visibilityState === 'hidden' && void flush();
-  const onPageHide = () => { delivery.beacon = true; void flush(); };
-  const onPageShow = () => { delivery.beacon = false; };
+  const flush = () => void Promise.all([tracerProvider.forceFlush(), loggerProvider.forceFlush()]);
+  const onHidden = () => document.visibilityState === 'hidden' && flush();
   document.addEventListener('visibilitychange', onHidden);
-  addEventListener('pagehide', onPageHide);
-  addEventListener('pageshow', onPageShow);
+  addEventListener('pagehide', flush);
   viewed();
 
   const stop = async () => {
     if (stopped) return;
     stopped = true;
+    live = false;
     stopErrors();
     document.removeEventListener('visibilitychange', onHidden);
-    removeEventListener('pagehide', onPageHide);
-    removeEventListener('pageshow', onPageShow);
-    unregister();
-    propagation.disable();
-    context.disable();
+    removeEventListener('pagehide', flush);
+    unregisterDocumentLoad();
+    unregisterApi?.();
+    if (globals) {
+      propagation.disable();
+      context.disable();
+    }
     await Promise.all([tracerProvider.shutdown(), loggerProvider.shutdown()]);
   };
 
   return {
     setConsent(state) {
       if (state === 'granted') {
-        if (delivery.consent !== 'pending') return;
+        if (delivery.consent !== 'pending' || stopped) return;
         sessions.allowStorage();
         delivery.grant();
+        traceApiCalls();
       } else {
         delivery.deny();
+        sessions.forget();
         void stop();
       }
     },
@@ -153,6 +175,7 @@ export function init(config: RumConfig): RumHandle {
       if (stopped) return;
       routeSet = template;
       pageView = newId();
+      errorsSent = new Set();
       viewed();
     },
     shutdown: stop,

@@ -1,4 +1,7 @@
 // init() end to end in a page: what reaches the endpoint, which requests carry traceparent, consent and delivery.
+import { context, propagation, ROOT_CONTEXT, trace, TraceFlags } from '@opentelemetry/api';
+import { W3CTraceContextPropagator } from '@opentelemetry/core';
+import { StackContextManager } from '@opentelemetry/sdk-trace';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { init, type RumConfig, type RumHandle } from '../src/index';
 
@@ -7,21 +10,18 @@ const appKey = `jrk_${'a'.repeat(32)}`;
 const posts = (signal: string) => `${endpoint}/v1/rum/${appKey}/${signal}`;
 
 let sent: { url: string; init?: RequestInit }[];
-let beacons: { url: string; data: Blob }[];
 let handle: RumHandle | undefined;
 // The test's own error events are handled: not reported as uncaught.
 addEventListener('error', e => e.preventDefault());
 
 beforeEach(() => {
   sent = [];
-  beacons = [];
   sessionStorage.clear();
   history.replaceState(null, '', '/');
   vi.stubGlobal('fetch', vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
     sent.push({ url: String(url), init });
     return new Response(null, { status: 202 });
   }));
-  Object.defineProperty(navigator, 'sendBeacon', { configurable: true, value: (url: string, data: Blob) => (beacons.push({ url, data }), true) });
 });
 
 afterEach(async () => {
@@ -41,9 +41,11 @@ const attr = (item: any, key: string) => {
   const v = item.attributes.find((a: any) => a.key === key)?.value;
   return v && (v.stringValue ?? v.boolValue ?? v.doubleValue ?? v.intValue);
 };
+const own = () => sent.filter(s => s.url.startsWith(endpoint));
 const appRequests = (pattern: RegExp) => sent.filter(s => pattern.test(s.url));
 const traceparent = (s: { init?: RequestInit }) => new Headers(s.init?.headers).get('traceparent');
 const throwError = (message: string) => dispatchEvent(new ErrorEvent('error', { error: new Error(message), message }));
+const tick = () => new Promise(r => setTimeout(r, 50));
 
 describe('init', () => {
   it('traceparent_only_to_page_origin_and_propagateTo', async () => {
@@ -78,38 +80,57 @@ describe('init', () => {
     throwError('boom');
     // Held items go out when consent is given, outside any export: the SDK's own fetch must still be the uninstrumented one.
     dispatchEvent(new Event('pagehide'));
-    dispatchEvent(new Event('pageshow'));
     handle!.setConsent('granted');
     throwError('boom again');
+    // The page itself calling the endpoint's origin and path is not traced either (ignoreUrls).
+    await fetch(`${endpoint}/v1/rum/${appKey}/logs`, { method: 'POST' });
     await handle!.shutdown();
-    const own = sent.filter(s => s.url.startsWith(endpoint));
-    expect(own.length).toBeGreaterThan(0);
-    for (const s of own) {
-      expect(traceparent(s)).toBeNull();
+    expect(own().length).toBeGreaterThan(1);
+    for (const s of own()) expect(traceparent(s)).toBeNull();
+    expect(spans().filter(s => attr(s, 'server.address') === 'shop.example.com' && String(attr(s, 'url.template')).startsWith('/rum'))).toEqual([]);
+  });
+
+  it('posts_keepalive_text_plain_without_credentials', async () => {
+    start();
+    throwError('boom');
+    await handle!.shutdown();
+    expect(own().length).toBeGreaterThan(0);
+    for (const s of own()) {
       expect(s.init).toMatchObject({ method: 'POST', keepalive: true, credentials: 'omit' });
-      expect(new Headers(s.init!.headers).get('content-type')).toBe('application/json');
+      expect(new Headers(s.init!.headers).get('content-type')).toBe('text/plain');
     }
-    // Nor does the SDK trace its own posts.
-    expect(spans().filter(s => attr(s, 'url.template') === '/rum/v1/rum/:token/traces')).toEqual([]);
+  });
+
+  it('pagehide_flushes_with_keepalive', async () => {
+    start();
+    throwError('boom');
+    dispatchEvent(new Event('pagehide'));
+    await vi.waitFor(() => expect(own().map(s => s.url)).toContain(posts('logs')));
+    expect(own().every(s => s.init?.keepalive === true)).toBe(true);
+    expect(logs()[0].eventName).toBe('juice.rum.error');
   });
 
   it('pending_consent_no_storage_no_send_buffer_100', async () => {
     const setItem = vi.spyOn(Storage.prototype, 'setItem');
     start({ consent: 'pending' });
     for (let i = 0; i < 150; i++) throwError(`boom ${i}`);
-    await new Promise(r => setTimeout(r, 50));
+    // Not even trace context leaves while consent is pending: the API instrumentations aren't registered yet.
+    await fetch('https://shop.example.com/api/a');
+    expect(traceparent(appRequests(/\/api\/a$/)[0])).toBeNull();
+    await tick();
     dispatchEvent(new Event('pagehide'));
-    await new Promise(r => setTimeout(r, 50));
-    expect(sent.filter(s => s.url.startsWith(endpoint))).toEqual([]);
-    expect(beacons).toEqual([]);
+    await tick();
+    expect(own()).toEqual([]);
     expect(setItem).not.toHaveBeenCalled();
-    dispatchEvent(new Event('pageshow'));
 
     handle!.setConsent('granted');
+    await fetch('https://shop.example.com/api/b');
+    expect(traceparent(appRequests(/\/api\/b$/)[0])).toMatch(/^00-/);
     await handle!.shutdown();
     expect(setItem).toHaveBeenCalled();
-    // 151 items were made (the page view and 150 errors); 100 were held.
-    expect(spans().length + logs().length).toBe(100);
+    // 101 items were kept (the page view and 100 errors, the cap per page view); 100 were held.
+    expect(spans().filter(s => s.name === 'page_view').length + logs().length).toBe(100);
+    expect(spans().some(s => attr(s, 'url.template') === '/api/a')).toBe(false);
     setItem.mockRestore();
   });
 
@@ -121,14 +142,63 @@ describe('init', () => {
     throwError('after');
     await fetch('https://shop.example.com/api/a');
     await handle!.shutdown();
-    expect(sent.filter(s => s.url.startsWith(endpoint))).toEqual([]);
+    expect(own()).toEqual([]);
     expect(traceparent(appRequests(/\/api\/a$/)[0])).toBeNull();
     expect(setItem).not.toHaveBeenCalled();
     // Granting after a denial changes nothing.
     handle!.setConsent('granted');
     await handle!.shutdown();
-    expect(sent.filter(s => s.url.startsWith(endpoint))).toEqual([]);
+    expect(own()).toEqual([]);
     setItem.mockRestore();
+  });
+
+  it('deny_after_grant_removes_the_session_key', async () => {
+    start();
+    expect(sessionStorage.getItem('juice.rum.session')).not.toBeNull();
+    await handle!.shutdown();
+    sent = [];
+    start();
+    throwError('held');
+    handle!.setConsent('denied');
+    await tick();
+    expect(sessionStorage.getItem('juice.rum.session')).toBeNull();
+    expect(own()).toEqual([]);
+  });
+
+  it('second_init_refused_while_live', async () => {
+    start();
+    expect(() => init({ endpoint, appKey })).toThrow(/already running/);
+    await handle!.shutdown();
+    expect(() => start()).not.toThrow();
+  });
+
+  it('init_beside_existing_otel_never_propagates_unsampled_and_shutdown_leaves_host_globals', async () => {
+    // The host page set up OpenTelemetry first.
+    const hostContext = new StackContextManager().enable();
+    expect(context.setGlobalContextManager(hostContext)).toBe(true);
+    expect(propagation.setGlobalPropagator(new W3CTraceContextPropagator())).toBe(true);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      start({ sampleRate: 0 });
+      expect(warn).toHaveBeenCalledWith(expect.stringMatching(/OpenTelemetry/));
+      await fetch('https://shop.example.com/api/a');
+      expect(traceparent(appRequests(/\/api\/a$/)[0])).toBeNull();
+      throwError('still sent');
+      await handle!.shutdown();
+      expect(logs().length).toBe(1);
+      expect(spans().filter(s => s.name.startsWith('HTTP'))).toEqual([]);
+
+      // The host's globals are untouched: its propagator injects a sampled context, its context manager still carries context.
+      const sampled = trace.setSpanContext(ROOT_CONTEXT, { traceId: '1'.repeat(32), spanId: '2'.repeat(16), traceFlags: TraceFlags.SAMPLED });
+      const carrier: Record<string, string> = {};
+      propagation.inject(sampled, carrier);
+      expect(carrier.traceparent).toBe(`00-${'1'.repeat(32)}-${'2'.repeat(16)}-01`);
+      expect(context.with(sampled, () => context.active())).toBe(sampled);
+    } finally {
+      warn.mockRestore();
+      propagation.disable();
+      context.disable();
+    }
   });
 
   it('errors_sent_when_unsampled', async () => {
@@ -144,15 +214,16 @@ describe('init', () => {
     expect(attr(error, 'juice.rum.page_view.id')).toMatch(/^[0-9a-f]{32}$/);
   });
 
-  it('pagehide_uses_beacon_text_plain', async () => {
+  it('at_most_100_errors_per_page_view_and_no_repeats', async () => {
     start();
-    throwError('boom');
-    dispatchEvent(new Event('pagehide'));
-    await vi.waitFor(() => expect(beacons.map(b => b.url)).toContain(posts('logs')));
-    for (const b of beacons) expect(b.data.type).toBe('text/plain');
-    const body = JSON.parse(await beacons.find(b => b.url === posts('logs'))!.data.text());
-    expect(body.resourceLogs[0].scopeLogs[0].logRecords[0].eventName).toBe('juice.rum.error');
-    dispatchEvent(new Event('pageshow'));
+    for (let i = 0; i < 3; i++) throwError('same');
+    for (let i = 0; i < 120; i++) throwError(`boom ${i}`);
+    handle!.setRoute('/next');
+    throwError('same');
+    await handle!.shutdown();
+    const messages = logs().map(l => attr(l, 'exception.message'));
+    expect(messages.filter(m => m === 'same').length).toBe(2);
+    expect(messages.length).toBe(101);
   });
 
   it('spa_route_hook_used_else_normalized', async () => {

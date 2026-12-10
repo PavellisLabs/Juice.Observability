@@ -15,22 +15,37 @@ export function newId(): string {
  */
 export class Sessions {
   private session?: Session;
+  private saved = -Infinity;
 
   constructor(private readonly sampleRate: number, private persist: boolean) {}
 
   current(now = Date.now()): Session {
     let s = this.session ?? read();
-    if (!s || now - s.last > idleMs || now - s.start > maxAgeMs) s = { id: newId(), start: now, last: now, sampled: Math.random() < this.sampleRate };
-    s.last = now;
+    const changed = !s || now - s.last > idleMs || now - s.start > maxAgeMs;
+    if (changed) s = { id: newId(), start: now, last: now, sampled: Math.random() < this.sampleRate };
+    s!.last = now;
     this.session = s;
-    if (this.persist) write(s);
-    return s;
+    // Stored when it changes; its last activity at most once a minute, enough for the 30-minute idle rule across page loads.
+    if (changed || now - this.saved >= 60_000) this.save();
+    return s!;
   }
 
   /** Consent given: the session is stored from now on. */
   allowStorage(): void {
     this.persist = true;
-    if (this.session) write(this.session);
+    this.save();
+  }
+
+  /** Consent denied: the stored session is removed and nothing is stored again. */
+  forget(): void {
+    this.persist = false;
+    try { sessionStorage.removeItem(key); } catch { /* storage off */ }
+  }
+
+  private save(): void {
+    if (!this.persist || !this.session) return;
+    this.saved = this.session.last;
+    try { sessionStorage.setItem(key, JSON.stringify(this.session)); } catch { /* storage off (private mode, sandbox): the session lives in memory */ }
   }
 }
 
@@ -39,8 +54,4 @@ function read(): Session | undefined {
     const s = JSON.parse(sessionStorage.getItem(key) ?? 'null');
     return s && /^[0-9a-f]{32}$/.test(s.id) ? s : undefined;
   } catch { return undefined; }
-}
-
-function write(s: Session): void {
-  try { sessionStorage.setItem(key, JSON.stringify(s)); } catch { /* storage off (private mode, sandbox): the session lives in memory */ }
 }

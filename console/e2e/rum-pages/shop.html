@@ -1,5 +1,6 @@
 <!doctype html>
-<!-- rum-sdk journey: a shop page on an allowed origin. It calls its first-party API and a third party, throws an error and moves to a SPA route. -->
+<!-- rum-sdk journey: a shop page on an allowed origin, with the SDK configured by the journey (window.RUM_E2E). It calls its first-party API
+     and a third party, throws an error and can move to a SPA route. The journey serves it at several paths, one per scenario. -->
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -11,13 +12,13 @@
   <p>Some text, so the page paints a contentful element.</p>
   <button id="next">Next</button>
   <script>
-    const rum = JuiceRum.init({ ...window.RUM_E2E, propagateTo: ['https://api.rum-e2e.test'], queryAllowlist: ['page'] });
+    window.rum = JuiceRum.init({ propagateTo: ['https://api.rum-e2e.test'], queryAllowlist: ['page'], ...window.RUM_E2E });
     fetch('https://api.rum-e2e.test/orders/42?page=2&token=SECRET123');
     fetch('https://third.rum-e2e.test/pixel?orders=42');
     setTimeout(() => { throw new Error('e2e shop failure'); }, 100);
     document.getElementById('next').addEventListener('click', () => {
       history.pushState(null, '', '/orders/43');
-      rum.setRoute('/orders/:orderId');
+      window.rum.setRoute('/orders/:orderId');
       document.body.dataset.routed = 'yes';
     });
   </script>

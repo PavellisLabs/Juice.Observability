@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Sessions } from '../src/session';
 
 const minute = 60_000;
@@ -28,6 +28,27 @@ describe('Sessions', () => {
   it('samples per session', () => {
     expect(new Sessions(0, false).current(0).sampled).toBe(false);
     expect(new Sessions(1, false).current(0).sampled).toBe(true);
+  });
+
+  it('writes storage when the session changes, at most once a minute otherwise', () => {
+    const setItem = vi.spyOn(Storage.prototype, 'setItem');
+    const sessions = new Sessions(1, true);
+    for (let t = 0; t < 60_000; t += 1000) sessions.current(t);
+    expect(setItem).toHaveBeenCalledTimes(1);
+    sessions.current(61_000);
+    expect(setItem).toHaveBeenCalledTimes(2);
+    sessions.current(61_000 + 31 * minute);
+    expect(setItem).toHaveBeenCalledTimes(3);
+    setItem.mockRestore();
+  });
+
+  it('forget removes the stored session and stores no more', () => {
+    const sessions = new Sessions(1, true);
+    sessions.current(0);
+    sessions.forget();
+    expect(sessionStorage.getItem('juice.rum.session')).toBeNull();
+    sessions.current(31 * minute);
+    expect(sessionStorage.length).toBe(0);
   });
 
   it('writes nothing until storage is allowed', () => {

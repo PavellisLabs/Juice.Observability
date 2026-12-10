@@ -12,11 +12,10 @@ type Item = ReadableSpan | ReadableLogRecord;
 const maxHeld = 100;
 
 /**
- * Sends OTLP/HTTP JSON to the Gateway: `fetch` with keepalive, or `sendBeacon` as text/plain once the page is being hidden (pagehide).
- * Nothing leaves while consent is pending (at most 100 items wait in memory), and nothing ever after a denial.
+ * Sends OTLP/HTTP JSON to the Gateway with `fetch`: keepalive (it outlives the page), no credentials, and text/plain so the request is
+ * CORS-simple (no preflight). Nothing leaves while consent is pending (at most 100 items wait in memory), and nothing ever after a denial.
  */
 export class Delivery {
-  beacon = false;
   private held: [Signal, Item][] = [];
 
   constructor(private readonly url: (signal: Signal) => string, private readonly fetch: typeof globalThis.fetch,
@@ -60,9 +59,7 @@ export class Delivery {
       }
       return;
     }
-    const url = this.url(signal);
-    if (this.beacon && navigator.sendBeacon?.(url, new Blob([body as BlobPart], { type: 'text/plain' }))) return;
-    this.fetch(url, { method: 'POST', body: body as BodyInit, keepalive: true, credentials: 'omit', headers: { 'Content-Type': 'application/json' } })
+    this.fetch(this.url(signal), { method: 'POST', body: body as BodyInit, keepalive: true, credentials: 'omit', headers: { 'Content-Type': 'text/plain' } })
       .catch(() => { /* lost: the Gateway neither buffers nor retries, and neither does the page */ });
   }
 }

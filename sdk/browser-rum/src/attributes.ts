@@ -27,7 +27,7 @@ export const RumEvents = { WebVital: 'juice.rum.web_vital', Error: 'juice.rum.er
 
 export type RumVitalName = 'LCP' | 'INP' | 'CLS' | 'FCP' | 'TTFB';
 export type RumVitalRating = 'good' | 'needs-improvement' | 'poor';
-export type RumErrorKind = 'error' | 'unhandledrejection' | 'resource';
+export type RumErrorKind = 'error' | 'unhandledrejection';
 
 /** RumLimits of the Gateway. */
 export const RumLimits = { MaxBodyBytes: 65536, MaxItemsPerRequest: 500, MaxValueChars: 256, MaxMessageChars: 1024, MaxStackChars: 8192 } as const;
@@ -36,7 +36,7 @@ const allowed = new Set<string>(Object.values(RumAttributes));
 const caps: Record<string, number> = { [RumAttributes.ExceptionMessage]: RumLimits.MaxMessageChars, [RumAttributes.ExceptionStacktrace]: RumLimits.MaxStackChars };
 
 /** Only the allowlisted attributes, text values capped. */
-export function allowlisted(attributes: Attributes): Attributes {
+function allowlisted(attributes: Attributes): Attributes {
   const out: Attributes = {};
   for (const [key, value] of Object.entries(attributes)) {
     if (!allowed.has(key) || value === undefined) continue;
@@ -47,7 +47,7 @@ export function allowlisted(attributes: Attributes): Attributes {
 
 /**
  * A span as the Gateway accepts it: an HTTP call's URL becomes server address, route template and allowlisted query (the URL itself, the user
- * agent and every other instrumentation attribute are dropped), events lose their attributes and links go.
+ * agent and every other instrumentation attribute are dropped), the status keeps its code only, events lose their attributes and links go.
  */
 export function cleanSpan(span: ReadableSpan, queryAllowlist: readonly string[], propagates: (url: string) => boolean): ReadableSpan {
   const a = span.attributes;
@@ -66,6 +66,7 @@ export function cleanSpan(span: ReadableSpan, queryAllowlist: readonly string[],
   http[RumAttributes.Status] = a['http.response.status_code'] ?? a['http.status_code'];
   return Object.create(span, {
     attributes: { value: allowlisted({ ...a, ...http }) },
+    status: { value: { code: span.status.code } },
     events: { value: span.events.map(e => ({ ...e, attributes: {} })) },
     links: { value: [] },
   });
