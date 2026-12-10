@@ -1,5 +1,5 @@
 // RUM-0 C through the browser, on a stack with the rum profile (RUM=1 deploy/local/e2e/run-all.sh): the Browser entry is in the side menu,
-// opens its empty state, and the page raises no console error (no NG0201 from the lazy chunk).
+// opens its overview, and the page raises no console error (no NG0201 from the lazy chunk).
 //   node e2e/rum-smoke.mjs
 import { base, expect, finish, launch, shell, signIn, steps } from './lib.mjs';
 
@@ -18,7 +18,8 @@ await step('menu-entry', async () => {
 
 await step('empty-state', async () => {
   await page.waitForSelector('h1:has-text("Browser")', { timeout: 15000 });
-  expect(await page.locator('[data-testid="browser-empty"]').count() === 1, 'the Browser empty state did not render');
+  // The overview's table, empty (with how to start) or listing apps when another journey seeded some.
+  await page.locator('[data-testid="browser-empty"], [data-testid="browser-app"]').first().waitFor({ timeout: 15000 });
   expect(await page.title() === 'Browser · Pavellis Observability', `title is "${await page.title()}"`);
 });
 
