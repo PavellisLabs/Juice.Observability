@@ -117,6 +117,58 @@ namespace Juice.Observability.Tests.Rum.Registrations
         }
 
         [Fact]
+        public async Task Gateway_token_renewal_revokes_previous_after_one_pass()
+        {
+            LocalStack.RequireAvailable();
+            using var folder = new RumFolder();
+            await using var database = await LocalStack.CreateDatabaseAsync();
+            await using var factory = new ApiTests.ApiFactory(database, settings: folder.Settings());
+            await RumApi.PassAsync(factory.Services);
+            var first = File.ReadAllText(folder.GatewayToken).Trim();
+            await using (var db = database.Context())
+            {
+                await db.SourceTokens.ExecuteUpdateAsync(s => s.SetProperty(t => t.ExpiresAt, DateTimeOffset.UtcNow.AddDays(29)), Ct);
+            }
+            await RumApi.PassAsync(factory.Services);
+            var second = File.ReadAllText(folder.GatewayToken).Trim();
+
+            // The next pass within a minute keeps both: the Gateway may still be sending with the first.
+            await RumApi.PassAsync(factory.Services);
+            Assert.Equal(new[] { first, second }.Order(StringComparer.Ordinal), RumFolder.Lines(folder.RumTokens).Order(StringComparer.Ordinal));
+
+            // A pass later, the first is revoked and gone from the receiver's file.
+            await using (var db = database.Context())
+            {
+                var hash = SourceTokenText.Hash(second);
+                await db.SourceTokens.Where(t => t.Hash == hash).ExecuteUpdateAsync(s => s.SetProperty(t => t.CreatedAt, DateTimeOffset.UtcNow.AddMinutes(-2)), Ct);
+            }
+            await RumApi.PassAsync(factory.Services);
+            Assert.Equal([second], RumFolder.Lines(folder.RumTokens));
+            Assert.Equal(second, File.ReadAllText(folder.GatewayToken).Trim());
+            await using var check = database.Context();
+            var firstHash = SourceTokenText.Hash(first);
+            var revoked = await check.SourceTokens.SingleAsync(t => t.Hash == firstHash, Ct);
+            Assert.Equal(RumGatewayWorker.Actor, revoked.RevokedBy);
+            var audit = Assert.Single(await check.AuditRecords.Where(r => r.Operation == "rum-gateway-token.revoke").ToListAsync(Ct));
+            Assert.Equal((revoked.Id.ToString(), first[^4..]), (audit.TargetId, audit.Metadata["last4"]));
+        }
+
+        [Fact]
+        public async Task Without_the_receivers_file_the_worker_says_so()
+        {
+            LocalStack.RequireAvailable();
+            using var folder = new RumFolder();
+            await using var database = await LocalStack.CreateDatabaseAsync();
+            var settings = folder.Settings();
+            settings["Rum:GatewayTokensFile"] = "";
+            await using var factory = new ApiTests.ApiFactory(database, settings: settings);
+            var logs = new LogCapture();
+            await RumApi.PassAsync(factory.Services, logs);
+            Assert.Contains(logs.At(Microsoft.Extensions.Logging.LogLevel.Warning), e => e.Message.Contains("Rum:GatewayTokensFile"));
+            Assert.False(File.Exists(folder.RumTokens));
+        }
+
+        [Fact]
         public async Task Rum_off_writes_no_rum_file_no_snapshot_no_gateway_source()
         {
             LocalStack.RequireAvailable();

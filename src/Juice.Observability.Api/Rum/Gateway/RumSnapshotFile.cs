@@ -43,10 +43,16 @@ namespace Juice.Observability.Api.Rum.Gateway
         public static async Task WriteFileAsync(string path, string text, CancellationToken ct)
         {
             var temp = path + ".tmp";
-            await File.WriteAllTextAsync(temp, text, ct);
+            // Created with its mode, never readable by others even for a moment; a leftover temp file would keep its old mode, so it goes first.
+            var create = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write };
             if (!OperatingSystem.IsWindows())
             {
-                File.SetUnixFileMode(temp, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead);
+                create.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead;
+            }
+            File.Delete(temp);
+            await using (var writer = new StreamWriter(temp, create))
+            {
+                await writer.WriteAsync(text.AsMemory(), ct);
             }
             File.Move(temp, path, overwrite: true);
         }

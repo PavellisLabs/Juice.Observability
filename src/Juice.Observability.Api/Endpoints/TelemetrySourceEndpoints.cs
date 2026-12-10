@@ -77,6 +77,11 @@ namespace Juice.Observability.Api.Endpoints
             if (NotTheDeploymentsTenant(http, platform) is { } other) return other;
             var name = request?.Name?.Trim() ?? "";
             if (name.Length is 0 or > 100 || name.Any(char.IsControl)) return Mutation.Invalid(["name is 1 to 100 characters, no control characters."]);
+            // The rum module names its sources so; taken here first, a name would block a registration or the Gateway's token.
+            if (name.Equals("rum-gateway", StringComparison.OrdinalIgnoreCase) || name.StartsWith("browser:", StringComparison.OrdinalIgnoreCase))
+            {
+                return Mutation.Problem(StatusCodes.Status409Conflict, "Reserved for Browser RUM", "rum-gateway and names starting with browser: are Browser RUM's.");
+            }
             if (await db.TelemetrySources.AnyAsync(s => s.TenantId == tenantId && s.Name == name, ct))
             {
                 return Mutation.Problem(StatusCodes.Status409Conflict, "Name taken", $"A source named {name} exists.");

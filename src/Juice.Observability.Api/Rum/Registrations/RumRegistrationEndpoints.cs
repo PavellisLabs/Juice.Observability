@@ -55,6 +55,9 @@ namespace Juice.Observability.Api.Rum.Registrations
         [GeneratedRegex(@"^[A-Za-z0-9_.-]{1,64}\z", RegexOptions.CultureInvariant)]
         private static partial Regex QueryName();
 
+        [GeneratedRegex(@"^[A-Za-z0-9._-]{1,64}\z", RegexOptions.CultureInvariant)]
+        private static partial Regex EnvironmentName();
+
         private sealed record Settings(List<string> AllowedOrigins, List<string> PropagationOrigins, List<string> QueryAllowlist, string Profile,
             double SampleRate, int RetentionDays, int RatePerKeyPerSecond, int RatePerClientPerMinute);
 
@@ -161,7 +164,7 @@ namespace Juice.Observability.Api.Rum.Registrations
             var (ns, name, environment) = (request.ServiceNamespace ?? "", request.ServiceName ?? "", request.Environment ?? "");
             var errors = new List<string>();
             if (!ServiceName().IsMatch(ns) || !ServiceName().IsMatch(name)) errors.Add("serviceNamespace and serviceName are 1 to 63 of a-z, 0-9, '.', '_' and '-', starting with a letter or digit.");
-            if (environment.Length is 0 or > 64 || environment.Any(c => char.IsControl(c) || char.IsWhiteSpace(c))) errors.Add("environment is 1 to 64 characters, no spaces or control characters.");
+            if (!EnvironmentName().IsMatch(environment)) errors.Add("environment is 1 to 64 of letters, digits, '.', '_' and '-'.");
             // The source is named after the registration, and a source name is at most 100 characters.
             var sourceName = $"browser:{ns}/{name}/{environment}";
             if (sourceName.Length > 100) errors.Add("browser:<serviceNamespace>/<serviceName>/<environment> is at most 100 characters.");
@@ -236,7 +239,11 @@ namespace Juice.Observability.Api.Rum.Registrations
             registration.Version++;
             registration.UpdatedAt = now;
             new Mutation(http, db, tenantId, disabling ? "rum-registration.disable" : "rum-registration.update", "rum-registration")
-                .Audit(AuditOutcome.Succeeded, sourceId.ToString(), new() { ["version"] = registration.Version.ToString(CultureInfo.InvariantCulture) });
+                .Audit(AuditOutcome.Succeeded, sourceId.ToString(), new()
+                {
+                    ["version"] = registration.Version.ToString(CultureInfo.InvariantCulture), ["allowedOrigins"] = string.Join(',', registration.AllowedOrigins),
+                    ["disabled"] = request.Disabled ? "true" : "false",
+                });
             var service = await db.Services.AsNoTracking().SingleAsync(s => s.Id == registration.ServiceId, ct);
             var keys = await rum.AppKeys.AsNoTracking().Where(k => k.SourceId == sourceId).OrderBy(k => k.CreatedAt).ToListAsync(ct);
             await CommitAsync(db, rum, snapshot, transaction, ct);

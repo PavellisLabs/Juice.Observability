@@ -269,7 +269,8 @@ namespace Juice.Observability.Tests.Rum.Registrations
             }
             Assert.Equal(0, folder.ReadSnapshot().Registrations.Single().SampleRate);
             await using var db = database.Context();
-            Assert.Equal(1, await db.AuditRecords.CountAsync(a => a.Operation == "rum-registration.update", Ct));
+            var audit = await db.AuditRecords.SingleAsync(a => a.Operation == "rum-registration.update" && a.Outcome == AuditOutcome.Succeeded, Ct);
+            Assert.Equal(("2", "https://shop.example", "false"), (audit.Metadata["version"], audit.Metadata["allowedOrigins"], audit.Metadata["disabled"]));
         }
 
         [Fact]
@@ -379,6 +380,23 @@ namespace Juice.Observability.Tests.Rum.Registrations
             await using var db = database.Context();
             Assert.False(await db.TelemetrySources.AnyAsync(Ct));
             Assert.False(File.Exists(folder.Snapshot));
+        }
+
+        [Fact]
+        public async Task Invalid_environment_400()
+        {
+            LocalStack.RequireAvailable();
+            using var folder = new RumFolder();
+            await using var database = await LocalStack.CreateDatabaseAsync();
+            await using var factory = new ApiTests.ApiFactory(database, settings: folder.Settings());
+            using var client = factory.CreateClient();
+            var (_, _, admin, tenant) = await Caller.AllAsync(client, database);
+            foreach (var environment in new[] { "", "prod uction", "prod/eu", "prodé", "<script>", new string('e', 65) })
+            {
+                using var refused = await admin.PostAsync(RumApi.Registrations(tenant), RumApi.Request(environment: environment));
+                Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+            }
+            Assert.Equal("Prod_eu-1.a", (await RumApi.CreateAsync(admin, tenant, RumApi.Request(environment: "Prod_eu-1.a"))).GetProperty("environment").GetString());
         }
 
         [Fact]

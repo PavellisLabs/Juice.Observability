@@ -316,6 +316,39 @@ namespace Juice.Observability.Tests
         }
 
         [Fact]
+        public async Task Generic_source_cannot_take_rum_names()
+        {
+            LocalStack.RequireAvailable();
+            using var folder = new RumFolder();
+            await using var database = await LocalStack.CreateDatabaseAsync();
+            await using var factory = new ApiTests.ApiFactory(database, settings: folder.Settings());
+            using var client = factory.CreateClient();
+            var (_, _, admin, tenant) = await Caller.AllAsync(client, database);
+            foreach (var name in new[] { "rum-gateway", "RUM-Gateway", "browser:shop/web/production", "Browser:x" })
+            {
+                using var refused = await admin.PostAsync($"/api/v1/tenants/{tenant}/telemetry/sources", new { name });
+                Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
+                Assert.Contains("Reserved for Browser RUM", await refused.Content.ReadAsStringAsync(Ct));
+            }
+
+            // A source of another kind that took the Gateway's name before the rule: the worker says so once and skips, every pass.
+            await using (var db = database.Context())
+            {
+                db.TelemetrySources.Add(new TelemetrySource { TenantId = tenant, Name = "rum-gateway", CreatedBy = "seed", CreatedAt = DateTimeOffset.UtcNow });
+                await db.SaveChangesAsync(Ct);
+            }
+            var logs = new LogCapture();
+            await RumApi.PassAsync(factory.Services, logs);
+            await RumApi.PassAsync(factory.Services);
+            Assert.Contains(logs.At(Microsoft.Extensions.Logging.LogLevel.Error), e => e.Message.Contains("rum-gateway"));
+            Assert.False(File.Exists(folder.GatewayToken));
+            Assert.True(File.Exists(folder.Snapshot));
+            await using var check = database.Context();
+            Assert.False(await check.SourceTokens.AnyAsync(Ct));
+            Assert.False(await check.TelemetrySources.AnyAsync(s => s.Kind == TelemetrySourceKind.RumGateway, Ct));
+        }
+
+        [Fact]
         public void The_Collector_stamps_the_source_from_the_token_and_reads_the_shared_volume()
         {
             var config = File.ReadAllText(Path.Combine(Repo(), "deploy", "local", "collector", "config.yaml"));

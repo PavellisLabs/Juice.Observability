@@ -4,6 +4,7 @@ using Juice.Observability.Api.Rum.Gateway;
 using Juice.Observability.Extensibility;
 using Juice.Observability.Rum.Contracts;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace Juice.Observability.Tests.Rum.Registrations
 {
@@ -58,11 +59,12 @@ namespace Juice.Observability.Tests.Rum.Registrations
             return await Caller.JsonAsync(created);
         }
 
-        /// <summary>One pass of the <c>rum-gateway</c> worker, as its lease holder runs it.</summary>
-        public static async Task PassAsync(IServiceProvider services)
+        /// <summary>One pass of the <c>rum-gateway</c> worker, as its lease holder runs it (the first after taking the lease), logging to <paramref name="logs"/> if given.</summary>
+        public static async Task PassAsync(IServiceProvider services, LogCapture? logs = null)
         {
             await using var scope = services.CreateAsyncScope();
-            await ActivatorUtilities.CreateInstance<RumGatewayWorker>(scope.ServiceProvider).RunOnceAsync(new LeasedPass(RumGatewayWorker.Name, 1, true, CancellationToken.None), Ct);
+            object[] args = logs is null ? [] : [LoggerFactory.Create(b => b.AddProvider(logs)).CreateLogger<RumGatewayWorker>()];
+            await ActivatorUtilities.CreateInstance<RumGatewayWorker>(scope.ServiceProvider, args).RunOnceAsync(new LeasedPass(RumGatewayWorker.Name, 1, true, CancellationToken.None), Ct);
         }
     }
 }
