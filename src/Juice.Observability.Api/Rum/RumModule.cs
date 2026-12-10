@@ -1,5 +1,8 @@
 using Juice.Observability.Api.Modules;
+using Juice.Observability.Api.Rum.Gateway;
+using Juice.Observability.Api.Rum.Registrations;
 using Juice.Observability.Discovery;
+using Juice.Observability.Extensibility;
 using Microsoft.Extensions.Options;
 
 namespace Juice.Observability.Api.Rum
@@ -10,11 +13,20 @@ namespace Juice.Observability.Api.Rum
         public const string Section = "Rum";
 
         public bool Enabled { get; set; }
+
+        /// <summary>The registrations the Gateway admits (a <c>RumSnapshot</c>), in a volume only the Gateway reads besides the API. Empty: none written.</summary>
+        public string? SnapshotPath { get; set; }
+
+        /// <summary>The Gateway's own source token, in that volume (W-84). Empty: none issued.</summary>
+        public string? GatewayTokenFile { get; set; }
+
+        /// <summary>The RUM receiver's token file, beside the backend receiver's: <c>RumGateway</c> tokens only (W-83).</summary>
+        public string? GatewayTokensFile { get; set; }
     }
 
     /// <summary>
     /// Browser RUM (ADR-034..039, W-79): the module's schema <c>rum</c>, its Console area and whether its ClickHouse storage is set up. Composed only
-    /// with <c>Rum:Enabled</c>. The registrations API, Gateway snapshot and views arrive with RUM-1..4.
+    /// with <c>Rum:Enabled</c>. Registrations and app keys (RUM-1c), and the <c>rum-gateway</c> worker that keeps the Gateway's snapshot and token.
     /// </summary>
     internal sealed class RumModule : IInternalModule
     {
@@ -27,7 +39,12 @@ namespace Juice.Observability.Api.Rum
         {
             module.AddModuleData<RumDbContext>();
             module.AddCapability(StorageCapability, StorageAsync);
+            module.Services.Configure<RumOptions>(module.Configuration.GetSection(RumOptions.Section));
+            module.Services.AddSingleton<RumSnapshotFile>();
+            module.AddLeasedWorker<RumGatewayWorker>(RumGatewayWorker.Name);
         }
+
+        public void MapEndpoints(IModuleEndpointsBuilder endpoints) => endpoints.Tenant.MapRumRegistrationEndpoints();
 
         /// <summary>Available once the <c>rum</c> compose profile created the tables (deploy/local/clickhouse/rum-tables.sh), as the platform's reader sees them.</summary>
         private static async ValueTask<CapabilityInfo> StorageAsync(IServiceProvider services, CancellationToken ct)

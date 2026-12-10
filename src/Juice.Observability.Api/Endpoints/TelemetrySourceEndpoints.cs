@@ -48,7 +48,7 @@ namespace Juice.Observability.Api.Endpoints
         /// The Collector stamps every request with the deployment's tenant (<c>Platform:TenantKey</c>), whatever tenant a token was issued under, so a
         /// token of another tenant would write into this one. Sources belong to the deployment's tenant only, until the tenant is in the token.
         /// </summary>
-        private static IResult? NotTheDeploymentsTenant(HttpContext http, IOptions<Discovery.PlatformOptions> platform) =>
+        internal static IResult? NotTheDeploymentsTenant(HttpContext http, IOptions<Discovery.PlatformOptions> platform) =>
             platform.Value.TenantKey is { Length: > 0 } key && (string?)http.Items[TelemetryEndpoints.TenantKeyItem] == key ? null
                 : Mutation.Problem(StatusCodes.Status409Conflict, "Not this deployment",
                     "Telemetry sources belong to this deployment, whose Collector stamps their telemetry.");

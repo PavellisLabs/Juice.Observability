@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
+using Juice.Observability.Api.Rum;
 using Juice.Observability.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -45,9 +46,10 @@ namespace Juice.Observability.Api.Sources
     /// The one writer of the Collector's token file. The database keeps only hashes, so a rewrite keeps the lines of the file whose token is still
     /// active, adds the one just issued, and appends the shared tokens while they are allowed. It runs inside the caller's transaction and before
     /// its commit, under a lock that every writer takes: a failed write rolls the change back, and a rewrite never drops a token being issued.
-    /// The new file replaces the old by rename, so the Collector never reads half of one.
+    /// The new file replaces the old by rename, so the Collector never reads half of one. With Browser RUM on, the RUM receiver's file is rewritten the
+    /// same way, and each file gets its own kind's tokens only: <c>Otlp</c> to the backend receiver, <c>RumGateway</c> to the RUM one (W-83).
     /// </summary>
-    public sealed class SourceTokenFile(IOptions<SourceTokenOptions> options, TimeProvider clock)
+    public sealed class SourceTokenFile(IOptions<SourceTokenOptions> options, IOptions<RumOptions> rum, TimeProvider clock)
     {
         public bool Enabled => options.Value.File is { Length: > 0 };
 
@@ -60,13 +62,24 @@ namespace Juice.Observability.Api.Sources
 
         public async Task RewriteAsync(PlatformDbContext db, string? issued, CancellationToken ct)
         {
-            var path = options.Value.File!;
             await LockAsync(db, ct);
             var now = clock.GetUtcNow();
-            var active = (await db.SourceTokens.AsNoTracking().Where(t => t.RevokedAt == null && t.ExpiresAt > now).Select(t => t.Hash).ToListAsync(ct)).ToHashSet();
-            var lines = Tokens(path).Where(t => SourceTokenText.IsToken(t) && active.Contains(SourceTokenText.Hash(t))).ToList();
-            if (issued is not null) lines.Add(issued);
-            if (options.Value.AllowLegacy) lines.AddRange(Legacy());
+            var active = await db.SourceTokens.AsNoTracking().Where(t => t.RevokedAt == null && t.ExpiresAt > now)
+                .Join(db.TelemetrySources, t => t.SourceId, s => s.Id, (t, s) => new { t.Hash, s.Kind }).ToDictionaryAsync(t => t.Hash, t => t.Kind, ct);
+            await WriteAsync(options.Value.File!, TelemetrySourceKind.Otlp, active, issued, options.Value.AllowLegacy ? Legacy() : [], ct);
+            if (rum.Value is { Enabled: true, GatewayTokensFile: { Length: > 0 } gatewayTokens })
+            {
+                await WriteAsync(gatewayTokens, TelemetrySourceKind.RumGateway, active, issued, [], ct);
+            }
+        }
+
+        private static async Task WriteAsync(string path, TelemetrySourceKind kind, Dictionary<string, TelemetrySourceKind> active, string? issued, IEnumerable<string> legacy,
+            CancellationToken ct)
+        {
+            bool Of(string token) => SourceTokenText.IsToken(token) && active.TryGetValue(SourceTokenText.Hash(token), out var k) && k == kind;
+            var lines = Tokens(path).Where(Of).ToList();
+            if (issued is not null && Of(issued)) lines.Add(issued);
+            lines.AddRange(legacy);
             // An empty file isn't an empty list to the Collector: keep one line nobody knows, which no sender can use.
             if (lines.Count == 0) lines.Add(Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32)));
 
