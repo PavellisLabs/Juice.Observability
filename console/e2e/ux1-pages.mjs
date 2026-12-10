@@ -158,6 +158,23 @@ await step('graph-draws-inside-its-canvas-after-load-and-resize', async () => {
   await expectFits('topology after the resize');
 });
 
+// ─── Service: Operations tab (owner, 10 Dec): a row click selects; the name opens Traces filtered to it ───
+await step('service-operations-select-and-open', async () => {
+  const shop = (await api(`/tenants/${tenant}/resources?type=service&limit=200`)).items.find(s => s.key === 'demo-shop/orders');
+  await page.goto(`${base}/services/${shop.id}?tab=operations`);
+  const row = page.locator('[data-testid=operation-row]').first();
+  await row.waitFor({ timeout: 30000 });
+  const name = (await row.locator('[data-testid=operation-traces]').textContent()).trim();
+  await row.locator('td').nth(2).click();
+  await page.waitForURL(u => new URL(u).searchParams.get('op') === name && new URL(u).searchParams.get('tab') === 'operations', { timeout: 10000 });
+  // The row re-renders after the URL changes.
+  await page.locator('[data-testid=operation-row][aria-current=true]', { hasText: name }).waitFor({ timeout: 5000 })
+    .catch(() => expect(false, 'the clicked row is not shown as selected'));
+  await row.locator('[data-testid=operation-traces]').click();
+  await page.waitForURL(u => new URL(u).searchParams.get('tab') === 'traces' && new URL(u).searchParams.get('op') === name, { timeout: 10000 });
+  await page.locator('.jc-chip', { hasText: `operation: ${name}` }).waitFor({ timeout: 10000 });
+});
+
 // ─── Service: firing alerts ───
 const byService = new Map();
 for (const a of firing.filter(a => a.subjectType === 'service' && a.subjectId)) byService.set(a.subjectId, (byService.get(a.subjectId) ?? 0) + 1);

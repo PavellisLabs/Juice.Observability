@@ -122,11 +122,11 @@ namespace Juice.Observability.Tests
         }
 
         [Fact]
-        public async Task Only_an_admin_forgets_and_only_a_retired_service_without_open_alerts_Async()
+        public async Task Only_an_admin_forgets_and_only_an_unused_service_without_open_alerts_Async()
         {
             LocalStack.RequireAvailable();
             await using var database = await LocalStack.CreateDatabaseAsync();
-            var seed = await SeedAsync(database);
+            var seed = await SeedAsync(database, forgetCases: true);
             await using var factory = new ApiFactory(database);
             using var client = factory.CreateClient();
             var (viewer, @operator, admin, _) = await Caller.AllAsync(client, database);
@@ -137,6 +137,11 @@ namespace Juice.Observability.Tests
             Assert.Equal(HttpStatusCode.Conflict, (await admin.SendAsync(HttpMethod.Delete, $"{resources}/{seed.Live}")).StatusCode);
             Assert.Equal(HttpStatusCode.Conflict, (await admin.SendAsync(HttpMethod.Delete, $"{resources}/{seed.Host}")).StatusCode);
             Assert.Equal(HttpStatusCode.NotFound, (await admin.SendAsync(HttpMethod.Delete, $"{resources}/{Guid.CreateVersion7()}")).StatusCode);
+            // Another tenant's service, under this tenant: not found, and it stays.
+            Assert.Equal(HttpStatusCode.NotFound, (await admin.SendAsync(HttpMethod.Delete, $"{resources}/{seed.OtherTenants}")).StatusCode);
+            // Seen 3 days ago: in use, retired or not. Silent for 8 days, not yet retired: unused, forgotten.
+            Assert.Equal(HttpStatusCode.Conflict, (await admin.SendAsync(HttpMethod.Delete, $"{resources}/{seed.Recent}")).StatusCode);
+            Assert.Equal(HttpStatusCode.NoContent, (await admin.SendAsync(HttpMethod.Delete, $"{resources}/{seed.Quiet}")).StatusCode);
 
             // An open alert on it: resolve it first.
             await using (var db = database.Context())
@@ -168,22 +173,29 @@ namespace Juice.Observability.Tests
             // Its application had nothing else, so it goes too; the live one stays.
             Assert.False(await check.Applications.AnyAsync(a => a.Id == seed.RetiredApplication, Ct));
             Assert.True(await check.Services.AnyAsync(s => s.Id == seed.Live, Ct));
+            Assert.True(await check.Services.AnyAsync(s => s.Id == seed.OtherTenants && s.TenantId != seed.Tenant, Ct));
+            Assert.False(await check.Services.AnyAsync(s => s.Id == seed.Quiet, Ct));
+            // Its learned baselines go in every environment; another service's, and the rule that learned them, stay.
+            Assert.Equal(["service:shop/orders@production"], await check.RuleBaselines.Select(b => b.SubjectKey).ToListAsync(Ct));
+            Assert.Equal(["service:shop/orders@production"], await check.RuleBaselineSamples.Select(b => b.SubjectKey).ToListAsync(Ct));
+            Assert.True(await check.Rules.AnyAsync(r => r.Key == "legacy-errors", Ct));
             // History stays: the alert, the audit trail and a configuration change on the timeline.
             Assert.True(await check.Alerts.AnyAsync(a => a.SubjectId == seed.Retired, Ct));
             var audits = await check.AuditRecords.AsNoTracking().Where(a => a.Operation == "service.forget").ToListAsync(Ct);
             Assert.Equal(2, audits.Count(a => a.Outcome == AuditOutcome.Denied));
-            Assert.Equal(3, audits.Count(a => a.Outcome == AuditOutcome.Failed)); // in use, not a service, open alerts; a 404 is not audited
-            var forgotten = audits.Single(a => a.Outcome == AuditOutcome.Succeeded);
-            Assert.Equal(("alice", "legacy/billing"), (forgotten.Actor, forgotten.Metadata["service"]));
+            Assert.Equal(4, audits.Count(a => a.Outcome == AuditOutcome.Failed)); // in use (twice), not a service, open alerts; a 404 is not audited
+            var forgotten = audits.Single(a => a.Outcome == AuditOutcome.Succeeded && a.Metadata["service"] == "legacy/billing");
+            Assert.Equal(("alice", "legacy/billing", "2"), (forgotten.Actor, forgotten.Metadata["service"], forgotten.Metadata["baselinesRemoved"]));
             Assert.True(await check.ChangeEvents.AnyAsync(c => c.Summary == "Service legacy/billing: forgotten", Ct));
         }
 
-        private sealed record Seed(Guid Tenant, Guid Live, Guid LiveApplication, Guid Retired, Guid RetiredInstance, Guid RetiredApplication, Guid Host);
+        private sealed record Seed(Guid Tenant, Guid Live, Guid LiveApplication, Guid Retired, Guid RetiredInstance, Guid RetiredApplication, Guid Host,
+            Guid Recent = default, Guid Quiet = default, Guid OtherTenants = default);
 
         /// <summary>
         /// shop/orders in use, calling legacy/billing, retired 3 days ago with an instance, an old Offline state and a transition; a host.
         /// </summary>
-        private static async Task<Seed> SeedAsync(ScratchDatabase database)
+        private static async Task<Seed> SeedAsync(ScratchDatabase database, bool forgetCases = false)
         {
             await using var db = database.Context();
             var tenant = await db.Tenants.SingleAsync(Ct);
@@ -206,7 +218,28 @@ namespace Juice.Observability.Tests
             }
             db.HealthTransitions.Add(new HealthTransition { TenantId = tenant.Id, SubjectType = HealthSubject.Service, SubjectId = billing.Id, EnvironmentId = production.Id, ToState = HealthState.Offline, PolicyVersion = "old", EvaluatedAt = old });
             await db.SaveChangesAsync(Ct);
-            return new Seed(tenant.Id, orders.Id, shop.Id, billing.Id, instance.Id, legacy.Id, host.Id);
+            var seed = new Seed(tenant.Id, orders.Id, shop.Id, billing.Id, instance.Id, legacy.Id, host.Id);
+            if (!forgetCases) return seed;
+
+            // Seen 3 days ago though retired (in use), and silent for 8 days but not retired yet (unused); another tenant's service.
+            var recent = new Service { TenantId = tenant.Id, Namespace = "shop", Name = "cart", FirstSeen = old, LastSeen = now.AddDays(-3), RetiredAt = now.AddDays(-1) };
+            var quiet = new Service { TenantId = tenant.Id, Namespace = "shop", Name = "promo", FirstSeen = old, LastSeen = now.AddDays(-8) };
+            var other = new PlatformTenant { Key = $"other-{Guid.NewGuid():N}", DisplayName = "Other" };
+            var theirs = new Service { TenantId = other.Id, Namespace = "legacy", Name = "billing", FirstSeen = old, LastSeen = old, RetiredAt = old };
+            db.AddRange(recent, quiet, other, theirs);
+            // Baselines a rule learned for billing in two environments, and for orders.
+            var learner = new Rule { TenantId = tenant.Id, Key = "latency-baseline", Name = "Latency baseline", Definition = "{}", DefinitionHash = "y" };
+            db.Rules.Add(learner);
+            foreach (var key in new[] { "service:legacy/billing@production", "service:legacy/billing@staging", "service:shop/orders@production" })
+            {
+                db.RuleBaselines.Add(new RuleBaseline { TenantId = tenant.Id, RuleId = learner.Id, SubjectKey = key, Bucket = -1, Centre = 1, Mad = 1, Count = 1, LearnedDays = 1, ComputedAt = now });
+            }
+            foreach (var key in new[] { "service:legacy/billing@production", "service:shop/orders@production" })
+            {
+                db.RuleBaselineSamples.Add(new RuleBaselineSample { TenantId = tenant.Id, RuleId = learner.Id, SubjectKey = key, Day = DateOnly.FromDateTime(now.UtcDateTime), Values = [1] });
+            }
+            await db.SaveChangesAsync(Ct);
+            return seed with { Recent = recent.Id, Quiet = quiet.Id, OtherTenants = theirs.Id };
         }
 
         private static HealthRunner Health(ScratchDatabase database)

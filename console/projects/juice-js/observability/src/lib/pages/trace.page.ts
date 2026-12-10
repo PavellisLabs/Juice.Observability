@@ -20,6 +20,8 @@ interface Row { span: Span; depth: number; children: number; offset: number; sel
 const MaxUsageInstances = 8;
 /** How many log records the inline Logs section reads: the first page of the Logs page's size. */
 const LogsShown = 200;
+/** Related logs: how far either side of the selected span. */
+const RelatedMarginMs = 1000;
 const UsageMarginMs = 2 * 60_000;
 
 /**
@@ -227,6 +229,23 @@ export function deepestFailed(spans: Span[]): Span | null {
 
             <h3>Logs of this span</h3>
             <jc-log-table [query]="spanLogQuery()" [compact]="true" />
+            @if (related().length) {
+              <h3>Related logs</h3>
+              <p class="jc-muted jc-small">This trace's logs while the span ran, recorded under another span: often its parent, or a span the app doesn't export.</p>
+              <ul class="jc-related-logs" data-testid="span-related-logs">
+                @for (l of related(); track $index) {
+                  <li data-testid="span-related-log"><jc-time [at]="l.log.timestamp" precision="millisecond" />
+                    <span class="jc-badge" [class]="severityClass(l.log.severityNumber)">{{ severityName(l.log.severityNumber, l.log.severity) }}</span>
+                    @if (l.span; as owner) {
+                      <!-- A link to the span (the Console's chip, its touch size); following it moves the focus to that span's row. -->
+                      <a class="jc-chip" data-testid="related-log-span" [routerLink]="[]" [queryParams]="{ span: owner.spanId }" queryParamsHandling="merge" [replaceUrl]="true"
+                        (click)="focusSpan(owner.spanId)">{{ l.label }}</a>
+                    }
+                    @else { <span class="jc-chip jc-muted">{{ l.label }}</span> }
+                    <span class="jc-related-body">{{ l.log.body }}</span></li>
+                }
+              </ul>
+            }
 
             <h3>Span</h3>
             <jc-kv [values]="{ 'service': s.service, 'environment': s.environment, 'instance': s.instance, 'host': s.host,
@@ -307,7 +326,14 @@ export class TracePage {
   protected showLog(e: { timestamp: string; spanId: string | null }) {
     this.showLogs.set(true);
     this.logAt.set(e.timestamp);
-    if (e.spanId && this.spanById().has(e.spanId)) this.select(e.spanId);
+    const own = e.spanId && this.spanById().has(e.spanId) ? e.spanId : this.spanAt(e.timestamp)?.spanId;
+    if (own) this.select(own);
+  }
+  /** A log whose span isn't in the trace (not exported): the innermost span running when it was written, which leads to it. */
+  private spanAt(timestamp: string) {
+    const t = preciseTime(timestamp);
+    return this.spans().filter(s => preciseTime(s.startedAt) <= t && t <= preciseTime(s.startedAt) + s.durationMs)
+      .reduce<Span | undefined>((inner, s) => (!inner || preciseTime(s.startedAt) >= preciseTime(inner.startedAt) ? s : inner), undefined);
   }
   /** The host's audit records of this trace (`auditLink`): the requests it served and the data they changed. */
   protected readonly auditLink = computed(() => this.links.audit(this.id()));
@@ -345,6 +371,25 @@ export class TracePage {
   protected readonly spanLogQuery = computed(() => {
     const s = this.selected();
     return s ? { spanId: s.spanId, ...this.windowAround(s) } : {};
+  });
+
+  /** This trace's logs while the selected span ran (a second either side), for those recorded under another span; exact matches are listed above. */
+  private readonly nearLogs = apiResource({
+    params: () => {
+      const s = this.selected();
+      if (!s) return undefined;
+      const start = preciseTime(s.startedAt);
+      return { traceId: this.id(), from: new Date(start - RelatedMarginMs).toISOString(), to: new Date(start + s.durationMs + RelatedMarginMs).toISOString() };
+    },
+    stream: ({ params }) => this.api.logs({ ...params, limit: LogsShown }),
+  });
+  protected readonly related = computed(() => {
+    const s = this.selected();
+    return (this.nearLogs.value()?.items ?? []).filter(l => l.spanId !== s?.spanId).map(log => {
+      const span = log.spanId ? this.spanById().get(log.spanId) : undefined;
+      const label = !span ? 'a span not in this trace' : `${span.spanId === s?.parentSpanId ? 'parent · ' : ''}${spanName(span)}`;
+      return { log, span, label };
+    });
   });
 
   protected readonly showUsage = computed(() => this.usage() === 'on');
@@ -487,6 +532,9 @@ export class TracePage {
     this.select(null);
     this.reveal(spanId, true);
   }
+
+  /** Focuses a span's row once it is selected (a related log's span link). */
+  protected focusSpan(spanId: string) { this.reveal(spanId, true); }
 
   private reveal(spanId: string, focus: boolean) {
     afterNextRender(() => {
