@@ -304,14 +304,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Build, check and attach the bundle
-        run: |
-          set -euo pipefail
-          bash tools/quickstart-bundle.test.sh
-          bash tools/quickstart-bundle.sh "$VERSION" bundle
-          zip="observability-quickstart-$VERSION.zip"
-          (cd bundle && zip -qr "../$zip" .)
-          sha256sum "$zip" > "$zip.sha256"
-          gh release upload "$TAG" "$zip" "$zip.sha256" --clobber --repo "$GITHUB_REPOSITORY"
+        run: bash tools/quickstart-attach.sh "$VERSION" "$TAG"
 
   # The dry run of the image job: workflow_dispatch only. A throwaway registry on the runner takes the image; its SBOM and provenance are checked;
   # nothing is signed and nothing reaches ghcr (no packages: write, no id-token).
