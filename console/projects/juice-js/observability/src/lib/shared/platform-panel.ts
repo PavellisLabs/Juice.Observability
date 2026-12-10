@@ -6,7 +6,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { EMPTY, catchError, interval, map, of, throwError, switchMap, takeWhile, tap, timer } from 'rxjs';
 import { ApiService } from '../core/api.service';
 import { PlatformLevel } from '../core/models';
-import { formatAgo, formatBytes, formatDuration, formatPercent, humanise } from './format';
+import { PluralPipe, formatAgo, formatBytes, formatDuration, formatPercent, humanise } from './format';
 import { LoadError } from './load-error';
 import { apiResource } from './resource';
 import { loadErrorText } from './telemetry';
@@ -64,7 +64,7 @@ export function formatRate(perSecond: number | null | undefined): string {
 @Component({
   selector: 'jc-platform-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [JuiceGrid, JuiceCard, DecimalPipe, LoadError],
+  imports: [JuiceGrid, JuiceCard, DecimalPipe, LoadError, PluralPipe],
   template: `
     @if (!hidden()) {
       <section juiceCard class="jc-card jc-platform" [class.jc-platform-loading]="!o() && !error()" aria-labelledby="jc-platform-title">
@@ -121,7 +121,7 @@ export function formatRate(perSecond: number | null | undefined): string {
                 <div class="jc-list-row">
                   <span class="jc-badge" [class]="cls(c.cpuLevel)">CPU</span>
                   <span>{{ c.cores === null ? '—' : c.cores.toFixed(1) }} of {{ c.coresAvailable ?? '—' }} cores</span>
-                  <span class="jc-muted">{{ c.runningQueries }} queries running</span>
+                  <span class="jc-muted">{{ c.runningQueries }} {{ c.runningQueries | jcPlural: 'query' : 'queries' }} running</span>
                 </div>
                 <div class="jc-list-row">
                   <span class="jc-badge" [class]="cls(c.insertLevel)">inserts</span>
