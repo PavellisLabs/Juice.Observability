@@ -47,8 +47,13 @@ const UNUSED_DAYS = 7;
       <h1>{{ service.value()?.key ?? '…' }}</h1>
       @if (service.value()?.signalPacks?.includes('juice')) { <span class="jc-badge jc-health-none" data-testid="service-juice" title="Sends Juice signals: the Juice rule templates and outbox figures apply">Juice</span> }
       @for (l of service.value()?.links ?? []; track l.url) { <a juiceButton variant="ghost" [href]="l.url" target="_blank" rel="noopener">{{ l.title }} ↗</a> }
+      @if (liveState() === 'paused') {
+        <!-- A fixed range came from a link: the way back to live (the time picker has no custom window to undo). -->
+        <button type="button" class="jc-link-button jc-live-state jc-small" data-testid="service-live" data-state="paused" [title]="liveSentence()" (click)="resumeLive()">Resume live</button>
+      } @else {
       <span class="jc-live-state jc-small" [class.jc-live-on]="live.on()" [class.jc-live-failed]="liveState() === 'failed'" role="status" data-testid="service-live"
         [attr.data-state]="liveState()" [attr.title]="liveSentence()"><span aria-hidden="true">{{ liveText() }}</span><span class="jc-sr-only">{{ liveSentence() }}</span></span>
+      }
     </jc-context-bar>
     <p class="jc-sr-only" aria-live="polite" data-testid="service-live-change">{{ announcement() }}</p>
     @if (service.isLoading()) { <jc-loading [refresh]="service.hasValue()" /> }
@@ -84,7 +89,7 @@ const UNUSED_DAYS = 7;
       </div>
 
       <section juiceCard class="jc-card" data-testid="service-alerts">
-        <h2>Firing alerts @if (alerts.hasValue() && !alerts.error()) { <span class="jc-muted" data-testid="service-alerts-count">({{ firing().length - resolved().size }})</span> }</h2>
+        <h2>Firing alerts @if (alerts.hasValue() && !alerts.error()) { <span class="jc-muted" data-testid="service-alerts-count">({{ firing().length - resolved().size + newAlerts() }})</span> }</h2>
         @if (alerts.error()) {
           <jc-load-error what="firing alerts" [detail]="alertsError()" (retry)="alerts.reload()" />
         } @else if (alerts.hasValue()) {
@@ -94,7 +99,8 @@ const UNUSED_DAYS = 7;
               <a [routerLink]="['alerts', a.id] | jcLink" [queryParams]="ctx.keep()">{{ a.rule }}</a>
               <span class="jc-muted">{{ a.environment ?? '—' }}</span>
               <span class="jc-muted">fired <jc-time [at]="a.firedAt" mode="relative" /></span>
-              @if (resolved().has(a.id)) { <juice-badge tone="ok" data-testid="service-alert-resolved">Resolved</juice-badge> }
+              <!-- Always laid out, hidden until resolved: the row keeps its height when the badge appears. -->
+              <juice-badge tone="ok" [class.jc-reserved]="!resolved().has(a.id)" [attr.data-testid]="resolved().has(a.id) ? 'service-alert-resolved' : null">Resolved</juice-badge>
             </div>
           } @empty { <p class="jc-muted">No firing alerts.</p> }
           @if (live.on()) { <jc-new-rows [count]="newAlerts()" [cap]="200" [noun]="['firing alert', 'firing alerts']" testid="alerts-new" (show)="alerts.reload()" /> }
@@ -352,6 +358,8 @@ export class ServicePage {
     failed: `Live, but the last refresh failed: ${this.liveError()} Trying again in 15 seconds.`,
     live: 'Live: refreshes every 15 seconds.',
   })[this.liveState()]);
+  /** Back from a fixed range to the relative one (the last hour unless the link set another). */
+  protected resumeLive() { this.ctx.set({ from: null, to: null }); }
   /** Said politely when a refresh changes the service's health; not on the first read, another service or environment. */
   protected readonly announcement = signal('');
   private seen = { id: '', states: new Map<string | null, string>() };
