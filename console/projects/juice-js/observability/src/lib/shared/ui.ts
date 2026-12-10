@@ -263,6 +263,7 @@ export class Chart implements OnDestroy {
   });
   private chart?: ECharts;
   private observer?: ResizeObserver;
+  private destroyed = false;
 
   constructor() {
     // ECharts loads once there is something to draw: a chart still loading its figures never fetches it.
@@ -279,6 +280,8 @@ export class Chart implements OnDestroy {
     // Only what a line chart needs: the full library is three times the size.
     const [echarts, charts, components, renderers] = await Promise.all([
       import('echarts/core'), import('echarts/charts'), import('echarts/components'), import('echarts/renderers')]);
+    // The page may have gone while the library loaded.
+    if (this.destroyed) return;
     echarts.use([charts.LineChart, charts.ScatterChart, components.GridComponent, components.TooltipComponent, components.LegendComponent,
       components.MarkLineComponent, components.MarkAreaComponent, renderers.SVGRenderer]);
     this.chart = echarts.init(this.host().nativeElement, undefined, { renderer: 'svg' });
@@ -387,6 +390,7 @@ export class Chart implements OnDestroy {
   }
 
   ngOnDestroy() {
+    this.destroyed = true;
     this.observer?.disconnect();
     this.chart?.dispose();
   }

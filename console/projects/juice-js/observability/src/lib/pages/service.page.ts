@@ -4,7 +4,7 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, input, li
 import { LiveRefresh, newOnTicks } from '../shared/live';
 import { NewRows } from '../shared/new-rows';
 import { apiResource } from '../shared/resource';
-import { JuiceBadge, JuiceButton, JuiceTable, JuiceCard, JuiceTab, JuiceTabs } from '@juice-js/ui';
+import { JuiceBadge, JuiceButton, JuiceInput, JuiceTable, JuiceTableScroll, JuiceTruncate, JuiceCard, JuiceTab, JuiceTabs } from '@juice-js/ui';
 import { Router, RouterLink } from '@angular/router';
 import { ApiService } from '../core/api.service';
 import { ContextService } from '../core/context.service';
@@ -21,6 +21,11 @@ import { SeverityBadge } from '../shared/severity';
 import { relationText } from './topology.page';
 import { Alert } from '../core/models';
 
+const OPERATION_GROUPS = [
+  { key: 'request', title: 'Requests', count: 'Requests' },
+  { key: 'message', title: 'Messages', count: 'Messages' },
+  { key: 'background', title: 'Background', count: 'Runs' },
+] as const;
 const TABS = ['overview', 'operations', 'dependencies', 'traces', 'logs', 'metrics', 'releases'] as const;
 /** The days without telemetry after which an admin can forget a service (ServiceRetirement.UnusedAfter). */
 const UNUSED_DAYS = 7;
@@ -34,7 +39,7 @@ const UNUSED_DAYS = 7;
   changeDetection: ChangeDetectionStrategy.OnPush,
   // Live while the time range is relative: every read below and in the tabs refreshes in place.
   providers: [LiveRefresh],
-  imports: [JuiceButton, JuiceTable, JuiceCard, LinkPipe, RouterLink, JuiceTabs, JuiceTab, ContextBar, ReleaseList, HealthBadge, ConfidenceBadge, TraceTable, LogTable, MetricExplorer, ServiceStatsCharts, TimeText, DurationPipe, PercentPipe, ReasonPipe, ModuleSlots, EvidenceSections, LoadError, SeverityBadge, Loading, InlineConfirm, NewRows, JuiceBadge],
+  imports: [JuiceButton, JuiceTable, JuiceCard, LinkPipe, RouterLink, JuiceTabs, JuiceTab, ContextBar, ReleaseList, HealthBadge, ConfidenceBadge, TraceTable, LogTable, MetricExplorer, ServiceStatsCharts, TimeText, DurationPipe, PercentPipe, ReasonPipe, ModuleSlots, EvidenceSections, LoadError, SeverityBadge, Loading, InlineConfirm, NewRows, JuiceBadge, JuiceInput, JuiceTableScroll, JuiceTruncate],
   template: `
     <jc-context-bar>
       <a [routerLink]="['services'] | jcLink" [queryParams]="ctx.keep()" class="jc-crumb">Services</a>
@@ -128,30 +133,46 @@ const UNUSED_DAYS = 7;
         <juice-tab value="operations" label="Operations">
           @if (current() === 'operations') {
             @if (operations.isLoading()) { <jc-loading [refresh]="operations.hasValue()" /> }
+            @for (g of groups(); track g.key) {
+              <details class="jc-op-group" [open]="g.key !== 'background' || backgroundOpen()" (toggle)="g.key === 'background' && backgroundOpen.set($any($event.target).open)" [attr.data-testid]="'operations-' + g.key">
+                <summary><h3>{{ g.title }} <span class="jc-muted">({{ g.rows.length === g.all ? g.all : g.rows.length + " of " + g.all }})</span></h3></summary>
+                @if (g.key === 'background' && g.all) {
+                  <label class="jc-op-filter">Filter by name <input juiceInput type="search" [value]="backgroundFilter()" (input)="backgroundFilter.set($any($event.target).value)" data-testid="background-filter"></label>
+                  <p class="jc-sr-only" role="status">{{ backgroundFilter().trim() ? g.rows.length + " of " + g.all + " background operations match." : "" }}</p>
+                }
+                @if (g.rows.length) {
+            <juice-table-scroll [label]="g.title">
             <table juiceTable class="jc-table">
-              <thead><tr><th>Operation</th><th>Kind</th><th juiceNum>Requests</th><th juiceNum title="Average over the selected time range. The chart shows each moment, so a burst reads higher there.">Avg/s</th><th juiceNum>Errors</th><th juiceNum>p50</th><th juiceNum>p95</th><th juiceNum>p99</th><th>Last seen</th><th><span class="jc-sr-only">Links</span></th></tr></thead>
+              <thead><tr><th>Operation</th><th>Kind</th><th juiceNum>{{ g.count }}</th><th juiceNum title="Average over the selected time range. The chart shows each moment, so a burst reads higher there.">Avg/s</th><th juiceNum>Errors</th><th juiceNum>p50</th><th juiceNum>p95</th><th juiceNum>p99</th><th>Last seen</th><th><span class="jc-sr-only">Links</span></th></tr></thead>
               <tbody>
-                @for (o of operations.value()?.items ?? []; track o.name + o.kind) {
-                  <tr class="jc-clickable" [class.jc-selected]="o.name === operation()" [attr.aria-current]="o.name === operation() || null" tabindex="0" data-testid="operation-row"
+                @for (o of g.rows; track o.name + o.kind) {
+                  <!-- A span with no name can't be asked for by name (an empty op is no filter): its row is shown, not selectable, and links nowhere. -->
+                  <tr [class.jc-clickable]="!!o.name" [class.jc-selected]="!!o.name && o.name === operation()" [attr.aria-current]="(!!o.name && o.name === operation()) || null"
+                      [attr.tabindex]="o.name ? 0 : null" data-testid="operation-row"
                       (click)="select(o.name, $event)" (keydown.enter)="select(o.name, $event)" (keydown.space)="select(o.name, $event)">
-                    <td><a [routerLink]="[]" [queryParams]="traces(o.name)" data-testid="operation-traces">{{ o.name }}</a></td>
+                    <td class="jc-op-name">@if (o.name) { <a [routerLink]="[]" [queryParams]="traces(o.name)" data-testid="operation-traces" juiceTruncate>{{ o.name }}</a> }
+                      @else { <span class="jc-muted" data-testid="operation-nameless">(no name)</span> }</td>
                     <td>{{ o.kind }}</td>
                     <td juiceNum>{{ o.count }}</td>
                     <td juiceNum>{{ o.requestsPerSecond.toFixed(2) }}</td>
                     <td juiceNum [class.jc-bad]="o.errorRate >= 0.05">{{ o.errorRate | percent2 }}</td>
                     <td juiceNum>{{ o.p50Ms | duration }}</td><td juiceNum>{{ o.p95Ms | duration }}</td><td juiceNum>{{ o.p99Ms | duration }}</td>
                     <td><jc-time [at]="o.lastSeen" mode="relative" /></td>
-                    <td class="jc-nowrap">
+                    <td class="jc-nowrap">@if (o.name) {
                       <a [routerLink]="[]" [queryParams]="traces(o.name, { status: 'error' })">error traces</a> ·
                       <a [routerLink]="[]" [queryParams]="traces(o.name, { slow: o.p95Ms })">slow traces</a>
-                    </td>
+                    }</td>
                   </tr>
-                } @empty { <tr><td colspan="10" class="jc-muted">No operations in this window.</td></tr> }
+                }
               </tbody>
             </table>
+            </juice-table-scroll>
+                } @else { <p class="jc-muted">{{ g.all ? 'No names match the filter.' : 'None in this window.' }}</p> }
+              </details>
+            }
             @if (operation(); as op) {
               <h3>{{ op }}</h3>
-              <jc-service-stats [query]="{ serviceId: id(), operation: op }" />
+              <jc-service-stats [query]="{ serviceId: id(), operation: op }" [runs]="selectedGroup() === 'background'" />
             }
           }
         </juice-tab>
@@ -246,6 +267,8 @@ export class ServicePage {
   readonly op = input<string>();
   readonly status = input<string>();
   readonly slow = input<string>();
+  /** With `op`: only traces where that operation is the entry span (set by the Operations tab's links). */
+  readonly entry = input<string>();
   readonly instance = input<string>();
   readonly dependency = input<string>();
 
@@ -263,6 +286,21 @@ export class ServicePage {
     params: () => (this.current() === 'operations' ? { id: this.id(), env: this.ctx.environment(), range: this.ctx.range(), abs: this.ctx.absolute() } : undefined),
     stream: ({ params }) => this.api.operations({ serviceId: params.id, environment: params.env, ...this.ctx.window(), limit: 200 }),
     live: this.live,
+  });
+  /** Background (polls, SQL, jobs) starts collapsed: it can hold hundreds of names. */
+  protected readonly backgroundOpen = signal(false);
+  protected readonly backgroundFilter = signal('');
+  /** The group of the selected operation, so a background one's chart counts runs, not requests. */
+  protected readonly selectedGroup = computed(() => this.operations.value()?.items.find(o => o.name === this.operation())?.group ?? null);
+  /** The operations as requests, messages and background, in that order; background narrowed by its name filter. */
+  protected readonly groups = computed(() => {
+    const items = this.operations.value()?.items ?? [];
+    const filter = this.backgroundFilter().trim().toLowerCase();
+    return OPERATION_GROUPS.map(({ key, title, count }) => {
+      const all = items.filter(o => o.group === key);
+      const rows = key === 'background' && filter ? all.filter(o => o.name.toLowerCase().includes(filter)) : all;
+      return { key, title, count, all: all.length, rows };
+    });
   });
 
   protected readonly error = computed(() => loadErrorText(this.service.error()));
@@ -359,13 +397,13 @@ export class ServicePage {
   }
 
   protected readonly traceQuery = computed(() => ({
-    serviceId: this.id(), operation: this.op(), status: this.status(), minDurationMs: this.slow(),
+    serviceId: this.id(), operation: this.op(), entry: this.op() && this.entry() ? true : undefined, status: this.status(), minDurationMs: this.slow(),
     instanceId: this.instance(), dependencyId: this.dependency(),
   }));
   /** The trace filters in effect, each removable on its own. */
   protected readonly traceFilters = computed(() => {
     const filters: { label: string; clear: Record<string, null> }[] = [];
-    if (this.op()) filters.push({ label: `operation: ${this.op()}`, clear: { op: null } });
+    if (this.op()) filters.push({ label: `operation: ${this.op()}${this.entry() ? ' (entry)' : ''}`, clear: { op: null, entry: null } });
     if (this.status()) filters.push({ label: `status: ${this.status()}`, clear: { status: null } });
     if (this.slow()) filters.push({ label: `slower than ${Math.round(Number(this.slow()))} ms`, clear: { slow: null } });
     if (this.instance()) filters.push({ label: 'one instance', clear: { instance: null } });
@@ -374,11 +412,11 @@ export class ServicePage {
   });
 
   /** The Traces tab for one operation, narrowed further by `filter` (errors, or slower than its p95). */
-  protected traces(op: string, filter: Record<string, string | number> = {}) { return this.ctx.keep({ tab: 'traces', op, ...filter }); }
+  protected traces(op: string, filter: Record<string, string | number> = {}) { return this.ctx.keep({ tab: 'traces', op, entry: 1, ...filter }); }
 
   /** Selects an operation from its row (a click or Enter/Space); a link in the row opens its own page instead. */
   protected select(op: string, event: Event) {
-    if ((event.target as Element).closest('a')) return;
+    if (!op || (event.target as Element).closest('a')) return;
     event.preventDefault();
     void this.router.navigate([], { queryParams: this.ctx.keep({ tab: 'operations', op }) });
   }

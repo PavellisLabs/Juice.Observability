@@ -48,6 +48,9 @@ export class TraceFindingsPanel {
   readonly findings = input.required<TraceFindings>();
   /** The trace's spans, to name a span chip. */
   readonly spans = input<Span[]>([]);
+  /** The root as the page shows it, when it differs from the stored one (a transport's folded delivery span gives way to its process span):
+   *  its name, status and duration replace the stored root's, and the stored route's usual duration no longer applies. */
+  readonly root = input<{ name: string; status: string; durationMs: number } | null>(null);
   readonly span = output<string>();
   readonly log = output<{ timestamp: string; spanId: string | null }>();
 
@@ -62,7 +65,8 @@ export class TraceFindingsPanel {
 
   /** "shop-web GET /orders · 200 · 18.8 s (usual 63 ms for this route) · 125 spans in 3 services" */
   protected readonly summary = computed(() => {
-    const s = this.findings().summary;
+    const r = this.root(), stored = this.findings().summary;
+    const s = r ? { ...stored, rootName: r.name, status: r.status, durationMs: r.durationMs, usualMs: null } : stored;
     const plural = (n: number, one: string) => `${n} ${n === 1 ? one : one + 's'}`;
     const parts = [[s.rootService, s.rootName].filter(Boolean).join(' ')];
     if (s.status) parts.push(s.status);

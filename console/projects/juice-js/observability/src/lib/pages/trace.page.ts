@@ -2,7 +2,7 @@ import { LinkPipe, ObservabilityLinks } from '../core/options';
 import { OBSERVABILITY_ICON_PROVIDERS } from '../shared/icons';
 import { JuiceIcon } from '@juice-js/icons';
 import { JuiceIconButton, JuiceButton, JuiceTable, JuiceCard } from '@juice-js/ui';
-import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, effect, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, effect, inject, input, signal } from '@angular/core';
 import { apiResource } from '../shared/resource';
 import { Router, RouterLink } from '@angular/router';
 import { ApiService } from '../core/api.service';
@@ -14,6 +14,7 @@ import { ContextBar, KeyValueTable } from '../shared/ui';
 import { InstanceMetric, LogTable, TargetMax, loadErrorText, logSeverityClass, logSeverityName, readableName, redirectTarget, requestPath, spanStatusCode, Loading } from '../shared/telemetry';
 import { LogBody } from '../shared/log-body';
 import { TraceFindingsPanel } from '../shared/trace-findings';
+import { MessageCard, foldedTransports, isMessagingSpan } from '../shared/message-card';
 
 interface Row { span: Span; depth: number; children: number; offset: number; selfError: boolean; slowest: boolean; }
 
@@ -82,7 +83,7 @@ export function deepestFailed(spans: Span[]): Span | null {
   // Fills the window; the waterfall and the span scroll on their own (styles.scss).
   host: { class: 'jc-fill-page' },
   providers: OBSERVABILITY_ICON_PROVIDERS,
-  imports: [PluralPipe, JuiceIcon, JuiceIconButton, JuiceButton, JuiceTable, JuiceCard, LinkPipe, RouterLink, TimeText, ContextBar, KeyValueTable, LogTable, LogBody, DurationPipe, InstanceMetric, LoadError, TraceFindingsPanel, Loading],
+  imports: [PluralPipe, JuiceIcon, JuiceIconButton, JuiceButton, JuiceTable, JuiceCard, LinkPipe, RouterLink, TimeText, ContextBar, KeyValueTable, LogTable, LogBody, DurationPipe, InstanceMetric, LoadError, TraceFindingsPanel, Loading, MessageCard],
   template: `
     <jc-context-bar>
       <a [routerLink]="['traces'] | jcLink" [queryParams]="ctx.keep()" class="jc-crumb">Traces</a>
@@ -93,7 +94,7 @@ export function deepestFailed(spans: Span[]): Span | null {
     @if (trace.isLoading()) { <jc-loading [refresh]="trace.hasValue()" /> }
     @if (noSpans(); as f) {
       <!-- No span has this id, but logs carry it: the findings say why (not sampled, or spans missing), and the logs are what there is. -->
-      <jc-trace-findings [findings]="f" (log)="showLog($event)" />
+      <jc-trace-findings [findings]="f" [root]="shownRoot()" (log)="showLog($event)" />
       <section id="jc-trace-logs" juiceCard class="jc-card" aria-label="Logs of this trace" data-testid="trace-logs"><jc-log-table [query]="orphanLogs()" /></section>
     } @else if (trace.error() && !(missing() && findings.isLoading())) { <jc-load-error what="the trace" [detail]="error()" (retry)="trace.reload()" /> }
 
@@ -118,7 +119,7 @@ export function deepestFailed(spans: Span[]): Span | null {
       </div>
       <div class="jc-legend">@for (s of busiest().slice(0, 5); track s) { <span><i [style.background]="color(s)"></i>{{ s }}</span> }
         @if (busiest().length > 5) { <span><i [style.background]="color('')"></i>Other: {{ busiest().slice(5).join(', ') }}</span> }</div>
-      @if (findings.value(); as f) { <jc-trace-findings [findings]="f" [spans]="t.spans" (span)="select($event)" (log)="showLog($event)" /> }
+      @if (findings.value(); as f) { <jc-trace-findings [findings]="f" [root]="shownRoot()" [spans]="t.spans" (span)="select($event)" (log)="showLog($event)" /> }
 
       @if (showLogs()) {
         <section id="jc-trace-logs" juiceCard class="jc-card jc-trace-logs" aria-label="Logs of this trace" data-testid="trace-logs">
@@ -173,13 +174,13 @@ export function deepestFailed(spans: Span[]): Span | null {
       }
 
       <div class="jc-trace" [class.jc-with-detail]="selected()">
-        <div class="jc-waterfall" role="tree">
+        <div class="jc-waterfall" role="tree" aria-label="Spans" data-juice-scroll="y" [attr.tabindex]="sideBySide() ? 0 : null">
           <div class="jc-wf-head"><span>Span</span><span class="jc-wf-scale">
             @for (tick of ticks(); track tick.at) { <span [style.left.%]="tick.at">{{ tick.label }}</span> }</span></div>
           @for (r of visible(); track r.span.spanId) {
             <div class="jc-wf-row" role="treeitem" [attr.data-span-id]="r.span.spanId" [attr.aria-level]="r.depth + 1"
-                 [attr.aria-selected]="r.span.spanId === selectedId()" [attr.aria-expanded]="r.children > 0 ? !collapsed().has(r.span.spanId) : null"
-                 [class.jc-selected]="r.span.spanId === selectedId()" [class.jc-wf-error]="r.selfError" [class.jc-wf-path]="failure().path.has(r.span.spanId)" (click)="select(r.span.spanId)" tabindex="0" (keydown.enter)="select(r.span.spanId)">
+                 [attr.aria-selected]="r.span.spanId === rowId()" [attr.aria-expanded]="r.children > 0 ? !collapsed().has(r.span.spanId) : null"
+                 [class.jc-selected]="r.span.spanId === rowId()" [class.jc-wf-error]="r.selfError" [class.jc-wf-path]="failure().path.has(r.span.spanId)" (click)="select(r.span.spanId)" tabindex="0" (keydown.enter)="select(r.span.spanId)">
               <span class="jc-wf-name" [style.padding-left.px]="r.depth * 14">
                 @if (r.children > 0) {
                   <button class="jc-wf-toggle" (click)="toggle(r.span.spanId, $event)" [attr.aria-label]="collapsed().has(r.span.spanId) ? 'Expand' : 'Collapse'">
@@ -204,8 +205,9 @@ export function deepestFailed(spans: Span[]): Span | null {
         </div>
 
         @if (selected(); as s) {
-          <aside juiceCard class="jc-card jc-span-detail">
-            <div class="jc-row"><h2>{{ name(s) }}@if (target(s); as t) { <span class="jc-muted jc-small"> {{ t }}</span> }</h2><button juiceIconButton (click)="close(s.spanId)" aria-label="Close"><juice-icon name="close" /></button></div>
+          <!-- On a wide page the detail scrolls on its own (a message card makes it long): a named scroll region, reachable by keyboard. -->
+          <aside juiceCard class="jc-card jc-span-detail" data-juice-scroll="y" [attr.tabindex]="sideBySide() ? 0 : null" [attr.aria-label]="'Span ' + name(s)">
+            <div class="jc-row"><h2 tabindex="-1" data-testid="span-detail-title">{{ name(s) }}@if (target(s); as t) { <span class="jc-muted jc-small"> {{ t }}</span> }</h2><button juiceIconButton (click)="close(s.spanId)" aria-label="Close"><juice-icon name="close" /></button></div>
             <div class="jc-span-facts">
               <span class="jc-badge" [class.jc-health-unhealthy]="s.status === 'Error'" [class.jc-health-healthy]="s.status === 'Ok'">{{ s.status }}</span>
               <span>{{ s.kind }}</span><span>{{ s.durationMs | duration }}</span>
@@ -223,10 +225,11 @@ export function deepestFailed(spans: Span[]): Span | null {
               @if (s.serviceId) {
                 <a juiceButton [routerLink]="['services', s.serviceId] | jcLink" [queryParams]="aroundSpan(s, { tab: 'metrics' })">Metrics around</a>
                 <a juiceButton [routerLink]="['services', s.serviceId] | jcLink" [queryParams]="aroundSpan(s, { tab: 'logs' })">Service logs around</a>
-                <a juiceButton [routerLink]="['services', s.serviceId] | jcLink" [queryParams]="ctx.keep({ tab: 'traces', op: s.name })" [title]="'Other traces of ' + s.name">Other traces of {{ s.name }}</a>
+                <a juiceButton [routerLink]="['services', s.serviceId] | jcLink" [queryParams]="ctx.keep({ tab: 'traces', op: s.name, entry: isEntry(s) ? 1 : null })" [title]="'Other traces of ' + s.name">Other traces of {{ s.name }}</a>
               }
             </nav>
 
+            @if (isMessaging(s)) { <jc-message-card [span]="s" [spans]="spans()" (select)="openFromCard($event)" /> }
             <h3>Logs of this span</h3>
             <jc-log-table [query]="spanLogQuery()" [compact]="true" />
             @if (related().length) {
@@ -282,8 +285,17 @@ export class TracePage {
   /** The trace the page last chose a span for: it opens on the deepest failure once, and leaves the selection to the user after. */
   private autoSelected = '';
   private readonly links = inject(ObservabilityLinks);
+  /** Wider than 900 px the waterfall and the detail scroll side by side (the styles stack them below): only then are they tab stops. */
+  protected readonly sideBySide = signal(true);
 
   constructor() {
+    const wide = this.host.nativeElement.ownerDocument.defaultView?.matchMedia?.('(min-width: 901px)');
+    if (wide) {
+      const update = () => this.sideBySide.set(wide.matches);
+      update();
+      wide.addEventListener('change', update);
+      inject(DestroyRef).onDestroy(() => wide.removeEventListener('change', update));
+    }
     effect(() => {
       const t = this.trace.value();
       if (!t || t.traceId === this.autoSelected) return;
@@ -340,8 +352,11 @@ export class TracePage {
   protected readonly collapsed = signal(new Set<string>());
   protected readonly showErrorsOnly = signal(false);
   protected readonly selectedId = computed(() => this.span() ?? null);
+  private readonly folded = computed(() => foldedTransports(this.spans()));
+  /** The waterfall row that stands for the selection: a folded transport span has none, so its process span's row is marked. */
+  protected readonly rowId = computed(() => { const id = this.selectedId(); return (id && this.folded().get(id)?.spanId) ?? id; });
 
-  private readonly spans = computed(() => this.trace.value()?.spans ?? []);
+  protected readonly spans = computed(() => this.trace.value()?.spans ?? []);
   // Sub-millisecond precision: spans of a fast in-process flow start microseconds apart.
   protected readonly start = computed(() => Math.min(...this.spans().map(s => preciseTime(s.startedAt))));
   protected readonly startIso = computed(() => (Number.isFinite(this.start()) ? new Date(this.start()).toISOString() : null));
@@ -349,7 +364,14 @@ export class TracePage {
     Math.max(0.001, Math.max(...this.spans().map(s => preciseTime(s.startedAt) + s.durationMs)) - this.start()));
   /** What the page is called: the root span as "service · operation"; the trace's id (shown beside it) until the spans are known. */
   protected readonly title = computed(() => { const r = this.root(); return r ? `${r.service} · ${spanName(r)}` : this.id(); });
-  protected readonly root = computed(() => this.spans().find(s => !s.parentSpanId) ?? this.spans()[0]);
+  /** The trace's root as the waterfall shows it: a transport's folded delivery span gives way to its process span. */
+  private readonly storedRoot = computed(() => this.spans().find(s => !s.parentSpanId) ?? this.spans()[0]);
+  protected readonly root = computed(() => { const r = this.storedRoot(); return (r && this.folded().get(r.spanId)) ?? r; });
+  /** For the findings' summary, which describes the stored root: the shown root's name, status and duration, only when that is a folded delivery span. */
+  protected readonly shownRoot = computed(() => {
+    const r = this.root();
+    return r && r !== this.storedRoot() ? { name: spanName(r), status: r.status, durationMs: r.durationMs } : null;
+  });
   protected readonly rootStatus = computed(() => { const r = this.root(); return r ? spanStatusCode(r) : null; });
   protected readonly statusCode = spanStatusCode;
   protected readonly redirect = redirectTarget;
@@ -365,6 +387,11 @@ export class TracePage {
     }
     return { failed, path };
   });
+  protected readonly isMessaging = isMessagingSpan;
+  /** Where a trace starts in this service, as the API's `entry` reads it: a request, a message, or a root. */
+  protected isEntry(s: Span) {
+    return s.kind === 'Server' || s.kind === 'Consumer' || !s.parentSpanId || (s.scope === 'Juice' && s.kind === 'Internal' && s.name.startsWith('deliver '));
+  }
   protected readonly target = spanTarget;
   protected readonly name = spanName;
   protected readonly selected = computed(() => this.spans().find(s => s.spanId === this.selectedId()) ?? null);
@@ -432,11 +459,15 @@ export class TracePage {
 
   /** Depth-first order with depth; spans whose parent is missing are roots. Children start-ordered. */
   private readonly rows = computed<Row[]>(() => {
-    const spans = this.spans();
+    // A transport's duplicate consumer span has no row: its process span takes its place (the message card links to it).
+    const folded = this.folded();
+    const parentOf = new Map(this.spans().map(s => [s.spanId, s.parentSpanId]));
+    const spans = this.spans().filter(s => !folded.has(s.spanId));
     const ids = new Set(spans.map(s => s.spanId));
     const byParent = new Map<string | null, Span[]>();
     for (const s of spans) {
-      const parent = s.parentSpanId && ids.has(s.parentSpanId) ? s.parentSpanId : null;
+      const up = s.parentSpanId && folded.has(s.parentSpanId) ? parentOf.get(s.parentSpanId) ?? null : s.parentSpanId;
+      const parent = up && ids.has(up) ? up : null;
       byParent.set(parent, [...(byParent.get(parent) ?? []), s]);
     }
     const slowest = new Set([...spans].sort((a, b) => b.durationMs - a.durationMs).slice(0, Math.max(1, Math.ceil(spans.length * 0.05))).map(s => s.spanId));
@@ -528,6 +559,15 @@ export class TracePage {
   }
 
   /** Closing the detail would drop the focus with it: the row it showed gets it back. */
+  /** A span opened from the message card: the detail starts at its top and its heading takes the focus, so the reader isn't left where the old one was. */
+  protected openFromCard(spanId: string) {
+    void this.router.navigate([], { queryParams: { span: spanId }, queryParamsHandling: 'merge', replaceUrl: true }).then(() => afterNextRender(() => {
+      const detail = this.host.nativeElement.querySelector<HTMLElement>('.jc-span-detail');
+      if (detail) detail.scrollTop = 0;
+      detail?.querySelector<HTMLElement>('[data-testid="span-detail-title"]')?.focus();
+    }, { injector: this.injector }));
+  }
+
   protected close(spanId: string) {
     this.select(null);
     this.reveal(spanId, true);

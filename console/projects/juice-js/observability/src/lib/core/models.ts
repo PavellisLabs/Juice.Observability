@@ -162,9 +162,10 @@ export interface LogRecord {
   sampled?: boolean | null;
 }
 
+/** request: a Server span; message: a processed message (Consumer, Juice outbox `deliver`); background: any other root (polls, SQL, jobs). */
 export interface Operation {
   name: string; kind: string; count: number; requestsPerSecond: number; errorRate: number;
-  p50Ms: number; p95Ms: number; p99Ms: number; lastSeen: string;
+  p50Ms: number; p95Ms: number; p99Ms: number; lastSeen: string; group: 'request' | 'message' | 'background';
 }
 
 export interface MetricInfo { name: string; type: string; unit: string; description: string; /** Sums only: true for a monotonic sum (a counter), false for an up-down counter. */ monotonic?: boolean | null; }
