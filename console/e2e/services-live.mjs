@@ -17,7 +17,7 @@ const name = `live-${randomBytes(3).toString('hex')}`;
 const id = psql(`INSERT INTO services (id, tenant_id, namespace, name, first_seen, last_seen, signal_packs)
   VALUES (gen_random_uuid(), '${tenant}', 'e2e', '${name}', now() - interval '2 days', now() - interval '1 day', '{}') RETURNING id`).split('\n')[0];
 psql(`INSERT INTO health_snapshots (id, tenant_id, subject_type, subject_id, state, since, evaluated_at, evidence_from, evidence_to, policy_version, reason_codes)
-  VALUES (gen_random_uuid(), '${tenant}', 'service', '${id}', 'Healthy', now(), now(), now() - interval '5 minutes', now(), 'e2e', '{}')`);
+  VALUES (gen_random_uuid(), '${tenant}', 'Service', '${id}', 'Healthy', now(), now(), now() - interval '5 minutes', now(), 'e2e', '{}')`);
 
 const problems = [];
 const browser = await launch();
