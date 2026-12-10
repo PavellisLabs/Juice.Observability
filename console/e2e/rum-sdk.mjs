@@ -14,13 +14,18 @@
 import { execSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
+import { request as httpsRequest } from 'node:https';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
-import { base, env, expect, finish, keycloak, steps, tokenFor } from './lib.mjs';
+import { base, env, expect, finish, keycloak, local, steps, tokenFor } from './lib.mjs';
 
 const skip = reason => { console.log(`skipped: ${reason}`); process.exit(0); };
 const gateway = `https://localhost:${process.env.JUICE_STACK_RUM_GATEWAY_PORT ?? 4330}`;
-const clickhouse = `http://127.0.0.1:${process.env.JUICE_STACK_CLICKHOUSE_PORT ?? 8123}`;
+// ClickHouse is HTTPS only, with the stack's local CA (as verify.sh and the stack tests reach it).
+const clickhousePort = Number(process.env.JUICE_STACK_CLICKHOUSE_PORT ?? 8443);
+const ca = readFileSync(`${local}secrets/tls/ca.crt`);
+// A desktop browser: the Gateway drops a headless or bot user agent (202, nothing stored), as verify.sh's gw_post does.
+const userAgent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
 const reachable = async url => { try { return (await fetch(url, { signal: AbortSignal.timeout(4000) })).status < 500; } catch { return false; } };
 if (!await reachable(`${keycloak}/realms/juice`) || !await reachable(base)) skip(`the local stack or the Console at ${base} isn't up`);
 
@@ -32,7 +37,7 @@ const sdkBundle = readFileSync(`${sdk}dist/observability-rum.min.js`);
 const run = randomBytes(3).toString('hex');
 const name = `shop-${run}`;
 const problems = [];
-const token = await tokenFor('erin');
+const token = await tokenFor('alice');   // registration is admin-only
 const api = async (method, path, body) => {
   const r = await fetch(`${base}/api/v1${path}`, { method, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body) });
@@ -41,12 +46,16 @@ const api = async (method, path, body) => {
   return { status: r.status, body: json, text };
 };
 /** platform_reader reads every tenant's rows (the API filters per tenant); this journey filters by its own service name. */
-const query = async sql => {
-  const r = await fetch(`${clickhouse}/?default_format=TabSeparated`, { method: 'POST', body: sql,
-    headers: { 'X-ClickHouse-User': 'platform_reader', 'X-ClickHouse-Key': env.CLICKHOUSE_PLATFORM_PASSWORD ?? '' } });
-  if (!r.ok) throw new Error(`clickhouse ${r.status}: ${(await r.text()).slice(0, 200)}`);
-  return (await r.text()).trim();
-};
+const query = sql => new Promise((resolve, reject) => {
+  const req = httpsRequest({ host: 'localhost', port: clickhousePort, path: '/?default_format=TabSeparated', method: 'POST', ca, timeout: 30000,
+    headers: { 'X-ClickHouse-User': 'platform_reader', 'X-ClickHouse-Key': env.CLICKHOUSE_PLATFORM_PASSWORD ?? '' } }, res => {
+    let text = '';
+    res.setEncoding('utf8').on('data', c => text += c).on('end', () =>
+      res.statusCode === 200 ? resolve(text.trim()) : reject(new Error(`clickhouse ${res.statusCode}: ${text.slice(0, 200)}`)));
+  });
+  req.on('timeout', () => req.destroy(new Error('clickhouse timed out'))).on('error', reject);
+  req.end(sql);
+});
 const count = async sql => Number(await query(sql));
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const waitFor = async (what, test, ms = 90000) => {
@@ -64,7 +73,7 @@ const ours = `ResourceAttributes['service.name'] = '${name}'`;
 // A public origin calling the stack's local Gateway: let Chromium's private network checks pass, as lib.launch does for a served Console.
 const browser = await chromium.launch({ executablePath: process.env.BROWSER ?? 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', headless: true,
   args: ['--disable-features=LocalNetworkAccessChecks,PrivateNetworkAccessSendPreflights,BlockInsecurePrivateNetworkRequests'] });
-const context = await browser.newContext({ ignoreHTTPSErrors: true });   // the Gateway's certificate is from the stack's local CA
+const context = await browser.newContext({ ignoreHTTPSErrors: true, userAgent });   // the Gateway's certificate is from the stack's local CA
 // A cookie the Gateway's host would get on a credentialed request: the SDK's posts must never carry it.
 await context.addCookies([{ name: 'rum_e2e', value: 'cookie-canary', url: gateway, sameSite: 'None', secure: true }]);
 
@@ -131,9 +140,8 @@ await step('shop', async () => {
   const [third] = traceparentOn(page, /^https:\/\/third\.rum-e2e\.test\//);
   expect(/^00-[0-9a-f]{32}-[0-9a-f]{16}-01$/.test(firstParty ?? ''), `the first-party API got traceparent: ${firstParty}`);
   expect(third === null, 'the third party got no traceparent (AC-54)');
-  // Leaving the page hides it: the last vitals go out on pagehide, with keepalive.
-  const left = await leave(page);
-  expect(postsSince(left).length > 0, 'the page posted to the Gateway on pagehide');
+  // Leaving the page hides it: CLS goes out only then, with keepalive (checked in storage: Playwright doesn't report a post made after navigation).
+  await leave(page);
   expect(posts.length > 0 && posts.every(p => !p.headers.traceparent), 'no post to the Gateway carries traceparent');
   expect(posts.every(p => !p.headers.cookie), 'no post to the Gateway carries a cookie');
 });
@@ -203,6 +211,9 @@ await step('stored', async () => {
   await waitFor('the error in rum.rum_logs', async () => await count(errorsAt('/orders/:id')) >= 1);
   await waitFor('web vitals in rum.rum_logs', async () =>
     await count(`SELECT count() FROM rum.rum_logs WHERE ${ours} AND LogAttributes['juice.rum.vital.name'] != ''`) >= 1);
+  // CLS is reported only when the page is hidden: stored, it proves the pagehide delivery.
+  await waitFor('CLS, sent on pagehide', async () =>
+    await count(`${routed('rum_logs', '/orders/:orderId')} AND LogAttributes['juice.rum.vital.name'] = 'CLS'`) >= 1);
   const apiCalls = await query(`SELECT SpanAttributes['url.template'], SpanAttributes['url.query'], SpanAttributes['juice.rum.propagated']
     FROM rum.rum_traces WHERE ${ours} AND SpanAttributes['server.address'] = 'api.rum-e2e.test' AND SpanAttributes['url.template'] = '/orders/:id'`);
   expect(apiCalls.split('\n').includes('/orders/:id\tpage=:id\ttrue'), `the API call is a template with the allowlisted query only: ${apiCalls}`);

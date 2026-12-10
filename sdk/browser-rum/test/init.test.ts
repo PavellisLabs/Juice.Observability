@@ -90,6 +90,12 @@ describe('init', () => {
     expect(spans().filter(s => attr(s, 'server.address') === 'shop.example.com' && String(attr(s, 'url.template')).startsWith('/rum'))).toEqual([]);
   });
 
+  it('api_calls_traced_when_the_endpoint_is_the_page_origin', async () => {
+    handle = init({ endpoint: 'https://shop.example.com', appKey });
+    await fetch('https://shop.example.com/api/a');
+    expect(traceparent(appRequests(/\/api\/a$/)[0])).toMatch(/^00-/);
+  });
+
   it('posts_keepalive_text_plain_without_credentials', async () => {
     start();
     throwError('boom');
@@ -108,6 +114,30 @@ describe('init', () => {
     await vi.waitFor(() => expect(own().map(s => s.url)).toContain(posts('logs')));
     expect(own().every(s => s.init?.keepalive === true)).toBe(true);
     expect(logs()[0].eventName).toBe('juice.rum.error');
+  });
+
+  it('spans_leave_within_a_second_without_pagehide', async () => {
+    // A tab closed without pagehide (or a browser that never fires it) must not cost the spans: they go out on a 1 s batch, as logs do.
+    start();
+    await vi.waitFor(() => expect(spans().map(s => s.name)).toContain('page_view'), { timeout: 2500, interval: 100 });
+  });
+
+  it('keepalive_bodies_stay_within_the_shared_64kib_quota', async () => {
+    // The browser refuses a keepalive request once the page's keepalive bodies in flight pass 64 KiB together.
+    vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
+      sent.push({ url: String(url), init });
+      return new Promise<Response>(() => {});   // still in flight
+    }));
+    start();
+    for (let i = 0; i < 100; i++) throwError(`${i} ${'x'.repeat(1000)}`);
+    dispatchEvent(new Event('pagehide'));
+    await vi.waitFor(() => expect(logs().length).toBe(100));
+    const size = (s: { init?: RequestInit }) => (s.init!.body as Uint8Array).length;
+    expect(own().every(s => size(s) <= 65536)).toBe(true);
+    const keepalive = own().filter(s => s.init!.keepalive);
+    expect(keepalive.length).toBeGreaterThan(0);
+    expect(keepalive.reduce((n, s) => n + size(s), 0)).toBeLessThanOrEqual(65536);
+    expect(own().length).toBeGreaterThan(keepalive.length);
   });
 
   it('pending_consent_no_storage_no_send_buffer_100', async () => {
