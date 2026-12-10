@@ -1,5 +1,5 @@
 // RUM-1b through a real browser and the real Gateway (RUM=1 deploy/local/e2e/run-all.sh, or ONLY=rum-sdk): pages built with
-// @juice-js/observability-rum (sdk/browser-rum/dist, built here if missing) on fake origins that Playwright serves from e2e/rum-pages.
+// @juice-js/observability-rum (sdk/browser-rum/dist, built here every run) on fake origins that Playwright serves from e2e/rum-pages.
 //   1. register: a browser application for https://shop.rum-e2e.test through the API (admin), with its app key.
 //   2. shop: the page calls its API (api.rum-e2e.test, in propagateTo) and a third party (third.rum-e2e.test): only the API gets traceparent (AC-54).
 //      It throws an error and moves to a SPA route. No post to the Gateway carries traceparent or a cookie; leaving the page (pagehide) posts too.
@@ -31,7 +31,7 @@ if (!await reachable(`${keycloak}/realms/juice`) || !await reachable(base)) skip
 
 const pages = fileURLToPath(new URL('./rum-pages/', import.meta.url));
 const sdk = fileURLToPath(new URL('../../sdk/browser-rum/', import.meta.url));
-if (!existsSync(`${sdk}dist/observability-rum.min.js`)) execSync('npm ci --no-audit --no-fund && npm run build', { cwd: sdk, stdio: 'inherit' });
+execSync(`${existsSync(`${sdk}node_modules`) ? '' : 'npm ci --no-audit --no-fund && '}npm run build`, { cwd: sdk, stdio: 'inherit' });
 const sdkBundle = readFileSync(`${sdk}dist/observability-rum.min.js`);
 
 const run = randomBytes(3).toString('hex');
@@ -82,7 +82,7 @@ const seen = [];
 const posts = [];
 context.on('request', async request => {
   if (!request.url().startsWith(gateway) || request.method() !== 'POST') return;
-  const post = { url: request.url(), at: Date.now(), headers: {} };
+  const post = { url: request.url(), at: Date.now(), page: request.frame()?.page(), headers: {} };
   posts.push(post);
   post.headers = await request.allHeaders().catch(() => request.headers());
 });
@@ -108,8 +108,12 @@ const open = async (url, config = {}) => {
   await page.goto(url);
   return page;
 };
-/** Leaves the page (it is hidden: pagehide) and gives its last posts time to go out. */
+/**
+ * Leaves the page (it is hidden: pagehide) and gives its last posts time to go out. Edge drops a keepalive post made at pagehide to an origin
+ * the page never reached while open, so the page's first post (its batch a second after load) goes out first.
+ */
 const leave = async page => {
+  await waitFor('the page\'s first post to the Gateway', async () => posts.some(p => p.page === page), 10000);
   const at = Date.now();
   await page.goto('about:blank');
   await sleep(2000);
@@ -128,6 +132,13 @@ await step('register', async () => {
   expect(r.status === 201, `registration: ${r.status} ${r.text.slice(0, 200)}`);
   appKey = r.body.keys[0].key;
   expect(/^jrk_[0-9a-f]{32}$/.test(appKey), 'the registration answers with an app key');
+  // The Gateway reloads its key snapshot every 5 s and refuses a key it doesn't know yet (403, the SDK doesn't retry): as verify.sh, wait for a 202.
+  const empty = () => new Promise((resolve, reject) => httpsRequest(`${gateway}/v1/rum/${appKey}/logs`, { method: 'POST', ca, signal: AbortSignal.timeout(10000),
+    headers: { Origin: 'https://shop.rum-e2e.test', 'Content-Type': 'text/plain', 'User-Agent': userAgent } }, res => resolve(res.resume().statusCode))
+    .on('error', reject).end('{}'));
+  let status;
+  await waitFor('the Gateway to accept the new key', async () => (status = await empty()) === 202, 30000)
+    .catch(e => { throw new Error(`${e.message} (last answer ${status})`); });
 });
 
 await step('shop', async () => {
@@ -142,8 +153,10 @@ await step('shop', async () => {
   expect(third === null, 'the third party got no traceparent (AC-54)');
   // Leaving the page hides it: CLS goes out only then, with keepalive (checked in storage: Playwright doesn't report a post made after navigation).
   await leave(page);
-  expect(posts.length > 0 && posts.every(p => !p.headers.traceparent), 'no post to the Gateway carries traceparent');
-  expect(posts.every(p => !p.headers.cookie), 'no post to the Gateway carries a cookie');
+  const traced = posts.filter(p => p.headers.traceparent).length;
+  expect(traced === 0, `no post to the Gateway carries traceparent (${traced} of ${posts.length} posts do)`);
+  const cookied = posts.filter(p => p.headers.cookie).length;
+  expect(cookied === 0, `no post to the Gateway carries a cookie (${cookied} of ${posts.length} posts do)`);
 });
 
 await step('consent-pending', async () => {

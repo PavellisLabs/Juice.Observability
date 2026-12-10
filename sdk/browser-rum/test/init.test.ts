@@ -270,6 +270,18 @@ describe('init', () => {
     expect(new Set(views.map(s => attr(s, 'juice.rum.page_view.id'))).size).toBe(3);
   });
 
+  it('errors_keep_the_route_and_page_view_they_happened_in', async () => {
+    history.replaceState(null, '', '/orders/42');
+    start();
+    throwError('first');
+    handle!.setRoute('/orders/:orderId');
+    throwError('second');
+    await handle!.shutdown();
+    const [view1, view2] = spans().filter(s => s.name === 'page_view').map(s => attr(s, 'juice.rum.page_view.id'));
+    expect(logs().map(l => [attr(l, 'exception.message'), attr(l, 'juice.rum.route'), attr(l, 'juice.rum.page_view.id')]))
+      .toEqual([['first', '/orders/:id', view1], ['second', '/orders/:orderId', view2]]);
+  });
+
   it('page_view_route_from_location_when_no_hook', async () => {
     history.replaceState(null, '', '/orders/42?token=x');
     start();
