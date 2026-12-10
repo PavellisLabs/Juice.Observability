@@ -298,6 +298,18 @@ namespace Juice.Observability.RumGateway.Tests
             Assert.Equal(2, gateway.Collector.Requests.Count);
         }
 
+        // Kestrel ends a body past MaxRequestBodySize by throwing from the read: still a counted 413, not an unhandled error.
+        [Fact]
+        public async Task Body_ended_by_kestrel_limit_413_refusal_counted()
+        {
+            await using var gateway = new TestGateway();
+            using var recorded = new Recorded();
+            var context = await gateway.RawAsync(OneSpan, stream: new OverLimitStream());
+            Assert.Equal(413, context.Response.StatusCode);
+            Assert.Equal(1, recorded.Refusals(RumRefusal.Size, gateway.SourceId));
+            Assert.Empty(gateway.Collector.Requests);
+        }
+
         [Fact]
         public async Task Gzip_encoding_400()
         {
@@ -691,6 +703,28 @@ namespace Juice.Observability.RumGateway.Tests
             }
         }
 
+        // The OTLP exporter sends with the synchronous HttpClient.Send: the token must ride on that path too.
+        [Fact]
+        public async Task Metrics_export_sends_the_token_sync_and_async()
+        {
+            var dir = Directory.CreateTempSubdirectory("rum-gateway-").FullName;
+            try
+            {
+                var token = $"jot_{Hex(16)}_{Hex(32)}";
+                File.WriteAllText(Path.Combine(dir, "t"), token);
+                var inner = new FakeCollector();
+                var tokens = new GatewayToken(Microsoft.Extensions.Options.Options.Create(new GatewayOptions { TokenFile = Path.Combine(dir, "t") }));
+                using var client = new HttpClient(new MetricsExport.Bearer(tokens) { InnerHandler = inner });
+                using (client.Send(new HttpRequestMessage(HttpMethod.Post, "https://rum-collector.test/v1/metrics") { Content = new ByteArrayContent([]) }, Ct)) { }
+                using (await client.SendAsync(new HttpRequestMessage(HttpMethod.Post, "https://rum-collector.test/v1/metrics") { Content = new ByteArrayContent([]) }, Ct)) { }
+                Assert.Equal([$"Bearer {token}", $"Bearer {token}"], inner.Requests.Select(r => r.Authorization));
+            }
+            finally
+            {
+                Directory.Delete(dir, true);
+            }
+        }
+
         [Fact]
         public async Task Token_file_rotated_next_forward_uses_new()
         {
@@ -748,6 +782,12 @@ namespace Juice.Observability.RumGateway.Tests
                 length = 0;
                 return false;
             }
+        }
+
+        private sealed class OverLimitStream : MemoryStream
+        {
+            public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+                => throw new Microsoft.AspNetCore.Http.BadHttpRequestException("Request body too large.", 413);
         }
 
         private sealed class Blocking(Task gate) : HttpMessageHandler

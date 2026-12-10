@@ -381,16 +381,17 @@ if [[ "${1:-}" == "--rum" ]]; then
   check "backend_receiver_refuses_gateway_token" "$(post logs "$logs" -H "Authorization: Bearer $RUM_TOKEN")" "401"
 
   # What the Gateway stamps is kept, a caller's tenant is not, and a resource without a 32-hex source is dropped.
+  # Bodies in words under 24 characters: redact_rum masks any longer run of [A-Za-z0-9_-] as a token.
   sid=$(openssl rand -hex 16)
-  rum_log() { echo '{"resource":{"attributes":[{"key":"juice.source.id","value":{"stringValue":"'$1'"}},{"key":"juice.platform_tenant_id","value":{"stringValue":"forged"}}]},"scopeLogs":[{"logRecords":[{"timeUnixNano":"'$now'","body":{"stringValue":"verify-'$RUN'-'$2'"}}]}]}'; }
+  rum_log() { echo '{"resource":{"attributes":[{"key":"juice.source.id","value":{"stringValue":"'$1'"}},{"key":"juice.platform_tenant_id","value":{"stringValue":"forged"}}]},"scopeLogs":[{"logRecords":[{"timeUnixNano":"'$now'","body":{"stringValue":"verify '$RUN' '$2'"}}]}]}'; }
   check "rum receiver: logs accepted" "$(rum_post '{"resourceLogs":['"$(rum_log "$sid" source),$(rum_log not-hex nosource)"']}' -H "Authorization: Bearer $RUM_TOKEN")" "200"
   for _ in $(seq 1 60); do
-    [[ "$(ch "SELECT count() FROM rum.rum_logs WHERE Body = 'verify-$RUN-source'")" == 1 ]] && break
+    [[ "$(ch "SELECT count() FROM rum.rum_logs WHERE Body = 'verify $RUN source'")" == 1 ]] && break
     sleep 1
   done
   check "rum log stored with the Gateway's source and this deployment's tenant" \
-    "$(ch "SELECT JuiceSourceId, JuiceTenant FROM rum.rum_logs WHERE Body = 'verify-$RUN-source' FORMAT TSV")" "$sid	$JUICE_PLATFORM_TENANT_ID"
-  check "rum log without a 32-hex juice.source.id dropped" "$(ch "SELECT count() FROM rum.rum_logs WHERE Body = 'verify-$RUN-nosource'")" "0"
+    "$(ch "SELECT JuiceSourceId, JuiceTenant FROM rum.rum_logs WHERE Body = 'verify $RUN source' FORMAT TSV")" "$sid	$JUICE_PLATFORM_TENANT_ID"
+  check "rum log without a 32-hex juice.source.id dropped" "$(ch "SELECT count() FROM rum.rum_logs WHERE Body = 'verify $RUN nosource'")" "0"
 
   echo "RUM storage access"
   check "rum_writer_cannot_insert_or_select_otel" \
@@ -503,7 +504,8 @@ if [[ "${1:-}" == "--rum" ]]; then
   flood_log=$(mktemp)
   senders=()
   for _ in $(seq 1 "$(nproc)"); do
-    (end=$((SECONDS + 20)); while ((SECONDS < end)); do gw_post "$key" traces "$span"; echo; done >>"$flood_log") &
+    # One write per answer: separate writes from parallel senders interleave in the shared file.
+    (end=$((SECONDS + 20)); while ((SECONDS < end)); do echo "$(gw_post "$key" traces "$span")"; done >>"$flood_log") &
     senders+=($!)
   done
   trap 'kill "${senders[@]}" 2>/dev/null' EXIT
