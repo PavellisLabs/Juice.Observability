@@ -98,6 +98,15 @@ describe('message card', () => {
   });
 });
 
+describe('the trace page\'s scroll regions', () => {
+  it('the waterfall and the span detail are named, marked and focusable, so a keyboard can scroll them', async () => {
+    const { f, el } = open([root, deliver(), process(), handler], 'p');
+    await flush(f);
+    const regions = ['.jc-waterfall', '.jc-span-detail'].map(s => el.querySelector<HTMLElement>(s)!);
+    expect(regions.map(r => [r.getAttribute('aria-label'), r.dataset['juiceScroll'], r.tabIndex])).toEqual([['Spans', 'y', 0], ['Span process orders', 'y', 0]]);
+  });
+});
+
 describe('the transport\'s duplicate span', () => {
   it('is hidden in the waterfall, its child lifted to its parent, and opened from the card', async () => {
     const { f, el, navigate } = open([root, deliver(), process(), handler], 'p');

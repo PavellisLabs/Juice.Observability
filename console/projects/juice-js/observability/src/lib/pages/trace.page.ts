@@ -174,7 +174,7 @@ export function deepestFailed(spans: Span[]): Span | null {
       }
 
       <div class="jc-trace" [class.jc-with-detail]="selected()">
-        <div class="jc-waterfall" role="tree">
+        <div class="jc-waterfall" role="tree" aria-label="Spans" data-juice-scroll="y" tabindex="0">
           <div class="jc-wf-head"><span>Span</span><span class="jc-wf-scale">
             @for (tick of ticks(); track tick.at) { <span [style.left.%]="tick.at">{{ tick.label }}</span> }</span></div>
           @for (r of visible(); track r.span.spanId) {
