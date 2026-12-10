@@ -3,7 +3,7 @@ import { JuiceCheckbox, JuiceInput, JuicePaginator, JuiceTable } from '@juice-js
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { apiResource } from '../shared/resource';
 import { Router, RouterLink } from '@angular/router';
-import { forkJoin, map, of, switchMap } from 'rxjs';
+import { EMPTY, catchError, exhaustMap, finalize, forkJoin, map, of, skip, startWith, switchMap, tap } from 'rxjs';
 import { LoadError } from '../shared/load-error';
 import { ApiService } from '../core/api.service';
 import { ContextService } from '../core/context.service';
@@ -13,12 +13,15 @@ import { ContextBar, HealthBadge } from '../shared/ui';
 import { loadErrorText, Loading } from '../shared/telemetry';
 import { screenPages } from '../shared/paging';
 import { FilterChip, FilterToolbar } from '../shared/filter-toolbar';
+import { visibleTicks } from '../shared/live';
 
 const SEVERITY: HealthState[] = ['Critical', 'Unhealthy', 'Degraded', 'Offline', 'Unknown', 'Healthy'];
+/** Health is read again this often while the tab is visible: the evaluator decides every 30 s (Health:Interval), so faster adds nothing. */
+export const SERVICES_REFRESH_MS = 15_000;
 
 /**
  * The service catalog (Console requirements §8): one row per service, environment-independent, with its health in
- * each environment. Its own filter field in the context bar narrows it (the toolbar's search box is only 200 px wide, which doesn't fit a phone).
+ * each environment, kept current while the tab is visible. Its own filter field in the context bar narrows it (the toolbar's search box is only 200 px wide, which doesn't fit a phone).
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -31,8 +34,11 @@ const SEVERITY: HealthState[] = ['Critical', 'Unhealthy', 'Degraded', 'Offline',
         title="Discovery retires a service after Discovery:ServiceRetireAfter without telemetry (14 days by default)">
         <input type="checkbox" juiceCheckbox [checked]="showRetired()" (change)="go({ retired: showRetired() ? null : 'true' })"> Show retired</label>
     </jc-filter-toolbar>
-    @if (data.isLoading()) { <jc-loading [refresh]="data.hasValue()" /> }
+    @if (data.isLoading() || refreshing()) { <jc-loading [refresh]="data.hasValue()" /> }
+    <p class="jc-sr-only" aria-live="polite" data-testid="services-live">{{ announcement() }}</p>
     @if (data.error()) { <jc-load-error what="services" [detail]="error()" (retry)="data.reload()" /> }
+    <!-- Always present, one line reserved: a failed refresh is said without moving the table. -->
+    <p class="jc-live-note jc-small" role="status" data-testid="services-live-error">@if (liveError()) { Couldn't refresh health ({{ liveError() }}). Trying again in 15 seconds. }</p>
     @if (capped()) { <p class="jc-notice">Showing the first 5,000 only. Narrow the list with the filter field or a state.</p> }
     <table juiceTable class="jc-table">
       <thead><tr><th>Service</th><th>Health by environment</th><th>Why</th><th>Last seen</th></tr></thead>
@@ -87,7 +93,37 @@ export class ServicesPage {
       services: services.items, retired, health: health.items, capped: services.nextCursor !== null || health.nextCursor !== null,
     }))),
   });
+  /** The latest health, read again every 15 s (none while the tab is hidden); a failed read keeps the last one on screen. */
+  private readonly ticks = visibleTicks(SERVICES_REFRESH_MS);
+  private readonly liveFailed = signal<unknown>(undefined);
+  protected readonly refreshing = signal(false);
+  protected readonly live = apiResource({
+    // The first tick is the page's own read; until the next, nothing of its own (and not "loading", which would hold the page unstable).
+    stream: () => this.ticks.pipe(skip(1), exhaustMap(() => {
+      this.refreshing.set(true);
+      return this.api.health({ subjectType: 'service' }).pipe(
+        tap(page => { this.announce(this.health(), page.items); this.liveFailed.set(undefined); }),
+        catchError(e => { this.liveFailed.set(e); return EMPTY; }),
+        finalize(() => this.refreshing.set(false)));
+    }), startWith(null)),
+  });
+  // Its own full stop goes: the note puts the reason in brackets.
+  protected readonly liveError = computed(() => (this.liveFailed() ? loadErrorText(this.liveFailed()).replace(/\.$/, '') : ''));
+  private readonly health = computed(() => this.live.value()?.items ?? this.data.value()?.health ?? []);
   protected readonly capped = computed(() => this.data.value()?.capped ?? false);
+
+  /** Said politely to screen readers after a refresh: which services changed health, or how many when that's more than three. */
+  protected readonly announcement = signal('');
+  private announce(before: Health[], after: Health[]) {
+    const env = this.ctx.environment();
+    const key = (h: Health) => `${h.subjectId}|${h.environment}`;
+    const was = new Map(before.map(h => [key(h), h.state]));
+    const changed = after.filter(h => (!env || h.environment === env) && was.has(key(h)) && was.get(key(h)) !== h.state);
+    if (!changed.length) return;
+    const names = new Map(this.data.value()?.services.map(s => [s.id, s.key]));
+    this.announcement.set(changed.length > 3 ? `${changed.length} services changed health.`
+      : changed.map(h => `${names.get(h.subjectId) ?? 'A service'}${h.environment ? ' in ' + h.environment : ''} is now ${h.state}.`).join(' '));
+  }
   protected readonly error = computed(() => loadErrorText(this.data.error()));
 
   protected readonly rows = computed(() => {
@@ -95,7 +131,7 @@ export class ServicesPage {
     if (!data) return [];
     const env = this.ctx.environment();
     const byService = new Map<string, Health[]>();
-    for (const h of data.health) byService.set(h.subjectId, [...(byService.get(h.subjectId) ?? []), h]);
+    for (const h of this.health()) byService.set(h.subjectId, [...(byService.get(h.subjectId) ?? []), h]);
     const q = this.filter().toLowerCase();
     return data.services
       .map(s => {
@@ -112,7 +148,8 @@ export class ServicesPage {
         || SEVERITY.indexOf(a.worst?.state ?? 'Unknown') - SEVERITY.indexOf(b.worst?.state ?? 'Unknown') || a.key.localeCompare(b.key));
   });
 
-  protected readonly pages = screenPages(this.rows);
+  /** A refresh keeps the reader's page; a filter starts again from the first. */
+  protected readonly pages = screenPages(this.rows, undefined, computed(() => [this.filter(), this.state(), this.showRetired(), this.ctx.environment()].join('|')));
 
   protected onFilter(event: Event) { this.filter.set((event.target as HTMLInputElement).value); }
 
