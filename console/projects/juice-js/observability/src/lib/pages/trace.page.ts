@@ -81,7 +81,8 @@ export function deepestFailed(spans: Span[]): Span | null {
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
   // Fills the window; the waterfall and the span scroll on their own (styles.scss).
-  host: { class: 'jc-fill-page' },
+  // A named scroll region: when findings, logs and usage leave the panes too little room, the page scrolls here (#342).
+  host: { class: 'jc-fill-page', role: 'region', 'aria-label': 'Trace', 'data-juice-scroll': 'y' },
   providers: OBSERVABILITY_ICON_PROVIDERS,
   imports: [PluralPipe, JuiceIcon, JuiceIconButton, JuiceButton, JuiceTable, JuiceCard, LinkPipe, RouterLink, TimeText, ContextBar, KeyValueTable, LogTable, LogBody, DurationPipe, InstanceMetric, LoadError, TraceFindingsPanel, Loading, MessageCard],
   template: `
@@ -156,7 +157,7 @@ export function deepestFailed(spans: Span[]): Span | null {
       }
 
       @if (showUsage()) {
-        <section juiceCard class="jc-card jc-trace-usage" aria-label="Resource usage">
+        <section juiceCard class="jc-card jc-trace-usage" aria-label="Resource usage" data-juice-scroll="y">
           @for (i of instances(); track i.id) {
             <h3>{{ i.service }} · {{ i.name }}</h3>
             <div class="jc-usage-charts">

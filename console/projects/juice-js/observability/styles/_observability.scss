@@ -338,11 +338,16 @@
   .jc-related-body { overflow-wrap: anywhere; }
   // The span link is a target of its own: 44 px wherever the pointer is coarse (a touch tablet too, not only a narrow window).
   @media (pointer: coarse) { .jc-related-logs a.jc-chip { min-height: 44px; } }
-  // The trace page fills the window and scrolls inside its panes (waterfall, span), never the whole page as well.
-  .juice-shell__content > .jc-fill-page { box-sizing: border-box; height: 100%; display: flex; flex-direction: column; overflow: hidden; }
-  .jc-fill-page > .jc-trace { flex: 1; min-height: 0; grid-template-rows: minmax(0, 1fr); }
+  // The trace page fills the window and scrolls inside its panes (waterfall, span), never the window. Its parts above keep their size;
+  // the panes take what is left, but never less than a usable height: when findings, logs and usage leave less, the page scrolls (#342).
+  // Positioned, so its absolutely placed parts (screen-reader text, labels) scroll with it instead of stretching the content area.
+  .juice-shell__content > .jc-fill-page { box-sizing: border-box; height: 100%; display: flex; flex-direction: column; overflow: auto; position: relative; }
+  .jc-fill-page > * { flex-shrink: 0; }
+  .jc-fill-page > .jc-trace { flex: 1 0 0; min-height: min(360px, 60%); grid-template-rows: minmax(0, 1fr); }
   .jc-fill-page > .jc-trace-usage { flex: none; max-height: 40%; overflow: auto; margin-bottom: 12px; }
-  .jc-fill-page > jc-trace-findings { flex: none; max-height: 40%; overflow: auto; } // a long list leaves the waterfall its room (#342)
+  // A long findings list scrolls in its own card and leaves the waterfall its room (#342).
+  .jc-fill-page > jc-trace-findings { display: contents; }
+  .jc-fill-page > jc-trace-findings > .jc-findings { flex: none; max-height: 40%; overflow: auto; }
   .jc-usage-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
   .jc-fill-page > .jc-trace > .jc-waterfall, .jc-fill-page > .jc-trace > .jc-span-detail { overflow: auto; }
   .jc-fill-page .jc-wf-head { position: sticky; top: 0; z-index: 1; background: var(--jc-surface); }

@@ -4,10 +4,12 @@ import { chromium } from 'playwright-core';
 // The scrolling content region: this journey has no lib.mjs import (it reads the .env itself), so the name is kept here; see `shell.content` in lib.mjs.
 const CONTENT = '#main-content';
 import { readFileSync, mkdirSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
 const env = Object.fromEntries(readFileSync((localDir + '.env'), 'utf8').split('\n')
   .filter(l => l.includes('=') && !l.startsWith('#')).map(l => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1).trim()]));
+const layoutCheck = readFileSync(createRequire(import.meta.url).resolve('@juice-js/layout/testing/layout-check.mjs'), 'utf8').replace(/^export /gm, '');
 const base = process.env.BASE ?? 'http://localhost:5180';
 const out = fileURLToPath(new URL('./shots/paging/', import.meta.url));
 mkdirSync(out, { recursive: true });
@@ -74,6 +76,38 @@ const scroll = await page.evaluate(sel => {
 check(scroll.layout <= 0 && scroll.window <= 0, `trace page: layout overflow ${scroll.layout}px, window overflow ${scroll.window}px`);
 check(scroll.detailBottom <= scroll.viewport, `trace page: span pane ends at ${scroll.detailBottom}px of ${scroll.viewport}px, scrolls itself: ${scroll.detail}`);
 await page.screenshot({ path: `${out}02-trace.png` });
+
+// A long findings list (#342): at a desktop and a phone size, with the Logs and Resource usage open too, the window never scrolls, and
+// above 900 px the content area doesn't either (the panes do). The findings come from a stub, so the list is long on any trace.
+const traceUrl = page.url();
+await page.route('**/findings*', async route => {
+  const real = await (await route.fetch()).json();
+  const finding = i => ({ kind: 'telemetry', severity: i % 3 ? 'warning' : 'info', text: `Service svc-${i} sends no telemetry: its calls are timed only from outside.`, evidence: [] });
+  await route.fulfill({ json: { ...real, findings: Array.from({ length: 24 }, (_, i) => finding(i)) } });
+});
+for (const [width, height] of [[1280, 720], [390, 844]]) {
+  await page.setViewportSize({ width, height });
+  for (const open of [[], ['Logs', 'Resource usage']]) {
+    await page.goto(traceUrl);
+    await page.waitForSelector('.jc-waterfall .jc-wf-row');
+    await page.locator('[data-testid=finding]').nth(12).waitFor({ timeout: 15000 });
+    for (const label of open) await page.locator('.jc-summary button', { hasText: label }).click();
+    await page.waitForTimeout(1500);
+    const m = await page.evaluate(sel => {
+      const content = document.querySelector(sel), wf = document.querySelector('.jc-waterfall').getBoundingClientRect();
+      return { window: document.scrollingElement.scrollHeight - innerHeight, layout: content.scrollHeight - content.clientHeight,
+        sidebar: Math.round(document.querySelector('juice-sidebar')?.getBoundingClientRect().bottom ?? innerHeight), waterfall: Math.round(wf.height) };
+    }, CONTENT);
+    const what = `trace page ${width}×${height} with 24 findings${open.length ? ', ' + open.join(' and ') + ' open' : ''}`;
+    check(m.window <= 0, `${what}: window overflow ${m.window}px`);
+    if (width > 900) check(m.layout <= 0 && m.waterfall >= 120, `${what}: content overflow ${m.layout}px, waterfall ${m.waterfall}px tall`);
+    const found = await page.evaluate(`${layoutCheck}
+layoutViolations(document)`);
+    check(!found.length, `${what}: layout ${JSON.stringify(found).slice(0, 300)}`);
+    await page.screenshot({ path: `${out}03-trace-${width}${open.length ? '-open' : ''}.png` });
+  }
+}
+await page.unroute('**/findings*');
 
 console.log('\nPROBLEMS:\n' + (problems.length ? [...new Set(problems)].join('\n') : 'none'));
 await browser.close();
