@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
-import { Observable, of } from 'rxjs';
+import { NEVER, Observable, of } from 'rxjs';
 import { ApiService, BaselineBand, ComparisonRow, ContextService, OBSERVABILITY_OPTIONS, Release, ReleaseComparison } from '@juice-js/observability';
 import { ReleaseComparisonSection } from '../../projects/juice-js/observability/src/lib/shared/release-comparison';
 import { Chart } from '../../projects/juice-js/observability/src/lib/shared/ui';
@@ -42,8 +42,11 @@ const fake = (c: ReleaseComparison, bands: BaselineBand[] = [], next: Release[] 
   releaseComparison: () => of(c) as Observable<never>,
   baselines: () => of({ items: bands }) as Observable<never>,
   releases: () => of({ items: next, truncated: false }) as Observable<never>,
-  serviceStats: () => of({ stepSeconds: 60, points: [] }) as Observable<never>,
+  // Still loading: the charts wait for their figures, so they never start ECharts or read the theme, which in jsdom is most of a
+  // render and timed this file out under a full run's load (#373). The chart tests give figures.
+  serviceStats: () => NEVER,
 });
+const stats = () => of({ stepSeconds: 60, points: [] }) as Observable<never>;
 const text = (el: Element | null) => (el?.textContent ?? '').replace(/\s+/g, ' ').trim();
 const settle = async () => { if (vi.isFakeTimers()) await vi.advanceTimersByTimeAsync(20); else await new Promise(r => setTimeout(r, 20)); };
 
@@ -148,7 +151,7 @@ describe('release before/after comparison (2b)', () => {
 
   it('the charts shade both windows, named in their summaries', async () => {
     echart.setOption.mockClear();
-    await render(comparison());
+    await render(comparison(), release(), [], [], { ...fake(comparison()), serviceStats: stats });
     const option = echart.setOption.mock.calls.at(-1)![0] as { series: { markArea?: { data: [{ name: string }, unknown][] } }[] };
     expect(option.series.find(s => s.markArea)!.markArea!.data.map(d => d[0].name)).toEqual(['Before', 'After']);
   });
