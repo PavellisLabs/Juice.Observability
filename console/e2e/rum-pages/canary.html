@@ -1,0 +1,31 @@
+<!doctype html>
+<!-- rum-sdk journey (AC-53): a page full of things RUM must never store. The journey types a password (the SDK never reads form values), the
+     path holds an e-mail address, the API call a token in its query, and the errors a bearer token, a relative URL with a token, a password,
+     a card number and an e-mail address as the error's name. None of them may reach rum.*. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>RUM e2e canary</title>
+  <script src="/observability-rum.min.js"></script>
+</head>
+<body>
+  <form onsubmit="return false">
+    <label>Password <input id="password" type="password" autocomplete="off"></label>
+    <button id="sign-in">Sign in</button>
+  </form>
+  <script>
+    JuiceRum.init({ ...window.RUM_E2E, propagateTo: ['https://api.rum-e2e.test'] });
+    const fail = error => setTimeout(() => { throw error; });
+    document.getElementById('sign-in').addEventListener('click', () => {
+      fetch('https://api.rum-e2e.test/session?token=SECRET123&user=jane.doe@example.com', { method: 'POST' });
+      fail(new Error('sign-in failed for jane.doe@example.com, Authorization: Bearer canarybearer0123456789'));
+      fail(new Error('GET /api/reset?token=canaryrel42 answered 500'));
+      fail(new Error('login rejected: password=hunter2-msg'));
+      fail(new Error('payment declined for card 4111 1111 1111 1111'));
+      const named = new Error('custom error type');
+      named.name = 'jane.doe@example.com';
+      fail(named);
+    });
+  </script>
+</body>
+</html>

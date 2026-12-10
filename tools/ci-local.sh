@@ -3,7 +3,7 @@
 # KEEP THIS FILE IN STEP WITH .github/workflows/build.yml: a job added or changed there is added or changed here in the same PR.
 #
 #   bash tools/ci-local.sh --clone            the normal way: a fresh `git clone --no-local` of this repository at HEAD, run there, removed after
-#   bash tools/ci-local.sh --clone --only docs  one job (leak-check, workflow-lint, public-build, gate-tools, docs, dotnet, console)
+#   bash tools/ci-local.sh --clone --only docs  one job (leak-check, workflow-lint, public-build, gate-tools, docs, dotnet, console, browser-rum)
 #   bash tools/ci-local.sh                    in this working tree (refused while deploy/local/.env or deploy/local/secrets exists)
 #
 # Why a clone: the stack tests call LocalStack.RequireAvailable() and run when they find the shared stack, which is what a working tree (and a git
@@ -126,7 +126,11 @@ job_console() {
   (cd console && npm ci && npm run build:lib && npm run build && npm test -- --watch=false)
 }
 
-jobs=(leak-check workflow-lint public-build gate-tools docs dotnet console)
+job_browser_rum() {
+  (cd sdk/browser-rum && npm ci && npm run lint && npm test && npm run build && npm pack --dry-run >/dev/null)
+}
+
+jobs=(leak-check workflow-lint public-build gate-tools docs dotnet console browser-rum)
 
 # ---- runner ----
 if [[ -n "$only" ]]; then
