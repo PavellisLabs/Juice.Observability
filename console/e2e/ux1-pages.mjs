@@ -167,7 +167,9 @@ await step('service-operations-select-and-open', async () => {
   const name = (await row.locator('[data-testid=operation-traces]').textContent()).trim();
   await row.locator('td').nth(2).click();
   await page.waitForURL(u => new URL(u).searchParams.get('op') === name && new URL(u).searchParams.get('tab') === 'operations', { timeout: 10000 });
-  expect(await row.getAttribute('aria-current') === 'true', 'the clicked row is not shown as selected');
+  // The row re-renders after the URL changes.
+  await page.locator('[data-testid=operation-row][aria-current=true]', { hasText: name }).waitFor({ timeout: 5000 })
+    .catch(() => expect(false, 'the clicked row is not shown as selected'));
   await row.locator('[data-testid=operation-traces]').click();
   await page.waitForURL(u => new URL(u).searchParams.get('tab') === 'traces' && new URL(u).searchParams.get('op') === name, { timeout: 10000 });
   await page.locator('.jc-chip', { hasText: `operation: ${name}` }).waitFor({ timeout: 10000 });
