@@ -126,7 +126,7 @@ namespace Juice.Observability.Tests
         {
             LocalStack.RequireAvailable();
             await using var database = await LocalStack.CreateDatabaseAsync();
-            var seed = await SeedAsync(database);
+            var seed = await SeedAsync(database, forgetCases: true);
             await using var factory = new ApiFactory(database);
             using var client = factory.CreateClient();
             var (viewer, @operator, admin, _) = await Caller.AllAsync(client, database);
@@ -195,7 +195,7 @@ namespace Juice.Observability.Tests
         /// <summary>
         /// shop/orders in use, calling legacy/billing, retired 3 days ago with an instance, an old Offline state and a transition; a host.
         /// </summary>
-        private static async Task<Seed> SeedAsync(ScratchDatabase database)
+        private static async Task<Seed> SeedAsync(ScratchDatabase database, bool forgetCases = false)
         {
             await using var db = database.Context();
             var tenant = await db.Tenants.SingleAsync(Ct);
@@ -216,6 +216,11 @@ namespace Juice.Observability.Tests
             {
                 db.HealthSnapshots.Add(new HealthSnapshot { TenantId = tenant.Id, SubjectType = type, SubjectId = id, EnvironmentId = production.Id, State = HealthState.Offline, PolicyVersion = "old", EvaluatedAt = now, Since = old });
             }
+            db.HealthTransitions.Add(new HealthTransition { TenantId = tenant.Id, SubjectType = HealthSubject.Service, SubjectId = billing.Id, EnvironmentId = production.Id, ToState = HealthState.Offline, PolicyVersion = "old", EvaluatedAt = old });
+            await db.SaveChangesAsync(Ct);
+            var seed = new Seed(tenant.Id, orders.Id, shop.Id, billing.Id, instance.Id, legacy.Id, host.Id);
+            if (!forgetCases) return seed;
+
             // Seen 3 days ago though retired (in use), and silent for 8 days but not retired yet (unused); another tenant's service.
             var recent = new Service { TenantId = tenant.Id, Namespace = "shop", Name = "cart", FirstSeen = old, LastSeen = now.AddDays(-3), RetiredAt = now.AddDays(-1) };
             var quiet = new Service { TenantId = tenant.Id, Namespace = "shop", Name = "promo", FirstSeen = old, LastSeen = now.AddDays(-8) };
@@ -234,7 +239,7 @@ namespace Juice.Observability.Tests
                 db.RuleBaselineSamples.Add(new RuleBaselineSample { TenantId = tenant.Id, RuleId = learner.Id, SubjectKey = key, Day = DateOnly.FromDateTime(now.UtcDateTime), Values = [1] });
             }
             await db.SaveChangesAsync(Ct);
-            return new Seed(tenant.Id, orders.Id, shop.Id, billing.Id, instance.Id, legacy.Id, host.Id, recent.Id, quiet.Id, theirs.Id);
+            return seed with { Recent = recent.Id, Quiet = quiet.Id, OtherTenants = theirs.Id };
         }
 
         private static HealthRunner Health(ScratchDatabase database)
