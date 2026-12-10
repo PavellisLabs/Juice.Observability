@@ -102,6 +102,21 @@ describe('Service page: live', () => {
     expect(reads('resource')).toBe(1);
   });
 
+  it('"Resume live" leaves a fixed range for the relative one, and the page refreshes again', async () => {
+    const { f, reads } = await render({ resource: [() => of(detail('Healthy'))] }, '/?range=6h&from=2026-12-09T00:00:00.000Z&to=2026-12-09T01:00:00.000Z');
+    const resume = q(f, 'service-live')!;
+    expect([resume.tagName, resume.textContent!.trim()]).toEqual(['BUTTON', 'Resume live']);
+    resume.click();
+    await tick(f, 0);
+    const url = new URL(TestBed.inject(Router).url, 'http://x');
+    expect([url.searchParams.get('from'), url.searchParams.get('to'), url.searchParams.get('range')]).toEqual([null, null, '6h']);
+    expect(q(f, 'service-live')!.dataset['state']).toBe('live');
+    // The button is gone: focus stays on the page, and the change is said.
+    expect([document.activeElement?.tagName, text(f, 'service-live-change')]).toEqual(['H1', 'Live again: refreshes every 15 seconds.']);
+    await tick(f, LIVE_REFRESH_MS);
+    expect(reads('resource')).toBe(2);
+  });
+
   it('reads nothing while the browser tab is hidden, and at once when it is shown again', async () => {
     const { f, document, reads } = await render({ resource: [() => of(detail('Healthy'))] });
     visibility = 'hidden'; document.dispatchEvent(new Event('visibilitychange'));
@@ -155,9 +170,29 @@ describe('Service page: live', () => {
     await tick(f, LIVE_REFRESH_MS);
     expect(rows()).toBe(2);
     expect(f.nativeElement.querySelectorAll('[data-testid="service-alert-resolved"]').length).toBe(1);
+    // Every row lays its badge out, hidden until resolved, so the card keeps its height when one appears.
+    expect([...f.nativeElement.querySelectorAll('[data-testid="service-alert"] juice-badge')].map((b: Element) => b.classList.contains('jc-reserved'))).toEqual([true, false]);
     expect(text(f, 'service-alerts-count')).toBe('(1)');
     expect(text(f, 'service-live-change')).toBe('Alert a1 in production resolved.');
     expect(q(f, 'alerts-new')).toBeNull();
+  });
+
+  it('the heading counts what fires now: the resolved row out, the new alert waiting behind "show" in', async () => {
+    const alert = (id: string, firedAt: string) => ({ id, rule: id, severity: 'Warning', subjectType: 'service', subjectId: 's1', environment: 'production', firedAt, state: 'Firing' });
+    const a1 = alert('a1', '2026-12-10T00:00:00Z'), a3 = alert('a3', '2026-12-10T00:02:00Z');
+    const { f } = await render({ resource: [() => of(detail('Healthy'))], allAlerts: [() => of(page([a1])), () => of(page([a3]))] });
+    await tick(f, LIVE_REFRESH_MS);
+    expect(text(f, 'alerts-new')).toBe('1 new firing alert · show');
+    expect(text(f, 'service-alerts-count')).toBe('(1)');
+  });
+
+  it('an empty card waiting on a new alert keeps "No firing alerts." laid out but hidden', async () => {
+    const a3 = { id: 'a3', rule: 'a3', severity: 'Warning', subjectType: 'service', subjectId: 's1', environment: 'production', firedAt: '2026-12-10T00:02:00Z', state: 'Firing' };
+    const { f } = await render({ resource: [() => of(detail('Healthy'))], allAlerts: [() => of(page([])), () => of(page([a3]))] });
+    const empty = () => [...f.nativeElement.querySelectorAll('p.jc-muted')].find((p: Element) => p.textContent === 'No firing alerts.') as HTMLElement;
+    expect(empty().classList.contains('jc-reserved')).toBe(false);
+    await tick(f, LIVE_REFRESH_MS);
+    expect([text(f, 'service-alerts-count'), text(f, 'alerts-new'), empty().classList.contains('jc-reserved')]).toEqual(['(1)', '1 new firing alert · show', true]);
   });
 
   it('the new line is announced when it first appears and when it reaches the cap, not on every refresh', async () => {
