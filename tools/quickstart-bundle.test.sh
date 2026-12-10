@@ -11,6 +11,8 @@ docker compose config -q
 ! grep -nE 'build:|\.\.[/\\]|:latest' compose.yaml .env || { echo "the bundle is not standalone" >&2; exit 1; }
 # Every file the services mount is in the bundle (compose would otherwise create an empty folder in its place).
 while IFS= read -r src; do [[ -e "$src" ]] || { echo "mounted but not in the bundle: $src" >&2; exit 1; }; done < <(sed -n -E 's/^ +source: (\..*)$/\1/p' compose.yaml)
+# No TLS key, in a mount or a command: the demo is plaintext (#374).
+! grep -n '\.key\b' compose.yaml || { echo "the bundle refers to a TLS key" >&2; exit 1; }
 # The LF rule is in the bundle (the sync would otherwise delete it from the public repository).
 grep -qx '\* text=auto eol=lf' .gitattributes
 grep -qE 'image: ghcr.io/pavellislabs/juice-observability:2.1.1@sha256:[0-9a-f]{64}$' compose.yaml

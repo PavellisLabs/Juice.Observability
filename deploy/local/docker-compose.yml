@@ -25,6 +25,8 @@ x-clickhouse-access-env: &clickhouse-access-env
 services:
   clickhouse:
     image: *clickhouse-image
+    # The server runs as clickhouse and drops added groups, so its key (640, #374) is copied in as root first, like PostgreSQL's.
+    entrypoint: ["sh", "-c", "install -o clickhouse -g clickhouse -m 600 /tls/clickhouse.key /etc/clickhouse-server/server.key && exec /entrypoint.sh"]
     environment:
       <<: *clickhouse-access-env
       CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "1"
@@ -51,6 +53,8 @@ services:
   otel-collector:
     image: otel/opentelemetry-collector-contrib:0.163.1
     command: ["--config=/etc/otelcol-contrib/config.yaml"]
+    # The group of the host user who owns secrets/tls (scripts/init.sh, #374): server.key is 640, not world-readable.
+    group_add: ["${JUICE_GID:-10001}"]
     environment:
       JUICE_PLATFORM_TENANT_ID: ${JUICE_PLATFORM_TENANT_ID:?run scripts/init.sh}
       CLICKHOUSE_OTEL_PASSWORD: ${CLICKHOUSE_OTEL_PASSWORD}
@@ -517,6 +521,7 @@ services:
     profiles: [rum]
     image: otel/opentelemetry-collector-contrib:0.163.1
     command: ["--config=/etc/otelcol-contrib/config.yaml"]
+    group_add: ["${JUICE_GID:-10001}"]  # rum-collector.key is 640 in this group (#374)
     restart: unless-stopped
     environment:
       JUICE_PLATFORM_TENANT_ID: ${JUICE_PLATFORM_TENANT_ID:?run scripts/init.sh}
@@ -545,6 +550,7 @@ services:
     build:
       context: ../..
       dockerfile: src/Juice.Observability.RumGateway/Dockerfile
+    group_add: ["${JUICE_GID:-1654}"]  # rum-gateway.key is 640 in this group (#374)
     restart: unless-stopped
     environment:
       RumGateway__SnapshotPath: /rum/snapshot.json

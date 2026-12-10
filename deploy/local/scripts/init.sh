@@ -54,8 +54,7 @@ issue_cert() {
   printf 'subjectAltName=%s\nextendedKeyUsage=serverAuth\n' "$san" > secrets/tls/$file.ext
   openssl x509 -req -in secrets/tls/$file.csr -CA secrets/tls/ca.crt -CAkey secrets/tls/ca.key -CAcreateserial \
     -days 825 -extfile secrets/tls/$file.ext -out secrets/tls/$file.crt.new 2>/dev/null
-  # The Collector image runs as a non-root user; it must be able to read the key (PostgreSQL copies its own to mode 600).
-  chmod 644 secrets/tls/$file.key.new
+  chmod 640 secrets/tls/$file.key.new
   mv secrets/tls/$file.key.new secrets/tls/$file.key
   mv secrets/tls/$file.crt.new secrets/tls/$file.crt
   rm -f secrets/tls/$file.csr secrets/tls/$file.ext secrets/tls/ca.srl
@@ -179,3 +178,8 @@ else
 fi
 
 ensure JUICE_UID "$(id -u)"
+# Keys are never world-readable (#374): 640 in this user's group (JUICE_GID), which the non-root services that read one join (group_add);
+# PostgreSQL and ClickHouse start as root and copy theirs in. The CA's key is read here only. Also fixes keys from before.
+ensure JUICE_GID "$(id -g)"
+chmod 640 secrets/tls/*.key
+[[ ! -f secrets/tls/ca.key ]] || chmod 600 secrets/tls/ca.key

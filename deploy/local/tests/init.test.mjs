@@ -2,7 +2,7 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -51,4 +51,14 @@ test('init_sh_asks_nothing', () => {
   // A prompt only shows on a terminal, which a test run doesn't have: so the script itself must hold no `read`, with flags or without.
   const code = readFileSync(join(scripts, 'init.sh'), 'utf8').split('\n').filter(line => !/^\s*#/.test(line)).join('\n');
   assert.doesNotMatch(code, /(^|[;&|(\s])read(\s|$)/m);
+});
+
+// #374: no key is world-readable; a re-run fixes the keys of an older install (644). Windows has no such modes.
+test('init_sh_keys_are_not_world_readable', { skip: process.platform === 'win32' }, () => {
+  const dir = copy(), mode = f => statSync(join(dir, 'secrets', 'tls', f)).mode & 0o777;
+  init(dir);
+  chmodSync(join(dir, 'secrets', 'tls', 'rum-gateway.key'), 0o644);
+  init(dir);
+  for (const f of readdirSync(join(dir, 'secrets', 'tls')).filter(f => f.endsWith('.key'))) assert.equal(mode(f), f === 'ca.key' ? 0o600 : 0o640, f);
+  assert.match(readFileSync(join(dir, '.env'), 'utf8'), /^JUICE_GID=\d+$/m);
 });

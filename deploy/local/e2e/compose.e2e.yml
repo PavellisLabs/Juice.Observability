@@ -61,6 +61,7 @@ services:
 
   keycloak:
     image: quay.io/keycloak/keycloak:26.7.5
+    group_add: ["${JUICE_GID:-0}"]  # keycloak.key is 640 in this group (#374)
     command: ["start-dev", "--import-realm"]
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: admin
