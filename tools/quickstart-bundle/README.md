@@ -42,6 +42,17 @@ Stop and remove all data: `docker compose down -v`.
 The [main repository](https://github.com/PavellisLabs/Juice.Observability/tree/@BRANCH@#send-your-own-apps-telemetry) has per-language steps; the
 [documentation](https://github.com/PavellisLabs/Juice.Observability/tree/@BRANCH@/docs) covers the rest.
 
+## Check where it comes from
+
+The release's `observability-quickstart-@VERSION@.zip` has a build provenance attestation from the main repository's release workflows. If you
+download the zip, check it with the [GitHub CLI](https://cli.github.com/) before you unpack it:
+
+```bash
+gh attestation verify observability-quickstart-@VERSION@.zip --repo PavellisLabs/Juice.Observability
+```
+
+This repository's sync runs the same check before it updates these files.
+
 ## License
 
 MIT, see the LICENSE file.
