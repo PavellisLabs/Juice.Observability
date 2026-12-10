@@ -77,10 +77,12 @@ export function init(config: RumConfig): RumHandle {
   const endpoint = config.endpoint.replace(/\/+$/, '');
   const delivery = new Delivery(signal => `${endpoint}/v1/rum/${encodeURIComponent(config.appKey)}/${signal}`, globalThis.fetch.bind(globalThis),
     span => cleanSpan(span, queryAllowlist, propagates), config.consent === 'pending' ? 'pending' : 'granted');
-  const ignoreUrls = [new RegExp(`^${escape(endpoint)}([/?#]|$)`)];
+  // The RUM path only: a Gateway at the page's own origin must not hide the page's API calls.
+  const ignoreUrls = [new RegExp(`^${escape(endpoint)}/v1/rum/`)];
 
   const resource = resourceFromAttributes({ 'network.effective_type': (navigator as { connection?: { effectiveType?: string } }).connection?.effectiveType ?? 'unknown' });
-  const batch = { maxExportBatchSize: 100, disableAutoFlushOnDocumentHide: true };
+  // Every second, not the trace default of 5: a tab closed without pagehide loses one second, not five.
+  const batch = { maxExportBatchSize: 100, scheduledDelayMillis: 1000, disableAutoFlushOnDocumentHide: true };
   const tracerProvider = new TracerProvider({
     resource,
     // Per session: an unsampled session records no span, so its requests carry no trace context either.

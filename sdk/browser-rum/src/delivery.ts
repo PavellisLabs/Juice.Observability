@@ -10,6 +10,8 @@ type Item = ReadableSpan | ReadableLogRecord;
 
 /** Items held while consent is pending; more are dropped. */
 const maxHeld = 100;
+/** Bytes of keepalive bodies a page may have in flight at once (Fetch standard). */
+const keepaliveQuota = 65536;
 
 /**
  * Sends OTLP/HTTP JSON to the Gateway with `fetch`: keepalive (it outlives the page), no credentials, and text/plain so the request is
@@ -17,6 +19,7 @@ const maxHeld = 100;
  */
 export class Delivery {
   private held: [Signal, Item][] = [];
+  private inFlight = 0;
 
   constructor(private readonly url: (signal: Signal) => string, private readonly fetch: typeof globalThis.fetch,
     private readonly cleanSpan: (span: ReadableSpan) => ReadableSpan, public consent: Consent) {}
@@ -59,7 +62,11 @@ export class Delivery {
       }
       return;
     }
-    this.fetch(this.url(signal), { method: 'POST', body: body as BodyInit, keepalive: true, credentials: 'omit', headers: { 'Content-Type': 'text/plain' } })
-      .catch(() => { /* lost: the Gateway neither buffers nor retries, and neither does the page */ });
+    // The browser refuses a keepalive request once the page's keepalive bodies in flight pass 64 KiB together: past that, a plain request.
+    const keepalive = this.inFlight + body.length <= keepaliveQuota;
+    if (keepalive) this.inFlight += body.length;
+    this.fetch(this.url(signal), { method: 'POST', body: body as BodyInit, keepalive, credentials: 'omit', headers: { 'Content-Type': 'text/plain' } })
+      .catch(() => { /* lost: the Gateway neither buffers nor retries, and neither does the page */ })
+      .finally(() => { if (keepalive) this.inFlight -= body.length; });
   }
 }
