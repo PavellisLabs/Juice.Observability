@@ -366,6 +366,17 @@ describe('KeyValueTable times', () => {
     expect(cell('e_html').textContent).toBe('<i>x</i>');
     expect(cell('e_html').querySelector('i')).toBeNull();
   });
+
+  it('a long key may break after its dots and underscores only (#442)', () => {
+    @Component({ imports: [KeyValueTable], template: `<jc-kv [values]="values" />` })
+    class Host { values = { 'http.response.status_code': '500' }; }
+    TestBed.resetTestingModule();
+    const f = TestBed.createComponent(Host);
+    f.detectChanges();
+    const th = (f.nativeElement as HTMLElement).querySelector('th')!;
+    expect(th.textContent).toBe('http.response.status_code');
+    expect(Array.from(th.querySelectorAll('wbr'), w => w.previousElementSibling!.textContent)).toEqual(['http.', 'response.', 'status_', 'code']);
+  });
 });
 
 describe('token injection without an app', () => {

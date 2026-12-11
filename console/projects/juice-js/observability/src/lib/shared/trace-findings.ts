@@ -1,5 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, afterRenderEffect, computed, input, output, viewChild } from '@angular/core';
 import { JuiceIcon } from '@juice-js/icons';
 import { JuiceCard } from '@juice-js/ui';
 import { Span, TraceFinding, TraceFindings } from '../core/models';
@@ -18,7 +18,7 @@ const Severity = { error: 'Error', warning: 'Warning', info: 'Info' } as const;
   providers: OBSERVABILITY_ICON_PROVIDERS,
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <section juiceCard class="jc-card jc-findings" aria-labelledby="jc-findings-title" tabindex="0" data-testid="trace-findings" data-juice-scroll="y">
+    <section #card juiceCard class="jc-card jc-findings" aria-labelledby="jc-findings-title" tabindex="0" data-testid="trace-findings" data-juice-scroll="y">
       <h2 id="jc-findings-title">Findings</h2>
       <p class="jc-findings-summary" data-testid="findings-summary">{{ summary() }}</p>
       @if (problems().length) {
@@ -53,6 +53,31 @@ export class TraceFindingsPanel {
   readonly root = input<{ name: string; status: string; durationMs: number } | null>(null);
   readonly span = output<string>();
   readonly log = output<{ timestamp: string; spanId: string | null }>();
+
+  private readonly card = viewChild.required<ElementRef<HTMLElement>>('card');
+
+  constructor() {
+    // The least height the trace page shrinks the card to: down to the end of the first finding, its evidence included (or of all there is,
+    // with no problem found), so the card never opens on half a finding. Measured again when its width changes the wrapping (#442).
+    afterRenderEffect(onCleanup => {
+      this.findings();
+      const card = this.card().nativeElement;
+      const fit = () => {
+        const last = card.querySelector('.jc-finding') ?? card.lastElementChild;
+        if (!last) return;
+        const style = getComputedStyle(card);
+        const end = last.getBoundingClientRect().bottom - card.getBoundingClientRect().top + card.scrollTop
+          + parseFloat(style.paddingBottom) + parseFloat(style.borderBottomWidth);
+        card.style.setProperty('--jc-findings-first', `${Math.ceil(end)}px`);
+      };
+      fit();
+      if (typeof ResizeObserver === 'undefined') return;
+      let width = card.clientWidth;
+      const resized = new ResizeObserver(() => { if (card.clientWidth !== width) { width = card.clientWidth; fit(); } });
+      resized.observe(card);
+      onCleanup(() => resized.disconnect());
+    });
+  }
 
   protected severity(f: TraceFinding) { return Severity[f.severity]; }
   /** Errors and warnings; and why a trace has no spans, which is the whole story then. */

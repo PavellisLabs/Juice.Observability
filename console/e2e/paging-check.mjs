@@ -84,7 +84,7 @@ check(scroll.host <= 1 && scroll.top >= 0 && scroll.bottom <= scroll.viewport, `
 await page.screenshot({ path: `${out}02-trace.png` });
 
 // Long lists (#342): 24 findings and, with the Logs open, 200 logs (both stubbed, so the lists are long on any trace). At a desktop and a phone
-// size the window never scrolls. Above 900 px the content area doesn't either, the waterfall keeps min(360px, 60%), and with findings and logs
+// size the window never scrolls. Above 900 px the content area doesn't either, the waterfall keeps min(360px, 60%, its rows' height: #442), and with findings and logs
 // open it starts on screen.
 const traceUrl = page.url();
 await page.route('**/findings*', async route => {
@@ -109,7 +109,7 @@ for (const [width, height] of [[1280, 720], [1024, 768], [390, 844]]) {
       wf.scrollTop = wf.scrollHeight;
       const r = wf.getBoundingClientRect();
       return { window: document.scrollingElement.scrollHeight - innerHeight, layout: content.scrollHeight - content.clientHeight,
-        host: host.scrollHeight - host.clientHeight, min: Math.min(360, 0.6 * host.clientHeight),
+        host: host.scrollHeight - host.clientHeight, min: Math.min(360, 0.6 * host.clientHeight, wf.scrollHeight + wf.offsetHeight - wf.clientHeight),
         top: Math.round(r.top), bottom: Math.round(r.bottom), waterfall: Math.round(r.height),
         label: Math.round([...wf.querySelectorAll('.jc-wf-row')].at(-1)?.querySelector('.jc-wf-time')?.getBoundingClientRect().bottom ?? 0) - Math.round(r.bottom),
         lists: [...document.querySelectorAll('.jc-findings, #jc-trace-logs')].map(e => Math.round(e.getBoundingClientRect().height)),

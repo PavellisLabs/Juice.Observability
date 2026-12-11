@@ -51,7 +51,7 @@ export class ConfidenceBadge {
     @if (entries().length === 0) { <p class="jc-muted">{{ empty() }}</p> }
     @else {
       <table class="jc-kv"><tbody>
-        @for (e of entries(); track e[0]) { <tr><th>{{ e[0] }}</th><td>{{ e[1] }}</td></tr> }
+        @for (e of entries(); track e[0]) { <tr><th>@for (part of e[2]; track $index) {<span>{{ part }}</span><wbr>}</th><td>{{ e[1] }}</td></tr> }
       </tbody></table>
     }`,
 })
@@ -61,7 +61,8 @@ export class KeyValueTable {
   protected readonly entries = computed(() =>
     Object.entries(this.values()).filter((e): e is [string, string] => e[1] !== null && e[1] !== undefined && e[1] !== '')
       .sort((a, b) => a[0].localeCompare(b[0]))
-      .map((e): [string, string] => [e[0], isIsoTimestamp(e[1]) ? formatTime(e[1], 'second') : e[1]]));
+      // A long key (http.response.status_code) breaks after its dots and underscores, not mid-word (#442).
+      .map(e => [e[0], isIsoTimestamp(e[1]) ? formatTime(e[1], 'second') : e[1], e[0].split(/(?<=[._])/)] as const));
 }
 
 /**

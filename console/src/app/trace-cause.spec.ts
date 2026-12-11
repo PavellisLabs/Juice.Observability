@@ -143,6 +143,25 @@ describe('the trace page points at the cause', () => {
     expect(Array.from(el.querySelectorAll<HTMLElement>('.jc-wf-row')).map(r => r.dataset['spanId']).sort()).toEqual(['a', 'b', 'f1', 'r']);
   });
 
+  it('puts the waterfall and the open span in a resizable split, side by side', async () => {
+    const { f, el } = open({ span: 'p' });
+    await flush(f);
+    const split = el.querySelector<HTMLElement>('juice-split-panel.jc-trace')!;
+    const separator = split.querySelector<HTMLElement>('[role=separator]')!;
+    expect(split.classList).toContain('jc-with-detail');
+    expect(split.classList).not.toContain('juice-split-panel--stacked');
+    expect(separator.getAttribute('aria-label')).toBe('Resize the waterfall');
+    expect(separator.getAttribute('aria-controls')).toBe('jc-trace-waterfall');
+    expect(separator.getAttribute('aria-valuenow')).toBe('62');
+    const [start, end] = Array.from(split.querySelectorAll(':scope > .juice-split-panel__pane'));
+    expect(start.querySelector('#jc-trace-waterfall[role=tree]')).not.toBeNull();
+    expect(end.querySelector('.jc-span-detail [data-testid=span-detail-title]')!.textContent).toContain('p');
+    f.componentRef.setInput('span', null);
+    await flush(f);
+    expect(split.classList).not.toContain('jc-with-detail');
+    expect(end.children.length).toBe(0);
+  });
+
   it('gives the rows their tree attributes', async () => {
     const { f, el } = open({ span: 'p' });
     await flush(f);
