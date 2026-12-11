@@ -1,3 +1,4 @@
+using Juice.Observability.Data;
 using Juice.Observability.Api.Modules.ModuleData;
 using Microsoft.EntityFrameworkCore;
 
@@ -26,7 +27,7 @@ namespace Juice.Observability.Api.Modules
             {
                 return;
             }
-            var connectionString = configuration.GetConnectionString("Platform") ?? throw new InvalidOperationException("ConnectionStrings:Platform is required");
+            var connectionString = PlatformDbContext.ConnectionStringOf(configuration);
             foreach (var entry in registry.Entries)
             {
                 if (migrate)
