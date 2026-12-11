@@ -111,6 +111,27 @@ namespace Juice.Observability.Tests
         }
 
         [Fact]
+        public async Task The_inbox_text_leaves_out_the_subject_the_title_names()
+        {
+            var (rule, alert, transition) = Alert();
+            var node = JsonNode.Parse(NotificationPlan.Payload(Guid.Empty, NotificationPlan.Firing, "t", rule, alert, transition, null))!;
+            node["alert"]!["explanation"] = "service:shop/orders@production failed 25% of 400 requests in the last 5 min, above 5%.";
+
+            var inbox = (await RenderAsync(DefaultTemplates.Inbox, node.ToJsonString())).ReplaceLineEndings("\n");
+            Assert.StartsWith("Title: Orders errors: shop/orders · production\n", inbox);
+            Assert.EndsWith("\nFailed 25% of 400 requests in the last 5 min, above 5%.", inbox);
+            // Email keeps the whole sentence: its subject line is the rule, not the service.
+            Assert.Contains("Why: service:shop/orders@production failed 25%", (await RenderAsync(DefaultTemplates.Email, node.ToJsonString())).ReplaceLineEndings("\n"));
+        }
+
+        [Theory]
+        [InlineData(AlertSeverity.Critical, "critical")]
+        [InlineData(AlertSeverity.Warning, "high")]
+        [InlineData(AlertSeverity.Info, "normal")]
+        public void An_alerts_severity_is_its_notifications_priority(AlertSeverity severity, string priority)
+            => Assert.Equal(priority, ProducerAdapter.PriorityOf(severity));
+
+        [Fact]
         public async Task The_explanation_is_the_transitions_own_not_a_later_evaluations()
         {
             var (rule, alert, transition) = Alert(value: 0.2);

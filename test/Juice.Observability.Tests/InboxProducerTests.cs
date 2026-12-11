@@ -208,11 +208,11 @@ namespace Juice.Observability.Tests
         }
 
         [Fact]
-        public async Task InboxTemplate_TitleIsSeverityRuleAndSubject_BodyIsReasonAndValue()
+        public async Task InboxTemplate_TitleIsRuleAndSubject_BodyIsReasonAndValue()
         {
             var item = await ItemAsync("service:shop/orders@production");
 
-            Assert.Equal("[Critical] Orders errors: shop/orders · production", item.Title);
+            Assert.Equal("Orders errors: shop/orders · production", item.Title);
             Assert.Equal("Reason: error rate 25% over 5%\nValue: 0.25", item.Body);
             // No reason, no value: the body says so.
             var bare = await ItemAsync("service:shop/orders@production", reason: "", value: null);
@@ -224,12 +224,12 @@ namespace Juice.Observability.Tests
         {
             // Markup stays text (the item is plain text, which the Console shows as such); control characters, line breaks included, are spaces.
             var markup = await ItemAsync("service:<script>alert(1)</script>&amp;\u0007x\r\nBcc: y", ruleName: "Rule\u0007<b>");
-            Assert.Equal("[Critical] Rule <b>: <script>alert(1)</script>&amp; x  Bcc: y", markup.Title);
+            Assert.Equal("Rule <b>: <script>alert(1)</script>&amp; x  Bcc: y", markup.Title);
             Assert.DoesNotContain(markup.Title, c => char.IsControl(c));
             Assert.DoesNotContain(markup.Body, c => char.IsControl(c) && c != '\n');
 
             // The title holds 250: a subject that brings it to exactly 250 is whole, one more is cut with an ellipsis at 250.
-            var prefix = "[Critical] Orders errors: ";
+            var prefix = "Orders errors: ";
             foreach (var length in new[] { 250 - prefix.Length - 1, 250 - prefix.Length, 250 - prefix.Length + 1, 255, 256, 2000 })
             {
                 var item = await ItemAsync(new string('s', length));

@@ -57,12 +57,17 @@ namespace Juice.Observability.Notifications
             {{~ ret (t ?? "") | string.replace "service:" "" | string.replace "@" " · " ~}}
             {{~ end ~}}
             {{~ func inbox_title() ~}}
-            {{~ $t = clean("[" + data.alert.severity + "] " + (data.alert.ruleName ?? data.alert.rule) + ": " + named(data.alert.subject)) ~}}
+            {{~ $t = clean((data.alert.ruleName ?? data.alert.rule) + ": " + named(data.alert.subject)) ~}}
             {{~ ret $t.size > 250 ? (($t | string.truncate 249 "") + "…") : $t ~}}
             {{~ end ~}}
             {{~ func explanation() ~}}
             {{~ $t = clean(data.alert.explanation) ~}}
             {{~ ret $t.size > 600 ? (($t | string.truncate 599 "") + "…") : $t ~}}
+            {{~ end ~}}
+            {{~ func inbox_text() ~}}
+            {{~ $e = named(explanation()) ~}}
+            {{~ $s = named(clean(data.alert.subject)) + " " ~}}
+            {{~ ret ($e | string.starts_with $s) ? (($e | string.remove_first $s) | string.capitalize) : $e ~}}
             {{~ end ~}}
             {{~ func value() ~}}
             {{~ ret data.alert.value == null ? "no data" : (data.alert.value | math.format "G6") ~}}
@@ -85,13 +90,13 @@ namespace Juice.Observability.Notifications
             """;
 
         /// <summary>
-        /// The inbox item (M54): its title is <c>[severity] rule name: subject</c> on one line, at most the 250 characters an item's title holds
-        /// (cut with an ellipsis, not mid-word silently), and its text is the explanation (the reason and the value with their units, subjects as names), else the reason and the raw value. Plain text: the Console shows it as text, never as
+        /// The inbox item (M54): its title is <c>rule name: subject</c> on one line (the severity is the notification's priority, which the inbox shows as a badge), at most the 250 characters an item's title holds
+        /// (cut with an ellipsis, not mid-word silently), and its text is the explanation without the subject the title already names (the reason and the value with their units, subjects as names), else the reason and the raw value. Plain text: the Console shows it as text, never as
         /// markup. The link is the request's <c>links.self</c>, the Console's address as written.
         /// </summary>
         public static readonly string Inbox = Functions + """
             Title: {{ inbox_title() }}
-            {{ if explanation() != "" }}{{ named(explanation()) }}{{ else }}{{ if plain(data.alert.reason) != "" }}Reason: {{ plain(data.alert.reason) }}
+            {{ if explanation() != "" }}{{ inbox_text() }}{{ else }}{{ if plain(data.alert.reason) != "" }}Reason: {{ plain(data.alert.reason) }}
             {{ end }}Value: {{ value() }}{{ end }}
             """;
 

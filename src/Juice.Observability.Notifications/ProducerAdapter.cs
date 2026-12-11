@@ -65,6 +65,18 @@ namespace Juice.Observability.Notifications
 
         public static string AlertCorrelation(Guid alertId) => $"alert:{alertId}";
 
+        /// <summary>
+        /// The alert's severity as the pipeline's priority: it orders the queue, shows on the inbox item, and lets a route pick channels by it (SMS for
+        /// Critical only, say). Info is Normal, not Low: an alert is never background news. Its resolution goes out at the same priority, so it
+        /// reaches the channels the firing did.
+        /// </summary>
+        internal static string PriorityOf(AlertSeverity severity) => severity switch
+        {
+            AlertSeverity.Critical => "critical",
+            AlertSeverity.Warning => "high",
+            _ => "normal",
+        };
+
         public static string TransitionKey(Guid transitionId) => $"transition:{transitionId}";
 
 
@@ -267,6 +279,7 @@ namespace Juice.Observability.Notifications
             if (policy is not null) labels["escalationPolicy"] = policy;
             return new NotificationToSend(ObservabilityTypes.AlertFiring, TransitionKey(transition.Id))
             {
+                Priority = PriorityOf(alert.Severity),
                 CorrelationKey = AlertCorrelation(alert.Id),
                 // The people of the configured Console roles, when the inbox is on (M54): who signed in with one gets an item. Naming recipients
                 // replaces the default (the routes the request matches), so the routes are named too: delivery to them is as it was.
@@ -287,6 +300,7 @@ namespace Juice.Observability.Notifications
             labels["alert"] = alert.Id.ToString();
             return new NotificationToSend(ObservabilityTypes.AlertResolved, TransitionKey(transition.Id))
             {
+                Priority = PriorityOf(alert.Severity),
                 Labels = labels,
                 Data = Data(NotificationPlan.Payload(Guid.Empty, NotificationPlan.Resolved, platform.Value.TenantKey, rule, alert, transition, null), rule, alert, transition),
                 Links = Link($"alerts/{alert.Id}"),
