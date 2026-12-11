@@ -391,7 +391,8 @@
   .jc-fill-page > .jc-trace-logs { flex: none; max-height: min(40%, 20vh); overflow: auto; }
   .jc-usage-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
   // Positioned: their visually hidden text (absolute) is placed inside them, not down the page box.
-  .jc-fill-page > .jc-trace > * > :is(.jc-waterfall, .jc-span-detail) { box-sizing: border-box; height: 100%; overflow: auto; position: relative; }
+  // No card margin: at the pane's full height it would make the pane itself scroll.
+  .jc-fill-page > .jc-trace > * > :is(.jc-waterfall, .jc-span-detail) { box-sizing: border-box; height: 100%; margin: 0; overflow: auto; position: relative; }
   .jc-fill-page .jc-wf-head { position: sticky; top: 0; z-index: 1; background: var(--jc-surface); }
   .jc-span-detail h2 { min-width: 0; overflow-wrap: anywhere; }
   .jc-span-facts { display: flex; gap: 12px; align-items: center; margin-bottom: 6px; }
