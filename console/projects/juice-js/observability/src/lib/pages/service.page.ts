@@ -322,24 +322,20 @@ export class ServicePage {
 
   /** The tenant's id, so a different tenant reads the alerts afresh and none of the last one's rows stay. */
   private readonly tenantId = toSignal(this.api.tenant$.pipe(map(t => t.id), catchError(() => of(null))));
-  /** Every firing alert in the selected environment; this service's are picked from them (the API has no subject filter). */
+  /** This service's firing alerts in the selected environment: the API filters by subject (#390), not the page. */
+  private firingQuery() { return { state: 'firing', environment: this.ctx.environment(), subjectType: 'service', subjectId: this.id() }; }
   protected readonly alerts = apiResource({
-    params: () => ({ env: this.ctx.environment(), tenant: this.tenantId() }),
-    stream: ({ params }) => this.api.allAlerts({ state: 'firing', environment: params.env }).pipe(map(p => p.items)),
+    params: () => ({ ...this.firingQuery(), tenant: this.tenantId() }),
+    stream: ({ params: { tenant: _, ...query } }) => this.api.allAlerts(query).pipe(map(p => p.items)),
   });
   protected readonly alertsError = computed(() => loadErrorText(this.alerts.error()));
-  private mine(alerts: Alert[]) {
-    const env = this.ctx.environment();
-    return alerts.filter(a => a.subjectType === 'service' && a.subjectId === this.id() && (!env || a.environment === env));
-  }
-  protected readonly firing = computed(() => this.mine(this.alerts.value() ?? [])
+  protected readonly firing = computed(() => [...(this.alerts.value() ?? [])]
     .sort((a, b) => Number(b.severity === 'Critical') - Number(a.severity === 'Critical') || (b.firedAt ?? '').localeCompare(a.firedAt ?? '')));
   /** Shown alerts a refresh no longer finds firing: marked Resolved in place (and announced), so their rows don't move. */
   protected readonly resolved = linkedSignal<Alert[], ReadonlySet<string>>({ source: this.firing, computation: () => new Set() });
   /** On a live page, alerts fired since: offered on the card's reserved line, so the tabs below never move. */
   protected readonly newAlerts = newOnTicks(this.live, this.firing, a => a.firedAt ?? '',
-    () => this.api.allAlerts({ state: 'firing', environment: this.ctx.environment() })
-      .pipe(map(p => this.mine(p.items)), tap(items => this.markResolved(items))), null);
+    () => this.api.allAlerts(this.firingQuery()).pipe(map(p => p.items), tap(items => this.markResolved(items))), null);
   private markResolved(firing: Alert[]): void {
     const now = new Set(firing.map(a => a.id)), was = this.resolved();
     const gone = this.firing().filter(a => !now.has(a.id));

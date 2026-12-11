@@ -160,8 +160,8 @@ namespace Juice.Observability.Api.Endpoints
         /// Alerts, newest first by id order, filtered by <c>state</c>, <c>rule</c> key and <c>environment</c> key. A host alert
         /// has no environment, so an environment filter leaves it out.
         /// </summary>
-        private static async Task<IResult> ListAlertsAsync(Guid tenantId, string? state, string? rule, string? environment, int? limit, string? cursor,
-            PlatformDbContext db, TimeProvider clock, CancellationToken ct)
+        private static async Task<IResult> ListAlertsAsync(Guid tenantId, string? state, string? rule, string? environment, string? subjectType, Guid? subjectId,
+            int? limit, string? cursor, PlatformDbContext db, TimeProvider clock, CancellationToken ct)
         {
             if (Cursor.Validate(limit, cursor, out var take, out var after) is { } invalid)
             {
@@ -186,6 +186,17 @@ namespace Juice.Observability.Api.Endpoints
                 var key = environment.ToLowerInvariant();
                 query = query.Where(a => db.Environments.Any(e => e.Id == a.EnvironmentId && e.Key == key));
             }
+            // One subject's alerts (a service page reads its own, not the whole environment's, #390).
+            if (subjectType is not null)
+            {
+                if (!Enum.TryParse<HealthSubject>(subjectType, ignoreCase: true, out var type))
+                {
+                    return Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "Invalid subjectType",
+                        detail: "subjectType must be one of: instance, service, application, host, integration.");
+                }
+                query = query.Where(a => a.SubjectType == type);
+            }
+            if (subjectId is not null) query = query.Where(a => a.SubjectId == subjectId);
             if (after is not null) query = query.Where(a => a.Id < after.After);
             var rows = await query.OrderByDescending(a => a.Id).Take(take + 1).ToListAsync(ct);
             var page = rows.Take(take).ToList();

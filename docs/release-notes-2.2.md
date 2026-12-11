@@ -1,5 +1,11 @@
 # Pavellis Observability 2.2: release notes (draft)
 
+## Added
+
+- **`GET /alerts` filters by subject** (#390): `subjectType` (instance, service, application, host, integration; an unknown type
+  is a 400) and `subjectId`, alone or with `state`, `rule` and `environment`. The service page asks for its own firing alerts with
+  them, instead of reading the whole environment's every 15 s and picking its own in the browser.
+
 ## Fixed
 
 - **OTLP/HTTP exports no longer fail now and then at the 60 s mark** (#287). The Collector's OTLP HTTP receivers (`otlp`,

@@ -25,10 +25,11 @@ type Fx = { nativeElement: HTMLElement; detectChanges(): void };
 /** `answers[name]` answers each read of that API call in turn, the last one again after that. */
 async function render(answers: Record<string, (() => Observable<unknown>)[]>, url = '/') {
   const reads: Record<string, number> = {};
+  const args: Record<string, unknown[][]> = {};
   const handlers: Handlers = {};
   const quiet = { allAlerts: [() => of(page([]))], topology: [() => of({ environment: null, nodes: [], edges: [], truncated: false })] };
   for (const [name, list] of Object.entries({ ...quiet, ...answers })) {
-    handlers[name] = () => { const n = reads[name] = (reads[name] ?? 0) + 1; return list[Math.min(n - 1, list.length - 1)](); };
+    handlers[name] = (...a: unknown[]) => { (args[name] ??= []).push(a); const n = reads[name] = (reads[name] ?? 0) + 1; return list[Math.min(n - 1, list.length - 1)](); };
   }
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
@@ -48,7 +49,7 @@ async function render(answers: Record<string, (() => Observable<unknown>)[]>, ur
   f.detectChanges();
   await vi.advanceTimersByTimeAsync(0);
   f.detectChanges();
-  return { f, document, reads: (name: string) => reads[name] ?? 0 };
+  return { f, document, reads: (name: string) => reads[name] ?? 0, args: (name: string) => args[name] ?? [] };
 }
 const tick = async (f: Fx, ms: number) => { await vi.advanceTimersByTimeAsync(ms); f.detectChanges(); };
 const q = (f: Fx, id: string) => f.nativeElement.querySelector<HTMLElement>(`[data-testid="${id}"]`);
@@ -146,6 +147,14 @@ describe('Service page: live', () => {
     const deps = await render({ resource: [() => of(detail('Healthy'))] }, '/?tab=dependencies');
     await tick(deps.f, LIVE_REFRESH_MS * 2);
     expect(deps.reads('topology')).toBe(3);
+  });
+
+  it('asks the API for this service\'s firing alerts alone, on the first read and on each live tick (#390)', async () => {
+    const { f, args } = await render({ resource: [() => of(detail('Healthy'))] }, '/?env=production');
+    await tick(f, LIVE_REFRESH_MS);
+    const queries = args('allAlerts').map(([query]) => query);
+    expect(queries.length).toBeGreaterThanOrEqual(2);
+    for (const query of queries) expect(query).toEqual({ state: 'firing', environment: 'production', subjectType: 'service', subjectId: 's1' });
   });
 
   it('a newly fired alert is offered on the card\'s reserved line; the card doesn\'t grow until "show"', async () => {
