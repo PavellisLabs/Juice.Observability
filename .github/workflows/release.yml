@@ -386,7 +386,7 @@ jobs:
         working-directory: console/dist/juice-js/observability
         run: |
           npm version "$VERSION" --no-git-tag-version --allow-same-version   # a stable tag matches package.json
-          npm publish --tag "${{ needs.check.outputs.dist-tag }}"
+          bash "$GITHUB_WORKSPACE/tools/npm-publish-retry.sh" "${{ needs.check.outputs.dist-tag }}"
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
@@ -416,6 +416,6 @@ jobs:
       - name: Publish ${{ env.VERSION }}
         run: |
           npm version "$VERSION" --no-git-tag-version --allow-same-version
-          npm publish --tag "${{ needs.check.outputs.dist-tag }}"
+          bash "$GITHUB_WORKSPACE/tools/npm-publish-retry.sh" "${{ needs.check.outputs.dist-tag }}"
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

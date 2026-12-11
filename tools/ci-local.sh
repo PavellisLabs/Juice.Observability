@@ -109,7 +109,8 @@ job_gate_tools() {
   docker pull -q postgres:17.10-alpine || { echo "docker must be running: the table sums are tried on a throwaway server"; return 1; }
   node --test deploy/local/scale/*.test.mjs deploy/local/tests/*.test.mjs deploy/local/e2e/*.test.mjs || return 1
   docker compose -f quickstart/compose.yaml config -q || return 1
-  bash tools/quickstart-bundle.test.sh
+  bash tools/quickstart-bundle.test.sh || return 1
+  bash tools/npm-publish-retry.test.sh
 }
 
 job_docs() {
