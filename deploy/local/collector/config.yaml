@@ -374,7 +374,31 @@ service:
   extensions: [bearertokenauth/otlp, bearertokenauth/platform, bearertokenauth/integrations, health_check]
   telemetry:
     metrics:
-      level: normal
+      # Detailed, for the OTLP receivers' http.server and rpc.server metrics: their status code is the only count of the requests a token
+      # check refused (401, gRPC UNAUTHENTICATED), which the platform reads as juice.security.refusals{kind=otlp.authenticate} (#296, W-89).
+      # Semconv labels them from the request before auth (server.address and server.port from the Host header, the method), so the views keep the
+      # status code alone and drop the body sizes: a flood of refused requests adds no series. test ShippedCollectorTelemetry checks it.
+      level: detailed
+      views:
+        - selector: { instrument_name: http.server.request.duration }
+          stream: { aggregation: { explicit_bucket_histogram: { boundaries: [] } }, attribute_keys: { included: [http.response.status_code] } }
+        - selector: { instrument_name: rpc.server.call.duration }
+          stream: { aggregation: { explicit_bucket_histogram: { boundaries: [] } }, attribute_keys: { included: [rpc.response.status_code] } }
+        - selector: { instrument_name: http.server.request.body.size }
+          stream: { aggregation: { drop: {} } }
+        - selector: { instrument_name: http.server.response.body.size }
+          stream: { aggregation: { drop: {} } }
+        # And the pipeline histograms that only detailed adds (per processor and exporter, unread): 862 series to 154 on config.yaml.
+        - selector: { instrument_name: otelcol_processor_internal_duration }
+          stream: { aggregation: { drop: {} } }
+        - selector: { instrument_name: otelcol_exporter_enqueue_size }
+          stream: { aggregation: { drop: {} } }
+        - selector: { instrument_name: otelcol_exporter_enqueue_size_bytes }
+          stream: { aggregation: { drop: {} } }
+        - selector: { instrument_name: otelcol_exporter_queue_batch_send_size }
+          stream: { aggregation: { drop: {} } }
+        - selector: { instrument_name: otelcol_exporter_queue_batch_send_size_bytes }
+          stream: { aggregation: { drop: {} } }
       readers:
         - pull:
             exporter:

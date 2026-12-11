@@ -69,6 +69,46 @@ namespace Juice.Observability.Tests
             Assert.Equal([new ExportQueue("clickhouse/logs", 0, 200000), new ExportQueue("clickhouse/metrics", 196052, 200000)], queues);
         }
 
+        /// <summary>#296: the token check's refusals are the 401s and UNAUTHENTICATEDs in the receivers' server metrics, whatever else they count.</summary>
+        [Fact]
+        public void The_collector_page_counts_the_refused_tokens()
+        {
+            Assert.Equal(12, CollectorMetrics.AuthRefusals("""
+                http_server_request_duration_bucket{http_response_status_code="401",le="+Inf"} 10
+                http_server_request_duration_count{http_response_status_code="200"} 900
+                http_server_request_duration_count{http_response_status_code="401"} 10
+                http_server_request_duration_count{http_response_status_code="413"} 3
+                rpc_server_call_duration_count{rpc_response_status_code="OK"} 40
+                rpc_server_call_duration_count{rpc_response_status_code="UNAUTHENTICATED"} 2
+                otelcol_receiver_refused_log_records{receiver="otlp",transport="http"} 4
+                """));
+            Assert.Equal(0, CollectorMetrics.AuthRefusals("otelcol_receiver_accepted_spans_total{receiver=\"otlp\"} 5"));
+        }
+
+        /// <summary>#296: the sampler counts the refusals since its previous sample; the first sample is the base, a lower count a Collector restart.</summary>
+        [Fact]
+        public void Refused_tokens_are_counted_once_each_across_samples_and_restarts()
+        {
+            var counted = 0L;
+            using var listener = new System.Diagnostics.Metrics.MeterListener();
+            listener.InstrumentPublished = (instrument, l) =>
+            {
+                if (instrument.Meter.Name == WorkerPulse.MeterName && instrument.Name == "juice.security.refusals") l.EnableMeasurementEvents(instrument);
+            };
+            listener.SetMeasurementEventCallback<long>((_, value, tags, _) =>
+            {
+                var t = tags.ToArray();
+                if (t.Contains(new("kind", "otlp.authenticate")) && t.Contains(new("reason", "invalid"))) Interlocked.Add(ref counted, value);
+            });
+            listener.Start();
+            var sampler = new PlatformSampler(new ServiceCollection().BuildServiceProvider().GetRequiredService<IServiceScopeFactory>(),
+                Options.Create(new ClickHouseOptions()), Options.Create(new PlatformOptions()), TimeProvider.System, NullLogger<PlatformSampler>.Instance);
+
+            foreach (var total in new[] { 5d, 12, 12, 3 }) sampler.CountAuthRefusals(total);
+
+            Assert.Equal(7 + 3, Interlocked.Read(ref counted));
+        }
+
         [Fact]
         public void Rates_are_since_the_previous_sample_and_none_across_a_collector_restart()
         {

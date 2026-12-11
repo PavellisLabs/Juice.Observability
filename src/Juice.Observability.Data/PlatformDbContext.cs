@@ -59,9 +59,9 @@ namespace Juice.Observability.Data
             }
         }
 
-        /// <summary>A refusal counted without a record: one whose record was left out as a repeat (the API's security events).</summary>
-        internal static void CountRefusal(string kind, string reason)
-            => Refusals.Add(1, new KeyValuePair<string, object?>("kind", kind), new KeyValuePair<string, object?>("reason", reason));
+        /// <summary>Refusals counted without a record: one whose record was left out as a repeat (the API's security events), or those the Collector counted (the sampler).</summary>
+        internal static void CountRefusal(string kind, string reason, long count = 1)
+            => Refusals.Add(count, new KeyValuePair<string, object?>("kind", kind), new KeyValuePair<string, object?>("reason", reason));
 
         public DbSet<OutboxEvent> Outbox => Set<OutboxEvent>();
         public DbSet<OutboxDelivery> OutboxDeliveries => Set<OutboxDelivery>();
