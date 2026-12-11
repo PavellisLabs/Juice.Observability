@@ -193,7 +193,7 @@ export function deepestFailed(spans: Span[]): Span | null {
                     {{ collapsed().has(r.span.spanId) ? '▸' : '▾' }}</button>
                 } @else { <span class="jc-wf-toggle"></span> }
                 <i class="jc-dot" [style.background]="color(r.span.service)"></i>
-                <span class="jc-wf-service">{{ r.span.service }}</span>&nbsp;<span>{{ name(r.span) }}</span>
+                <span class="jc-wf-label" [title]="r.span.service + ' ' + name(r.span)"><span class="jc-wf-service">{{ r.span.service }}</span>&nbsp;{{ name(r.span) }}</span>
                 @if (target(r.span); as t) { <span class="jc-muted jc-wf-target" [title]="t">{{ t }}</span> }
                 @if (statusCode(r.span); as st) { <span class="jc-badge" [class]="st.cls">{{ st.text }}</span> }
                 @if (redirect(r.span); as to) { <span class="jc-muted jc-wf-target" [title]="to">→ {{ to }}</span> }
