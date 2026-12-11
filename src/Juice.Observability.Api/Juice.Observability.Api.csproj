@@ -40,6 +40,7 @@
     <ProjectReference Include="..\Juice.Observability.Health\Juice.Observability.Health.csproj" />
     <ProjectReference Include="..\Juice.Observability.Rules\Juice.Observability.Rules.csproj" />
     <ProjectReference Include="..\Juice.Observability.Notifications\Juice.Observability.Notifications.csproj" />
+    <ProjectReference Include="..\Juice.Observability\Juice.Observability.csproj" />
     <ProjectReference Include="..\Juice.Observability.Rum.Contracts\Juice.Observability.Rum.Contracts.csproj" />
   </ItemGroup>
 

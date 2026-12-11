@@ -1,5 +1,4 @@
 using System.Diagnostics.Metrics;
-using Juice.Observability.Api;
 using Juice.Observability.Data;
 
 namespace Juice.Observability.Tests.Incidents

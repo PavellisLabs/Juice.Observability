@@ -100,7 +100,7 @@ namespace Juice.Observability.Tests.CoreOnly
         {
             var assemblies = AppDomain.CurrentDomain.GetAssemblies().Where(a => a.GetName().Name?.StartsWith("Juice.Observability.", StringComparison.Ordinal) == true
                 && a.GetName().Name != "Juice.Observability.Tests" && !a.GetName().Name!.EndsWith(".TestPlugins", StringComparison.Ordinal)).Concat(
-                [typeof(PlatformDbContext).Assembly, typeof(Api.PlatformExtensions).Assembly, typeof(Rules.RuleDefinition).Assembly, typeof(Juice.Observability.Extensibility.ModuleInfo).Assembly]).Distinct().ToList();
+                [typeof(PlatformDbContext).Assembly, typeof(Api.PlatformExtensions).Assembly, typeof(PlatformSampler).Assembly, typeof(Rules.RuleDefinition).Assembly, typeof(Juice.Observability.Extensibility.ModuleInfo).Assembly]).Distinct().ToList();
             Assert.NotEmpty(assemblies);
             var found = assemblies.SelectMany(a => a.GetTypes()).Where(t => t.Namespace != "Juice.Observability.Data.Migrations")   // the historical migrations stay
                 .Where(t => Removed.Contains(t.Name)).Select(t => t.FullName).ToList();
@@ -108,10 +108,10 @@ namespace Juice.Observability.Tests.CoreOnly
             // The one that stays, with the related-changes list it ranks for.
             Assert.NotNull(typeof(Api.Endpoints.CorrelationRanker));
             // The overview has no capacity member, and no calibration is read.
-            Assert.Null(typeof(Api.PlatformOverview.Overview).GetProperty("Capacity"));
+            Assert.Null(typeof(PlatformOverview.Overview).GetProperty("Capacity"));
             foreach (var nested in new[] { "Capacity", "Load", "Mix", "Resource" })
             {
-                Assert.Null(typeof(Api.PlatformOverview).GetNestedType(nested));
+                Assert.Null(typeof(PlatformOverview).GetNestedType(nested));
             }
         }
 

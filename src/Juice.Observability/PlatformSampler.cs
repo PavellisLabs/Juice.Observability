@@ -8,7 +8,7 @@ using Juice.Observability.Discovery;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
-namespace Juice.Observability.Api
+namespace Juice.Observability
 {
     /// <summary>
     /// Samples, every <see cref="Interval"/>, what the platform can only read from its stores (Phase 11 R4, R5), and publishes the latest sample

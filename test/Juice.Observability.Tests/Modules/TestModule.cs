@@ -215,8 +215,8 @@ namespace Juice.Observability.Tests.Modules
 
         public override void ConfigureServices(IModuleServicesBuilder module)
         {
-            module.Services.Replace(ServiceDescriptor.Singleton<Api.HeartbeatWriter>(_ => throw new InvalidOperationException("replaced")));
-            module.Services.RemoveAll<Api.PlatformStatusService>();
+            module.Services.Replace(ServiceDescriptor.Singleton<HeartbeatWriter>(_ => throw new InvalidOperationException("replaced")));
+            module.Services.RemoveAll<PlatformStatusService>();
             module.AddPolicy("other.x", CoreRoles.Viewer);
         }
     }

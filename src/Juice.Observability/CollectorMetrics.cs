@@ -1,8 +1,8 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
-using static Juice.Observability.Api.PlatformSampler;
+using static Juice.Observability.PlatformSampler;
 
-namespace Juice.Observability.Api
+namespace Juice.Observability
 {
     /// <summary>
     /// Reads the Collector's own metrics page (Prometheus text, from its <c>service.telemetry</c> reader) for the Overview's ingestion figures

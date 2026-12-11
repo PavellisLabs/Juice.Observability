@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The core, as in the other Juice services (Juice.Audit, Juice.Notifications): the services Api serves, which never reference Api. For now
+       the platform watching itself (Phase 11): the store sampler, the workers' heartbeats and status, the Overview's platform panel and the
+       export of the platform's own metrics. -->
+  <PropertyGroup>
+    <Description>Pavellis Observability core: store sampling, worker heartbeats and status, the Overview's platform panel, and the platform's own metrics export.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="OpenTelemetry.Extensions.Hosting" />
+    <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" />
+  </ItemGroup>
+
+  <!-- the global usings these files had in Api -->
+  <ItemGroup>
+    <Using Include="Microsoft.Extensions.Configuration" />
+    <Using Include="Microsoft.Extensions.DependencyInjection" />
+    <Using Include="Microsoft.Extensions.Hosting" />
+    <Using Include="Microsoft.Extensions.Logging" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Juice.Observability.Data\Juice.Observability.Data.csproj" />
+    <ProjectReference Include="..\Juice.Observability.Discovery\Juice.Observability.Discovery.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Api's integration exporter trusts the same CA file as the platform's own export (PlatformTelemetry.LoadCa, Trusted). -->
+    <InternalsVisibleTo Include="Juice.Observability.Api" />
+    <InternalsVisibleTo Include="Juice.Observability.Tests" />
+  </ItemGroup>
+
+</Project>
