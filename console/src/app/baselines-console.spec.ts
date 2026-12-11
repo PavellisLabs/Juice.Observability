@@ -238,6 +238,34 @@ describe('change markers as buttons (2a follow-up)', () => {
   });
 });
 
+describe('the legend clears the top gridline (#441)', () => {
+  const top = async (series: { name: string; points: { at: string; value: number }[] }[], markers: { at: string; kind: string; label: string }[] = []) => {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [provideNoopAnimations()] });
+    const f = TestBed.createComponent(Chart);
+    f.componentRef.setInput('title', 'Alerts per hour');
+    f.componentRef.setInput('series', series);
+    f.componentRef.setInput('markers', markers);
+    f.detectChanges();
+    await settle();
+    f.detectChanges();
+    const option = echart.setOption.mock.calls.at(-1)![0] as { grid: { top: number }; legend?: unknown };
+    // The markers' row: under the legend when there is one (the wrap's class moves them there), else on the top edge.
+    const under = (f.nativeElement as HTMLElement).querySelector('.jc-chart-wrap')!.classList.contains('jc-chart-wrap--legend');
+    return { top: option.grid.top, legend: !!option.legend, under };
+  };
+  const line = (name: string) => ({ name, points: [{ at: at(0), value: 1 }, { at: at(59), value: 2 }] });
+  it('two series show a legend with room above the plot; one series keeps the small inset', async () => {
+    expect(await top([line('critical'), line('warning')])).toEqual({ top: 40, legend: true, under: true });
+    expect(await top([line('critical')])).toEqual({ top: 16, legend: false, under: false });
+  });
+  it('change markers get their own row under a legend, clear of its items and of the plot', async () => {
+    const deploy = [{ at: at(10), kind: 'Deployment', label: 'shop 1.5.0' }];
+    expect(await top([line('critical'), line('warning')], deploy)).toEqual({ top: 48, legend: true, under: true });
+    expect(await top([line('critical')], deploy)).toEqual({ top: 28, legend: false, under: false });
+  });
+});
+
 describe('the alert page\'s normal range (2a follow-up)', () => {
   const alert = (over: Record<string, unknown> = {}) => ({ id: 'a1', rule: 'err', subjectKey: 'service:shop|production', subjectType: 'service', subjectId: 's1', environment: 'production',
     severity: 'Warning', state: 'Firing', breachStartedAt: at(45), firedAt: at(47), resolvedAt: null, lastEvaluatedAt: at(40), lastValue: 0.02, noData: false, acknowledgedAt: null, acknowledgedBy: null, ...over });

@@ -206,22 +206,23 @@
   .jc-health-strip { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 8px; }
   .jc-health-card { min-width: 240px; flex: 1; max-width: 420px; }
   .jc-health-card.jc-selected { border-color: var(--jc-accent); }
-  // The health strip and the firing alerts side by side once both fit, so the tabs start higher; the alerts scroll
-  // inside their card past a few rows instead of making the row taller than the health cards.
+  // The health strip and the firing alerts side by side once both fit, so the tabs start higher.
   .jc-svc-top { container-type: inline-size; }
+  // Past a few rows the alerts scroll inside their card, side by side or stacked: 25 firing alerts made a phone's card 2700px tall (#441).
+  .jc-svc-top-grid > .jc-card > juice-scroll-region { max-block-size: 15rem; }
+  // One line per alert, side by side or stacked, so the capped list shows about six: the rule truncates first (its tooltip names rule
+  // and environment, for the keyboard too), the environment only past 14ch; the Resolved badge takes room only once shown (#441).
+  .jc-svc-alert { flex-wrap: nowrap; }
+  .jc-svc-alert > * { flex: none; }
+  // The rule's link: its juiceTruncate is a binding, not an attribute, so it is selected as the row's link.
+  .jc-svc-alert > a { flex: 0 1 auto; min-width: 0; }
+  .jc-svc-alert > .jc-svc-env { max-inline-size: 14ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .jc-svc-alert > .jc-reserved { display: none; }
   .jc-svc-top-grid { @include tokens.container-up(detail-split) {
     display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; margin-bottom: 12px;
     > .jc-health-strip, > .jc-card, > .jc-health-strip > .jc-card { margin-block: 0; }
     // The health card fills its column: its 420px cap is for a full-width strip, and here it left a gap before the alerts.
     > .jc-health-strip > .jc-health-card { max-width: none; }
-    > .jc-card > juice-scroll-region { max-block-size: 15rem; }
-    // One line per alert in the half-width column: the rule truncates first (its tooltip names rule and environment, for the keyboard too),
-    // the environment only past 14ch; the Resolved badge takes room only once shown, as a one-line row keeps its height anyway.
-    .jc-svc-alert { flex-wrap: nowrap; }
-    .jc-svc-alert > * { flex: none; }
-    .jc-svc-alert > [juiceTruncate] { flex: 0 1 auto; min-width: 0; }
-    .jc-svc-alert > .jc-svc-env { max-inline-size: 14ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .jc-svc-alert > .jc-reserved { display: none; }
   } }
 
   // The .jc-capacity-* and .jc-load-steps rules below stay in the core's stylesheet after the capacity pages left (core 2.0 M5, D1): the capacity module's Console
@@ -328,6 +329,8 @@
     background: transparent; color: var(--juice-color-chart-marker); font: inherit; font-size: var(--jc-font-sm); cursor: pointer;
     &:hover { background: var(--juice-color-item-hover); }
     &:focus-visible { outline: 2px solid var(--jc-accent); outline-offset: 1px; } }
+  // Under a legend, not on it: the row the chart keeps between the legend and the plot (ui.ts, grid top).
+  .jc-chart-wrap--legend > .jc-chart-glyph { top: 24px; }
   .jc-chart-glyph-count { font-size: var(--jc-font-xs); margin-inline-start: 1px; }
   .jc-chart-glyph-list { margin: 0; padding-inline-start: 1.1em; display: grid; gap: 4px; }
 
