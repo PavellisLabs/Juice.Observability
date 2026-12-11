@@ -199,9 +199,12 @@ describe('ux1 service: firing alerts', () => {
     const ctx = fakeContext('');
     const { f, calls } = await open({ allAlerts: () => page([alert('a1', 's1', 'production'), alert('a3', 's1', 'staging')]) }, { context: ctx });
     expect(f.nativeElement.querySelectorAll('[data-testid="service-alert"]').length).toBe(2);
+    expect(f.nativeElement.querySelectorAll('.jc-svc-env').length).toBe(2);
     ctx.environment.set('staging');
     await flush(f);
     expect(f.nativeElement.querySelectorAll('[data-testid="service-alert"]').length).toBe(1);
+    // The filter names the environment: the row leaves it out, so the rule keeps the room (#441 R1).
+    expect(f.nativeElement.querySelector('.jc-svc-env')).toBeNull();
     expect(text(f)).toContain('rule-a3');
     expect(calls['allAlerts'].length).toBeGreaterThan(1);
     expect((calls['allAlerts'].at(-1)![0] as { environment: string }).environment).toBe('staging');
