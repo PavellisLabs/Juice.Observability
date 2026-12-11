@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { ApiService, OBSERVABILITY_OPTIONS } from '@juice-js/observability';
 import { LogRecord, Span, TraceFindings } from '../../projects/juice-js/observability/src/lib/core/models';
 import { TracePage } from '../../projects/juice-js/observability/src/lib/pages/trace.page';
+import { floorEnd } from '../../projects/juice-js/observability/src/lib/shared/trace-findings';
 
 const id = 'ab'.repeat(16);
 const span = (spanId: string, parentSpanId: string | null, over: Partial<Span> = {}): Span => ({
@@ -116,5 +117,27 @@ describe('trace findings (#267): a trace with no spans', () => {
     await settle(f);
     expect(text(el.querySelector('jc-load-error'))).toContain('Trace not found');
     expect(el.querySelector('[data-testid=trace-findings]')).toBeNull();
+  });
+});
+
+describe('trace findings (#459): where the shrunk card ends', () => {
+  const card = (problems: number, details: boolean) => {
+    const el = document.createElement('section');
+    el.innerHTML = '<h2>Findings</h2><p>summary</p>'
+      + (problems ? '<ul class="jc-findings-list">' + '<li class="jc-finding">p</li>'.repeat(problems) + '</ul>' : '<p class="none">No problems found.</p>')
+      + (details ? '<details class="jc-findings-details"><summary>Details (2)</summary><ul class="jc-findings-list"><li class="jc-finding">d</li></ul></details>' : '');
+    return el;
+  };
+
+  it('takes the "Details (n)" line in under a lone problem, so it is never cut in half', () => {
+    expect(floorEnd(card(1, true))?.textContent).toBe('Details (2)');
+    expect(floorEnd(card(1, false))?.textContent).toBe('p');
+  });
+
+  it('ends at the first problem when more follow; with none, at the end of the card', () => {
+    const two = card(2, true);
+    expect(floorEnd(two)).toBe(two.querySelector('.jc-finding'));
+    const none = card(0, true);
+    expect(floorEnd(none)).toBe(none.querySelector('details'));
   });
 });
