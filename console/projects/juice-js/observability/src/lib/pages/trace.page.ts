@@ -211,7 +211,7 @@ export function deepestFailed(spans: Span[]): Span | null {
         @if (selected(); as s) {
           <!-- On a wide page the detail scrolls on its own (a message card makes it long): a named scroll region, reachable by keyboard. -->
           <aside juiceCard class="jc-card jc-span-detail" data-juice-scroll="y" [attr.tabindex]="sideBySide() ? 0 : null" [attr.aria-label]="'Span ' + name(s)">
-            <div class="jc-row"><h2 tabindex="-1" data-testid="span-detail-title">{{ name(s) }}@if (target(s); as t) { <span class="jc-muted jc-small"> {{ t }}</span> }</h2><button juiceIconButton (click)="close(s.spanId)" aria-label="Close"><juice-icon name="close" /></button></div>
+            <div class="jc-row"><h2 #spanTitle tabindex="-1" data-testid="span-detail-title">{{ name(s) }}@if (target(s); as t) { <span class="jc-muted jc-small"> {{ t }}</span> }</h2><button juiceIconButton (click)="close(s.spanId)" aria-label="Close"><juice-icon name="close" /></button></div>
             <div class="jc-span-facts">
               <span class="jc-badge" [class.jc-health-unhealthy]="s.status === 'Error'" [class.jc-health-healthy]="s.status === 'Ok'">{{ s.status }}</span>
               <span>{{ s.kind }}</span><span>{{ s.durationMs | duration }}</span>
@@ -238,7 +238,7 @@ export function deepestFailed(spans: Span[]): Span | null {
             <jc-log-table [query]="spanLogQuery()" [compact]="true" />
             @if (nearLogs.error()) {
               <h3>Related logs</h3>
-              <jc-load-error what="related logs" [detail]="nearLogsError()" (retry)="nearLogs.reload()" />
+              <jc-load-error what="related logs" [detail]="nearLogsError()" [focusAfter]="spanTitle" (retry)="nearLogs.reload()" />
             }
             @if (related().length) {
               <h3>Related logs</h3>

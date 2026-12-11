@@ -68,10 +68,17 @@ describe('span logs: exact first, then related by trace and time', () => {
     const { f, el } = await open('token', 1);
     const error = el.querySelector('[data-testid=load-error]')!;
     expect(text(error)).toContain('related logs');
-    error.querySelector<HTMLButtonElement>('[data-testid=load-error-retry]')!.click();
+    document.body.appendChild(el); // focus needs a page
+    const retry = error.querySelector<HTMLButtonElement>('[data-testid=load-error-retry]')!;
+    retry.focus();
+    retry.click();
     for (let i = 0; i < 4; i++) { f.detectChanges(); await f.whenStable(); }
     expect(el.querySelector('[data-testid=load-error]')).toBeNull();
     expect(el.querySelectorAll('[data-testid=span-related-log]')).toHaveLength(2);
+    // The button went with the error: focus moves to the span's heading, not to the page.
+    await new Promise(r => setTimeout(r));
+    expect(document.activeElement?.getAttribute('data-testid')).toBe('span-detail-title');
+    el.remove();
   });
 
   it('a related log\'s span label is a chip link to that span; following it focuses the span\'s row', async () => {

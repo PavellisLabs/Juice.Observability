@@ -150,6 +150,11 @@ describe('forget service', () => {
     f.componentRef.setInput('service', 'shop/gone');
     await flush(f);
     expect(q(f, 'rules-empty')!.textContent!.trim()).toBe('No rules are scoped only to shop/gone.');
+    // "Show all rules" goes with the filter: focus moves to the heading, not to the page.
+    (document.activeElement as HTMLElement).blur();
+    f.componentRef.setInput('service', undefined);
+    await flush(f);
+    expect(document.activeElement).toBe(f.nativeElement.querySelector('h1'));
     f.nativeElement.remove();
   });
 });

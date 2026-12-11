@@ -49,7 +49,7 @@ describe('copy trace ID', () => {
     expect(root.querySelector('[data-testid="copy-id-status"]')!.getAttribute('role')).toBe('status');
     expect(status()).toBe('Copied');
     // Seen as well as heard.
-    expect(root.querySelector('[data-testid="copy-id-status"]')!.classList.contains('jc-sr-only')).toBe(false);
+    expect(root.querySelector('.jc-copy-done')!.textContent).toBe('Copied');
     expect(button.querySelector('[data-icon-fallback]')).toBeNull(); // the check mark too
   });
 

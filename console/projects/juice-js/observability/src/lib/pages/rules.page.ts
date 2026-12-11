@@ -175,8 +175,14 @@ export class RulesPage {
   });
 
   constructor() {
-    // Arriving scoped to a service (the service page's Forget link): focus starts at the heading, not where the link was.
-    afterNextRender(() => { if (this.service() && !this.rule()) this.host.nativeElement.querySelector<HTMLElement>('h1')?.focus(); });
+    // Scoped to a service on arrival (the service page's Forget link), or back to all rules (the link that goes with the filter): focus goes to the heading.
+    let scope: string | undefined;
+    effect(() => {
+      const now = this.service();
+      if (now !== scope && (now || scope) && !untracked(this.rule))
+        afterNextRender(() => this.host.nativeElement.querySelector<HTMLElement>('h1')?.focus(), { injector: this.injector });
+      scope = now;
+    });
     effect(() => {
       const key = this.rule();
       const rule = this.data.value()?.rules.find(r => r.key === key);

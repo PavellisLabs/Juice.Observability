@@ -44,6 +44,9 @@ await step('quiet-is-forgotten', async () => {
   await admin.waitForURL(u => new URL(u).pathname.endsWith('/services'), { timeout: 15000 });
   const note = (await testid(admin, 'services-forgot').textContent()).trim();
   expect(note === `Forgot e2e/quiet-${run}.`, `the note reads "${note}"`);
+  // Dismiss reads in the note's own colour (the accent fails contrast on a dark note).
+  const [noteColor, dismissColor] = await Promise.all(['services-forgot', 'services-forgot-dismiss'].map(id => testid(admin, id).evaluate(e => getComputedStyle(e).color)));
+  expect(noteColor === dismissColor, `Dismiss is ${dismissColor} on a note in ${noteColor}`);
   await testid(admin, 'services-forgot-dismiss').click();
   // Dismiss hides the note and drops it from the address.
   await testid(admin, 'services-forgot').waitFor({ state: 'detached', timeout: 5000 });

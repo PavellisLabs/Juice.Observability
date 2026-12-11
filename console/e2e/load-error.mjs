@@ -80,6 +80,9 @@ await step('platform-summary-read-fails-then-retry', async () => {
   await page.locator('#jc-psum-title', { hasText: /OK|degraded|failing/ }).waitFor({ timeout: 30000 });
   await blocks().first().waitFor({ state: 'detached', timeout: 10000 });
   expect((await blocks().count()) === 0, 'the platform status after Retry');
+  // The Retry button went with the error: focus is on the summary's heading, not the page.
+  await page.waitForFunction(() => document.activeElement?.id === 'jc-psum-title', null, { timeout: 5000 }).catch(() => {});
+  expect(await page.evaluate(() => document.activeElement?.id) === 'jc-psum-title', 'focus after Retry is on the Platform heading');
 });
 
 await step('services-fail', async () => {

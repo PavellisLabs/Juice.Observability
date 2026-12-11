@@ -38,14 +38,14 @@ interface Row { key: string; label: string; detail: string; level: PlatformLevel
     @if (shown()) {
       <section juiceCard class="jc-card" aria-labelledby="jc-psum-title" data-testid="platform-summary">
         <div class="jc-row">
-          <h2 id="jc-psum-title" class="jc-psum-head">@if (head(); as h) { <span class="jc-dot" [class]="dot(h.level)"></span>{{ h.text }} } @else { Platform }</h2>
+          <h2 #psumTitle id="jc-psum-title" class="jc-psum-head" tabindex="-1">@if (head(); as h) { <span class="jc-dot" [class]="dot(h.level)"></span>{{ h.text }} } @else { Platform }</h2>
           <span class="jc-spacer"></span>
           @if (rows().length) {
             <button juiceButton variant="ghost" size="sm" type="button" aria-controls="jc-psum-rows" [attr.aria-expanded]="open()" (click)="open.set(!open())"
             data-testid="platform-summary-toggle">{{ open() ? 'Hide details' : 'Show details' }}</button>
           }
         </div>
-        @if (error()) { <jc-load-error what="platform status" [detail]="error()" (retry)="platform.reload()" /> }
+        @if (error()) { <jc-load-error what="platform status" [detail]="error()" [focusAfter]="psumTitle" (retry)="platform.reload()" /> }
         <div id="jc-psum-rows" [hidden]="!open()">
           @for (r of rows(); track r.key) {
             <div class="jc-psum-row"><span class="jc-dot" [class]="dot(r.level)"></span>
