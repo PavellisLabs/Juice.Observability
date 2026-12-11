@@ -54,6 +54,14 @@ await op('panel', async () => {
   await operator.waitForSelector('.jc-platform h3:has-text("Disk")', { timeout: 45000 });
   const text = await operator.locator('.jc-platform').innerText();
   for (const part of ['workers', 'ingestion', 'clickhouse', 'disk', 'discovery']) expect(text.toLowerCase().includes(part), `the panel shows ${part}`);
+  // Scrolled from the keyboard too (#429, axe scrollable-region-focusable): a short window makes the page scroll, and the content is then a tab
+  // stop unless something in it already is.
+  const size = operator.viewportSize();
+  await operator.setViewportSize({ width: 1280, height: 480 });
+  await operator.waitForFunction(() => { const c = document.querySelector('#main-content'); return c.scrollHeight > c.clientHeight && c.tabIndex === 0 || !!c.querySelector('a[href], button:not([disabled]), input, select, textarea, summary, [tabindex="0"]'); }, null, { timeout: 5000 }).catch(() => {});
+  const reach = await operator.evaluate(() => { const c = document.querySelector('#main-content'); return { scrolls: c.scrollHeight > c.clientHeight, tab: c.tabIndex, inside: !!c.querySelector('a[href], button:not([disabled]), input, select, textarea, summary, [tabindex="0"]') }; });
+  expect(!reach.scrolls || reach.tab === 0 || reach.inside, `the Platform page scrolls with no keyboard stop: ${JSON.stringify(reach)}`);
+  await operator.setViewportSize(size);
 });
 
 const viewer = await signIn(browser, 'victor', problems, onError);
