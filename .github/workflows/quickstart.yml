@@ -1,0 +1,57 @@
+name: Quickstart
+
+# Starts the quickstart (quickstart/compose.yaml) and signs in to it. It reuses deploy/local's services, so a change there can resolve under
+# `docker compose config` (the bundle test) and still stop the quickstart at runtime (#316, #434). Runs on the PRs that touch what it is made of.
+on:
+  pull_request:
+    branches: [ "main", "release/**" ]
+    paths:
+      - 'quickstart/**'
+      - 'deploy/local/**'
+      - 'tools/quickstart-bundle*'
+      - 'tools/quickstart-bundle/**'
+      - '.github/workflows/quickstart.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: quickstart-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  start:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: console/package-lock.json
+      - name: Start the quickstart
+        working-directory: quickstart
+        run: docker compose -p qs-ci up -d --build --wait --wait-timeout 600
+      - run: npm ci
+        working-directory: console
+      - name: Sign in as demo and see the demo service
+        working-directory: console
+        env:
+          JUICE_STACK_DEPLOY: ${{ github.workspace }}/quickstart
+          BASE: http://localhost:18180
+          KEYCLOAK: http://localhost:18181
+          BROWSER: /usr/bin/google-chrome
+        run: node e2e/quickstart.mjs
+      - name: The stack's state and logs
+        if: failure()
+        working-directory: quickstart
+        run: docker compose -p qs-ci ps -a && docker compose -p qs-ci logs --no-color --tail 100
+      - name: Remove the stack
+        if: always()
+        working-directory: quickstart
+        run: docker compose -p qs-ci down -v
