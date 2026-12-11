@@ -112,17 +112,16 @@ describe('the dependency graph\'s layered layout', () => {
       return { ids, edges: ids.flatMap((n, i) => [1, 2, 3].map(k => ids[(i * k * 13 + k * 7) % size]).filter(t => t !== n).map(t => ({ source: n, target: t }))) };
     };
     const [small, large] = [graph(100), graph(400)];
-    // A ratio of two sizes timed side by side, not a wall-clock bound: under a parallel run both slow down alike (#367). Each long edge gets a bend
-    // per layer it crosses, so 4× the nodes takes about 20× the time; 48× leaves room for noise and still fails a cubic step (64×).
+    // Not a wall-clock bound, which a parallel run exceeds (#367): the 400-node layout against sixteen 100-node ones, timed side by side, so
+    // both samples are as long and a loaded CPU slows them alike. Quadratic (each long edge gets a bend per layer it crosses) is about 1×;
+    // under 3× leaves room for noise and still fails a cubic step (4×).
+    const timed = (run: () => void) => { const started = performance.now(); run(); return performance.now() - started; };
     const best = { small: Infinity, large: Infinity };
     for (let round = 0; round < 3; round++) {
-      for (const [key, g] of [['small', small], ['large', large]] as const) {
-        const started = performance.now();
-        layeredPositions(g.ids, g.edges);
-        best[key] = Math.min(best[key], performance.now() - started);
-      }
+      best.small = Math.min(best.small, timed(() => { for (let k = 0; k < 16; k++) layeredPositions(small.ids, small.edges); }));
+      best.large = Math.min(best.large, timed(() => layeredPositions(large.ids, large.edges)));
     }
-    expect(best.large / best.small).toBeLessThan(48);
+    expect(best.large / best.small).toBeLessThan(3);
     const { nodes } = layeredPositions(large.ids, large.edges);
     expect(new Set([...nodes.values()].map(p => `${p.x},${p.y}`)).size).toBe(400);
   });
