@@ -114,7 +114,20 @@ for (const [width, height] of [[1280, 720], [1024, 768], [390, 844]]) {
         label: Math.round([...wf.querySelectorAll('.jc-wf-row')].at(-1)?.querySelector('.jc-wf-time')?.getBoundingClientRect().bottom ?? 0) - Math.round(r.bottom),
         lists: [...document.querySelectorAll('.jc-findings, #jc-trace-logs')].map(e => Math.round(e.getBoundingClientRect().height)),
         // A capped card scrolls, so a keyboard reaches it as one stop (#415).
-        stops: [...document.querySelectorAll('.jc-findings, #jc-trace-logs')].map(e => e.tabIndex) };
+        stops: [...document.querySelectorAll('.jc-findings, #jc-trace-logs')].map(e => e.tabIndex),
+        // Stacked (a name above its bar), each span's duration label stays in its own row (#415). Side by side it may hang into the next row's top, clear of its bar.
+        overlap: getComputedStyle(wf.querySelector('.jc-wf-head > span')).display !== 'none' ? 0 : Math.max(0, ...[...wf.querySelectorAll('.jc-wf-row')].map(row => Math.round((row.querySelector('.jc-wf-time')?.getBoundingClientRect().bottom ?? 0) - row.getBoundingClientRect().bottom))),
+        // The usage region is a tab stop exactly while it overflows (Safari makes no scroller one by itself, #415).
+        usage: [...document.querySelectorAll('.jc-trace-usage juice-scroll-region')].map(e => (e.scrollHeight > e.clientHeight + 1) === (e.tabIndex === 0)),
+        // Scrolled, the Logs card keeps its column headings at its top, opaque over the rows (#415). A phone's stacked logs have none.
+        head: (() => {
+          const logs = document.querySelector('#jc-trace-logs'), th = logs?.querySelector('thead th');
+          if (!th?.offsetHeight) return null;
+          logs.scrollTop = 400;
+          const head = { gap: Math.round(th.getBoundingClientRect().top - logs.getBoundingClientRect().top), bg: getComputedStyle(th).backgroundColor };
+          logs.scrollTop = 0;
+          return head;
+        })() };
     }, CONTENT);
     const what = `trace page ${width}×${height} with 24 findings${open.length ? ', ' + open.join(' and ') + ' open (200 logs)' : ''}`;
     check(m.window <= 0, `${what}: window overflow ${m.window}px`);
@@ -129,6 +142,9 @@ for (const [width, height] of [[1280, 720], [1024, 768], [390, 844]]) {
     check(!found.length, `${what}: layout ${JSON.stringify(found).slice(0, 300)}`);
     check(m.label <= 0, `${what}: the last duration label ends ${m.label}px past the waterfall`);
     check(m.stops.every(t => t === 0), `${what}: findings and logs tab indexes ${m.stops.join(', ')}`);
+    check(m.overlap <= 0, `${what}: a duration label hangs ${m.overlap}px into the next row`);
+    check(m.usage.every(Boolean) && m.usage.length === (open.includes('Resource usage') ? 1 : 0), `${what}: usage region tab stop matches its overflow: ${m.usage}`);
+    if (m.head) check(m.head.gap <= 1 && !/, 0\)$|transparent/.test(m.head.bg), `${what}: scrolled, the Logs headings sit ${m.head.gap}px below the card top on ${m.head.bg}`);
     await page.screenshot({ path: `${out}03-trace-${width}-${open.length}.png` });
   }
 }

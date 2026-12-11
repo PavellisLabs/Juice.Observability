@@ -1,3 +1,4 @@
+import { JuiceScrollRegion } from '@juice-js/layout';
 import { LinkPipe, ObservabilityLinks } from '../core/options';
 import { OBSERVABILITY_ICON_PROVIDERS } from '../shared/icons';
 import { JuiceIcon } from '@juice-js/icons';
@@ -84,7 +85,7 @@ export function deepestFailed(spans: Span[]): Span | null {
   // Side by side (above 900 px) a named scroll region: when findings, logs and usage leave the panes too little room, the page scrolls here (#342).
   host: { class: 'jc-fill-page', '[attr.role]': 'sideBySide() ? "region" : null', '[attr.aria-label]': 'sideBySide() ? "Trace details" : null', 'data-juice-scroll': 'y' },
   providers: OBSERVABILITY_ICON_PROVIDERS,
-  imports: [PluralPipe, JuiceIcon, JuiceIconButton, JuiceButton, JuiceTable, JuiceCard, LinkPipe, RouterLink, TimeText, ContextBar, KeyValueTable, LogTable, LogBody, DurationPipe, InstanceMetric, LoadError, TraceFindingsPanel, Loading, MessageCard],
+  imports: [PluralPipe, JuiceScrollRegion, JuiceIcon, JuiceIconButton, JuiceButton, JuiceTable, JuiceCard, LinkPipe, RouterLink, TimeText, ContextBar, KeyValueTable, LogTable, LogBody, DurationPipe, InstanceMetric, LoadError, TraceFindingsPanel, Loading, MessageCard],
   template: `
     <jc-context-bar>
       <a [routerLink]="['traces'] | jcLink" [queryParams]="ctx.keep()" class="jc-crumb">Traces</a>
@@ -157,20 +158,22 @@ export function deepestFailed(spans: Span[]): Span | null {
       }
 
       @if (showUsage()) {
-        <section juiceCard class="jc-card jc-trace-usage" aria-label="Resource usage" data-juice-scroll="y">
-          @for (i of instances(); track i.id) {
-            <h3>{{ i.service }} · {{ i.name }}</h3>
-            <div class="jc-usage-charts">
-              @for (m of usageMetrics; track m.name) {
-                <jc-instance-metric [title]="m.title" [name]="m.name" [format]="m.format" [level]="m.level" [instanceId]="i.id"
-                  [from]="usageWindow().from" [to]="usageWindow().to" [marks]="usageMarks()" />
-              }
-            </div>
-          } @empty {
-            <p class="jc-muted">The spans of this trace name no known instance.</p>
-          }
-          @if (hiddenInstances() > 0) { <p class="jc-muted">And {{ hiddenInstances() }} more instances.</p> }
-          <p class="jc-muted jc-small">Dashed lines mark the trace. No data: the host does not collect the <code>System.Runtime</code> meter.</p>
+        <section juiceCard class="jc-card jc-trace-usage">
+          <juice-scroll-region label="Resource usage">
+            @for (i of instances(); track i.id) {
+              <h3>{{ i.service }} · {{ i.name }}</h3>
+              <div class="jc-usage-charts">
+                @for (m of usageMetrics; track m.name) {
+                  <jc-instance-metric [title]="m.title" [name]="m.name" [format]="m.format" [level]="m.level" [instanceId]="i.id"
+                    [from]="usageWindow().from" [to]="usageWindow().to" [marks]="usageMarks()" />
+                }
+              </div>
+            } @empty {
+              <p class="jc-muted">The spans of this trace name no known instance.</p>
+            }
+            @if (hiddenInstances() > 0) { <p class="jc-muted">And {{ hiddenInstances() }} more instances.</p> }
+            <p class="jc-muted jc-small">Dashed lines mark the trace. No data: the host does not collect the <code>System.Runtime</code> meter.</p>
+          </juice-scroll-region>
         </section>
       }
 
@@ -208,7 +211,7 @@ export function deepestFailed(spans: Span[]): Span | null {
         @if (selected(); as s) {
           <!-- On a wide page the detail scrolls on its own (a message card makes it long): a named scroll region, reachable by keyboard. -->
           <aside juiceCard class="jc-card jc-span-detail" data-juice-scroll="y" [attr.tabindex]="sideBySide() ? 0 : null" [attr.aria-label]="'Span ' + name(s)">
-            <div class="jc-row"><h2 tabindex="-1" data-testid="span-detail-title">{{ name(s) }}@if (target(s); as t) { <span class="jc-muted jc-small"> {{ t }}</span> }</h2><button juiceIconButton (click)="close(s.spanId)" aria-label="Close"><juice-icon name="close" /></button></div>
+            <div class="jc-row"><h2 #spanTitle tabindex="-1" data-testid="span-detail-title">{{ name(s) }}@if (target(s); as t) { <span class="jc-muted jc-small"> {{ t }}</span> }</h2><button juiceIconButton (click)="close(s.spanId)" aria-label="Close"><juice-icon name="close" /></button></div>
             <div class="jc-span-facts">
               <span class="jc-badge" [class.jc-health-unhealthy]="s.status === 'Error'" [class.jc-health-healthy]="s.status === 'Ok'">{{ s.status }}</span>
               <span>{{ s.kind }}</span><span>{{ s.durationMs | duration }}</span>
@@ -233,6 +236,10 @@ export function deepestFailed(spans: Span[]): Span | null {
             @if (isMessaging(s)) { <jc-message-card [span]="s" [spans]="spans()" (select)="openFromCard($event)" /> }
             <h3>Logs of this span</h3>
             <jc-log-table [query]="spanLogQuery()" [compact]="true" />
+            @if (nearLogs.error()) {
+              <h3>Related logs</h3>
+              <jc-load-error what="related logs" [detail]="nearLogsError()" [focusAfter]="spanTitle" (retry)="nearLogs.reload()" />
+            }
             @if (related().length) {
               <h3>Related logs</h3>
               <p class="jc-muted jc-small">This trace's logs while the span ran, recorded under another span: often its parent, or a span the app doesn't export.</p>
@@ -402,7 +409,7 @@ export class TracePage {
   });
 
   /** This trace's logs while the selected span ran (a second either side), for those recorded under another span; exact matches are listed above. */
-  private readonly nearLogs = apiResource({
+  protected readonly nearLogs = apiResource({
     params: () => {
       const s = this.selected();
       if (!s) return undefined;
@@ -411,6 +418,7 @@ export class TracePage {
     },
     stream: ({ params }) => this.api.logs({ ...params, limit: LogsShown }),
   });
+  protected readonly nearLogsError = computed(() => loadErrorText(this.nearLogs.error()));
   protected readonly related = computed(() => {
     const s = this.selected();
     return (this.nearLogs.value()?.items ?? []).filter(l => l.spanId !== s?.spanId).map(log => {

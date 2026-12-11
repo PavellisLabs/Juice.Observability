@@ -310,6 +310,12 @@ describe('Overview page: platform summary', () => {
     expect(errors(f).length).toBe(0);
   });
 
+  it('a failed read shows the error with no "Hide details", as there is nothing to hide', async () => {
+    const f = await open({ platformOverview: fail(500) }, { tenant: operator });
+    expect(q(f, 'platform-summary')!.querySelector('[data-testid="load-error"]')).not.toBeNull();
+    expect(q(f, 'platform-summary-toggle')).toBeNull();
+  });
+
   const instance = (name: string, state: string) => ({ id: name, name, state, lastSuccessAt: ago(1) });
   const withModules = (names: string[]) => () => of({ items: BUILTIN_MODULES.filter(m => names.includes(m.name)) });
 

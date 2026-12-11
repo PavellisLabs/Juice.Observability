@@ -32,22 +32,24 @@ interface Row { key: string; label: string; detail: string; level: PlatformLevel
   styles: `
     .jc-psum-head { display: flex; align-items: center; gap: 8px; margin: 0; font-size: var(--jc-font-md); }
     .jc-psum-row { display: grid; grid-template-columns: 8px minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 6px 0; border-top: 1px solid var(--jc-border); font-size: var(--jc-font-sm); }
-    .jc-psum-cut { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .jc-psum-label { overflow-wrap: anywhere; }
     .jc-dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; flex: none; }`,
   template: `
     @if (shown()) {
       <section juiceCard class="jc-card" aria-labelledby="jc-psum-title" data-testid="platform-summary">
         <div class="jc-row">
-          <h2 id="jc-psum-title" class="jc-psum-head">@if (head(); as h) { <span class="jc-dot" [class]="dot(h.level)"></span>{{ h.text }} } @else { Platform }</h2>
+          <h2 #psumTitle id="jc-psum-title" class="jc-psum-head" tabindex="-1">@if (head(); as h) { <span class="jc-dot" [class]="dot(h.level)"></span>{{ h.text }} } @else { Platform }</h2>
           <span class="jc-spacer"></span>
-          <button juiceButton variant="ghost" size="sm" type="button" aria-controls="jc-psum-rows" [attr.aria-expanded]="open()" (click)="open.set(!open())"
+          @if (rows().length) {
+            <button juiceButton variant="ghost" size="sm" type="button" aria-controls="jc-psum-rows" [attr.aria-expanded]="open()" (click)="open.set(!open())"
             data-testid="platform-summary-toggle">{{ open() ? 'Hide details' : 'Show details' }}</button>
+          }
         </div>
-        @if (error()) { <jc-load-error what="platform status" [detail]="error()" (retry)="platform.reload()" /> }
+        @if (error()) { <jc-load-error what="platform status" [detail]="error()" [focusAfter]="psumTitle" (retry)="platform.reload()" /> }
         <div id="jc-psum-rows" [hidden]="!open()">
           @for (r of rows(); track r.key) {
-            <div class="jc-psum-row" [attr.title]="r.label"><span class="jc-dot" [class]="dot(r.level)"></span>
-              <span class="jc-psum-cut">{{ r.label }}</span><span class="jc-muted">{{ r.detail }}</span></div>
+            <div class="jc-psum-row"><span class="jc-dot" [class]="dot(r.level)"></span>
+              <span class="jc-psum-label">{{ r.label }}</span><span class="jc-muted">{{ r.detail }}</span></div>
           }
           <p class="jc-small"><span class="jc-muted">Summary. Workers, backlogs, storage and query load are on the Platform page.</span>
             <a [routerLink]="['platform'] | jcLink" data-testid="open-platform">Open Platform page →</a></p>
