@@ -14,6 +14,12 @@ import { BUILTIN_MODULES } from '../../projects/juice-js/observability/src/lib/m
 
 // The chart starts ECharts after a test's own work; jsdom has no ResizeObserver. For the whole file (Vitest isolates files).
 vi.stubGlobal('ResizeObserver', class { observe() { /* none */ } disconnect() { /* none */ } unobserve() { /* none */ } });
+// These tests check what the chart is given, not how it draws. The real ECharts would load cold inside whichever test draws first: about a
+// second of module loading, which a loaded CPU stretches past the 5-second limit (#382, #432).
+vi.mock('echarts/core', () => ({ use: () => undefined, init: () => ({ setOption: () => undefined, resize: () => undefined, dispose: () => undefined }) }));
+vi.mock('echarts/charts', () => ({ LineChart: {}, ScatterChart: {} }));
+vi.mock('echarts/components', () => ({ GridComponent: {}, TooltipComponent: {}, LegendComponent: {}, MarkLineComponent: {}, MarkAreaComponent: {} }));
+vi.mock('echarts/renderers', () => ({ SVGRenderer: {} }));
 
 type Handlers =Record<string, (...args: never[]) => Observable<unknown>>;
 type Fx = ReturnType<typeof TestBed.createComponent<OverviewPage>>;
