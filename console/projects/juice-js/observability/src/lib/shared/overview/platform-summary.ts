@@ -51,7 +51,7 @@ interface Row { key: string; label: string; detail: string; level: PlatformLevel
             <div class="jc-psum-row"><span class="jc-dot" [class]="dot(r.level)"></span>
               <span class="jc-psum-label">{{ r.label }}</span><span class="jc-muted">{{ r.detail }}</span></div>
           }
-          <p class="jc-small"><span class="jc-muted">Summary. Workers, backlogs, storage and query load are on the Platform page.</span>
+          <p class="jc-small"><span class="jc-muted">Summary. Workers, backlogs, storage and query load are on the Platform page.</span>&ngsp;
             <a [routerLink]="['platform'] | jcLink" data-testid="open-platform">Open Platform page →</a></p>
         </div>
       </section>

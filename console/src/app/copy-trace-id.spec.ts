@@ -1,3 +1,5 @@
+import { By } from '@angular/platform-browser';
+import { JuiceTooltip } from '@juice-js/ui';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
@@ -50,6 +52,8 @@ describe('copy trace ID', () => {
     expect(status()).toBe('Copied');
     // Seen as well as heard.
     expect(root.querySelector('.jc-copy-done')!.textContent).toBe('Copied');
+    // No tooltip over the row meanwhile (#429).
+    expect(f.debugElement.query(By.directive(JuiceTooltip)).injector.get(JuiceTooltip).juiceTooltipDisabled()).toBe(true);
     expect(button.querySelector('[data-icon-fallback]')).toBeNull(); // the check mark too
   });
 

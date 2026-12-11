@@ -1,5 +1,5 @@
 import { LinkPipe } from '../core/options';
-import { JuiceCheckbox, JuiceInput, JuicePaginator, JuiceTable } from '@juice-js/ui';
+import { JuiceCheckbox, JuiceInput, JuicePaginator, JuiceTable, JuiceTableScroll } from '@juice-js/ui';
 import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, input, signal } from '@angular/core';
 import { apiResource } from '../shared/resource';
 import { Router, RouterLink } from '@angular/router';
@@ -23,7 +23,7 @@ const SEVERITY: HealthState[] = ['Critical', 'Unhealthy', 'Degraded', 'Offline',
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [JuiceCheckbox, FilterToolbar, JuiceInput, JuiceTable, LinkPipe, RouterLink, JuicePaginator, ContextBar, HealthBadge, TimePipe, TimeText, LoadError, Loading],
+  imports: [JuiceCheckbox, FilterToolbar, JuiceInput, JuiceTable, JuiceTableScroll, LinkPipe, RouterLink, JuicePaginator, ContextBar, HealthBadge, TimePipe, TimeText, LoadError, Loading],
   template: `
     <jc-context-bar><h1 tabindex="-1">Services</h1></jc-context-bar>
     @if (forgot() && !forgotDismissed()) {
@@ -42,7 +42,7 @@ const SEVERITY: HealthState[] = ['Critical', 'Unhealthy', 'Degraded', 'Offline',
     <!-- Always present, one line reserved: a failed refresh is said without moving the table. -->
     <p class="jc-live-note jc-small" role="status" data-testid="services-live-error">@if (liveError()) { Couldn't refresh health ({{ liveError() }}). Trying again in 15 seconds. }</p>
     @if (capped()) { <p class="jc-notice">Showing the first 5,000 only. Narrow the list with the filter field or a state.</p> }
-    <table juiceTable class="jc-table">
+    <juice-table-scroll label="Services"><table juiceTable class="jc-table">
       <thead><tr><th>Service</th><th>Health by environment</th><th>Why</th><th>Last seen</th></tr></thead>
       <tbody>
         @for (s of pages.visible(); track s.id) {
@@ -67,7 +67,7 @@ const SEVERITY: HealthState[] = ['Critical', 'Unhealthy', 'Degraded', 'Offline',
           @else { No services yet. <a href="https://github.com/PavellisLabs/Juice.Observability#send-your-own-apps-telemetry" target="_blank" rel="noopener">Send your first telemetry</a>: a service appears here about two minutes after its first span. }
         </td></tr> } }
       </tbody>
-    </table>
+    </table></juice-table-scroll>
     @if (pages.needed()) {
       <juice-paginator [label]="'Services pages'" [length]="rows().length" [pageSize]="pages.size()" [pageIndex]="pages.index()"
                        [pageSizeOptions]="pages.sizes" (page)="pages.change($event)" />

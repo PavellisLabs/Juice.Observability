@@ -127,7 +127,9 @@ for (const [width, height] of [[1280, 720], [1024, 768], [390, 844]]) {
           const head = { gap: Math.round(th.getBoundingClientRect().top - logs.getBoundingClientRect().top), bg: getComputedStyle(th).backgroundColor };
           logs.scrollTop = 0;
           return head;
-        })() };
+        })(),
+        // The Logs card, scrolling sideways, draws the scroll-edge shadows (#429).
+        shadow: (() => { const logs = document.querySelector('#jc-trace-logs'); return !logs || getComputedStyle(logs).backgroundAttachment.startsWith('local'); })() };
     }, CONTENT);
     const what = `trace page ${width}×${height} with 24 findings${open.length ? ', ' + open.join(' and ') + ' open (200 logs)' : ''}`;
     check(m.window <= 0, `${what}: window overflow ${m.window}px`);
@@ -144,6 +146,7 @@ for (const [width, height] of [[1280, 720], [1024, 768], [390, 844]]) {
     check(m.stops.every(t => t === 0), `${what}: findings and logs tab indexes ${m.stops.join(', ')}`);
     check(m.overlap <= 0, `${what}: a duration label hangs ${m.overlap}px into the next row`);
     check(m.usage.every(Boolean) && m.usage.length === (open.includes('Resource usage') ? 1 : 0), `${what}: usage region tab stop matches its overflow: ${m.usage}`);
+    check(m.shadow, `${what}: the Logs card has no scroll-edge shadows`);
     if (m.head) check(m.head.gap <= 1 && !/, 0\)$|transparent/.test(m.head.bg), `${what}: scrolled, the Logs headings sit ${m.head.gap}px below the card top on ${m.head.bg}`);
     await page.screenshot({ path: `${out}03-trace-${width}-${open.length}.png` });
   }

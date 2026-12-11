@@ -37,7 +37,7 @@ export function afterReload(resource: { reload(): boolean; isLoading(): boolean 
           [attr.aria-describedby]="describedBy()" (click)="start()">{{ label() }}</button>
       }
     } @else {
-      <span class="jc-confirm" role="group" [attr.aria-label]="label()">
+      <span class="jc-confirm" role="group" [attr.aria-label]="label()" (keydown.escape)="escaped($event)">
         @if (question()) { <span class="jc-small">{{ question() }}</span> }
         <button juiceButton [variant]="danger() ? 'danger' : 'primary'" type="button" [attr.data-testid]="testid() + '-confirm'" [disabled]="busy()" (click)="confirm()">{{ confirmLabel() || label() }}</button>
         <button juiceButton variant="ghost" type="button" [attr.data-testid]="testid() + '-keep'" [disabled]="busy()" (click)="keep()">{{ keepLabel() }}</button>
@@ -63,6 +63,8 @@ export class InlineConfirm {
   readonly danger = input(false);
   /** The buttons' `data-testid`: `<testid>`, `<testid>-confirm`, `<testid>-keep`. */
   readonly testid = input.required<string>();
+  /** Escape cancels the question (Keep). Off where the host handles Escape itself (the rule editor, which then focuses its form). */
+  readonly escape = input(true);
   readonly confirmed = output<void>();
 
   private readonly injector = inject(Injector);
@@ -113,6 +115,12 @@ export class InlineConfirm {
     this.confirmed.emit();
     // The parent's busy flag reaches this input at the next render. If it still isn't set then, the handler did nothing (it refused, or failed at once): close.
     afterNextRender(() => { if (this.open() && !this.busy() && !this.wasBusy) this.close(); }, { injector: this.injector });
+  }
+
+  protected escaped(event: Event) {
+    if (!this.escape() || event.defaultPrevented) return;
+    event.preventDefault();
+    this.keep();
   }
 
   protected keep() {

@@ -1,5 +1,5 @@
 import { LinkPipe } from '../core/options';
-import { JuiceBadge, JuiceButton, JuiceTable } from '@juice-js/ui';
+import { JuiceBadge, JuiceButton, JuiceTable, JuiceTableScroll } from '@juice-js/ui';
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { apiResource } from '../shared/resource';
@@ -32,7 +32,7 @@ const CONDITION_WORDS: Record<string, { threshold: string; recoveryThreshold: st
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [JuiceBadge, JuiceButton, JuiceTable, LinkPipe, RouterLink, ContextBar, TimeText, NeedsRole, RuleEditor, LoadError, SeverityBadge, InlineConfirm, SubjectPipe, Loading],
+  imports: [JuiceBadge, JuiceButton, JuiceTable, JuiceTableScroll, LinkPipe, RouterLink, ContextBar, TimeText, NeedsRole, RuleEditor, LoadError, SeverityBadge, InlineConfirm, SubjectPipe, Loading],
   template: `
     <jc-context-bar>
       <h1 tabindex="-1">Rules</h1>
@@ -52,7 +52,7 @@ const CONDITION_WORDS: Record<string, { threshold: string; recoveryThreshold: st
         <jc-rule-editor [rule]="o.rule" [templates]="templates()" [packs]="data.value()?.packs ?? []" (saved)="saved()" (closed)="close()" />
       }
     }
-    <table juiceTable class="jc-table" data-testid="rules">
+    <juice-table-scroll label="Rules"><table juiceTable class="jc-table" data-testid="rules">
       <thead><tr><th>Rule</th><th>Template</th><th>Severity</th><th>Threshold</th><th>Recovery</th><th>Wait</th><th>Open alerts</th><th>Last evaluation</th><th><span class="jc-sr-only">Actions</span></th></tr></thead>
       <tbody>
         @for (r of rows(); track r.key) {
@@ -109,7 +109,7 @@ const CONDITION_WORDS: Record<string, { threshold: string; recoveryThreshold: st
           }
         }
       </tbody>
-    </table>`,
+    </table></juice-table-scroll>`,
 })
 export class RulesPage {
   protected readonly ctx = inject(ContextService);
