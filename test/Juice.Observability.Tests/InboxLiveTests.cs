@@ -100,7 +100,10 @@ namespace Juice.Observability.Tests
             await PlanAsync(factory, database, firing);
 
             var item = Assert.Single(await WaitForItemsAsync(@operator, 1, "the alert's item in the operator's inbox"));
-            Assert.Equal("[Critical] Orders errors: shop/orders · production", item.GetProperty("title").GetString());
+            // The severity is the priority (the inbox's badge), not a "[Critical]" prefix; the body doesn't repeat the subject the title names.
+            Assert.Equal("Orders errors: shop/orders · production", item.GetProperty("title").GetString());
+            Assert.Equal("critical", item.GetProperty("priority").GetString(), ignoreCase: true);
+            Assert.DoesNotContain("shop/orders", item.GetProperty("body").GetString());
             Assert.Equal($"https://console.example.com/alerts/{alert}", item.GetProperty("url").GetString());
             Assert.Contains("40 %", item.GetProperty("body").GetString());   // the explanation: the value in its unit
             Assert.Equal("observability.alert.firing", item.GetProperty("type").GetString());
@@ -230,8 +233,8 @@ namespace Juice.Observability.Tests
             await Task.Delay(TimeSpan.FromSeconds(3), Ct);
             items = await ItemsAsync(@operator);
             Assert.Equal(2, items.Length);
-            Assert.Equal(["[Critical] Orders errors: shop/orders · production", "[Warning] payments-latency: shop/payments · production"],
-                items.Select(i => i.GetProperty("title").GetString()!).Order(StringComparer.Ordinal));
+            Assert.Equal(["Orders errors: shop/orders · production critical", "payments-latency: shop/payments · production high"],
+                items.Select(i => $"{i.GetProperty("title").GetString()} {i.GetProperty("priority").GetString()!.ToLowerInvariant()}").Order(StringComparer.Ordinal));
             Assert.Equal(2L, await ScalarAsync(database, "SELECT count(*) FROM notifications.requests"));
             Assert.Equal(2L, await ScalarAsync(database, "SELECT count(*) FROM notifications.inbox_items"));
         }
