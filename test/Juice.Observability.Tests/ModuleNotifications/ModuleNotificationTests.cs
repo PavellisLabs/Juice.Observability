@@ -239,7 +239,9 @@ namespace Juice.Observability.Tests.ModuleNotifications
         // D3 (core 2.0 M5): the alert types lost their Slack and Teams templates (the escalation module adds them), so the pin moved on purpose; it also covers the unused teams() helper leaving the shared Functions prefix of the templates.
         // The alert-explanation slice (investigation UX, H) moved it on purpose: the email and inbox templates gained their Why line.
         // The UX audit (PR A) moved it on purpose: the inbox template names the service and its text is the explanation (the template text is the only change).
-        private const string BaseHash = "920FA4FB6E25A2F8E1A8BC448F3545A03CE3BD342C50B537EF7E9F9E38941448";
+        // 11 Dec 2026 (#444): the inbox title without "[Severity]" and its body without the subject, a deliberate new version of both alert types.
+        // A tenant's template overrides stay on the version they were written for (Juice.Notifications keys them by type version).
+        private const string BaseHash = "E19AEA2BB913E91E6E568F3533CBBF32138743E365B76F25E22DE1833CB79194";
 
         // ─── Channels ──────────────────────────────────────────────────────────
 
