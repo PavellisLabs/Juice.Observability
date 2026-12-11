@@ -106,12 +106,24 @@ describe('the dependency graph\'s layered layout', () => {
     expect(byId(other, shuffle(edges, 53))).toEqual(byId(one, edges));
   });
 
-  it('lays out a 400-node graph without overlaps in well under a second', () => {
-    const ids = Array.from({ length: 400 }, (_, i) => `n${i}`);
-    const edges = ids.flatMap((n, i) => [1, 2, 3].map(k => ids[(i * k * 13 + k * 7) % 400]).filter(t => t !== n).map(t => ({ source: n, target: t })));
-    const started = performance.now();
-    const { nodes } = layeredPositions(ids, edges);
-    expect(performance.now() - started).toBeLessThan(1000);
+  it('lays out a 400-node graph without overlaps, in time no worse than quadratic', () => {
+    const graph = (size: number) => {
+      const ids = Array.from({ length: size }, (_, i) => `n${i}`);
+      return { ids, edges: ids.flatMap((n, i) => [1, 2, 3].map(k => ids[(i * k * 13 + k * 7) % size]).filter(t => t !== n).map(t => ({ source: n, target: t }))) };
+    };
+    const [small, large] = [graph(100), graph(400)];
+    // A ratio of two sizes timed side by side, not a wall-clock bound: under a parallel run both slow down alike (#367). Each long edge gets a bend
+    // per layer it crosses, so 4× the nodes takes about 20× the time; 48× leaves room for noise and still fails a cubic step (64×).
+    const best = { small: Infinity, large: Infinity };
+    for (let round = 0; round < 3; round++) {
+      for (const [key, g] of [['small', small], ['large', large]] as const) {
+        const started = performance.now();
+        layeredPositions(g.ids, g.edges);
+        best[key] = Math.min(best[key], performance.now() - started);
+      }
+    }
+    expect(best.large / best.small).toBeLessThan(48);
+    const { nodes } = layeredPositions(large.ids, large.edges);
     expect(new Set([...nodes.values()].map(p => `${p.x},${p.y}`)).size).toBe(400);
   });
 
