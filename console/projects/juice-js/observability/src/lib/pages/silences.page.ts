@@ -35,7 +35,7 @@ import { FilterToolbar } from '../shared/filter-toolbar';
       <label class="jc-check" data-testid="silences-all"><input type="checkbox" juiceCheckbox [ngModel]="showAll()" (ngModelChange)="showAll.set($event)"> Include ended</label>
     </jc-filter-toolbar>
     <p class="jc-muted" data-testid="silences-scope">Stops an alert’s notifications for a time window. To stop one person or route from receiving, use
-      @if (mutes?.href) { <a [href]="mutes!.href">Mutes</a> } @else if (mutes) { <a [routerLink]="mutes.route">Mutes</a> } @else { Mutes }
+      @if (mutes?.href) { <a class="jc-text-link" [href]="mutes!.href">Mutes</a> } @else if (mutes) { <a class="jc-text-link" [routerLink]="mutes.route">Mutes</a> } @else { Mutes }
       under Alert notifications.</p>
     @if (silences.isLoading()) { <jc-loading [refresh]="silences.hasValue()" /> }
     @if (silences.error()) { <jc-load-error what="silences" [detail]="error()" (retry)="silences.reload()" /> }
