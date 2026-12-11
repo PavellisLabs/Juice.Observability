@@ -150,6 +150,10 @@ jobs:
       - if: steps.state.outputs.state == 'ready'
         run: npm run build
         working-directory: console
+      # The Dockerfile's Docker Hub base image (node) first, retried: a registry hiccup (a 504 from auth.docker.io) is not a red build.
+      # The build then uses it.
+      - if: steps.state.outputs.state == 'ready'
+        run: img=$(awk '/^FROM node:/ {print $2; exit}' Dockerfile); for i in 1 2 3; do docker pull -q "$img" && exit 0; sleep $((i*20)); done; exit 1
       - name: Image (no build secret)
         if: steps.state.outputs.state == 'ready'
         run: docker build -t juice-observability:public-build .
@@ -168,7 +172,8 @@ jobs:
         with:
           node-version: '24'
       - run: bash tools/gate/selftest.sh
-      - run: docker pull -q postgres:17.10-alpine   # the table sums are tried on a throwaway server (deploy/local/tests/drill-lib.test.mjs)
+      # The table sums are tried on a throwaway server (deploy/local/tests/drill-lib.test.mjs). Retried: a Docker Hub 504 is not a red build.
+      - run: for i in 1 2 3; do docker pull -q postgres:17.10-alpine && exit 0; sleep $((i*20)); done; exit 1
       - run: node --test deploy/local/scale/*.test.mjs deploy/local/tests/*.test.mjs deploy/local/e2e/*.test.mjs
       # The quickstart resolves: it extends deploy/local, so a service added there can leave it broken (#316).
       - run: docker compose -f quickstart/compose.yaml config -q
