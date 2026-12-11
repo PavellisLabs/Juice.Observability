@@ -62,11 +62,12 @@ namespace Juice.Observability.Tests
             var token = await LocalStack.TokenAsync("victor");
             var tenant = (await JsonAsync(await Get(client, "/api/v1/tenants", token))).GetProperty("items")[0].GetProperty("id").GetGuid();
             async Task<JsonElement> Api(string path) => await JsonAsync(await Get(client, $"/api/v1/tenants/{tenant}{path}", token));
-            Guid paymentsId, shopId, callsId, databaseId;
+            Guid paymentsId, shopId, legacyId, callsId, databaseId;
             await using (var db = database.Context())
             {
                 paymentsId = (await db.Services.SingleAsync(s => s.Name == payments)).Id;
                 shopId = (await db.Services.SingleAsync(s => s.Name == shop)).Id;
+                legacyId = (await db.Services.SingleAsync(s => s.Name == legacy)).Id;
                 callsId = (await db.Dependencies.SingleAsync(d => d.SourceServiceId == shopId && d.Relation == DependencyRelation.Calls)).Id;
                 databaseId = (await db.Dependencies.SingleAsync(d => d.SourceServiceId == paymentsId && d.Relation == DependencyRelation.UsesDatabase)).Id;
             }
@@ -95,10 +96,11 @@ namespace Juice.Observability.Tests
             Assert.Equal([trace], (await Api($"/telemetry/traces?serviceId={shopId}&httpStatus=5xx&{window}")).GetProperty("items").EnumerateArray().Select(t => t.GetProperty("traceId").GetString()));
             Assert.Empty((await Api($"/telemetry/traces?serviceId={shopId}&httpStatus=2xx&{window}")).GetProperty("items").EnumerateArray());
             Assert.Equal(HttpStatusCode.BadRequest, (await Get(client, $"/api/v1/tenants/{tenant}/telemetry/traces?httpStatus=404&{window}", token)).StatusCode);
-            // The class is the trace's root's, whichever span the operation names: here a child span in another service.
-            Assert.Equal([trace], (await Api($"/telemetry/traces?operation={Uri.EscapeDataString("POST /charge")}&httpStatus=5xx&{window}")).GetProperty("items").EnumerateArray().Select(t => t.GetProperty("traceId").GetString()));
+            // The class is the trace's root's, whichever span the operation names: here a child span in another service. Every query that
+            // names an operation is scoped to this run's service: an earlier run's trace in the same window has the same names (#322).
+            Assert.Equal([trace], (await Api($"/telemetry/traces?serviceId={paymentsId}&operation={Uri.EscapeDataString("POST /charge")}&httpStatus=5xx&{window}")).GetProperty("items").EnumerateArray().Select(t => t.GetProperty("traceId").GetString()));
             // The old key: shown and filtered alike.
-            var old = Assert.Single((await Api($"/telemetry/traces?operation={Uri.EscapeDataString("GET /old")}&httpStatus=4xx&{window}")).GetProperty("items").EnumerateArray());
+            var old = Assert.Single((await Api($"/telemetry/traces?serviceId={legacyId}&operation={Uri.EscapeDataString("GET /old")}&httpStatus=4xx&{window}")).GetProperty("items").EnumerateArray());
             Assert.Equal((legacyTrace, 404), (old.GetProperty("traceId").GetString(), old.GetProperty("rootStatusCode").GetInt32()));
             // A root without an HTTP status shows none.
             var plain = (await Api($"/telemetry/traces?serviceId={paymentsId}&operation={Uri.EscapeDataString("GET /orders")}&{window}")).GetProperty("items").EnumerateArray().ToList();
