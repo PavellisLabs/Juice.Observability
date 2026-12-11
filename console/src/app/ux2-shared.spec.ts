@@ -227,12 +227,14 @@ describe('PageHeader', () => {
     const f = TestBed.createComponent(Host);
     f.detectChanges();
     const el = f.nativeElement as HTMLElement;
-    expect(el.querySelectorAll('header.jc-page-header h1.jc-page-title')).toHaveLength(1);
+    // A div, not a <header>: inside the page's main it would be a second banner landmark (juice-layout 3.2).
+    expect(el.querySelector('header')).toBeNull();
+    expect(el.querySelectorAll('.jc-page-header h1.jc-page-title')).toHaveLength(1);
     expect(el.querySelector('h1')!.textContent).toBe('Routes');
     expect(el.querySelectorAll('.jc-crumb')).toHaveLength(2);
     expect(el.querySelector('a.jc-crumb')!.getAttribute('href')).toBe('/alerts');
     expect(el.querySelector('.jc-page-subtitle')!.textContent).toBe('Who gets what');
-    expect(el.querySelector('header button')!.textContent).toBe('Act');
+    expect(el.querySelector('.jc-page-header button')!.textContent).toBe('Act');
     expect(el.querySelector('[role="combobox"]')).toBeNull();
     TestBed.resetTestingModule();
   });
