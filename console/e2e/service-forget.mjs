@@ -3,10 +3,13 @@
 //   node e2e/service-forget.mjs   (JUICE_STACK_DEPLOY and COMPOSE_PROJECT_NAME of the stack, as run-all.sh sets them)
 import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 
 const skip = reason => { console.log(`skipped: ${reason}`); process.exit(0); };
 if (!process.env.JUICE_STACK_DEPLOY) skip('JUICE_STACK_DEPLOY is not set: this journey writes a service into Postgres, so it needs a stack of its own');
 const { launch, signIn, tokenFor, steps, expect, finish, base } = await import('./lib.mjs');
+const layoutCheck = readFileSync(createRequire(import.meta.url).resolve('@juice-js/layout/testing/layout-check.mjs'), 'utf8').replace(/^export /gm, '');
 
 const psql = sql => execFileSync('docker', ['exec', '-i', process.env.POSTGRES_CONTAINER ?? `${process.env.COMPOSE_PROJECT_NAME}-postgres-1`,
   'psql', '-U', 'juice', '-d', 'juice_observability', '-tA', '-v', 'ON_ERROR_STOP=1', '-c', sql]).toString().trim();
@@ -54,6 +57,19 @@ await step('quiet-is-forgotten', async () => {
   expect(psql(`SELECT count(*) FROM services WHERE id = '${quiet}'`) === '0', 'the service row is still there');
 });
 
+
+// On a phone the Services and Rules tables scroll in named regions, not in an unnamed box of their own (#429).
+await step('lists-scroll-in-named-regions', async () => {
+  const size = admin.viewportSize();
+  await admin.setViewportSize({ width: 390, height: 844 });
+  for (const path of ['/services', '/rules']) {
+    await admin.goto(`${base}${path}`);
+    await admin.locator('juice-table-scroll table tbody tr').first().waitFor({ timeout: 15000 });
+    const found = await admin.evaluate(`${layoutCheck}\nlayoutViolations(document)`);
+    expect(!found.length, `${path} at 390 px: layout ${JSON.stringify(found).slice(0, 300)}`);
+  }
+  await admin.setViewportSize(size);
+});
 const operator = await signIn(browser, 'erin', problems);
 await steps('service-forget', problems)(operator)('operator-has-no-forget', async () => {
   await operator.goto(`${base}/services/${recent}`);

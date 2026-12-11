@@ -245,7 +245,7 @@ const UNUSED_DAYS = 7;
     <!-- Last on the page (lead, 10 Dec): an admin's irreversible action, its reason beside the button. -->
     @if (service.value(); as s) {
       @if (admin()) {
-        <div class="jc-small jc-forget" data-testid="service-forget-area" (keydown.escape)="forgetConfirm.isOpen() && forgetConfirm.dismiss()">
+        <div class="jc-small jc-forget" data-testid="service-forget-area">
           <jc-confirm #forgetConfirm label="Forget service" testid="service-forget" [confirmLabel]="'Forget ' + s.key" keepLabel="Cancel" [busy]="forgetting()"
             [danger]="true" [disabled]="!unused(s)" [describedBy]="unused(s) ? null : 'service-forget-why'"
             [question]="'Forget ' + s.key + ' with its instances, dependencies, health history and learned baselines? This can\\'t be undone.'" (confirmed)="forget()" />

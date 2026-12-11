@@ -274,6 +274,7 @@
   .jc-trace-logs thead th { position: sticky; inset-block-start: calc(-1 * var(--juice-card-padding-y)); z-index: 1; background: var(--juice-card-bg); }
   .jc-trace-logs tr.jc-clickable, .jc-table tr.jc-clickable { cursor: pointer; }
   .jc-table tr.jc-clickable:focus-visible { outline: 2px solid var(--jc-accent); outline-offset: -2px; }
+  .juice-table tbody tr:hover a:not([juiceButton]) { color: var(--jc-accent-on-hover); }
   // A real button that reads as a link: Enter and Space work natively.
   .jc-link-button { background: none; border: 0; padding: 0; font: inherit; color: var(--jc-accent); text-decoration: underline; text-underline-offset: 2px; cursor: pointer;
     min-block-size: var(--juice-target-size); }
@@ -360,6 +361,20 @@
   // The charts scroll in a region inside the card: a tab stop only while it overflows (Safari doesn't make a scroller one by itself, #415).
   .jc-fill-page > .jc-trace-usage { flex: none; max-height: 40%; display: flex; flex-direction: column; margin-bottom: 12px; }
   .jc-trace-usage > juice-scroll-region { flex: 1 1 auto; }
+  // Scroll-edge shadows, drawn as juice-table-scroll draws them: a cover in the card's colour scrolls with the content over a shadow that stays
+  // at the edge, so a shadow shows only where there is more to scroll to (#429). The Logs card scrolls sideways, the usage charts down.
+  .jc-card.jc-trace-logs {
+    background: linear-gradient(to right, var(--juice-card-bg) 30%, transparent) left / 2.5rem 100%,
+      linear-gradient(to left, var(--juice-card-bg) 30%, transparent) right / 2.5rem 100%,
+      radial-gradient(farthest-side at 0 50%, var(--juice-table-edge-shadow), transparent) left / .75rem 100%,
+      radial-gradient(farthest-side at 100% 50%, var(--juice-table-edge-shadow), transparent) right / .75rem 100%, var(--juice-card-bg);
+    background-repeat: no-repeat; background-attachment: local, local, scroll, scroll; }
+  .jc-trace-usage > juice-scroll-region {
+    background: linear-gradient(to bottom, var(--juice-card-bg) 30%, transparent) top / 100% 2.5rem,
+      linear-gradient(to top, var(--juice-card-bg) 30%, transparent) bottom / 100% 2.5rem,
+      radial-gradient(farthest-side at 50% 0, var(--juice-table-edge-shadow), transparent) top / 100% .75rem,
+      radial-gradient(farthest-side at 50% 100%, var(--juice-table-edge-shadow), transparent) bottom / 100% .75rem;
+    background-repeat: no-repeat; background-attachment: local, local, scroll, scroll; }
   // A long findings list scrolls in its own card and leaves the waterfall its room (#342).
   .jc-fill-page > jc-trace-findings { display: contents; }
   // Capped so part of the waterfall shows on load even with both open: the lists scroll in their own cards.
@@ -422,6 +437,8 @@
   --jc-muted: var(--juice-color-text-muted);
   --jc-accent: var(--juice-color-accent);
   --jc-select: var(--juice-color-accent-subtle);
+  // A link on a hovered table row: the accent is 3.5:1 on Dark's hover background, a lighter mix of it 4.9:1 (#429).
+  --jc-accent-on-hover: light-dark(var(--juice-color-accent), color-mix(in srgb, var(--juice-color-accent), white 25%));
   --jc-ok: var(--juice-color-ok); --jc-ok-bg: var(--juice-color-ok-subtle); --jc-ok-fg: var(--juice-color-ok-emphasis);
   --jc-warn: var(--juice-color-warn); --jc-warn-bg: var(--juice-color-warn-subtle); --jc-warn-fg: var(--juice-color-warn-emphasis);
   --jc-bad: var(--juice-color-bad); --jc-bad-bg: var(--juice-color-bad-subtle); --jc-bad-fg: var(--juice-color-bad-emphasis);

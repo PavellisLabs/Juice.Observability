@@ -226,7 +226,7 @@ function stepText(step: string): string {
               @if (!ro()) { <button juiceButton variant="ghost" type="button" data-testid="rule-keep-source" (click)="setFixed(false)">Keep {{ p }}</button> }
             } @else {
               Thresholds come from <strong>{{ p }}</strong>.@if (!ro()) { The numbers here apply only if you switch to fixed thresholds.
-              <jc-confirm #fixed label="Use fixed thresholds" question="Use the fixed thresholds above instead? The provider's settings for this rule are removed when you save." confirmLabel="Use fixed" [keepLabel]="'Keep ' + p" testid="rule-use-fixed" (confirmed)="setFixed(true)" /> }
+              <jc-confirm #fixed [escape]="false" label="Use fixed thresholds" question="Use the fixed thresholds above instead? The provider's settings for this rule are removed when you save." confirmLabel="Use fixed" [keepLabel]="'Keep ' + p" testid="rule-use-fixed" (confirmed)="setFixed(true)" /> }
             }
           </div>
         }
@@ -248,7 +248,7 @@ function stepText(step: string): string {
           @if (!ro()) { <button juiceButton variant="primary" type="submit" data-testid="rule-save" [disabled]="saving()">Save</button> }
           @if (canPreview()) { <button juiceButton type="button" data-testid="rule-preview" [disabled]="previewing()" (click)="preview()">{{ previewing() ? 'Previewing...' : 'Preview last 24 h' }}</button> }
           @if (changed() && !ro()) {
-            <jc-confirm #discard label="Cancel" question="Discard your changes?" confirmLabel="Discard" keepLabel="Keep editing" testid="rule-cancel" (confirmed)="closed.emit()" />
+            <jc-confirm #discard [escape]="false" label="Cancel" question="Discard your changes?" confirmLabel="Discard" keepLabel="Keep editing" testid="rule-cancel" (confirmed)="closed.emit()" />
           } @else {
             <button juiceButton variant="ghost" type="button" data-testid="rule-cancel" (click)="closed.emit()">{{ ro() ? 'Close' : 'Cancel' }}</button>
           }
