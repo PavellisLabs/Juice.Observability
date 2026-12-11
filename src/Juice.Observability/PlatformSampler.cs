@@ -154,6 +154,20 @@ namespace Juice.Observability
         private ((long Rules, long Services) Mix, long At)? _mix;
         private static readonly TimeSpan MinuteRead = TimeSpan.FromMinutes(1);
         private (IReadOnlyList<SignalFlow> Signals, long At)? _collector;
+        private double? _authRefusals;
+
+        /// <summary>
+        /// The Collector's refused tokens since the previous sample, as <c>juice.security.refusals{kind=otlp.authenticate}</c> (ZT-1 G5, #296). Its count
+        /// is since it started: the first sample only sets the base, and a lower count is a restart, counted from zero.
+        /// </summary>
+        internal void CountAuthRefusals(double total)
+        {
+            if (_authRefusals is { } last && (total >= last ? total - last : total) is > 0 and var refused)
+            {
+                PlatformDbContext.CountRefusal("otlp.authenticate", "invalid", (long)refused);
+            }
+            _authRefusals = total;
+        }
         private DateTime? _windowEnd;
         private readonly Dictionary<(string User, string Kind, string Outcome), long> _finished = [];
         private readonly Lock _finishedLock = new();
@@ -223,7 +237,9 @@ namespace Juice.Observability
                 }
                 try
                 {
-                    var (signals, queues) = CollectorMetrics.Parse(await Http.GetStringAsync(metricsUrl, cancellationToken));
+                    var page = await Http.GetStringAsync(metricsUrl, cancellationToken);
+                    var (signals, queues) = CollectorMetrics.Parse(page);
+                    CountAuthRefusals(CollectorMetrics.AuthRefusals(page));
                     var now = Stopwatch.GetTimestamp();
                     signals = CollectorMetrics.WithRates(signals, _collector?.Signals,
                         _collector is { } last ? Stopwatch.GetElapsedTime(last.At, now).TotalSeconds : null);

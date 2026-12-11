@@ -69,6 +69,30 @@ namespace Juice.Observability
                     .Select(e => new ExportQueue(e, sizes.GetValueOrDefault(e), capacities.GetValueOrDefault(e)))]);
         }
 
+        /// <summary>
+        /// The requests the OTLP receivers' token check refused since the Collector started (ZT-1 G5, #296): the count of HTTP 401 and gRPC
+        /// UNAUTHENTICATED in the receivers' own server metrics (<c>level: detailed</c>, with the views that keep only the status code, W-89).
+        /// </summary>
+        public static double AuthRefusals(string text)
+        {
+            var total = 0d;
+            foreach (var raw in text.Split('\n'))
+            {
+                if (Line().Match(raw.Trim()) is not { Success: true } m
+                    || !double.TryParse(m.Groups["value"].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var value))
+                {
+                    continue;
+                }
+                var (name, labels) = (m.Groups["name"].Value, m.Groups["labels"].Value);
+                if (name is "http_server_request_duration_count" or "http_server_request_duration_seconds_count" && labels.Contains("http_response_status_code=\"401\"", StringComparison.Ordinal)
+                    || name is "rpc_server_call_duration_count" or "rpc_server_call_duration_seconds_count" && labels.Contains("rpc_response_status_code=\"UNAUTHENTICATED\"", StringComparison.Ordinal))
+                {
+                    total += value;
+                }
+            }
+            return total;
+        }
+
         private static bool PlatformReceiver(Dictionary<string, string> labels)
             => labels.TryGetValue("receiver", out var receiver) && PlatformReceivers.Contains(receiver);
 
