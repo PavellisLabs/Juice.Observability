@@ -98,10 +98,10 @@ const UNUSED_DAYS = 7;
         } @else if (alerts.hasValue()) {
           <juice-scroll-region label="Firing alerts">
           @for (a of firing(); track a.id) {
-            <div class="jc-list-row" data-testid="service-alert">
+            <div class="jc-list-row jc-svc-alert" data-testid="service-alert">
               <jc-severity [severity]="a.severity" />
-              <a [routerLink]="['alerts', a.id] | jcLink" [queryParams]="ctx.keep()">{{ a.rule }}</a>
-              <span class="jc-muted">{{ a.environment ?? '—' }}</span>
+              <a [routerLink]="['alerts', a.id] | jcLink" [queryParams]="ctx.keep()" [juiceTruncate]="a.rule + ' · ' + (a.environment ?? '—')">{{ a.rule }}</a>
+              <span class="jc-muted jc-svc-env">{{ a.environment ?? '—' }}</span>
               <span class="jc-muted">fired <jc-time [at]="a.firedAt" mode="relative" /></span>
               <!-- Always laid out, hidden until resolved: the row keeps its height when the badge appears. -->
               <juice-badge tone="ok" [class.jc-reserved]="!resolved().has(a.id)" [attr.data-testid]="resolved().has(a.id) ? 'service-alert-resolved' : null">Resolved</juice-badge>
