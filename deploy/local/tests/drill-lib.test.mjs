@@ -282,3 +282,14 @@ test('Modules_fetch_answers_only_for_200_with_an_items_list', async () => {
   assert.match(drill, /'\[\[ -n "\$modules_json" && "\$have" == "\$want" \]\]'/);
   assert.match(drill, /'\[\[ -n "\$modules_json" && "\$unclaimed" == "\$want" \]\]'/);
 });
+
+test('a failed drill keeps the containers\' state in run-all.sh\'s format before the stack goes (#338)', () => {
+  const drill = readFileSync(join(here, 'upgrade-drill.sh'), 'utf8');
+  const runAll = readFileSync(join(here, '..', 'e2e', 'run-all.sh'), 'utf8');
+  const format = /docker inspect --format '[^']+'/.exec(runAll)?.[0];
+  assert.ok(format, 'run-all.sh keeps the containers\' state');
+  const cleanup = drill.slice(drill.indexOf('cleanup() {'), drill.indexOf('remove_tree', drill.indexOf('cleanup() {')));
+  assert.ok(cleanup.includes(format), 'the same format');
+  assert.ok(cleanup.indexOf('containers-state.txt') < cleanup.indexOf('down -v'), 'kept before the stack is removed');
+  assert.match(cleanup, /local code=\$\?[\s\S]*\(\( code != 0 \)\)[\s\S]*containers\.log/);
+});
