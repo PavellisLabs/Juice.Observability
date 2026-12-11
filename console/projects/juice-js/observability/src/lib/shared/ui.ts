@@ -197,6 +197,8 @@ export class Chart implements OnDestroy {
   readonly title = input('');
   readonly series = input<ChartSeries[]>([]);
   readonly format = input<(v: number) => string>(v => String(Math.round(v * 100) / 100));
+  /** The smallest step between y ticks: 1 for counts, so a small maximum doesn't draw 0.5 steps that a whole-number format repeats. */
+  readonly minInterval = input<number | undefined>(undefined);
   /** Moments to mark with a vertical line. */
   readonly marks = input<string[]>([]);
   /** The normal range a baseline rule learned for this signal (W-53): drawn under the first series. */
@@ -368,7 +370,7 @@ export class Chart implements OnDestroy {
         ? { top: 0, textStyle: { color: theme.text }, data: [...this.series().map(s => s.name), ...(band.length ? [band[1].name as string, 'Normal'] : [])] }
         : undefined,
       xAxis: { type: 'time', axisLabel: { color: theme.text, hideOverlap: true }, axisLine: { lineStyle: { color: theme.grid } } },
-      yAxis: { type: 'value', axisLabel: { color: theme.text, formatter: (v: number) => format(v) },
+      yAxis: { type: 'value', minInterval: this.minInterval(), axisLabel: { color: theme.text, formatter: (v: number) => format(v) },
         splitLine: { lineStyle: { color: theme.grid } } },
       series: this.series().map((s, i) => ({
         name: s.name, type: 'line', showSymbol: false, connectNulls: false,
