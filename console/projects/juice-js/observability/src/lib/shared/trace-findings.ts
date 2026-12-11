@@ -63,7 +63,7 @@ export class TraceFindingsPanel {
       this.findings();
       const card = this.card().nativeElement;
       const fit = () => {
-        const last = card.querySelector('.jc-finding') ?? card.lastElementChild;
+        const last = floorEnd(card);
         if (!last) return;
         const style = getComputedStyle(card);
         const end = last.getBoundingClientRect().bottom - card.getBoundingClientRect().top + card.scrollTop
@@ -105,3 +105,12 @@ export class TraceFindingsPanel {
   });
 }
 
+/**
+ * Where the card's least height ends: its first problem, or all there is with none. A lone problem takes the "Details (n)" line below it
+ * too, which would otherwise show cut in half through the card's padding (#459); with more problems the next one scrolls under the edge shadow.
+ */
+export function floorEnd(card: Element): Element | null {
+  const problems = card.querySelectorAll(':scope > .jc-findings-list > .jc-finding');
+  if (problems.length === 1) return card.querySelector(':scope > .jc-findings-details > summary') ?? problems[0];
+  return problems[0] ?? card.lastElementChild;
+}
