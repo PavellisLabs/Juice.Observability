@@ -154,7 +154,7 @@ const TONE_CLASS = { ok: 'jc-health-healthy', warn: 'jc-health-degraded', bad: '
               <h2>Last 24 hours</h2>
               @if (summaryError()) { <jc-load-error what="alerts per hour" [detail]="summaryError()" (retry)="summary.reload()" /> }
               @else {
-                <jc-chart title="Alerts per hour" [series]="series()" [markers]="markers()" [loading]="!summary.hasValue()" [format]="whole" />
+                <jc-chart title="Alerts per hour" [series]="series()" [markers]="markers()" [loading]="!summary.hasValue()" [format]="whole" [minInterval]="1" />
                 @if (caption(); as c) { <p class="jc-muted jc-small" data-testid="chart-caption">{{ c }}</p> }
               }
             </section>

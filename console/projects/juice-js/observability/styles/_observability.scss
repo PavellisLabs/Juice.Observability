@@ -7,6 +7,7 @@
 // accent and the light or dark mode the viewer picked, like the rest of the app. They sit under a zero-specificity
 // :where(:root), so an app that sets a --jc-* property itself wins whatever the order.
 @use '@juice-js/layout/page-header';
+@use '@juice-js/design-tokens' as tokens;
 
 /// The layout of the jc-* classes the pages use. No colours: they read the --jc-* properties below.
 @mixin _layout() {
@@ -202,6 +203,23 @@
   .jc-health-strip { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 8px; }
   .jc-health-card { min-width: 240px; flex: 1; max-width: 420px; }
   .jc-health-card.jc-selected { border-color: var(--jc-accent); }
+  // The health strip and the firing alerts side by side once both fit, so the tabs start higher; the alerts scroll
+  // inside their card past a few rows instead of making the row taller than the health cards.
+  .jc-svc-top { container-type: inline-size; }
+  .jc-svc-top-grid { @include tokens.container-up(detail-split) {
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; margin-bottom: 12px;
+    > .jc-health-strip, > .jc-card, > .jc-health-strip > .jc-card { margin-block: 0; }
+    // The health card fills its column: its 420px cap is for a full-width strip, and here it left a gap before the alerts.
+    > .jc-health-strip > .jc-health-card { max-width: none; }
+    > .jc-card > juice-scroll-region { max-block-size: 15rem; }
+    // One line per alert in the half-width column: the rule truncates first (its tooltip names rule and environment, for the keyboard too),
+    // the environment only past 14ch; the Resolved badge takes room only once shown, as a one-line row keeps its height anyway.
+    .jc-svc-alert { flex-wrap: nowrap; }
+    .jc-svc-alert > * { flex: none; }
+    .jc-svc-alert > [juiceTruncate] { flex: 0 1 auto; min-width: 0; }
+    .jc-svc-alert > .jc-svc-env { max-inline-size: 14ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .jc-svc-alert > .jc-reserved { display: none; }
+  } }
 
   // The .jc-capacity-* and .jc-load-steps rules below stay in the core's stylesheet after the capacity pages left (core 2.0 M5, D1): the capacity module's Console
   // library draws with them, and ships no stylesheet of its own.
@@ -318,9 +336,8 @@
   // The separator's hit area reaches into the panes: the waterfall keeps its scrollbar out of it.
   // The separator paints over the detail, so its whole hit area takes the pointer.
   .jc-trace > .juice-split-panel__separator { z-index: 1; }
-  // The detail stays readable on a narrow page: at least 340 px (or half), the waterfall giving way. The waterfall's padding (its scrollbar
-  // clear of the separator's hit area) is inside its share.
-  .jc-trace.jc-with-detail:not(.juice-split-panel--stacked) > .juice-split-panel__pane:last-child { min-width: min(340px, 50%); }
+  // The waterfall's padding (its scrollbar clear of the separator's hit area) is inside its share. Each pane's 340 px floor is the split
+  // panel's minSize (trace.page.ts), so the separator's value and its End key match what shows.
   .jc-trace.jc-with-detail:not(.juice-split-panel--stacked) > .juice-split-panel__pane:first-child { box-sizing: border-box; flex-shrink: 1;
     padding-inline-end: calc((var(--juice-target-size) - var(--juice-panel-separator-size)) / 2); }
   .jc-trace.juice-split-panel--stacked { gap: 12px; }
@@ -376,14 +393,14 @@
   .jc-fill-page > .jc-trace-usage { flex: none; max-height: 40%; display: flex; flex-direction: column; margin-bottom: 12px; }
   .jc-trace-usage > juice-scroll-region { flex: 1 1 auto; }
   // Scroll-edge shadows, drawn as juice-table-scroll draws them: a cover in the card's colour scrolls with the content over a shadow that stays
-  // at the edge, so a shadow shows only where there is more to scroll to (#429). The Logs card scrolls sideways, the usage charts down.
+  // at the edge, so a shadow shows only where there is more to scroll to (#429). The Logs card scrolls sideways, the usage charts down, as the service page's capped firing alerts.
   .jc-card.jc-trace-logs {
     background: linear-gradient(to right, var(--juice-card-bg) 30%, transparent) left / 2.5rem 100%,
       linear-gradient(to left, var(--juice-card-bg) 30%, transparent) right / 2.5rem 100%,
       radial-gradient(farthest-side at 0 50%, var(--juice-table-edge-shadow), transparent) left / .75rem 100%,
       radial-gradient(farthest-side at 100% 50%, var(--juice-table-edge-shadow), transparent) right / .75rem 100%, var(--juice-card-bg);
     background-repeat: no-repeat; background-attachment: local, local, scroll, scroll; }
-  .jc-trace-usage > juice-scroll-region, .jc-fill-page > jc-trace-findings > .jc-findings {
+  .jc-trace-usage > juice-scroll-region, .jc-fill-page > jc-trace-findings > .jc-findings, .jc-svc-top-grid > .jc-card > juice-scroll-region {
     background: linear-gradient(to bottom, var(--juice-card-bg) 30%, transparent) top / 100% 2.5rem,
       linear-gradient(to top, var(--juice-card-bg) 30%, transparent) bottom / 100% 2.5rem,
       radial-gradient(farthest-side at 50% 0, var(--juice-table-edge-shadow), transparent) top / 100% .75rem,

@@ -1,3 +1,4 @@
+import { JuiceScrollRegion } from '@juice-js/layout';
 import { LinkPipe, OBSERVABILITY_CAN_ADMIN, ObservabilityLinks } from '../core/options';
 import { InlineConfirm } from '../shared/confirm';
 import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, input, linkedSignal, signal, untracked, viewChild } from '@angular/core';
@@ -39,7 +40,7 @@ const UNUSED_DAYS = 7;
   changeDetection: ChangeDetectionStrategy.OnPush,
   // Live while the time range is relative: every read below and in the tabs refreshes in place.
   providers: [LiveRefresh],
-  imports: [JuiceButton, JuiceTable, JuiceCard, LinkPipe, RouterLink, JuiceTabs, JuiceTab, ContextBar, ReleaseList, HealthBadge, ConfidenceBadge, TraceTable, LogTable, MetricExplorer, ServiceStatsCharts, TimeText, DurationPipe, PercentPipe, ReasonPipe, ModuleSlots, EvidenceSections, LoadError, SeverityBadge, Loading, InlineConfirm, NewRows, JuiceBadge, JuiceInput, JuiceTableScroll, JuiceTruncate],
+  imports: [JuiceButton, JuiceTable, JuiceCard, LinkPipe, RouterLink, JuiceTabs, JuiceTab, ContextBar, ReleaseList, HealthBadge, ConfidenceBadge, TraceTable, LogTable, MetricExplorer, ServiceStatsCharts, TimeText, DurationPipe, PercentPipe, ReasonPipe, ModuleSlots, EvidenceSections, LoadError, SeverityBadge, Loading, InlineConfirm, NewRows, JuiceBadge, JuiceInput, JuiceTableScroll, JuiceTruncate, JuiceScrollRegion],
   template: `
     <jc-context-bar>
       <a [routerLink]="['services'] | jcLink" [queryParams]="ctx.keep()" class="jc-crumb">Services</a>
@@ -66,6 +67,8 @@ const UNUSED_DAYS = 7;
             Services list and topology leave it out unless asked. Telemetry from it brings it back.</p>
         </div>
       }
+      <!-- Side by side when there is room, stacked below it. -->
+      <div class="jc-svc-top"><div class="jc-svc-top-grid">
       <h2 class="jc-sr-only">Health by environment</h2>
       <div class="jc-health-strip">
         @for (h of health(); track h.environment) {
@@ -93,11 +96,12 @@ const UNUSED_DAYS = 7;
         @if (alerts.error()) {
           <jc-load-error what="firing alerts" [detail]="alertsError()" (retry)="alerts.reload()" />
         } @else if (alerts.hasValue()) {
+          <juice-scroll-region label="Firing alerts">
           @for (a of firing(); track a.id) {
-            <div class="jc-list-row" data-testid="service-alert">
+            <div class="jc-list-row jc-svc-alert" data-testid="service-alert">
               <jc-severity [severity]="a.severity" />
-              <a [routerLink]="['alerts', a.id] | jcLink" [queryParams]="ctx.keep()">{{ a.rule }}</a>
-              <span class="jc-muted">{{ a.environment ?? '—' }}</span>
+              <a [routerLink]="['alerts', a.id] | jcLink" [queryParams]="ctx.keep()" [juiceTruncate]="a.rule + ' · ' + (a.environment ?? '—')">{{ a.rule }}</a>
+              <span class="jc-muted jc-svc-env">{{ a.environment ?? '—' }}</span>
               <span class="jc-muted">fired <jc-time [at]="a.firedAt" mode="relative" /></span>
               <!-- Always laid out, hidden until resolved: the row keeps its height when the badge appears. -->
               <juice-badge tone="ok" [class.jc-reserved]="!resolved().has(a.id)" [attr.data-testid]="resolved().has(a.id) ? 'service-alert-resolved' : null">Resolved</juice-badge>
@@ -106,9 +110,11 @@ const UNUSED_DAYS = 7;
             <!-- Kept laid out while a new alert waits behind "show", so the card doesn't move. -->
             <p class="jc-muted" [class.jc-reserved]="newAlerts()">No firing alerts.</p>
           }
+          </juice-scroll-region>
           @if (live.on()) { <jc-new-rows [count]="newAlerts()" [cap]="200" [noun]="['firing alert', 'firing alerts']" testid="alerts-new" (show)="alerts.reload()" /> }
         } @else { <div class="jc-reserve-rows" aria-hidden="true"></div> }
       </section>
+      </div></div>
 
       <p class="jc-actions-row"><a juiceButton [routerLink]="['timeline'] | jcLink" [queryParams]="ctx.keep({ service: id() })" data-testid="service-timeline">Timeline</a></p>
       <juice-tabs label="Service" [selected]="current()" (selectedChange)="openTab($event)">

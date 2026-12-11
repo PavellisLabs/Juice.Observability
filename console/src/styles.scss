@@ -17,7 +17,7 @@ html { @include mat.form-field-density(-1); }
 
 html, body { height: 100%; }
 body { margin: 0; background: var(--jc-bg); color: var(--jc-text); }
-.juice-shell__content > *:not(router-outlet) { display: block; padding: 12px 20px 40px; }
+.juice-shell__content > *:not(router-outlet) { display: block; padding: 12px 20px; }
 a { color: var(--jc-accent); text-decoration: none; }
 a:hover { text-decoration: underline; }
 h1 { font-size: 20px; margin: 0; font-weight: 500; }
