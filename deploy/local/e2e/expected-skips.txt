@@ -2,5 +2,9 @@
 # any other skip. One test per line: kind | Namespace.Class.Method | reason. A leading '#' is a comment.
 #   skip      the test reports [SKIP] in the run's log
 #   explicit  the test is [Fact(Explicit = true)]: the summary counts it as "Not Run", never as skipped
+#   norum     a skip allowed only without Browser RUM: under RUM=1 the test must run
 explicit | Juice.Observability.Tests.DeadManDrill.The_dispatcher_stalls_the_dead_man_arrives_the_dispatcher_recovers_the_dead_man_resolves_Async | an explicit drill that waits out the 2-minute dead-man threshold; run on demand (DeadManDrill.cs)
 skip | Juice.Observability.Tests.Gate.GateTests.Image_builds_without_secrets | the core still pins prerelease packages from GitHub Packages until owner action O1, so a build with no secret cannot restore yet
+norum | Juice.Observability.Tests.Rum.RumViewsTests.A_raw_read_past_its_row_cap_answers_narrow_the_range | needs the rum profile's tables; RUM=1 runs it
+norum | Juice.Observability.Tests.Rum.RumViewsTests.Templates_observe_the_browser_service_from_the_rollup | needs the rum profile's tables; RUM=1 runs it
+norum | Juice.Observability.Tests.Rum.RumViewsTests.Views_read_the_rollup_and_raw_rows_of_their_own_tenant | needs the rum profile's tables; RUM=1 runs it

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Strict-mode check of a .NET test log (xunit v3 in-process runner): every skipped test must be on the allowlist (expected-skips.txt), and no
 # more tests may be "Not Run" than the allowlist's explicit ones. Prints what it found; exit 0 = clean, 1 = unexpected skips, 2 = bad input.
+# A `norum` entry is a skip allowed only without Browser RUM (RUM=1 runs it, so there it must not skip).
 #   check-skips.sh <dotnet-test.log> [expected-skips.txt]
 set -uo pipefail
 log=${1:?usage: check-skips.sh <dotnet-test.log> [expected-skips.txt]}
@@ -12,7 +13,8 @@ declare -A kind reason
 while IFS='|' read -r k name why; do
   k=$(echo "$k" | tr -d '[:space:]'); name=$(echo "$name" | tr -d '[:space:]'); why=$(echo "$why" | sed 's/^ *//; s/ *$//')
   [[ -z "$k" || "$k" == \#* ]] && continue
-  [[ ( "$k" == skip || "$k" == explicit ) && -n "$name" && -n "$why" ]] || { echo "check-skips: bad line in $list: $k | $name | $why" >&2; exit 2; }
+  [[ ( "$k" == skip || "$k" == explicit || "$k" == norum ) && -n "$name" && -n "$why" ]] || { echo "check-skips: bad line in $list: $k | $name | $why" >&2; exit 2; }
+  if [[ "$k" == norum ]]; then [[ "${RUM:-0}" == 1 ]] && continue; k=skip; fi
   kind[$name]=$k; reason[$name]=$why
 done < "$list"
 
