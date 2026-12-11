@@ -12,8 +12,9 @@ let compact = '';
 let services = '';
 beforeAll(async () => {
   const fs = (await import('node:fs' as string)) as { readFileSync(p: string, enc: string): string };
-  // the app build resolves a package's "sass" export; sass alone doesn't, so the one such import the styles have is mapped by hand
-  const layoutStyles = { canonicalize: (url: string) => (url === '@juice-js/layout/page-header' ? new URL(`file:///${process.cwd().replace(/\\/g, '/')}/node_modules/@juice-js/layout/styles/_page-header.scss`) : null), load: (url: URL) => ({ contents: fs.readFileSync(decodeURIComponent(url.pathname.slice(1)), 'utf8'), syntax: 'scss' as const }) };
+  // the app build resolves a package's "sass" export; sass alone doesn't, so the styles' package imports are mapped by hand
+  const pkg: Record<string, string> = { '@juice-js/layout/page-header': '@juice-js/layout/styles/_page-header.scss', '@juice-js/design-tokens': '@juice-js/design-tokens/scss/_index.scss' };
+  const layoutStyles = { findFileUrl: (url: string) => (pkg[url] ? new URL(`file:///${process.cwd().replace(/\\/g, '/')}/node_modules/${pkg[url]}`) : null) };
   compact = compile(lib('styles/_observability.scss'), { importers: [layoutStyles], loadPaths: [`${process.cwd()}/node_modules`], quietDeps: true, silenceDeprecations: ['import', 'global-builtin', 'color-functions', 'mixed-decls'] }).css.replace(/\s+/g, ' ');
   services = fs.readFileSync(lib('src/lib/pages/services.page.ts'), 'utf8');
 });
