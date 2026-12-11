@@ -178,7 +178,7 @@ export function deepestFailed(spans: Span[]): Span | null {
       }
 
       <!-- Side by side, a separator resizes the two (remembered in this browser); stacked below 900 px. With no span open the waterfall takes the width. -->
-      <juice-split-panel class="jc-trace" [class.jc-with-detail]="selected()" [stacked]="!sideBySide()" [sizes]="[62, 38]" [min]="30"
+      <juice-split-panel class="jc-trace" [class.jc-with-detail]="selected()" [stacked]="!sideBySide()" [sizes]="[62, 38]" [min]="30" [minSize]="340"
         storageKey="pavellis.observability.trace.split" label="Resize the waterfall" controls="jc-trace-waterfall">
         <div #waterfall juiceSplitStart id="jc-trace-waterfall" class="jc-waterfall" role="tree" aria-label="Spans" data-juice-scroll="y" [attr.tabindex]="sideBySide() ? 0 : null">
           <div class="jc-wf-head"><span>Span</span><span class="jc-wf-scale">

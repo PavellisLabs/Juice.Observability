@@ -209,6 +209,8 @@
   .jc-svc-top-grid { @include tokens.container-up(detail-split) {
     display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; margin-bottom: 12px;
     > .jc-health-strip, > .jc-card, > .jc-health-strip > .jc-card { margin-block: 0; }
+    // The health card fills its column: its 420px cap is for a full-width strip, and here it left a gap before the alerts.
+    > .jc-health-strip > .jc-health-card { max-width: none; }
     > .jc-card > juice-scroll-region { max-block-size: 15rem; }
     // One line per alert in the half-width column: the rule truncates first (its tooltip names rule and environment, for the keyboard too),
     // the environment only past 14ch; the Resolved badge takes room only once shown, as a one-line row keeps its height anyway.
@@ -334,9 +336,8 @@
   // The separator's hit area reaches into the panes: the waterfall keeps its scrollbar out of it.
   // The separator paints over the detail, so its whole hit area takes the pointer.
   .jc-trace > .juice-split-panel__separator { z-index: 1; }
-  // The detail stays readable on a narrow page: at least 340 px (or half), the waterfall giving way. The waterfall's padding (its scrollbar
-  // clear of the separator's hit area) is inside its share.
-  .jc-trace.jc-with-detail:not(.juice-split-panel--stacked) > .juice-split-panel__pane:last-child { min-width: min(340px, 50%); }
+  // The waterfall's padding (its scrollbar clear of the separator's hit area) is inside its share. Each pane's 340 px floor is the split
+  // panel's minSize (trace.page.ts), so the separator's value and its End key match what shows.
   .jc-trace.jc-with-detail:not(.juice-split-panel--stacked) > .juice-split-panel__pane:first-child { box-sizing: border-box; flex-shrink: 1;
     padding-inline-end: calc((var(--juice-target-size) - var(--juice-panel-separator-size)) / 2); }
   .jc-trace.juice-split-panel--stacked { gap: 12px; }
