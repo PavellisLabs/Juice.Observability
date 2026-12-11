@@ -390,7 +390,7 @@ if [[ "${SKIP_DOTNET:-}" != 1 ]]; then
   # Strict: a skipped test checked nothing (the stack-gated tests skip themselves when their profile isn't up). Only the skips listed in
   # expected-skips.txt, each with its reason, are allowed (the benchmark).
   if [[ $code -eq 0 && "${E2E_STRICT:-1}" == 1 ]]; then
-    "$here/check-skips.sh" "$logs/dotnet-test.log" "$here/expected-skips.txt" | tee -a "$summary" \
+    RUM=$rum "$here/check-skips.sh" "$logs/dotnet-test.log" "$here/expected-skips.txt" | tee -a "$summary" \
       || { say "dotnet tests SKIPPED unexpected tests under E2E_STRICT=1 (see $logs/dotnet-test.log; allowlist: e2e/expected-skips.txt)"; code=skipped; }
   fi
   [[ $code == 0 ]] || fails=$((fails+1))
