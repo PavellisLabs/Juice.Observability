@@ -1,4 +1,4 @@
-import { JuiceScrollRegion } from '@juice-js/layout';
+import { JuiceScrollRegion, JuiceSplitPanel } from '@juice-js/layout';
 import { LinkPipe, ObservabilityLinks } from '../core/options';
 import { OBSERVABILITY_ICON_PROVIDERS } from '../shared/icons';
 import { JuiceIcon } from '@juice-js/icons';
@@ -85,7 +85,7 @@ export function deepestFailed(spans: Span[]): Span | null {
   // Side by side (above 900 px) a named scroll region: when findings, logs and usage leave the panes too little room, the page scrolls here (#342).
   host: { class: 'jc-fill-page', '[attr.role]': 'sideBySide() ? "region" : null', '[attr.aria-label]': 'sideBySide() ? "Trace details" : null', 'data-juice-scroll': 'y' },
   providers: OBSERVABILITY_ICON_PROVIDERS,
-  imports: [PluralPipe, JuiceScrollRegion, JuiceIcon, JuiceIconButton, JuiceButton, JuiceTable, JuiceCard, LinkPipe, RouterLink, TimeText, ContextBar, KeyValueTable, LogTable, LogBody, DurationPipe, InstanceMetric, LoadError, TraceFindingsPanel, Loading, MessageCard],
+  imports: [PluralPipe, JuiceScrollRegion, JuiceSplitPanel, JuiceIcon, JuiceIconButton, JuiceButton, JuiceTable, JuiceCard, LinkPipe, RouterLink, TimeText, ContextBar, KeyValueTable, LogTable, LogBody, DurationPipe, InstanceMetric, LoadError, TraceFindingsPanel, Loading, MessageCard],
   template: `
     <jc-context-bar>
       <a [routerLink]="['traces'] | jcLink" [queryParams]="ctx.keep()" class="jc-crumb">Traces</a>
@@ -177,8 +177,10 @@ export function deepestFailed(spans: Span[]): Span | null {
         </section>
       }
 
-      <div class="jc-trace" [class.jc-with-detail]="selected()">
-        <div class="jc-waterfall" role="tree" aria-label="Spans" data-juice-scroll="y" [attr.tabindex]="sideBySide() ? 0 : null">
+      <!-- Side by side, a separator resizes the two (remembered in this browser); stacked below 900 px. With no span open the waterfall takes the width. -->
+      <juice-split-panel class="jc-trace" [class.jc-with-detail]="selected()" [stacked]="!sideBySide()" [sizes]="[62, 38]" [min]="30"
+        storageKey="pavellis.observability.trace.split" label="Resize the span detail" controls="jc-trace-waterfall">
+        <div juiceSplitStart id="jc-trace-waterfall" class="jc-waterfall" role="tree" aria-label="Spans" data-juice-scroll="y" [attr.tabindex]="sideBySide() ? 0 : null">
           <div class="jc-wf-head"><span>Span</span><span class="jc-wf-scale">
             @for (tick of ticks(); track tick.at) { <span [style.left.%]="tick.at">{{ tick.label }}</span> }</span></div>
           @for (r of visible(); track r.span.spanId) {
@@ -208,9 +210,9 @@ export function deepestFailed(spans: Span[]): Span | null {
           }
         </div>
 
+        <!-- On a wide page the detail scrolls on its own (a message card makes it long): a named scroll region, reachable by keyboard. -->
         @if (selected(); as s) {
-          <!-- On a wide page the detail scrolls on its own (a message card makes it long): a named scroll region, reachable by keyboard. -->
-          <aside juiceCard class="jc-card jc-span-detail" data-juice-scroll="y" [attr.tabindex]="sideBySide() ? 0 : null" [attr.aria-label]="'Span ' + name(s)">
+          <aside juiceSplitEnd juiceCard class="jc-card jc-span-detail" data-juice-scroll="y" [attr.tabindex]="sideBySide() ? 0 : null" [attr.aria-label]="'Span ' + name(s)">
             <div class="jc-row"><h2 #spanTitle tabindex="-1" data-testid="span-detail-title">{{ name(s) }}@if (target(s); as t) { <span class="jc-muted jc-small"> {{ t }}</span> }</h2><button juiceIconButton (click)="close(s.spanId)" aria-label="Close"><juice-icon name="close" /></button></div>
             <div class="jc-span-facts">
               <span class="jc-badge" [class.jc-health-unhealthy]="s.status === 'Error'" [class.jc-health-healthy]="s.status === 'Ok'">{{ s.status }}</span>
@@ -281,7 +283,7 @@ export function deepestFailed(spans: Span[]): Span | null {
             }
           </aside>
         }
-      </div>
+      </juice-split-panel>
     }`,
 })
 export class TracePage {
