@@ -206,15 +206,15 @@
   .jc-health-strip { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 8px; }
   .jc-health-card { min-width: 240px; flex: 1; max-width: 420px; }
   .jc-health-card.jc-selected { border-color: var(--jc-accent); }
-  // The health strip and the firing alerts side by side once both fit, so the tabs start higher; the alerts scroll
-  // inside their card past a few rows instead of making the row taller than the health cards.
+  // The health strip and the firing alerts side by side once both fit, so the tabs start higher.
   .jc-svc-top { container-type: inline-size; }
+  // Past a few rows the alerts scroll inside their card, side by side or stacked: 25 firing alerts made a phone's card 2700px tall (#441).
+  .jc-svc-top-grid > .jc-card > juice-scroll-region { max-block-size: 15rem; }
   .jc-svc-top-grid { @include tokens.container-up(detail-split) {
     display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; margin-bottom: 12px;
     > .jc-health-strip, > .jc-card, > .jc-health-strip > .jc-card { margin-block: 0; }
     // The health card fills its column: its 420px cap is for a full-width strip, and here it left a gap before the alerts.
     > .jc-health-strip > .jc-health-card { max-width: none; }
-    > .jc-card > juice-scroll-region { max-block-size: 15rem; }
     // One line per alert in the half-width column: the rule truncates first (its tooltip names rule and environment, for the keyboard too),
     // the environment only past 14ch; the Resolved badge takes room only once shown, as a one-line row keeps its height anyway.
     .jc-svc-alert { flex-wrap: nowrap; }

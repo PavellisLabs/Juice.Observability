@@ -360,13 +360,15 @@ export class Chart implements OnDestroy {
       ...this.marks().map(at => ({ xAxis: at, lineStyle: { color: theme.text, type: 'dashed' as const }, label: { show: false } })),
       ...changes,
     ];
+    const legend = this.series().length > 1 || band.length > 0;
     const option: EChartsOption = {
       animation: false,
       textStyle: { fontFamily: font },
       color: theme.series,
-      grid: { left: 56, right: 16, top: band.length || changes.length ? 28 : 16, bottom: 28 },
+      // A legend (about 24px at the top) gets room above the top tick label, which hangs half its height over the gridline (#441).
+      grid: { left: 56, right: 16, top: legend ? 40 : changes.length ? 28 : 16, bottom: 28 },
       tooltip: { trigger: 'axis', valueFormatter: v => (typeof v === 'number' ? format(v) : '—') },
-      legend: this.series().length > 1 || band.length
+      legend: legend
         ? { top: 0, textStyle: { color: theme.text }, data: [...this.series().map(s => s.name), ...(band.length ? [band[1].name as string, 'Normal'] : [])] }
         : undefined,
       xAxis: { type: 'time', axisLabel: { color: theme.text, hideOverlap: true }, axisLine: { lineStyle: { color: theme.grid } } },
