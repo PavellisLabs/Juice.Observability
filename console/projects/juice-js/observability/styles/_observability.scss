@@ -64,7 +64,10 @@
   // A heading focused after its button went (Resume live, a message card link) shows the same ring, not the browser default.
   :is(h1, h2)[tabindex="-1"]:focus-visible, a.jc-text-link:focus-visible, .jc-link-button:focus-visible, table.jc-table:focus-visible, .jc-trace-logs:focus-visible, .jc-findings:focus-visible, a.jc-chip:focus-visible, jc-new-rows:focus-visible, .jc-waterfall:focus-visible, .jc-span-detail:focus-visible { outline: 2px solid var(--jc-accent); outline-offset: 2px; }
 
-  .jc-context h1 { font-size: var(--jc-font-2xl); margin: 0; font-weight: 500; }
+  // A long route (a span name with no spaces) breaks rather than scrolling a phone's page sideways (#445).
+  .jc-context h1 { font-size: var(--jc-font-2xl); margin: 0; font-weight: 500; overflow-wrap: anywhere; }
+  // A span name can be long, and it is in Findings too: two lines at most beside the scope bar, the whole name in its title (#457).
+  .jc-context h1.jc-title-clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
   .jc-card h2 { font-size: var(--jc-font-xl); }
   // The page's header: who it is (crumbs, title, its own actions) on the left; the scope every page shares (environment, time range,
   // go to an ID) as one compact group on the right, wrapping under the title on a narrow screen. One divider below, no boxes.
@@ -386,8 +389,9 @@
   .jc-fill-page > * { flex-shrink: 0; }
   // The waterfall asks for its rows' height (an open span's detail doesn't count: it scrolls in what the waterfall gets), and takes what is
   // left over; a long one shrinks and scrolls inside, but not below a usable height (#442).
-  // Its floor is the rows' height when that is less (--jc-wf-rows, measured by the page).
+  // Its floor is the rows' height when that is less (--jc-wf-rows, measured by the page); with a span open, the detail beside it keeps the full floor (#446).
   .jc-fill-page > .jc-trace { flex: 1 1 auto; height: auto; min-height: min(360px, 60%, var(--jc-wf-rows, 360px)); }
+  .jc-fill-page > .jc-trace.jc-with-detail { min-height: min(360px, 60%); }
   .jc-fill-page > .jc-trace:not(.juice-split-panel--stacked) > * > .jc-span-detail { contain: size; }
   // The charts scroll in a region inside the card: a tab stop only while it overflows (Safari doesn't make a scroller one by itself, #415).
   .jc-fill-page > .jc-trace-usage { flex: none; max-height: 40%; display: flex; flex-direction: column; margin-bottom: 12px; }
