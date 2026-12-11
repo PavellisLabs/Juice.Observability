@@ -87,7 +87,7 @@ namespace Juice.Observability.Tests.CoreOnly
             // The three burn rule keys stay (the core's managed-rules seam and its reserved keys name them): that class is the one exception.
             var assemblies = AppDomain.CurrentDomain.GetAssemblies().Where(a => a.GetName().Name?.StartsWith("Juice.Observability.", StringComparison.Ordinal) == true
                 && a.GetName().Name != "Juice.Observability.Tests" && !a.GetName().Name!.EndsWith(".TestPlugins", StringComparison.Ordinal)).Concat(
-                [typeof(PlatformDbContext).Assembly, typeof(Api.PlatformExtensions).Assembly, typeof(Rules.RuleDefinition).Assembly, typeof(Juice.Observability.Extensibility.ModuleInfo).Assembly]).Distinct().ToList();
+                [typeof(PlatformDbContext).Assembly, typeof(Api.PlatformExtensions).Assembly, typeof(PlatformSampler).Assembly, typeof(Rules.RuleDefinition).Assembly, typeof(Juice.Observability.Extensibility.ModuleInfo).Assembly]).Distinct().ToList();
             Assert.NotEmpty(assemblies);
             var found = assemblies.SelectMany(a => a.GetTypes()).Where(t => t.IsPublic || t.IsNotPublic)
                 .Where(t => t.Namespace != "Juice.Observability.Data.Migrations")   // the historical migrations stay

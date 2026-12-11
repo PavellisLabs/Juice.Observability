@@ -445,7 +445,7 @@ namespace Juice.Observability.Tests
 /// <summary>Every instrument the platform declares under its meter, once each type that declares one has been initialised.</summary>
         private static List<Instrument> PlatformInstruments()
         {
-            foreach (var assembly in new[] { typeof(WorkerPulse), typeof(ClickHouseTelemetrySource), typeof(PlatformTelemetry), typeof(Health.HealthRunner),
+            foreach (var assembly in new[] { typeof(WorkerPulse), typeof(ClickHouseTelemetrySource), typeof(PlatformTelemetry), typeof(PlatformExtensions), typeof(Health.HealthRunner),
                 typeof(Rules.RuleScheduler), typeof(Notifications.ProducerAdapter) }.Select(t => t.Assembly).Distinct())
             {
                 foreach (var type in assembly.GetTypes().Where(t => !t.ContainsGenericParameters && t.GetFields(BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public)

@@ -279,7 +279,7 @@ namespace Juice.Observability.Tests.Integrations.Health
                 PlatformStatusTests.Row("sample-module-worker", "r1", held: true, endedAgo: TimeSpan.FromSeconds(3), now: now),
                 PlatformStatusTests.Row("not-declared-anywhere", "r1", held: true, endedAgo: TimeSpan.FromSeconds(3), now: now),
             };
-            var report = Api.PlatformStatus.Evaluate(rows, now, null, now, new Juice.Observability.Discovery.DiscoveryOptions(), "r1");
+            var report = PlatformStatus.Evaluate(rows, now, null, now, new Juice.Observability.Discovery.DiscoveryOptions(), "r1");
             Assert.Contains(report.Workers, w => w.Name == "sample-module-worker");
             Assert.DoesNotContain(report.Workers, w => w.Name == "not-declared-anywhere");
         }

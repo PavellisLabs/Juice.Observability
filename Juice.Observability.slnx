@@ -8,6 +8,7 @@
     <Project Path="src/Juice.Observability.Host/Juice.Observability.Host.csproj" />
     <Project Path="src/Juice.Observability.Health/Juice.Observability.Health.csproj" />
     <Project Path="src/Juice.Observability.Notifications/Juice.Observability.Notifications.csproj" />
+    <Project Path="src/Juice.Observability/Juice.Observability.csproj" />
     <Project Path="src/Juice.Observability.Rules/Juice.Observability.Rules.csproj" />
     <Project Path="src/Juice.Observability.Rum.Contracts/Juice.Observability.Rum.Contracts.csproj" />
     <Project Path="src/Juice.Observability.RumGateway/Juice.Observability.RumGateway.csproj" />

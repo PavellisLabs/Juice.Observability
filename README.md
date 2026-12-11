@@ -145,6 +145,7 @@ site runs.
 | `src/Juice.Observability.Health` | Health evaluation: instances, services and applications per environment, and hosts, from ClickHouse evidence |
 | `src/Juice.Observability.Rules` | Typed scheduled rules over ClickHouse templates and the alert lifecycle |
 | `src/Juice.Observability.Notifications` | The platform as a producer of the embedded Juice.Notifications pipeline: alert transitions and acknowledgements become its requests in the same transaction; silences hold them; the default templates reproduce the 1.x webhook and email bodies (Slack and Teams, and which alerts escalate, are the escalation module's) |
+| `src/Juice.Observability` | The platform watching itself (Phase 11): the store sampler, the workers' heartbeats and status, the Overview's platform panel, and the export of its own metrics |
 | `src/Juice.Observability.Api` | `/api/v1` (OIDC, tenant-scoped) and the background workers, as a library (`AddJuiceObservability`, `MapJuiceObservability`) |
 | `src/Juice.Observability.Host` | The reference host (the image): the API library and the Console on one origin |
 | `test/Juice.Observability.Tests` | Unit tests, and integration tests against the running local stack |
@@ -191,7 +192,7 @@ Besides the image, the platform ships as libraries for a host app of the custome
 
 | Package | Feed | Contents |
 |---|---|---|
-| `Juice.Observability.Api` (NuGet) | nuget.org; alpha/beta on GitHub Packages | `AddJuiceObservabilityFiles()`, `AddJuiceObservability()`, `MapJuiceObservability()`: the API, the workers, auth and health checks. Depends on `.Extensibility` (the module contracts), `.Data`, `.Discovery`, `.Health`, `.Rules`, `.Notifications`, also published |
+| `Juice.Observability.Api` (NuGet) | nuget.org; alpha/beta on GitHub Packages | `AddJuiceObservabilityFiles()`, `AddJuiceObservability()`, `MapJuiceObservability()`: the API, the workers, auth and health checks. Depends on `.Extensibility` (the module contracts), `.Data`, `.Discovery`, `.Health`, `.Rules`, `.Notifications`, `Juice.Observability` (the core), also published |
 | `@juice-js/observability` (npm) | npmjs | `provideJuiceObservability()`, `OBSERVABILITY_ROUTES`, `observabilityMenus()` and the page styles ([usage](console/projects/juice-js/observability/README.md)) |
 
 `src/Juice.Observability.Host` and `console/src` are the reference host and app: they use the packages the way a

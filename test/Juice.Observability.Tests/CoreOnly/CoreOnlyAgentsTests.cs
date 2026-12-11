@@ -99,7 +99,7 @@ namespace Juice.Observability.Tests.CoreOnly
         {
             var assemblies = AppDomain.CurrentDomain.GetAssemblies().Where(a => a.GetName().Name?.StartsWith("Juice.Observability.", StringComparison.Ordinal) == true
                 && a.GetName().Name != "Juice.Observability.Tests" && !a.GetName().Name!.EndsWith(".TestPlugins", StringComparison.Ordinal)).Concat(
-                [typeof(PlatformDbContext).Assembly, typeof(Api.PlatformExtensions).Assembly, typeof(Rules.RuleDefinition).Assembly, typeof(Juice.Observability.Extensibility.ModuleInfo).Assembly,
+                [typeof(PlatformDbContext).Assembly, typeof(Api.PlatformExtensions).Assembly, typeof(PlatformSampler).Assembly, typeof(Rules.RuleDefinition).Assembly, typeof(Juice.Observability.Extensibility.ModuleInfo).Assembly,
                  typeof(ObservabilityTypes).Assembly]).Distinct().ToList();
             Assert.NotEmpty(assemblies);
             var moved = new[] { "Agent", "EnrolledAgent", "ActionRequest", "ActionApproval", "Bundle", "AgentBundle", "AgentCommand" };

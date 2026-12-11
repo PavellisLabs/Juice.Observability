@@ -9,7 +9,7 @@ using OpenTelemetry.Exporter;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
 
-namespace Juice.Observability.Api
+namespace Juice.Observability
 {
     /// <summary>The platform's own metrics (Phase 11 R2): <c>Telemetry:*</c>.</summary>
     public sealed class TelemetryOptions
@@ -132,7 +132,7 @@ namespace Juice.Observability.Api
         }
 
         /// <summary>
-        /// Called by <see cref="PlatformExtensions.AddJuiceObservability"/>: the exporter when <c>Telemetry:Enabled</c> (the default) and an endpoint
+        /// Called by <c>AddJuiceObservability</c> (Api): the exporter when <c>Telemetry:Enabled</c> (the default) and an endpoint
         /// is configured, and the platform sampler (<see cref="PlatformSampler"/>) either way, since the status the Console shows uses its samples
         /// too. What was decided is logged once at startup; a configuration problem stops the export, never the platform.
         /// <para>The exporter has a meter provider of its own (<see cref="PlatformMetricsExport"/>), not the host's: a host that also uses

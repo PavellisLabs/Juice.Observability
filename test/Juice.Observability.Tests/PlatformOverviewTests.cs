@@ -5,7 +5,7 @@ using Juice.Observability.Discovery;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
-using static Juice.Observability.Api.PlatformSampler;
+using static Juice.Observability.PlatformSampler;
 
 namespace Juice.Observability.Tests
 {

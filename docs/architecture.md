@@ -77,6 +77,21 @@ and origin, limits rate and size, stamps identity from the browser source and re
 Collector and to RUM tables in ClickHouse. Browser requests link to backend traces by trace id. Nothing goes to Cloud unless an export
 policy allows RUM aggregates. None of this is built.
 
+## Projects
+
+The host's projects under `src/` (the RUM gateway and the module contracts aside). References point down the table; nothing references Api but the host.
+
+| Project | References | Holds |
+|---|---|---|
+| `Juice.Observability.Data` | Extensibility | The PostgreSQL model and migrations |
+| `Juice.Observability.Discovery` | Data, Signals | The discovery worker and the ClickHouse telemetry source |
+| `Juice.Observability.Health` | Discovery | The health worker |
+| `Juice.Observability.Rules` | Discovery, Health, Signals, Extensibility | The rule scheduler and the alert lifecycle |
+| `Juice.Observability.Notifications` | Rules, Health, Extensibility | The producer of the embedded notification pipeline |
+| `Juice.Observability` | Data, Discovery | The core, as in the other Juice services: the services Api serves. Today the platform watching itself: the store sampler, heartbeats and status, the Overview's platform panel, the export of its own metrics |
+| `Juice.Observability.Api` | all of the above | The `/api/v1` endpoints, one file per area (`TelemetryEndpoints.*.cs` per signal), and the composition: `AddJuiceObservability`, `MapJuiceObservability`, auth and hosting |
+| `Juice.Observability.Host` | Api | The reference host and the image |
+
 ## Data flow
 
 1. **Ingest.** Services send OTLP to the Collector. It removes any tenant id the client supplied, stamps the trusted

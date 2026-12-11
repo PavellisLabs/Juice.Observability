@@ -1,6 +1,6 @@
-using static Juice.Observability.Api.PlatformSampler;
+using static Juice.Observability.PlatformSampler;
 
-namespace Juice.Observability.Api
+namespace Juice.Observability
 {
     /// <summary>
     /// The Overview's "Platform" panel (Phase 11 R8), from the heartbeats' status and this replica's last sample: never a query of their own. Each
