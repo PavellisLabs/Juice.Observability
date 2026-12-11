@@ -3,7 +3,7 @@ import { LinkPipe, ObservabilityLinks } from '../core/options';
 import { OBSERVABILITY_ICON_PROVIDERS } from '../shared/icons';
 import { JuiceIcon } from '@juice-js/icons';
 import { JuiceIconButton, JuiceButton, JuiceTable, JuiceCard } from '@juice-js/ui';
-import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, effect, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, afterNextRender, afterRenderEffect, computed, effect, inject, input, signal, viewChild } from '@angular/core';
 import { apiResource } from '../shared/resource';
 import { Router, RouterLink } from '@angular/router';
 import { ApiService } from '../core/api.service';
@@ -179,8 +179,8 @@ export function deepestFailed(spans: Span[]): Span | null {
 
       <!-- Side by side, a separator resizes the two (remembered in this browser); stacked below 900 px. With no span open the waterfall takes the width. -->
       <juice-split-panel class="jc-trace" [class.jc-with-detail]="selected()" [stacked]="!sideBySide()" [sizes]="[62, 38]" [min]="30"
-        storageKey="pavellis.observability.trace.split" label="Resize the span detail" controls="jc-trace-waterfall">
-        <div juiceSplitStart id="jc-trace-waterfall" class="jc-waterfall" role="tree" aria-label="Spans" data-juice-scroll="y" [attr.tabindex]="sideBySide() ? 0 : null">
+        storageKey="pavellis.observability.trace.split" label="Resize the waterfall" controls="jc-trace-waterfall">
+        <div #waterfall juiceSplitStart id="jc-trace-waterfall" class="jc-waterfall" role="tree" aria-label="Spans" data-juice-scroll="y" [attr.tabindex]="sideBySide() ? 0 : null">
           <div class="jc-wf-head"><span>Span</span><span class="jc-wf-scale">
             @for (tick of ticks(); track tick.at) { <span [style.left.%]="tick.at">{{ tick.label }}</span> }</span></div>
           @for (r of visible(); track r.span.spanId) {
@@ -204,7 +204,8 @@ export function deepestFailed(spans: Span[]): Span | null {
               </span>
               <span class="jc-wf-track">
                 <span class="jc-wf-bar" [style.left.%]="r.offset" [style.width.%]="width(r.span)" [style.background]="color(r.span.service)"></span>
-                <span class="jc-wf-time" [style.left.%]="r.offset">{{ r.span.durationMs | duration }}</span>
+                <!-- Kept inside the track: a span near the trace's end has its label end at the track's end, not past it. -->
+                <span class="jc-wf-time" [style.left]="'min(' + r.offset + '%, calc(100% - 4.5em))'">{{ r.span.durationMs | duration }}</span>
               </span>
             </div>
           }
@@ -298,7 +299,21 @@ export class TracePage {
   /** Wider than 900 px the waterfall and the detail scroll side by side (the styles stack them below): only then are they tab stops. */
   protected readonly sideBySide = signal(true);
 
+  private readonly waterfall = viewChild<ElementRef<HTMLElement>>('waterfall');
+
   constructor() {
+    // The waterfall's own height (its rows), for the split's floor: a short trace leaves the rest of the page to Findings (#442).
+    afterRenderEffect(onCleanup => {
+      this.visible();
+      const el = this.waterfall()?.nativeElement, split = el?.parentElement?.parentElement;
+      if (!el || !split) return;
+      const fit = () => split.style.setProperty('--jc-wf-rows', `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`);
+      fit();
+      if (typeof ResizeObserver === 'undefined') return;
+      const resized = new ResizeObserver(fit);
+      resized.observe(el);
+      onCleanup(() => resized.disconnect());
+    });
     const wide = this.host.nativeElement.ownerDocument.defaultView?.matchMedia?.('(min-width: 901px)');
     if (wide) {
       const update = () => this.sideBySide.set(wide.matches);

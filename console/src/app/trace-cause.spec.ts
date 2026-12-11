@@ -150,7 +150,7 @@ describe('the trace page points at the cause', () => {
     const separator = split.querySelector<HTMLElement>('[role=separator]')!;
     expect(split.classList).toContain('jc-with-detail');
     expect(split.classList).not.toContain('juice-split-panel--stacked');
-    expect(separator.getAttribute('aria-label')).toBe('Resize the span detail');
+    expect(separator.getAttribute('aria-label')).toBe('Resize the waterfall');
     expect(separator.getAttribute('aria-controls')).toBe('jc-trace-waterfall');
     expect(separator.getAttribute('aria-valuenow')).toBe('62');
     const [start, end] = Array.from(split.querySelectorAll(':scope > .juice-split-panel__pane'));

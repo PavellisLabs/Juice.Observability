@@ -316,7 +316,12 @@
   .jc-trace:not(.jc-with-detail) > :is(.juice-split-panel__separator, .juice-split-panel__pane:last-child) { display: none; }
   .jc-trace:not(.jc-with-detail) > .juice-split-panel__pane:first-child { flex-grow: 1; }
   // The separator's hit area reaches into the panes: the waterfall keeps its scrollbar out of it.
-  .jc-trace.jc-with-detail:not(.juice-split-panel--stacked) > .juice-split-panel__pane:first-child {
+  // The separator paints over the detail, so its whole hit area takes the pointer.
+  .jc-trace > .juice-split-panel__separator { z-index: 1; }
+  // The detail stays readable on a narrow page: at least 340 px (or half), the waterfall giving way. The waterfall's padding (its scrollbar
+  // clear of the separator's hit area) is inside its share.
+  .jc-trace.jc-with-detail:not(.juice-split-panel--stacked) > .juice-split-panel__pane:last-child { min-width: min(340px, 50%); }
+  .jc-trace.jc-with-detail:not(.juice-split-panel--stacked) > .juice-split-panel__pane:first-child { box-sizing: border-box; flex-shrink: 1;
     padding-inline-end: calc((var(--juice-target-size) - var(--juice-panel-separator-size)) / 2); }
   .jc-trace.juice-split-panel--stacked { gap: 12px; }
   .jc-waterfall { background: var(--jc-surface); border: 1px solid var(--jc-border); border-radius: var(--jc-radius); font-size: var(--jc-font-sm); overflow: hidden;
@@ -364,7 +369,8 @@
   .jc-fill-page > * { flex-shrink: 0; }
   // The waterfall asks for its rows' height (an open span's detail doesn't count: it scrolls in what the waterfall gets), and takes what is
   // left over; a long one shrinks and scrolls inside, but not below a usable height (#442).
-  .jc-fill-page > .jc-trace { flex: 1 1 auto; height: auto; min-height: min(360px, 60%); }
+  // Its floor is the rows' height when that is less (--jc-wf-rows, measured by the page).
+  .jc-fill-page > .jc-trace { flex: 1 1 auto; height: auto; min-height: min(360px, 60%, var(--jc-wf-rows, 360px)); }
   .jc-fill-page > .jc-trace:not(.juice-split-panel--stacked) > * > .jc-span-detail { contain: size; }
   // The charts scroll in a region inside the card: a tab stop only while it overflows (Safari doesn't make a scroller one by itself, #415).
   .jc-fill-page > .jc-trace-usage { flex: none; max-height: 40%; display: flex; flex-direction: column; margin-bottom: 12px; }
@@ -393,6 +399,8 @@
   // Positioned: their visually hidden text (absolute) is placed inside them, not down the page box.
   // No card margin: at the pane's full height it would make the pane itself scroll.
   .jc-fill-page > .jc-trace > * > :is(.jc-waterfall, .jc-span-detail) { box-sizing: border-box; height: 100%; margin: 0; overflow: auto; position: relative; }
+  // The waterfall card ends after its last row: below a short trace the page is empty, not the card.
+  .jc-fill-page > .jc-trace:not(.juice-split-panel--stacked) > * > .jc-waterfall { height: auto; max-height: 100%; }
   .jc-fill-page .jc-wf-head { position: sticky; top: 0; z-index: 1; background: var(--jc-surface); }
   .jc-span-detail h2 { min-width: 0; overflow-wrap: anywhere; }
   .jc-span-facts { display: flex; gap: 12px; align-items: center; margin-bottom: 6px; }
