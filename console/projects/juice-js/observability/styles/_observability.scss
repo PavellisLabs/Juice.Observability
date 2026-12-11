@@ -430,7 +430,9 @@
 
   // ─── Topology ───
   .jc-topology { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 12px; }
-  .jc-graph { height: calc(100vh - 220px); min-height: 420px; background: var(--jc-surface); border: 1px solid var(--jc-border); border-radius: var(--jc-radius); }
+  // The shell's content area (its size container), not the viewport: on a phone 100vh is the largest viewport and outgrew it (#419).
+  // On a desktop it keeps the old 100vh - 220px: the content area is the viewport less the shell header.
+  .jc-graph { height: calc(100cqb + var(--juice-header-height) - 220px); min-height: 420px; background: var(--jc-surface); border: 1px solid var(--jc-border); border-radius: var(--jc-radius); }
   .jc-impact-list { list-style: none; padding: 0; margin: 0 0 8px; display: grid; gap: 2px; }
   .jc-graph-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; font-size: var(--jc-font-sm); color: var(--jc-muted); padding: 4px; }
   .jc-line { display: inline-block; width: 24px; border-top: 2px solid var(--jc-muted); vertical-align: middle; }
