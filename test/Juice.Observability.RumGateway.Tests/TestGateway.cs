@@ -74,7 +74,12 @@ namespace Juice.Observability.RumGateway.Tests
         {
             var path = Path.Combine(Dir, "gateway-token");
             File.WriteAllText(path + ".tmp", token + "\n");
-            File.Move(path + ".tmp", path, overwrite: true);
+            // Windows refuses to replace a file the Gateway is reading (Linux, where the API writes it, does not): wait the read out (#449).
+            for (var attempt = 1; ; attempt++)
+            {
+                try { File.Move(path + ".tmp", path, overwrite: true); return; }
+                catch (Exception ex) when (ex is UnauthorizedAccessException or IOException && attempt < 50) { Thread.Sleep(20); }
+            }
         }
 
         public static string NewKey() => "jrk_" + Convert.ToHexStringLower(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16));

@@ -726,6 +726,21 @@ namespace Juice.Observability.RumGateway.Tests
         }
 
         [Fact]
+        public async Task Token_file_replaced_while_the_gateway_reads_it()
+        {
+            // On Windows the rename fails while the Gateway holds the file (File.ReadLines shares it for reading only): the write waits (#449).
+            await using var gateway = new TestGateway();
+            gateway.WriteToken(gateway.NewToken());
+            var held = new FileStream(Path.Combine(gateway.Dir, "gateway-token"), FileMode.Open, FileAccess.Read, FileShare.Read);
+            var release = Task.Run(async () => { await Task.Delay(100, TestContext.Current.CancellationToken); held.Dispose(); }, TestContext.Current.CancellationToken);
+            var second = gateway.NewToken();
+            gateway.WriteToken(second);
+            await release;
+            using (var a = await gateway.PostAsync(OneSpan)) Assert.Equal(HttpStatusCode.Accepted, a.StatusCode);
+            Assert.Equal([$"Bearer {second}"], gateway.Collector.Requests.Select(r => r.Authorization));
+        }
+
+        [Fact]
         public async Task Token_file_rotated_next_forward_uses_new()
         {
             await using var gateway = new TestGateway();
