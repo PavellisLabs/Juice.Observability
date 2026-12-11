@@ -166,7 +166,7 @@ export function withGaps(points: { at: string; value: number | null }[], from: s
         <button juiceButton juiceChartActions variant="ghost" size="sm" [attr.aria-expanded]="table()" (click)="table.set(!table())" data-testid="chart-table-toggle">
           {{ table() ? 'Hide table' : 'Show as table' }}</button>
       }
-      <div class="jc-chart-wrap">
+      <div class="jc-chart-wrap" [class.jc-chart-wrap--legend]="legend()">
         <div #host class="jc-chart"></div>
         <!-- The changes as buttons on the top edge: keyboard and screen readers reach them, each opens its changes, and hovering or focusing one thickens its line. -->
         @for (g of glyphs(); track g.at) {
@@ -218,6 +218,8 @@ export class Chart implements OnDestroy {
   /** The figures are on their way: the frame keeps its height. */
   readonly loading = input(false);
   private readonly host = viewChild.required<ElementRef<HTMLDivElement>>('host');
+  /** A legend shows for two or more series or a drawn (ready) band. */
+  protected readonly legend = computed(() => this.series().length > 1 || this.band()?.state === 'Ready');
   protected readonly state = computed(() => this.loading() ? 'loading' : this.series().every(s => s.points.every(p => p.value === null)) ? 'empty' : 'ready');
   /** Each line's latest value, for screen readers, with the normal range and the changes when there are any. */
   protected readonly summary = computed(() => {
@@ -360,15 +362,15 @@ export class Chart implements OnDestroy {
       ...this.marks().map(at => ({ xAxis: at, lineStyle: { color: theme.text, type: 'dashed' as const }, label: { show: false } })),
       ...changes,
     ];
-    const legend = this.series().length > 1 || band.length > 0;
     const option: EChartsOption = {
       animation: false,
       textStyle: { fontFamily: font },
       color: theme.series,
-      // A legend (about 24px at the top) gets room above the top tick label, which hangs half its height over the gridline (#441).
-      grid: { left: 56, right: 16, top: legend ? 40 : changes.length ? 28 : 16, bottom: 28 },
+      // A legend (about 24px at the top) gets room above the top tick label, which hangs half its height over the gridline; the change
+      // markers then sit in a 24px row under it, clear of both (#441).
+      grid: { left: 56, right: 16, top: this.legend() ? (changes.length ? 48 : 40) : changes.length ? 28 : 16, bottom: 28 },
       tooltip: { trigger: 'axis', valueFormatter: v => (typeof v === 'number' ? format(v) : '—') },
-      legend: legend
+      legend: this.legend()
         ? { top: 0, textStyle: { color: theme.text }, data: [...this.series().map(s => s.name), ...(band.length ? [band[1].name as string, 'Normal'] : [])] }
         : undefined,
       xAxis: { type: 'time', axisLabel: { color: theme.text, hideOverlap: true }, axisLine: { lineStyle: { color: theme.grid } } },
