@@ -45,11 +45,9 @@ services:
     ports: !override
       - "127.0.0.1:${QS_OTLP_PORT}:4318"
 
-  # The app token volume, as in deploy/local, with the demo token as the shared (legacy) one. Without Browser RUM, so without the RUM volumes
-  # deploy/local's entrypoint also prepares.
+  # The app token volume, as in deploy/local, with the demo token as the shared (legacy) one.
   source-tokens-init:
     extends: { file: ../deploy/local/docker-compose.yml, service: source-tokens-init }
-    entrypoint: !override ["sh", "-c", "rm -f /tmp/applied && sh /source-tokens-init.sh && touch /tmp/applied && exec sleep infinity"]
     volumes: !override
       - ../deploy/local/scripts/source-tokens-init.sh:/source-tokens-init.sh:ro
       - source-tokens:/source-tokens
