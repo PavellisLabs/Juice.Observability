@@ -50,8 +50,7 @@ namespace Juice.Observability.Api
         {
             services.AddDbContext<PlatformDbContext>((sp, options) =>
             {
-                PlatformDbContext.Configure(options, configuration.GetConnectionString("Platform")
-                    ?? throw new InvalidOperationException("ConnectionStrings:Platform is required"));
+                PlatformDbContext.Configure(options, PlatformDbContext.ConnectionStringOf(configuration));
                 // A notification request written in a command's transaction is taken at once when it commits.
                 options.AddInterceptors(sp.GetRequiredService<PlatformCommitActions>());
             });

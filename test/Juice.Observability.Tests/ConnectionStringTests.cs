@@ -1,5 +1,9 @@
+using Juice.Notifications.Embedded;
 using Juice.Observability.Data;
+using Juice.Observability.Notifications;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 
 namespace Juice.Observability.Tests
@@ -32,6 +36,24 @@ namespace Juice.Observability.Tests
 
             // WorkerLease builds its own unpooled connections from this.
             var used = new NpgsqlConnectionStringBuilder(db.Database.GetConnectionString());
+            Assert.Equal(GssEncryptionMode.Disable, used.GssEncryptionMode);
+            Assert.Equal("secret", used.Password);
+        }
+
+        [Fact]
+        public void The_embedded_notifications_connect_without_the_probe()
+        {
+            // #453: they took ConnectionStrings:Platform raw, and the host crashed at start-up in the probe.
+            var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ConnectionStrings:Platform"] = "Host=db;Database=juice;Username=juice;Password=secret", ["Platform:TenantKey"] = LocalStack.TenantKey,
+            }).Build();
+            var services = new ServiceCollection().AddLogging();
+            Api.PlatformExtensions.AddPlatformMessaging(services);
+            services.AddPlatformNotifications(configuration);
+
+            var embedded = (NotificationsEmbeddedOptions)services.Single(s => s.ServiceType == typeof(NotificationsEmbeddedOptions)).ImplementationInstance!;
+            var used = new NpgsqlConnectionStringBuilder(embedded.ConnectionString);
             Assert.Equal(GssEncryptionMode.Disable, used.GssEncryptionMode);
             Assert.Equal("secret", used.Password);
         }

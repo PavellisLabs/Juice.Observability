@@ -46,7 +46,7 @@ namespace Juice.Observability.Notifications
             var tenantId = PlatformOptions.TenantId(configuration[$"{PlatformOptions.Section}:{nameof(PlatformOptions.TenantKey)}"]);
             services.AddJuiceNotificationsEmbedded(settings, embedded =>
             {
-                embedded.ConnectionString = configuration.GetConnectionString("Platform") ?? throw new InvalidOperationException("ConnectionStrings:Platform is required");
+                embedded.ConnectionString = PlatformDbContext.ConnectionStringOf(configuration);
                 // The platform tenant's Id, refused as the tenant provisioner refuses it.
                 embedded.TenantId = tenantId;
                 embedded.ApplicationKey = ApplicationKey;

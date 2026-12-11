@@ -5,6 +5,7 @@ using Juice.EF;
 using Juice.Messaging.Outbox;
 using Juice.Messaging.Outbox.EF;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
@@ -100,6 +101,13 @@ namespace Juice.Observability.Data
         public static void Configure(DbContextOptionsBuilder options, string connectionString)
             => options.UseNpgsql(WithoutGssProbe(connectionString), npgsql => npgsql.MigrationsHistoryTable("__ef_migrations_history"))
                 .UseSnakeCaseNamingConvention();
+
+        /// <summary>
+        /// The platform database's connection string (<c>ConnectionStrings:Platform</c>), without the GSS probe. Read it here, never from configuration:
+        /// the embedded Notifications took it raw and crashed the host at start-up the same way (#453).
+        /// </summary>
+        public static string ConnectionStringOf(IConfiguration configuration)
+            => WithoutGssProbe(configuration.GetConnectionString("Platform") ?? throw new InvalidOperationException("ConnectionStrings:Platform is required"));
 
         /// <summary>
         /// GSS encryption off unless the connection string sets it. Npgsql's default (<c>Prefer</c>) asks the native GSSAPI library for a Kerberos
