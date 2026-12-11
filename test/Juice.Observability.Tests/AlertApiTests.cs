@@ -172,6 +172,46 @@ namespace Juice.Observability.Tests
             Assert.Equal(new[] { firing, resolved, staged, host }.Order(), (await List("limit=10")).Order());
         }
 
+        [Fact]
+        public async Task Alerts_are_filtered_by_subject_Async()
+        {
+            LocalStack.RequireAvailable();
+            await using var database = await LocalStack.CreateDatabaseAsync();
+            var (tenant, firing, resolved) = await SeedAsync(database);
+            Guid orders, other, host;
+            await using (var db = database.Context())
+            {
+                var now = DateTimeOffset.UtcNow;
+                var rule = await db.Rules.SingleAsync();
+                orders = (await db.Services.SingleAsync()).Id;
+                var payments = new Service { TenantId = tenant, Namespace = "shop", Name = "payments", FirstSeen = now, LastSeen = now };
+                Alert NewAlert(string subject, HealthSubject type, Guid? subjectId) => new()
+                {
+                    TenantId = tenant, RuleId = rule.Id, DedupKey = $"orders-errors|{subject}", SubjectKey = subject, SubjectType = type, SubjectId = subjectId,
+                    State = AlertState.Firing, BreachStartedAt = now, FiredAt = now, LastEvaluatedAt = now, Evidence = [],
+                };
+                // Another service's alert, and a host's that carries the orders service's id as its subject (a type filter tells them apart).
+                var (onPayments, onHost) = (NewAlert("service:shop/payments@production", HealthSubject.Service, payments.Id), NewAlert("host:web-1", HealthSubject.Host, orders));
+                db.AddRange(payments, onPayments, onHost);
+                await db.SaveChangesAsync();
+                (other, host) = (onPayments.Id, onHost.Id);
+            }
+            await using var factory = new ApiFactory(database);
+            using var client = factory.CreateClient();
+            var viewer = await LocalStack.TokenAsync("victor");
+
+            async Task<Guid[]> List(string query) => (await JsonAsync(await Get(client, $"/api/v1/tenants/{tenant}/alerts?{query}", viewer)))
+                .GetProperty("items").EnumerateArray().Select(a => a.GetProperty("id").GetGuid()).ToArray();
+
+            Assert.Equal(new[] { firing, resolved }.Order(), (await List($"subjectType=service&subjectId={orders}")).Order());
+            Assert.Equal([firing], await List($"subjectType=Service&subjectId={orders}&state=firing&environment=production"));
+            Assert.Equal(new[] { firing, resolved, host }.Order(), (await List($"subjectId={orders}")).Order());
+            Assert.Equal(new[] { firing, resolved, other }.Order(), (await List("subjectType=service")).Order());
+            Assert.Empty(await List($"subjectType=service&subjectId={Guid.NewGuid()}"));
+            var invalid = await Get(client, $"/api/v1/tenants/{tenant}/alerts?subjectType=planet", viewer);
+            Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+        }
+
         /// <summary>A firing alert on the orders service (with its health) and a resolved one.</summary>
         private static async Task<(Guid Tenant, Guid Firing, Guid Resolved)> SeedAsync(ScratchDatabase database)
         {

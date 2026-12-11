@@ -170,6 +170,10 @@ describe('ux1 service: firing alerts', () => {
     health: [{ subjectType: 'service', subjectId: 's1', subjectName: 'shop/orders', environment: 'production', state: 'Degraded', stale: false, reasons: [], since: '2026-11-30T10:00:00Z', evaluatedAt: '2026-11-30T10:01:00Z' }] };
   const alert = (id: string, subjectId: string, environment: string, severity = 'Warning') => ({ id, rule: `rule-${id}`, subjectKey: `service:${subjectId}`, subjectType: 'service', subjectId,
     environment, severity, state: 'Firing', firedAt: '2026-11-30T10:00:00Z', lastEvaluatedAt: '2026-11-30T10:01:00Z', lastValue: 1, noData: false, acknowledgedAt: null, acknowledgedBy: null });
+  type Firing = ReturnType<typeof alert>;
+  /** Answers like the API: only the asked subject's alerts, in the asked environment (#390). */
+  const api = (alerts: Firing[]) => (q: { subjectType: string; subjectId: string; environment?: string }) =>
+    page(alerts.filter(a => a.subjectType === q.subjectType && a.subjectId === q.subjectId && (!q.environment || a.environment === q.environment)));
   const open = async (api: Handlers, opts: Parameters<typeof setup>[1] = {}) => {
     const calls = setup({ resource: () => of(svc), topology: () => of({ environment: null, truncated: false, nodes: [], edges: [] }), ...api }, opts);
     const f = TestBed.createComponent(ServicePage);
@@ -179,7 +183,7 @@ describe('ux1 service: firing alerts', () => {
   };
 
   it('lists_this_services_firing_alerts_with_a_count_and_links', async () => {
-    const { f } = await open({ allAlerts: () => page([alert('a1', 's1', 'production', 'Critical'), alert('a2', 's2', 'production'), alert('a3', 's1', 'staging')]) });
+    const { f } = await open({ allAlerts: api([alert('a1', 's1', 'production', 'Critical'), alert('a2', 's2', 'production'), alert('a3', 's1', 'staging')]) });
     expect(q(f, 'service-alerts-count')!.textContent).toContain('(2)');
     const rows = f.nativeElement.querySelectorAll('[data-testid="service-alert"]');
     expect(rows.length).toBe(2);
@@ -190,14 +194,14 @@ describe('ux1 service: firing alerts', () => {
   });
 
   it('no_firing_alerts_says_so', async () => {
-    const { f } = await open({ allAlerts: () => page([alert('a2', 's2', 'production')]) });
+    const { f } = await open({ allAlerts: api([alert('a2', 's2', 'production')]) });
     expect(q(f, 'service-alerts')!.textContent).toContain('No firing alerts.');
     expect(q(f, 'service-alerts-count')!.textContent).toContain('(0)');
   });
 
   it('another_environment_narrows_the_list', async () => {
     const ctx = fakeContext('');
-    const { f, calls } = await open({ allAlerts: () => page([alert('a1', 's1', 'production'), alert('a3', 's1', 'staging')]) }, { context: ctx });
+    const { f, calls } = await open({ allAlerts: api([alert('a1', 's1', 'production'), alert('a3', 's1', 'staging')]) }, { context: ctx });
     expect(f.nativeElement.querySelectorAll('[data-testid="service-alert"]').length).toBe(2);
     expect(f.nativeElement.querySelectorAll('.jc-svc-env').length).toBe(2);
     ctx.environment.set('staging');
