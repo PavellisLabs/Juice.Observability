@@ -66,6 +66,8 @@
 
   // A long route (a span name with no spaces) breaks rather than scrolling a phone's page sideways (#445).
   .jc-context h1 { font-size: var(--jc-font-2xl); margin: 0; font-weight: 500; overflow-wrap: anywhere; }
+  // A span name can be long, and it is in Findings too: two lines at most beside the scope bar, the whole name in its title (#457).
+  .jc-context h1.jc-title-clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
   .jc-card h2 { font-size: var(--jc-font-xl); }
   // The page's header: who it is (crumbs, title, its own actions) on the left; the scope every page shares (environment, time range,
   // go to an ID) as one compact group on the right, wrapping under the title on a narrow screen. One divider below, no boxes.

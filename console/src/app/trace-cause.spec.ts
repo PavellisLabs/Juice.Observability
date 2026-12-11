@@ -49,14 +49,16 @@ describe('deepestFailed', () => {
 
 describe('#455: the waterfall reads like the request', () => {
   it('puts time ticks at round steps that fit the trace', () => {
-    expect(roundTicks(253).map(t => t.label)).toEqual(['0 s', '50 ms', '100 ms', '150 ms', '200 ms']);
+    expect(roundTicks(253).map(t => t.label)).toEqual(['0 ms', '50 ms', '100 ms', '150 ms', '200 ms']);
     expect(roundTicks(253)[1].at).toBeCloseTo(19.76, 2);
-    expect(roundTicks(9).map(t => t.label)).toEqual(['0 s', '2 ms', '4 ms', '6 ms']);
+    expect(roundTicks(9).map(t => t.label)).toEqual(['0 ms', '2 ms', '4 ms', '6 ms']);
     expect(roundTicks(4800).map(t => t.label)).toEqual(['0 s', '1 s', '2 s', '3 s', '4 s']);
+    // Only whole seconds drop their decimals.
+    expect(roundTicks(2900).map(t => t.label)).toEqual(['0 ms', '500 ms', '1 s', '1.50 s', '2 s']);
   });
   it('keeps the last label clear of the end, and has one tick for an empty trace', () => {
     for (const total of [1, 7, 99, 100, 101, 253, 999, 12_345]) expect(roundTicks(total).at(-1)!.at).toBeLessThanOrEqual(85);
-    expect(roundTicks(0)).toEqual([{ at: 0, label: '0 s' }]);
+    expect(roundTicks(0)).toEqual([{ at: 0, label: '0 ms' }]);
   });
   it("orders services by their first span, the root's service first", () => {
     const spans = [span('i', 'c', { service: 'inventory', startedAt: at(40) }), span('p', 'c', { service: 'payments', startedAt: at(60) }),

@@ -75,9 +75,10 @@ export function deepestFailed(spans: Span[]): Span | null {
 export function roundTicks(total: number): { at: number; label: string }[] {
   const raw = total / 6, unit = 10 ** Math.floor(Math.log10(raw));
   const step = [1, 2, 5, 10].map(m => m * unit).find(s => s >= raw)!;
-  if (!(step > 0)) return [{ at: 0, label: formatDuration(0) }];
-  return Array.from({ length: Math.floor(total * 0.85 / step) + 1 }, (_, i) =>
-    ({ at: 100 * i * step / total, label: formatDuration(i * step).replace(/.0+ s$/, ' s') }));
+  // Zero in the unit of the other ticks; whole seconds without decimals.
+  const label = (ms: number) => ms === 0 ? (step >= 1000 ? '0 s' : '0 ms') : formatDuration(ms).replace(/\.0+ s$/, ' s');
+  if (!(step > 0)) return [{ at: 0, label: '0 ms' }];
+  return Array.from({ length: Math.floor(total * 0.85 / step) + 1 }, (_, i) => ({ at: 100 * i * step / total, label: label(i * step) }));
 }
 
 /** Services as the request reaches them: the root's first, then by each one's earliest span (#455). */
@@ -106,7 +107,7 @@ export function requestOrder(services: string[], spans: Span[], root: string | u
     <jc-context-bar>
       <a [routerLink]="['traces'] | jcLink" [queryParams]="ctx.keep()" class="jc-crumb">Traces</a>
       <span class="jc-crumb-sep">›</span>
-      <h1 data-testid="trace-title">{{ title() }}</h1>
+      <h1 class="jc-title-clamp" data-testid="trace-title" [title]="title()">{{ title() }}</h1>
       <span class="jc-mono jc-muted" data-testid="trace-id">{{ id() }}</span>
     </jc-context-bar>
     @if (trace.isLoading()) { <jc-loading [refresh]="trace.hasValue()" /> }
