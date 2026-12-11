@@ -17,7 +17,9 @@
       background: radial-gradient(circle at 50% 42%, #202747 0%, #0b0d1b 70%);
       font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; text-align: center;
     }
-    .pv-splash svg { display: block; width: min(300px, 60vw); height: auto; }
+    /* The logo (ring, disc and mark): 70% of the site hero's (owner, 11 Dec). */
+    .pv-splash { --pv-splash-logo-size: min(210px, 42vw); }
+    .pv-splash svg { display: block; width: var(--pv-splash-logo-size); height: auto; }
     .pv-splash-arc { transform-origin: 60px 60px; animation: pv-splash-spin 2.4s linear infinite; }
     .pv-splash-o { stroke-dasharray: 140 140; animation: pv-splash-draw-o 2.4s cubic-bezier(.65, 0, .35, 1) infinite; }
     .pv-splash-i { stroke-dasharray: 70 70; animation: pv-splash-draw-i 2.4s .2s cubic-bezier(.65, 0, .35, 1) infinite; }
