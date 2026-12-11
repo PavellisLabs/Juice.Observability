@@ -28,7 +28,8 @@
 # had no rows and is listed there.
 # Runs as its own compose project (juice-upgrade), from a git worktree under build/upgrade-drill, on the stack's usual ports (or all moved
 # by DRILL_API_PORT - 5180): the working stack (and anything else on those ports) must be stopped first. The drill's own stack and volumes are removed at the end unless --keep.
-# Writes build/upgrade-drill-<time>/: drill.log, before.tsv and after.tsv (rows and records), result.md. Exit 0 when every check passed.
+# Writes build/upgrade-drill-<time>/: drill.log, before.tsv and after.tsv (rows and records), result.md, and on a failure containers.log and
+# containers-state.txt (platform-api's log, every container's exit code, OOM, restarts and health). Exit 0 when every check passed.
 set -uo pipefail
 START_DIR=$(pwd)
 cd "$(dirname "$0")/.."
@@ -64,6 +65,14 @@ move=false; [[ "${DRILL_MOVE_TENANT:-}" == 1 ]] && move=true
 from_tenant=$tenant_key; $move && from_tenant=upgrade-drill
 
 cleanup() {
+  local code=$?
+  # A failed drill keeps the API's log and every container's state (#338), as run-all.sh's teardown does (the same format): the stack is removed
+  # below, and these with it. A restarted container's log holds only its latest run; its state says how the one before ended.
+  if (( code != 0 )) && [[ -d "$tree/deploy/local" ]]; then
+    (cd "$tree/deploy/local" && docker compose --profile platform logs --no-color --timestamps platform-api > "$out/containers.log" 2>&1)
+    docker inspect --format '{{.Name}} exit={{.State.ExitCode}} oom={{.State.OOMKilled}} restarts={{.RestartCount}} started={{.State.StartedAt}} finished={{.State.FinishedAt}} health={{json .State.Health}}' \
+      $(docker ps -aq --filter "label=com.docker.compose.project=juice-upgrade") > "$out/containers-state.txt" 2>&1
+  fi
   if ! $keep && [[ -d "$tree/deploy/local" ]]; then
     (cd "$tree/deploy/local" && docker compose --profile platform down -v --remove-orphans >> "$log" 2>&1)
     remove_tree
