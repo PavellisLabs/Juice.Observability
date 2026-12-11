@@ -388,6 +388,17 @@ service:
           stream: { aggregation: { drop: {} } }
         - selector: { instrument_name: http.server.response.body.size }
           stream: { aggregation: { drop: {} } }
+        # And the pipeline histograms that only detailed adds (per processor and exporter, unread): 862 series to 154 on config.yaml.
+        - selector: { instrument_name: otelcol_processor_internal_duration }
+          stream: { aggregation: { drop: {} } }
+        - selector: { instrument_name: otelcol_exporter_enqueue_size }
+          stream: { aggregation: { drop: {} } }
+        - selector: { instrument_name: otelcol_exporter_enqueue_size_bytes }
+          stream: { aggregation: { drop: {} } }
+        - selector: { instrument_name: otelcol_exporter_queue_batch_send_size }
+          stream: { aggregation: { drop: {} } }
+        - selector: { instrument_name: otelcol_exporter_queue_batch_send_size_bytes }
+          stream: { aggregation: { drop: {} } }
       readers:
         - pull:
             exporter:
