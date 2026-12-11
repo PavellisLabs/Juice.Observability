@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { ApiService, OBSERVABILITY_OPTIONS } from '@juice-js/observability';
 import { Span } from '../../projects/juice-js/observability/src/lib/core/models';
 import { httpStatusClass, readableName, redirectTarget, requestPath, spanStatusCode } from '../../projects/juice-js/observability/src/lib/shared/telemetry';
-import { TracePage, deepestFailed, spanName, spanTarget } from '../../projects/juice-js/observability/src/lib/pages/trace.page';
+import { TracePage, deepestFailed, requestOrder, roundTicks, spanName, spanTarget } from '../../projects/juice-js/observability/src/lib/pages/trace.page';
 
 const span = (spanId: string, parentSpanId: string | null, over: Partial<Span> = {}): Span => ({
   spanId, parentSpanId, serviceId: null, service: 'shop', environment: null, instance: null, host: null, name: spanId, kind: 'Server', startedAt: '2026-11-30T10:00:00.000Z',
@@ -45,6 +45,25 @@ describe('deepestFailed', () => {
     expect(deepestFailed([bad('r', null), bad('x', 'gone'), bad('y', 'r')])!.spanId).toBe('y');
   });
   it('is null when nothing failed', () => { expect(deepestFailed([span('r', null), span('a', 'r')])).toBeNull(); });
+});
+
+describe('#455: the waterfall reads like the request', () => {
+  it('puts time ticks at round steps that fit the trace', () => {
+    expect(roundTicks(253).map(t => t.label)).toEqual(['0 s', '50 ms', '100 ms', '150 ms', '200 ms']);
+    expect(roundTicks(253)[1].at).toBeCloseTo(19.76, 2);
+    expect(roundTicks(9).map(t => t.label)).toEqual(['0 s', '2 ms', '4 ms', '6 ms']);
+    expect(roundTicks(4800).map(t => t.label)).toEqual(['0 s', '1 s', '2 s', '3 s', '4 s']);
+  });
+  it('keeps the last label clear of the end, and has one tick for an empty trace', () => {
+    for (const total of [1, 7, 99, 100, 101, 253, 999, 12_345]) expect(roundTicks(total).at(-1)!.at).toBeLessThanOrEqual(85);
+    expect(roundTicks(0)).toEqual([{ at: 0, label: '0 s' }]);
+  });
+  it("orders services by their first span, the root's service first", () => {
+    const spans = [span('i', 'c', { service: 'inventory', startedAt: at(40) }), span('p', 'c', { service: 'payments', startedAt: at(60) }),
+      span('r', null, { service: 'storefront', startedAt: at(1) }), span('c', 'r', { service: 'checkout', startedAt: at(5) }), span('i2', 'c', { service: 'inventory', startedAt: at(30) })];
+    expect(requestOrder(['inventory', 'payments', 'storefront', 'checkout'], spans, 'storefront')).toEqual(['storefront', 'checkout', 'inventory', 'payments']);
+    expect(requestOrder(['payments', 'checkout'], [...spans, span('early', null, { service: 'payments', startedAt: at(0) })], 'checkout')).toEqual(['checkout', 'payments']);
+  });
 });
 
 describe('#251: the request path of a route-template server span', () => {

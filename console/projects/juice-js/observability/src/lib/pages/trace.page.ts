@@ -71,6 +71,22 @@ export function deepestFailed(spans: Span[]): Span | null {
   return best;
 }
 
+/** Time ticks (% of the trace, label) at a round step, 1, 2 or 5 × 10ⁿ ms, about five of them; none so near the end that its label runs off (#455). */
+export function roundTicks(total: number): { at: number; label: string }[] {
+  const raw = total / 6, unit = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 5, 10].map(m => m * unit).find(s => s >= raw)!;
+  if (!(step > 0)) return [{ at: 0, label: formatDuration(0) }];
+  return Array.from({ length: Math.floor(total * 0.85 / step) + 1 }, (_, i) =>
+    ({ at: 100 * i * step / total, label: formatDuration(i * step).replace(/.0+ s$/, ' s') }));
+}
+
+/** Services as the request reaches them: the root's first, then by each one's earliest span (#455). */
+export function requestOrder(services: string[], spans: Span[], root: string | undefined): string[] {
+  const first = new Map<string, number>();
+  for (const s of spans) first.set(s.service, Math.min(first.get(s.service) ?? Infinity, preciseTime(s.startedAt)));
+  return [...services].sort((a, b) => Number(b === root) - Number(a === root) || first.get(a)! - first.get(b)!);
+}
+
 /** A stable colour per service, from a small palette that reads in both themes. */
 
 /**
@@ -119,7 +135,7 @@ export function deepestFailed(spans: Span[]): Span | null {
         }
         @if (t.truncated) { <span class="jc-muted">Showing the first {{ t.spans.length }} spans.</span> }
       </div>
-      <div class="jc-legend">@for (s of busiest().slice(0, 5); track s) { <span><i [style.background]="color(s)"></i>{{ s }}</span> }
+      <div class="jc-legend">@for (s of keyed(); track s) { <span><i [style.background]="color(s)"></i>{{ s }}</span> }
         @if (busiest().length > 5) { <span><i [style.background]="color('')"></i>Other: {{ busiest().slice(5).join(', ') }}</span> }</div>
       @if (findings.value(); as f) { <jc-trace-findings [findings]="f" [root]="shownRoot()" [spans]="t.spans" (span)="select($event)" (log)="showLog($event)" /> }
 
@@ -529,7 +545,9 @@ export class TracePage {
     return out;
   });
 
-  protected readonly ticks = computed(() => [0, 25, 50, 75].map(at => ({ at, label: formatDuration(this.total() * at / 100) })));
+  protected readonly ticks = computed(() => roundTicks(this.total()));
+  /** The coloured services, in request order. */
+  protected readonly keyed = computed(() => requestOrder(this.busiest().slice(0, 5), this.spans(), this.root()?.service));
 
   /** Services by span count, busiest first. */
   protected readonly busiest = computed(() => {
