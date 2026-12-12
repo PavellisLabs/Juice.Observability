@@ -2,7 +2,7 @@
   "name": "@juice-js/observability",
   "version": "2.2.0",
   "description": "Pavellis Observability pages (services, traces, topology, logs, metrics, resources, alerts, rules) for an Angular app on juice-layout",
-  "author": "jack@creatorflow.io",
+  "author": "Pavellis Labs",
   "license": "MIT",
   "bugs": {
     "url": "https://github.com/PavellisLabs/Juice.Observability/issues"
