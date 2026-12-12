@@ -19,8 +19,9 @@ later incident package (export, Pavellis-to-Pavellis, Cloud) and AI analysis can
   options, settings or wrappers.
 - **Additive API.** Fields and kinds are added. `skipCore` on `jc-evidence-sections` keeps its name, but its meaning narrows (see B).
 - **Security records, added by the lead the day this spec is accepted:**
-  - W-90 *Incident evidence pins*. The server builds the snapshot; the client never sends it. Pins are kept as long as their incident,
-    including masked log text beyond the telemetry TTL. Who may pin and unpin, and what is audited.
+  - W-90 *Incident evidence pins*. The server builds the snapshot; the client never sends it. A snapshot of up to 512 masked
+    characters is kept for as long as its incident, beyond the telemetry TTL (decided, §7). Pins on resolved incidents are allowed.
+    Who may pin and unpin, and what is audited.
   - W-91 *Example traces*. A core contributor reads ClickHouse under the evidence seam. Tenant, service and environment come from the
     verified alert. Reads are bounded, and no attribute values are shown.
 
@@ -205,13 +206,13 @@ Integration tests marked (L) are guarded by `LocalStack.RequireAvailable()`.
    not copied.
 5. **`skipCore` narrowing.** Check the module sections and the alert page's own change block for duplicates or gaps (ux2-alerts).
 
-## 7. Open questions for the owner
+## 7. Decided (owner, 13 Dec)
 
-1. **Logs around the breach.** The plan is a link to Logs with the window, and no inline list in this milestone. *Recommend: the link
-   now. An inline list of the top messages can follow once the message fold is a core read.*
-2. **Pins on resolved incidents.** *Recommend: allowed, as notes are, for post-incident review.*
-3. **Snapshot kept beyond the telemetry TTL.** Up to 512 masked characters per pin are kept with the incident (365 days by default).
-   *Recommend: yes, recorded in W-90. It is the point of a snapshot.*
+1. **Logs around the breach** is a link to Logs for the breach window in this milestone (slice B), with no inline list. An inline list of
+   the top messages can follow once the message fold is a core read.
+2. **Pins on resolved incidents** are allowed, as notes are, for post-incident review.
+3. **Pin snapshots outlive telemetry retention.** Up to 512 masked characters per pin are kept for as long as the incident is kept
+   (365 days by default). Recorded in W-90.
 
 ## 8. Follow-ups
 
