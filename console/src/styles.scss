@@ -1,23 +1,17 @@
-@use '@angular/material' as mat;
-// Layout 3: the design tokens and the shell's global styles, and the fonts they name (self-hosted).
+// Layout 3: the design tokens and the shell's global styles (the layout loads the tokens), and the fonts they name (self-hosted).
 @use '@juice-js/layout';
 @use '@fontsource-variable/inter';
 @use '@fontsource-variable/jetbrains-mono';
-@use '@juice-js/design-tokens' as tokens;
 // The Pavellis Observability pages (a host app uses '@juice-js/observability'): their layout; their colours follow the layout's palette.
 @use '../projects/juice-js/observability/styles/observability';
-// The notification pages (@juice-js/notifications-admin, Alerts › Notifications): their layout; their colours follow the layout's palette too.
+// The notification pages (@juice-js/notifications-admin, Alerts › Notifications; Juice UI since 0.6.0): their layout; their colours follow the tokens too.
 @use '@juice-js/notifications-admin';
-
-// notifications-admin's pages, still on Material, follow the tokens through the bridge,
-// at the density layout 2's theme((density: -2)) gave them.
-@include tokens.material-bridge($density: -2);
-// Below -1, Material hides the label of fill form fields, and the filters have no placeholder to fall back on.
-html { @include mat.form-field-density(-1); }
 
 html, body { height: 100%; }
 body { margin: 0; background: var(--jc-bg); color: var(--jc-text); }
 .juice-shell__content > *:not(router-outlet) { display: block; padding: 12px 20px; }
+// The notification pages pad themselves (their tenant shell's page area, 12 px / 20 px), as in their own host: not twice.
+.juice-shell__content > na-tenant-shell { padding: 0; }
 a { color: var(--jc-accent); text-decoration: none; }
 a:hover { text-decoration: underline; }
 h1 { font-size: 20px; margin: 0; font-weight: 500; }

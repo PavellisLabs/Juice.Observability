@@ -184,6 +184,11 @@ For .NET hosts that reference the packages, and for apps that host the Console l
   shell's top bar (#314, #368).
 - **The Pavellis brand**: the favicon and Console header mark, the loaders, and the Overview tiles (#298, #345, #356).
 - **.NET 10.0.16** for CVE-2026-128145 (GHSA-jhxf-6qff-p2jg), as in 2.1.1 (#380).
+- **2.2.1: the notification pages on Juice UI** (`@juice-js/notifications-admin` 0.6.1, Juice.Notifications #111). Alerts ›
+  Notifications uses the same fields, selects, buttons and icons as the rest of the Console, and the Console no longer ships Angular
+  Material, its theme bridge or the Material Icons font. A refused save focuses the first refused field, a select included, and a
+  proxy's HTML error page reads "The service is unavailable (503)." A host of `@juice-js/observability` that also hosts these pages
+  drops its Material bridge and density rules ([the package's changelog](https://github.com/PavellisLabs/Juice.Notifications/blob/release/0/console/projects/juice-js/notifications-admin/CHANGELOG.md)).
 
 ## Deprecated
 

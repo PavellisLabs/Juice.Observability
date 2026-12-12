@@ -58,21 +58,21 @@
         {
           "id": "notifications-admin-overview",
           "label": "Overview",
-          "icon": "dashboard",
+          "icon": "layout-dashboard",
           "routerLink": "/alerts/notifications",
           "order": 1
         },
         {
           "id": "notifications-admin-deliveries",
           "label": "Deliveries",
-          "icon": "outbox",
+          "icon": "send",
           "routerLink": "/alerts/notifications/go/deliveries",
           "order": 2
         },
         {
           "id": "notifications-admin-notifications",
           "label": "Notifications",
-          "icon": "notifications",
+          "icon": "bell",
           "routerLink": "/alerts/notifications/go/notifications",
           "order": 3
         },
@@ -86,7 +86,7 @@
         {
           "id": "notifications-admin-storms",
           "label": "Storms",
-          "icon": "thunderstorm",
+          "icon": "cloud-lightning",
           "routerLink": "/alerts/notifications/go/storms",
           "order": 5
         },
@@ -99,13 +99,13 @@
         {
           "id": "notifications-admin-routes",
           "label": "Routes",
-          "icon": "alt_route",
+          "icon": "route",
           "routerLink": "/alerts/notifications/go/routes"
         },
         {
           "id": "notifications-admin-mutes",
           "label": "Mutes",
-          "icon": "notifications_paused",
+          "icon": "bell-off",
           "routerLink": "/alerts/notifications/go/mutes"
         },
         {
@@ -117,7 +117,7 @@
         {
           "id": "notifications-admin-types",
           "label": "Types",
-          "icon": "category",
+          "icon": "shapes",
           "routerLink": "/alerts/notifications/go/types"
         },
         {
