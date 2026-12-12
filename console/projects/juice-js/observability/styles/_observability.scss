@@ -217,6 +217,10 @@
   // The rule's link: its juiceTruncate is a binding, not an attribute, so it is selected as the row's link.
   .jc-svc-alert > a { flex: 0 1 auto; min-width: 0; }
   .jc-svc-alert > .jc-svc-env { flex: 0 1 auto; min-inline-size: 4ch; max-inline-size: 14ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  // A phone's row has no room for it beside the time (#471): the rule's tooltip names it there.
+  @container juice-content (width < 26rem) { .jc-svc-alert > .jc-svc-env { display: none; } }
+  // A target of at least 24px (WCAG 2.5.8).
+  .jc-svc-all-alerts { display: inline-flex; align-items: center; min-block-size: 24px; }
   .jc-svc-alert > .jc-reserved { display: none; }
   .jc-svc-top-grid { @include tokens.container-up(detail-split) {
     display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; margin-bottom: 12px;
