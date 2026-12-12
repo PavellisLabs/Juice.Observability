@@ -146,9 +146,9 @@ behave the same on every run.
 | Gate | Every stable release gate from 2.3. Also every PR that touches rules, evidence, incidents, discovery, the Collector config or migrations, matching the full-suite scope. Alphas don't need it. |
 | Flakes | None tolerated. A failure is fixed at its cause and proved under bounded load before the gate counts the suite again. |
 
-### What can't be automated: the HD pilot
+### What can't be automated: the pilot
 
-The suite proves the system tells the truth, and that the path is short. It can't prove that people find the cause faster; the HD
+The suite proves the system tells the truth, and that the path is short. It can't prove that people find the cause faster; the
 pilot measures that. Each measure is the time from the alert firing to the end of a stage, read once per incident. The records the
 platform already keeps cover most of them.
 
