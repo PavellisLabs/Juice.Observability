@@ -176,11 +176,13 @@ export class DependencyGraph implements OnDestroy {
 
   private readonly canvas = viewChild.required<ElementRef<HTMLDivElement>>('canvas');
   private readonly theme = inject(ThemeService);
+  private readonly host: ElementRef<HTMLElement> = inject(ElementRef);
   private cy?: Core;
   private drawn = '';
   private destroyed = false;
   private queryTimer?: ReturnType<typeof setTimeout>;
   private resizeWatch?: ResizeObserver;
+  private sizeWatch?: ResizeObserver;
   private resizeTimer?: ReturnType<typeof setTimeout>;
   private focusedFor: string | null = null;
 
@@ -238,6 +240,7 @@ export class DependencyGraph implements OnDestroy {
 
   constructor() {
     afterNextRender(async () => {
+      this.watchSize();
       const cytoscape = (await import('cytoscape')).default;
       // Left while the library loaded: the container is detached, and a graph made now would outlive ngOnDestroy.
       if (this.destroyed) return;
@@ -545,11 +548,30 @@ export class DependencyGraph implements OnDestroy {
     ] as StylesheetJson;
   }
 
+  /**
+   * The canvas fills what is left of the shell's content box below its own top, so the graph starts and ends on the first screen however
+   * many lines the controls wrap to (#464); never under 320px. Measured again when the box or anything above the canvas changes size.
+   */
+  private watchSize(): void {
+    const box = this.canvas().nativeElement;
+    const content = box.closest<HTMLElement>('.juice-shell__content');
+    if (!content || typeof ResizeObserver === 'undefined') return;
+    const fit = () => {
+      const top = box.getBoundingClientRect().top - content.getBoundingClientRect().top + content.scrollTop;
+      box.style.height = `${Math.max(320, Math.floor(content.clientHeight - top - 16))}px`;
+    };
+    this.sizeWatch = new ResizeObserver(fit);
+    this.sizeWatch.observe(content);
+    this.sizeWatch.observe(this.host.nativeElement);
+    fit();
+  }
+
   ngOnDestroy() {
     this.destroyed = true;
     clearTimeout(this.queryTimer);
     clearTimeout(this.resizeTimer);
     this.resizeWatch?.disconnect();
+    this.sizeWatch?.disconnect();
     this.cy?.destroy();
   }
 }

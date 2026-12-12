@@ -152,6 +152,21 @@ describe('alert page (UX2 R)', () => {
     await flush(f);
     expect(f.nativeElement.querySelector('jc-severity .jc-sev-warning')).not.toBeNull();
   });
+
+  it('Alerts from a service page: only that service\'s, named in a chip that shows all again (#464)', async () => {
+    const queries: Record<string, unknown>[] = [];
+    setup({ alerts: (q: Record<string, unknown>) => { queries.push(q); return of({ items: [{ id: 'a1', rule: 'r', subjectKey: 'service:shop/orders@production', severity: 'Warning',
+      state: 'Firing', noData: false, lastValue: 1, firedAt: null, acknowledgedBy: null }], nextCursor: null }); } });
+    const f = TestBed.createComponent(AlertsPage);
+    f.componentRef.setInput('service', 's1');
+    await flush(f);
+    expect(queries.at(-1)).toMatchObject({ state: 'firing', subjectType: 'service', subjectId: 's1' });
+    const chip = f.nativeElement.querySelector('[data-testid="alerts-service-filter"]') as HTMLAnchorElement;
+    expect(chip.textContent).toContain('Only shop/orders');
+    expect(chip.getAttribute('href')).not.toContain('service=');
+    // Another state keeps the service.
+    expect(f.nativeElement.querySelector('.jc-chip')!.getAttribute('href')).toContain('service=s1');
+  });
 });
 
 // ---------------------------------------------------------------- incidents

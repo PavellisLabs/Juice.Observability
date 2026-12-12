@@ -295,19 +295,28 @@ export class Chart implements OnDestroy {
     this.render();
   }
 
-  /** The band's range at a moment: the 5-minute point it falls in. */
-  private normalAt(at: string): { lower: number; upper: number } | null {
+  /**
+   * A drawn band's points, never below 0: baselines learn rates, ratios and latencies, and a range whose lower edge reads -0.4 % would
+   * claim a value that can't happen (the y axis then starts at 0 too, as it does for figures that never go negative).
+   */
+  private readonly normal = computed(() => {
     const band = this.band();
     if (!band || band.state !== 'Ready') return null;
+    const floor = (v: number | null) => (v === null ? null : Math.max(0, v));
+    return band.points.map(p => ({ at: p.at, lower: floor(p.lower), upper: floor(p.upper), centre: floor(p.centre) }));
+  });
+
+  /** The band's range at a moment: the 5-minute point it falls in. */
+  private normalAt(at: string): { lower: number; upper: number } | null {
     const bucket = Math.floor(Date.parse(at) / 300_000);
-    const p = band.points.find(b => Math.floor(Date.parse(b.at) / 300_000) === bucket);
+    const p = this.normal()?.find(b => Math.floor(Date.parse(b.at) / 300_000) === bucket);
     return p && p.lower !== null && p.upper !== null ? { lower: p.lower, upper: p.upper } : null;
   }
 
   /** The band's series: the lower edge, the range stacked on it (filled), the centre dashed, and the first series' points outside it. */
   private bandSeries(theme: ReturnType<typeof chartTheme>): SeriesOption[] {
-    const band = this.band();
-    if (!band || band.state !== 'Ready') return [];
+    const band = this.band(), points = this.normal();
+    if (!band || !points) return [];
     const edge = { color: theme.bandEdge, width: 1 };
     const quiet = { silent: true, showSymbol: false, connectNulls: false, tooltip: { show: false } } as const;
     const zone = band.seasonality === 'weekly' ? ` (each hour of the week, ${band.timeZone})` : '';
@@ -319,11 +328,13 @@ export class Chart implements OnDestroy {
       name: above ? 'Above normal' : 'Below normal', type: 'scatter' as const, symbol: 'triangle', symbolRotate: above ? 0 : 180, symbolSize: 9,
       itemStyle: { color: theme.series[0], borderColor: theme.band, borderWidth: 1 }, data: outside(above), z: 5, tooltip: { show: false },
     });
+    // One name for the edge, the range and its dashed centre: the legend lists the band once and shows or hides it whole.
+    const name = `Normal range${zone}`;
     return [
-      { ...quiet, name: 'band-lower', type: 'line', stack: 'band', lineStyle: edge, data: band.points.map(p => [p.at, p.lower]) },
-      { ...quiet, name: `Normal range${zone}`, type: 'line', stack: 'band', lineStyle: edge, areaStyle: { color: theme.band, opacity: 1 },
-        data: band.points.map(p => [p.at, p.lower === null || p.upper === null ? null : p.upper - p.lower]) },
-      { ...quiet, name: 'Normal', type: 'line', lineStyle: { color: theme.reference, width: 1, type: 'dashed' }, data: band.points.map(p => [p.at, p.centre]) },
+      { ...quiet, name, type: 'line', stack: 'band', lineStyle: edge, data: points.map(p => [p.at, p.lower]) },
+      { ...quiet, name, type: 'line', stack: 'band', lineStyle: edge, areaStyle: { color: theme.band, opacity: 1 },
+        data: points.map(p => [p.at, p.lower === null || p.upper === null ? null : p.upper - p.lower]) },
+      { ...quiet, name, type: 'line', lineStyle: { color: theme.reference, width: 1, type: 'dashed' }, data: points.map(p => [p.at, p.centre]) },
       mark(true), mark(false),
     ];
   }
@@ -367,11 +378,11 @@ export class Chart implements OnDestroy {
       textStyle: { fontFamily: font },
       color: theme.series,
       // A legend (about 24px at the top) gets room above the top tick label, which hangs half its height over the gridline; the change
-      // markers then sit in a 24px row under it, clear of both (#441).
-      grid: { left: 56, right: 16, top: this.legend() ? (changes.length ? 48 : 40) : changes.length ? 28 : 16, bottom: 28 },
+      // markers then sit in a 24px row under it, clear of both (#441, #464).
+      grid: { left: 56, right: 16, top: this.legend() ? (changes.length ? 48 : 34) : changes.length ? 28 : 16, bottom: 28 },
       tooltip: { trigger: 'axis', valueFormatter: v => (typeof v === 'number' ? format(v) : '—') },
       legend: this.legend()
-        ? { top: 0, textStyle: { color: theme.text }, data: [...this.series().map(s => s.name), ...(band.length ? [band[1].name as string, 'Normal'] : [])] }
+        ? { top: 0, textStyle: { color: theme.text }, data: [...this.series().map(s => s.name), ...(band.length ? [band[0].name as string] : [])] }
         : undefined,
       xAxis: { type: 'time', axisLabel: { color: theme.text, hideOverlap: true }, axisLine: { lineStyle: { color: theme.grid } } },
       yAxis: { type: 'value', minInterval: this.minInterval(), axisLabel: { color: theme.text, formatter: (v: number) => format(v) },
