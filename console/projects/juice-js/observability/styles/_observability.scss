@@ -340,17 +340,30 @@
 
   // ─── Waterfall ───
   .jc-legend { display: flex; flex-wrap: wrap; gap: 12px; font-size: var(--jc-font-sm); margin-bottom: 6px; i { display: inline-block; width: 10px; height: 10px; border-radius: var(--jc-radius-sm); margin-right: 4px; } }
-  // The waterfall and the span detail are a juice-split-panel. With no span open, the waterfall takes the width.
+  // Two juice-split-panels: the waterfall beside the span detail (.jc-trace), and above them the findings with the logs and usage
+  // (.jc-trace-v). With no span open the waterfall takes the width; with nothing above, the spans take the height.
   .jc-trace:not(.jc-with-detail) > :is(.juice-split-panel__separator, .juice-split-panel__pane:last-child) { display: none; }
   .jc-trace:not(.jc-with-detail) > .juice-split-panel__pane:first-child { flex-grow: 1; }
-  // The separator's hit area reaches into the panes: the waterfall keeps its scrollbar out of it.
-  // The separator paints over the detail, so its whole hit area takes the pointer.
-  .jc-trace > .juice-split-panel__separator { z-index: 1; }
-  // The waterfall's padding (its scrollbar clear of the separator's hit area) is inside its share. Each pane's 340 px floor is the split
-  // panel's minSize (trace.page.ts), so the separator's value and its End key match what shows.
-  .jc-trace.jc-with-detail:not(.juice-split-panel--stacked) > .juice-split-panel__pane:first-child { box-sizing: border-box; flex-shrink: 1;
-    padding-inline-end: calc((var(--juice-target-size) - var(--juice-panel-separator-size)) / 2); }
-  .jc-trace.juice-split-panel--stacked { gap: 12px; }
+  .jc-trace-v:not(.jc-with-top) > :is(.juice-split-panel__separator, .juice-split-panel__pane:first-child) { display: none; }
+  .jc-trace-v:not(.jc-with-top) > .juice-split-panel__pane:last-child { flex-grow: 1; }
+  // The separator's hit area reaches into the panes and paints over them, so its whole hit area takes the pointer.
+  :is(.jc-trace, .jc-trace-v) > .juice-split-panel__separator { z-index: 1; }
+  // Each pane keeps half the hit area's overhang clear (a scrollbar out of it), inside its share, so the band sits in the middle of
+  // the gap. The panes' floors are the split panels' minSize (trace.page.ts), so the separator's value and its End key match what shows.
+  :is(.jc-trace.jc-with-detail, .jc-trace-v.jc-with-top):not(.juice-split-panel--stacked) > .juice-split-panel__pane {
+    --_clear: calc((var(--juice-target-size) - var(--juice-panel-separator-size)) / 2); box-sizing: border-box; }
+  :is(.jc-trace.jc-with-detail, .jc-trace-v.jc-with-top):not(.juice-split-panel--stacked) > .juice-split-panel__pane:first-child { flex-shrink: 1; }
+  .jc-trace.jc-with-detail:not(.juice-split-panel--stacked) > .juice-split-panel__pane:first-child { padding-inline-end: var(--_clear); }
+  .jc-trace.jc-with-detail:not(.juice-split-panel--stacked) > .juice-split-panel__pane:last-child { padding-inline-start: var(--_clear); }
+  .jc-trace-v.jc-with-top:not(.juice-split-panel--stacked) > .juice-split-panel__pane:first-child { padding-block-end: var(--_clear); }
+  .jc-trace-v.jc-with-top:not(.juice-split-panel--stacked) > .juice-split-panel__pane:last-child { padding-block-start: var(--_clear); }
+  :is(.jc-trace, .jc-trace-v).juice-split-panel--stacked { gap: 12px; }
+  // The findings, logs and usage, one under the other in a scroll region (named and a tab stop only while their floors don't fit the
+  // pane); side by side they fill their pane, the findings taking what the others leave.
+  .jc-trace-top > .juice-scroll-region__content { display: flex; flex-direction: column; gap: 12px; }
+  .jc-trace-v:not(.juice-split-panel--stacked) .jc-trace-top { height: 100%; }
+  .jc-trace-v:not(.juice-split-panel--stacked) .jc-trace-top > .juice-scroll-region__content { box-sizing: border-box; min-height: 100%; }
+  .jc-trace-top :is(.jc-card, .jc-findings) { margin: 0; }
   .jc-waterfall { background: var(--jc-surface); border: 1px solid var(--jc-border); border-radius: var(--jc-radius); font-size: var(--jc-font-sm); overflow: hidden;
     container-type: inline-size;
     // Room for the last span's duration, which hangs below its bar (#415).
@@ -389,19 +402,15 @@
   .jc-related-body { overflow-wrap: anywhere; }
   // The span link is a target of its own: 44 px wherever the pointer is coarse (a touch tablet too, not only a narrow window).
   @media (pointer: coarse) { .jc-related-logs a.jc-chip { min-height: 44px; } }
-  // The trace page fills the window and scrolls inside its panes (waterfall, span), never the window. Its parts above keep their size;
-  // the panes take what is left, but never less than a usable height: when findings, logs and usage leave less, the page scrolls (#342).
+  // The trace page fills the window and scrolls inside its panes (findings, waterfall, span), never the window. Its parts above keep
+  // their size; the splits take the height that is left to the page's bottom, but never less than a usable height, else the page scrolls (#342).
   // Positioned, so its absolutely placed parts (screen-reader text, labels) scroll with it instead of stretching the content area.
   .juice-shell__content > .jc-fill-page { box-sizing: border-box; height: 100%; display: flex; flex-direction: column; overflow: auto; position: relative; }
   .jc-fill-page > * { flex-shrink: 0; }
-  // The waterfall asks for its rows' height (an open span's detail doesn't count: it scrolls in what the waterfall gets), and takes what is
-  // left over; a long one shrinks and scrolls inside, but not below a usable height (#442).
-  // Its floor is the rows' height when that is less (--jc-wf-rows, measured by the page); with a span open, the detail beside it keeps the full floor (#446).
-  .jc-fill-page > .jc-trace { flex: 1 1 auto; height: auto; min-height: min(360px, 60%, var(--jc-wf-rows, 360px)); }
-  .jc-fill-page > .jc-trace.jc-with-detail { min-height: min(360px, 60%); }
-  .jc-fill-page > .jc-trace:not(.juice-split-panel--stacked) > * > .jc-span-detail { contain: size; }
+  .jc-fill-page > .jc-trace-v:not(.juice-split-panel--stacked) { flex: 1 1 auto; height: auto; min-height: min(360px, 60%); }
+  .jc-trace:not(.juice-split-panel--stacked) > * > .jc-span-detail { contain: size; }
   // The charts scroll in a region inside the card: a tab stop only while it overflows (Safari doesn't make a scroller one by itself, #415).
-  .jc-fill-page > .jc-trace-usage { flex: none; max-height: 40%; display: flex; flex-direction: column; margin-bottom: 12px; }
+  .jc-trace-top > .juice-scroll-region__content > .jc-trace-usage { flex: none; max-height: 30vh; display: flex; flex-direction: column; }
   .jc-trace-usage > juice-scroll-region { flex: 1 1 auto; }
   // Scroll-edge shadows, drawn as juice-table-scroll draws them: a cover in the card's colour scrolls with the content over a shadow that stays
   // at the edge, so a shadow shows only where there is more to scroll to (#429). The Logs card scrolls sideways, the usage charts down, as the service page's capped firing alerts.
@@ -434,24 +443,24 @@
     2%, 98% { background-size: .75rem 100%, .75rem 100%; }
     100% { background-size: .75rem 100%, 0 100%; }
   }
-  .jc-trace-usage > juice-scroll-region, .jc-fill-page > jc-trace-findings > .jc-findings, .jc-svc-top-grid > .jc-card > juice-scroll-region {
+  .jc-trace-usage > juice-scroll-region, :is(.jc-fill-page, .jc-trace-top > .juice-scroll-region__content) > jc-trace-findings > .jc-findings, .jc-svc-top-grid > .jc-card > juice-scroll-region {
     background: linear-gradient(to bottom, var(--juice-card-bg) 30%, transparent) top / 100% 2.5rem,
       linear-gradient(to top, var(--juice-card-bg) 30%, transparent) bottom / 100% 2.5rem,
       radial-gradient(farthest-side at 50% 0, var(--juice-table-edge-shadow), transparent) top / 100% .75rem,
       radial-gradient(farthest-side at 50% 100%, var(--juice-table-edge-shadow), transparent) bottom / 100% .75rem, var(--juice-card-bg);
     background-repeat: no-repeat; background-attachment: local, local, scroll, scroll; }
-  // A long findings list scrolls in its own card and leaves the waterfall its room (#342); beside a short waterfall it shows whole (#442).
-  .jc-fill-page > jc-trace-findings { display: contents; }
-  // Shrunk, it still shows its summary and the whole first finding with its evidence (the height trace-findings measures).
+  :is(.jc-fill-page, .jc-trace-top > .juice-scroll-region__content) > jc-trace-findings { display: contents; }
+  // Without spans (the page's logs only) a long findings list scrolls in its own card (#342); above the spans it fills its pane, and a
+  // longer list scrolls with the pane. Shrunk on the page, it still shows its summary and the whole first finding with its evidence (the
+  // height trace-findings measures).
   .jc-fill-page > jc-trace-findings > .jc-findings { flex: 0 1 auto; box-sizing: border-box; min-height: var(--jc-findings-first, auto); overflow: auto; }
-  // Capped so part of the waterfall shows on load even with both open: the lines scroll in their own card.
-  .jc-fill-page > .jc-trace-logs { flex: none; max-height: min(40%, 20vh); overflow: auto; }
+  .jc-trace-top > .juice-scroll-region__content > jc-trace-findings > .jc-findings { flex: 1 1 auto; box-sizing: border-box; overflow: auto; }
+  // Capped so the findings keep room even with both open: the lines scroll in their own card.
+  .jc-trace-top > .juice-scroll-region__content > .jc-trace-logs { flex: none; max-height: 20vh; overflow: auto; }
   .jc-usage-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
   // Positioned: their visually hidden text (absolute) is placed inside them, not down the page box.
-  // No card margin: at the pane's full height it would make the pane itself scroll.
-  .jc-fill-page > .jc-trace > * > :is(.jc-waterfall, .jc-span-detail) { box-sizing: border-box; height: 100%; margin: 0; overflow: auto; position: relative; }
-  // The waterfall card ends after its last row: below a short trace the page is empty, not the card.
-  .jc-fill-page > .jc-trace:not(.juice-split-panel--stacked) > * > .jc-waterfall { height: auto; max-height: 100%; }
+  // No card margin: at the pane's full height it would make the pane itself scroll. The waterfall card fills its pane, a short trace's too.
+  .jc-trace > * > :is(.jc-waterfall, .jc-span-detail) { box-sizing: border-box; height: 100%; margin: 0; overflow: auto; position: relative; }
   .jc-fill-page .jc-wf-head { position: sticky; top: 0; z-index: 1; background: var(--jc-surface); }
   .jc-span-detail h2 { min-width: 0; overflow-wrap: anywhere; }
   .jc-span-facts { display: flex; gap: 12px; align-items: center; margin-bottom: 6px; }
@@ -487,9 +496,9 @@
     .jc-topology { grid-template-columns: minmax(0, 1fr); }
     // Stacked panes: the page scrolls as a whole again.
     .juice-shell__content > .jc-fill-page { height: auto; display: block; overflow: visible; }
-    .jc-fill-page > .jc-trace > * > :is(.jc-waterfall, .jc-span-detail) { height: auto; overflow: visible; }
+    .jc-trace > * > :is(.jc-waterfall, .jc-span-detail) { height: auto; overflow: visible; }
     // Long findings and logs still scroll in their cards, so the waterfall stays within reach (#415).
-    .jc-fill-page > jc-trace-findings > .jc-findings, .jc-fill-page > .jc-trace-logs { max-height: 60vh; overflow: auto; }
+    :is(.jc-fill-page, .jc-trace-top > .juice-scroll-region__content) > jc-trace-findings > .jc-findings, .jc-trace-top > .juice-scroll-region__content > .jc-trace-logs { max-height: 60vh; overflow: auto; }
     .jc-field-wide, juice-field.jc-field-wide { min-width: 0; }
     // In a form a wide field still wraps to a row of its own before it gets narrower than a label can be read.
     .jc-form:not(.jc-form-grid) > juice-field.jc-field-wide { flex: 1 1 240px; min-width: min(100%, 200px); }
