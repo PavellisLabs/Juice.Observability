@@ -241,7 +241,8 @@ namespace Juice.Observability.Tests.ModuleNotifications
         // The UX audit (PR A) moved it on purpose: the inbox template names the service and its text is the explanation (the template text is the only change).
         // 11 Dec 2026 (#444): the inbox title without "[Severity]" and its body without the subject, a deliberate new version of both alert types.
         // A tenant's template overrides stay on the version they were written for (Juice.Notifications keys them by type version).
-        private const string BaseHash = "E19AEA2BB913E91E6E568F3533CBBF32138743E365B76F25E22DE1833CB79194";
+        // 12 Dec 2026 (#439): alert.resolved declared with Inbox = false, a deliberate new version of the resolved type (the firing's is unchanged).
+        private const string BaseHash = "D87D577AA2E84B9E84CB5B2941DCA6E5DD7618A2C3DC78E919FEDC8FC2AD177F";
 
         // ─── Channels ──────────────────────────────────────────────────────────
 

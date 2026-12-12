@@ -13,19 +13,19 @@
     <PackageVersion Include="Google.Protobuf" Version="3.34.1" />
     <PackageVersion Include="Grpc.Tools" Version="2.76.0" />
     <!-- The mediator's TransactionBehavior and the outbox: alert transitions reach notifications through them. -->
-    <PackageVersion Include="Juice.EF" Version="10.13.1" />
-    <PackageVersion Include="Juice.MediatR" Version="10.13.1" />
-    <PackageVersion Include="Juice.MediatR.Behaviors" Version="10.13.1" />
-    <PackageVersion Include="Juice.Messaging" Version="10.13.1" />
-    <PackageVersion Include="Juice.Messaging.Idempotency.Caching" Version="10.13.1" />
-    <PackageVersion Include="Juice.Messaging.Local" Version="10.13.1" />
-    <PackageVersion Include="Juice.Messaging.Outbox.Delivery" Version="10.13.1" />
-    <PackageVersion Include="Juice.Messaging.Outbox.EF" Version="10.13.1" />
-    <!-- The notification pipeline, embedded (phase 5, M45): Juice.Notifications releases (0.2.1; carries T3, INotificationsTenantNames for GET /api/v1/access), pinned exactly; one person bumps them. -->
-    <PackageVersion Include="Juice.Notifications.Abstractions" Version="0.2.1" />
-    <PackageVersion Include="Juice.Notifications.Embedded" Version="0.2.1" />
-    <PackageVersion Include="Juice.Notifications.Admin" Version="0.2.1" />
-    <PackageVersion Include="Juice.Notifications.Inbox" Version="0.2.1" />
+    <PackageVersion Include="Juice.EF" Version="10.17.2" />
+    <PackageVersion Include="Juice.MediatR" Version="10.17.2" />
+    <PackageVersion Include="Juice.MediatR.Behaviors" Version="10.17.2" />
+    <PackageVersion Include="Juice.Messaging" Version="10.17.2" />
+    <PackageVersion Include="Juice.Messaging.Idempotency.Caching" Version="10.17.2" />
+    <PackageVersion Include="Juice.Messaging.Local" Version="10.17.2" />
+    <PackageVersion Include="Juice.Messaging.Outbox.Delivery" Version="10.17.2" />
+    <PackageVersion Include="Juice.Messaging.Outbox.EF" Version="10.17.2" />
+    <!-- The notification pipeline, embedded (phase 5, M45): Juice.Notifications releases (0.5.0-alpha.1: a type can stay out of the inbox, #439; needs Juice.* 10.17.2 and EF Core 10.0.16), pinned exactly; one person bumps them. -->
+    <PackageVersion Include="Juice.Notifications.Abstractions" Version="0.5.0-alpha.1" />
+    <PackageVersion Include="Juice.Notifications.Embedded" Version="0.5.0-alpha.1" />
+    <PackageVersion Include="Juice.Notifications.Admin" Version="0.5.0-alpha.1" />
+    <PackageVersion Include="Juice.Notifications.Inbox" Version="0.5.0-alpha.1" />
     <!-- Email channels: reports a refused login and the server's codes, which System.Net.Mail loses (Gmail closes after a 535). -->
     <PackageVersion Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.15" />
     <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.15" />
@@ -33,7 +33,7 @@
     <PackageVersion Include="Microsoft.AspNetCore.SignalR.Client" Version="10.0.15" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.15" />
     <PackageVersion Include="Microsoft.Extensions.Hosting" Version="10.0.15" />
-    <PackageVersion Include="Microsoft.EntityFrameworkCore.Relational" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.Relational" Version="10.0.16" />
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
     <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.3" />
     <!-- The platform's own metrics (Phase 11): the SDK and its OTLP exporter. ASP.NET Core, HttpClient, the runtime and Npgsql publish

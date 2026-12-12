@@ -39,8 +39,10 @@ namespace Juice.Observability.Notifications
             yield return new TypeDeclaration(AlertFiring, "Alert firing", "alerts", null, null, null, ExternalRecipients: true,
                 Json(AlertSchema), CorrelationRules.Required, null,
                 Json($$"""[{"step":"send"},{"step":"escalate","policyFrom":"labels.{{EscalationPolicyLabel}}"}]"""), DefaultTemplates.Declaration());
+            // Not in the inbox (#439): the firing's item already shows the recovery ("Recovered", its correlation resolved); email, chat and
+            // webhooks still get it.
             yield return new TypeDeclaration(AlertResolved, "Alert resolved", "alerts", null, null, null, ExternalRecipients: true,
-                Json(AlertSchema), CorrelationRules.Optional, null, Json(TypeRules.SendOnlyWorkflow), DefaultTemplates.Declaration());
+                Json(AlertSchema), CorrelationRules.Optional, null, Json(TypeRules.SendOnlyWorkflow), DefaultTemplates.Declaration()) { Inbox = false };
         }
 
         private static JsonElement Json(string json) => JsonDocument.Parse(json).RootElement.Clone();

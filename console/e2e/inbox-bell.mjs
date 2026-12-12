@@ -7,7 +7,7 @@
 //
 //   node e2e/inbox-bell.mjs        (CONSOLE_DIST=<ng build output>/browser to try a console build first; see e2e/lib.mjs)
 import { launch, signIn, steps, expect, finish, base } from './lib.mjs';
-import { fireAlert, must, platformPath, until } from './notifications-admin/lib.mjs';
+import { adminPath, fireAlert, healthyTraffic, must, platformPath, until } from './notifications-admin/lib.mjs';
 
 const run = Date.now().toString(36);
 const problems = [];
@@ -40,6 +40,33 @@ try {
     const alert = await until(mine, a => a?.acknowledgedBy, 30);
     expect(alert?.acknowledgedBy === 'erin', `the alert is acknowledged by erin (by ${alert?.acknowledgedBy})`);
     await item.locator('.inbox-item-acknowledge').waitFor({ state: 'detached', timeout: 15000 });
+  });
+
+  // The alert recovers (#439): alert.resolved goes out (email, chat, webhooks) but adds no inbox item; the firing's item is the only one.
+  await step(erin, 'erin')('recovery-leaves-one-item', async () => {
+    // The run's own rule, narrowed so it recovers in about two minutes: a one-minute window of healthy traffic, no recovery wait.
+    await must('alice', 'PUT', `${await platformPath('rules')}/e2e-${run}`, { name: `E2E ${run}`, template: 'ErrorRate', severity: 'Critical',
+      service: `e2e-m48/svc-${run}`, threshold: 0.05, forDuration: '00:00:00', window: '00:01:00', recoveryDuration: '00:00:00' });
+    const mine = async () => ((await must('alice', 'GET', await platformPath(`alerts?rule=e2e-${run}`))).items ?? []).find(a => a.id === alertId);
+    const resolved = await until(async () => { await healthyTraffic(`svc-${run}`); return mine(); }, a => a?.state === 'Resolved', 300);
+    expect(resolved?.state === 'Resolved', `the alert recovers (state ${resolved?.state})`);
+    // The resolved notification was sent: its request is on record for this alert.
+    const sent = await until(async () => {
+      const page = await must('alice', 'GET', adminPath('notifications?type=observability.alert.resolved&limit=50'));
+      for (const n of page.items ?? []) {
+        if (JSON.stringify(await must('alice', 'GET', adminPath(`notifications/${n.id}`))).includes(alertId)) return n;
+      }
+      return null;
+    }, n => n, 60);
+    expect(!!sent, 'alert.resolved was sent for the alert');
+    await until(async () => sent && (await must('alice', 'GET', adminPath(`notifications/${sent.id}`))).state, s => s && s !== 'planning', 30);
+    // Its recipients are planned right after (where an inbox item would be written): a little time for that before reading the bell.
+    await new Promise(r => setTimeout(r, 10000));
+    await erin.reload();
+    await openBell(erin);
+    await itemOf(erin, `E2E ${run}`).first().waitFor({ timeout: 15000 });
+    const items = await itemOf(erin, `E2E ${run}`).count();
+    expect(items === 1, `one inbox item for the alert after it recovered (${items})`);
   });
 
 } catch (e) {

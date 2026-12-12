@@ -208,6 +208,20 @@ namespace Juice.Observability.Tests.M5Seams
             Assert.Equal(resolved, TemplatesOf(builder.Services, ObservabilityTypes.AlertResolved).GetRawText());
         }
 
+        /// <summary>
+        /// A recovered alert leaves one inbox item (#439): the resolved type stays out of the inbox (the firing's item shows "Recovered"), the
+        /// firing keeps it, and a module adding chat templates changes neither.
+        /// </summary>
+        [Fact]
+        public void The_resolved_type_stays_out_of_the_inbox()
+        {
+            var builder = Core();
+            builder.AddObservabilityModule<TemplatesFromTheClaimer>();
+            var types = Embedded(builder.Services).Types;
+            Assert.False(types.Single(t => t.Key == ObservabilityTypes.AlertResolved).Inbox);
+            Assert.NotEqual(false, types.Single(t => t.Key == ObservabilityTypes.AlertFiring).Inbox);
+        }
+
         [Fact]
         public void A_refused_module_takes_its_chat_templates_back()
         {
