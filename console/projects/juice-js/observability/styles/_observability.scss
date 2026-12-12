@@ -216,7 +216,7 @@
   .jc-svc-alert > * { flex: none; }
   // The rule's link: its juiceTruncate is a binding, not an attribute, so it is selected as the row's link.
   .jc-svc-alert > a { flex: 0 1 auto; min-width: 0; }
-  .jc-svc-alert > .jc-svc-env { max-inline-size: 14ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .jc-svc-alert > .jc-svc-env { flex: 0 1 auto; min-inline-size: 4ch; max-inline-size: 14ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .jc-svc-alert > .jc-reserved { display: none; }
   .jc-svc-top-grid { @include tokens.container-up(detail-split) {
     display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; margin-bottom: 12px;
@@ -407,6 +407,29 @@
       radial-gradient(farthest-side at 0 50%, var(--juice-table-edge-shadow), transparent) left / .75rem 100%,
       radial-gradient(farthest-side at 100% 50%, var(--juice-table-edge-shadow), transparent) right / .75rem 100%, var(--juice-card-bg);
     background-repeat: no-repeat; background-attachment: local, local, scroll, scroll; }
+  // The sticky heading row is opaque (rows scroll under it), so it covers those shadows: a strip over it, the card's first box so it can
+  // stay at the card's visible edges, draws them again, each grown with the sideways scroll (none at that end). Not where the heading row
+  // is hidden (narrow), nor where scroll timelines aren't supported: there the row stays as it was (#438).
+  @supports (animation-timeline: scroll()) {
+    .jc-card.jc-trace-logs::before {
+      content: ''; display: block; position: sticky; z-index: 2; pointer-events: none;
+      inset-block-start: calc(-1 * var(--juice-card-padding-y)); inset-inline-start: calc(-1 * var(--juice-card-padding-x));
+      inline-size: calc(100% + 2 * var(--juice-card-padding-x)); margin-inline-start: calc(-1 * var(--juice-card-padding-x));
+      font-size: var(--juice-table-font-size);
+      block-size: calc(2 * var(--juice-table-padding-y) + 1lh + 1px); margin-block-end: calc(-2 * var(--juice-table-padding-y) - 1lh - 1px);
+      background: radial-gradient(farthest-side at 0 50%, var(--juice-table-edge-shadow), transparent) left / 0 100%,
+        radial-gradient(farthest-side at 100% 50%, var(--juice-table-edge-shadow), transparent) right / 0 100%;
+      background-repeat: no-repeat;
+      animation: jc-header-edges linear both; animation-timeline: scroll(nearest inline);
+    }
+    // Where the logs table hides its heading row: the same query, on the same container as the table's.
+    @container (width < 40rem) { .jc-card.jc-trace-logs::before { display: none; } }
+  }
+  @keyframes jc-header-edges {
+    0% { background-size: 0 100%, .75rem 100%; }
+    2%, 98% { background-size: .75rem 100%, .75rem 100%; }
+    100% { background-size: .75rem 100%, 0 100%; }
+  }
   .jc-trace-usage > juice-scroll-region, .jc-fill-page > jc-trace-findings > .jc-findings, .jc-svc-top-grid > .jc-card > juice-scroll-region {
     background: linear-gradient(to bottom, var(--juice-card-bg) 30%, transparent) top / 100% 2.5rem,
       linear-gradient(to top, var(--juice-card-bg) 30%, transparent) bottom / 100% 2.5rem,
@@ -435,7 +458,8 @@
   .jc-topology { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 12px; }
   // The shell's content area (its size container), not the viewport: on a phone 100vh is the largest viewport and outgrew it (#419).
   // On a desktop it keeps the old 100vh - 220px: the content area is the viewport less the shell header.
-  .jc-graph { height: calc(100cqb + var(--juice-header-height) - 220px); min-height: 420px; background: var(--jc-surface); border: 1px solid var(--jc-border); border-radius: var(--jc-radius); }
+  // The height: what the shell's content box has left below the canvas (DependencyGraph.watchSize); this until it is measured.
+  .jc-graph { height: 420px; background: var(--jc-surface); border: 1px solid var(--jc-border); border-radius: var(--jc-radius); }
   .jc-impact-list { list-style: none; padding: 0; margin: 0 0 8px; display: grid; gap: 2px; }
   .jc-graph-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; font-size: var(--jc-font-sm); color: var(--jc-muted); padding: 4px; }
   .jc-line { display: inline-block; width: 24px; border-top: 2px solid var(--jc-muted); vertical-align: middle; }

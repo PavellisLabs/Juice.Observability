@@ -93,6 +93,16 @@ describe('Service page: live', () => {
     expect(q(f, 'service-live')!.dataset['state']).toBe('live');
   });
 
+  it('not live, the line under the firing alerts links to all of them on the Alerts page, this service only (#464)', async () => {
+    const alert = { id: 'a1', rule: 'a1', severity: 'Warning', subjectType: 'service', subjectId: 's1', environment: 'production', firedAt: '2026-12-09T00:30:00Z', state: 'Firing' };
+    const { f } = await render({ resource: [() => of(detail('Healthy'))], allAlerts: [() => of(page([alert]))] }, '/?from=2026-12-09T00:00:00.000Z&to=2026-12-09T01:00:00.000Z');
+    const link = q(f, 'service-alerts-all') as HTMLAnchorElement;
+    expect(link.textContent!.trim()).toBe('All 1 in Alerts');
+    expect(link.getAttribute('href')).toMatch(/alerts\?.*state=firing/);
+    expect(link.getAttribute('href')).toContain('service=s1');
+    expect(q(f, 'alerts-new')).toBeNull();
+  });
+
   it('a fixed time range is not refreshed and says so', async () => {
     const { f, reads } = await render({ resource: [() => of(detail('Healthy'))] }, '/?from=2026-12-09T00:00:00.000Z&to=2026-12-09T01:00:00.000Z');
     expect(q(f, 'service-live')!.dataset['state']).toBe('paused');

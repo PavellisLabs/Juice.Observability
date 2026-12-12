@@ -256,13 +256,36 @@ describe('the legend clears the top gridline (#441)', () => {
   };
   const line = (name: string) => ({ name, points: [{ at: at(0), value: 1 }, { at: at(59), value: 2 }] });
   it('two series show a legend with room above the plot; one series keeps the small inset', async () => {
-    expect(await top([line('critical'), line('warning')])).toEqual({ top: 40, legend: true, under: true });
+    expect(await top([line('critical'), line('warning')])).toEqual({ top: 34, legend: true, under: true });
     expect(await top([line('critical')])).toEqual({ top: 16, legend: false, under: false });
   });
   it('change markers get their own row under a legend, clear of its items and of the plot', async () => {
     const deploy = [{ at: at(10), kind: 'Deployment', label: 'shop 1.5.0' }];
     expect(await top([line('critical'), line('warning')], deploy)).toEqual({ top: 48, legend: true, under: true });
     expect(await top([line('critical')], deploy)).toEqual({ top: 28, legend: false, under: false });
+  });
+});
+
+describe('a ratio chart\'s band (#464)', () => {
+  it('is never below 0, in the drawing and the summary, and the legend names it once', async () => {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [provideNoopAnimations()] });
+    const f = TestBed.createComponent(Chart);
+    f.componentRef.setInput('title', 'Error rate');
+    f.componentRef.setInput('format', (v: number) => `${(v * 100).toFixed(1)} %`);
+    f.componentRef.setInput('series', [{ name: 'errors', points: [0, 5, 10].map(m => ({ at: at(m), value: 0.001 })) }]);
+    f.componentRef.setInput('band', band('Ready', { points: [0, 5, 10].map(m => ({ at: at(m), centre: -0.001, lower: -0.004, upper: 0.006 })) }));
+    f.detectChanges();
+    await settle();
+    f.detectChanges();
+    const option = echart.setOption.mock.calls.at(-1)![0] as { legend: { data: string[] }; series: { name: string; data: [string, number | null][] }[] };
+    expect(option.legend.data).toEqual(['errors', 'Normal range']);
+    const drawn = option.series.filter(x => x.name === 'Normal range').flatMap(x => x.data.map(([, v]) => v ?? 0));
+    expect(drawn.length).toBe(9);
+    expect(Math.min(...drawn)).toBe(0);
+    const summary = (f.nativeElement as HTMLElement).querySelector('[juiceVisuallyHidden]')!.textContent!;
+    expect(summary).toContain('normal 0.0 % to 0.6 %');
+    expect(summary).not.toContain('-');
   });
 });
 

@@ -100,7 +100,10 @@ const UNUSED_DAYS = 7;
           @for (a of firing(); track a.id) {
             <div class="jc-list-row jc-svc-alert" data-testid="service-alert">
               <jc-severity [severity]="a.severity" />
-              <a [routerLink]="['alerts', a.id] | jcLink" [queryParams]="ctx.keep()" [juiceTruncate]="a.rule + ' · ' + (a.environment ?? '—')">{{ a.rule }}</a>
+              <!-- With the environment beside it, the rule keeps 10ch and the environment gives way first (#464); the binding outranks
+                   juiceTruncate's own min-inline-size: 0. -->
+              <a [routerLink]="['alerts', a.id] | jcLink" [queryParams]="ctx.keep()" [juiceTruncate]="a.rule + ' · ' + (a.environment ?? '—')"
+                [style.min-inline-size]="ctx.environment() ? null : '10ch'">{{ a.rule }}</a>
               <!-- The page's environment filter names it already: a row repeats it only when all are shown, so the rule keeps the room. -->
               @if (!ctx.environment()) { <span class="jc-muted jc-svc-env">{{ a.environment ?? '—' }}</span> }
               <span class="jc-muted">fired <jc-time [at]="a.firedAt" mode="relative" /></span>
@@ -112,7 +115,12 @@ const UNUSED_DAYS = 7;
             <p class="jc-muted" [class.jc-reserved]="newAlerts()">No firing alerts.</p>
           }
           </juice-scroll-region>
+          <!-- The line under the list: what fired since, while live; else the way to all of them on the Alerts page (#464). -->
           @if (live.on()) { <jc-new-rows [count]="newAlerts()" [cap]="200" [noun]="['firing alert', 'firing alerts']" testid="alerts-new" (show)="alerts.reload()" /> }
+          @else if (firing().length) {
+            <a class="jc-text-link jc-svc-all-alerts" data-testid="service-alerts-all" [routerLink]="['alerts'] | jcLink"
+              [queryParams]="ctx.keep({ state: 'firing', service: id() })">All {{ firing().length }} in Alerts</a>
+          }
         } @else { <div class="jc-reserve-rows" aria-hidden="true"></div> }
       </section>
       </div></div>
