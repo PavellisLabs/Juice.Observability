@@ -90,7 +90,7 @@ DO $EF$
 BEGIN
     IF NOT EXISTS(SELECT 1 FROM integrations.__ef_migrations_history WHERE "MigrationId" = '20261128171744_IntegrationsInitial') THEN
     INSERT INTO integrations.__ef_migrations_history ("MigrationId", "ProductVersion")
-    VALUES ('20261128171744_IntegrationsInitial', '10.0.15');
+    VALUES ('20261128171744_IntegrationsInitial', '10.0.16');
     END IF;
 END $EF$;
 COMMIT;
@@ -108,7 +108,7 @@ DO $EF$
 BEGIN
     IF NOT EXISTS(SELECT 1 FROM integrations.__ef_migrations_history WHERE "MigrationId" = '20261128230314_IntegrationsRowVersion') THEN
     INSERT INTO integrations.__ef_migrations_history ("MigrationId", "ProductVersion")
-    VALUES ('20261128230314_IntegrationsRowVersion', '10.0.15');
+    VALUES ('20261128230314_IntegrationsRowVersion', '10.0.16');
     END IF;
 END $EF$;
 COMMIT;
@@ -234,7 +234,7 @@ DO $EF$
 BEGIN
     IF NOT EXISTS(SELECT 1 FROM integrations.__ef_migrations_history WHERE "MigrationId" = '20261128232526_IntegrationsRefsMappings') THEN
     INSERT INTO integrations.__ef_migrations_history ("MigrationId", "ProductVersion")
-    VALUES ('20261128232526_IntegrationsRefsMappings', '10.0.15');
+    VALUES ('20261128232526_IntegrationsRefsMappings', '10.0.16');
     END IF;
 END $EF$;
 COMMIT;
@@ -266,7 +266,7 @@ DO $EF$
 BEGIN
     IF NOT EXISTS(SELECT 1 FROM integrations.__ef_migrations_history WHERE "MigrationId" = '20261129001216_IntegrationsRefSweepIndexes') THEN
     INSERT INTO integrations.__ef_migrations_history ("MigrationId", "ProductVersion")
-    VALUES ('20261129001216_IntegrationsRefSweepIndexes', '10.0.15');
+    VALUES ('20261129001216_IntegrationsRefSweepIndexes', '10.0.16');
     END IF;
 END $EF$;
 COMMIT;
@@ -284,7 +284,7 @@ DO $EF$
 BEGIN
     IF NOT EXISTS(SELECT 1 FROM integrations.__ef_migrations_history WHERE "MigrationId" = '20261129050913_IntegrationsDestinations') THEN
     INSERT INTO integrations.__ef_migrations_history ("MigrationId", "ProductVersion")
-    VALUES ('20261129050913_IntegrationsDestinations', '10.0.15');
+    VALUES ('20261129050913_IntegrationsDestinations', '10.0.16');
     END IF;
 END $EF$;
 COMMIT;

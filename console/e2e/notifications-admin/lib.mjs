@@ -172,15 +172,20 @@ function post(signal, body) {
   });
 }
 
-/** Failing server spans of `e2e-m48/<service>` (production), now: what an ErrorRate rule on the service fires on. */
-export async function failingTraffic(service, count = 20) {
+/** Server spans of `e2e-m48/<service>` (production), now, with the OTLP status `code` (2 error, 1 ok). */
+async function traffic(service, count, code) {
   const now = Date.now();
   const spans = Array.from({ length: count }, (_, i) => ({ traceId: hex(16), spanId: hex(8), name: 'POST /charge', kind: 2,
     startTimeUnixNano: nanos(now - 5000 + i * 100), endTimeUnixNano: nanos(now - 5000 + i * 100 + 20), attributes: attributes({ 'http.route': '/charge' }),
-    status: { code: 2 } }));
+    status: { code } }));
   await post('traces', { resourceSpans: [{ resource: { attributes: attributes({ 'service.name': service, 'service.namespace': 'e2e-m48',
     'service.instance.id': `${service}-1`, 'deployment.environment.name': 'production' }) }, scopeSpans: [{ spans }] }] });
 }
+
+/** Failing spans: what an ErrorRate rule on the service fires on. */
+export const failingTraffic = (service, count = 20) => traffic(service, count, 2);
+/** Healthy spans: what lets an ErrorRate alert on the service recover. */
+export const healthyTraffic = (service, count = 20) => traffic(service, count, 1);
 
 /**
  * An alert of its own: an ErrorRate rule `e2e-<run>` on `e2e-m48/<service>` (made as alice), and failing traffic until it fires. Its

@@ -59,13 +59,12 @@ namespace Juice.Observability.Tests.Gate
         [Fact]
         public void NugetConfig_has_only_nugetorg_source()
         {
-            // The core builds from nuget.org alone once every pin is stable (W-34; public-build in build.yml). Until the Juice.Notifications alphas are replaced the
-            // GitHub feed is the one extra source, and it may not outlive the last prerelease pin: the pin PR removes both together.
+            // The core builds from nuget.org alone (W-34; public-build in build.yml). A prerelease pin is one published to nuget.org too (a GitHub pre-release
+            // of the package, as Juice.Notifications 0.5.0-alpha.1 for #439): the GitHub feed may come back only while a prerelease pin needs it.
             var extra = Sources().Where(s => !s.StartsWith("https://api.nuget.org/", StringComparison.OrdinalIgnoreCase)).ToList();
             var prerelease = Pins().Where(v => v.Contains('-')).ToList();
             Assert.Contains(Sources(), s => s.StartsWith("https://api.nuget.org/", StringComparison.OrdinalIgnoreCase));
             Assert.True(extra.Count == 0 || prerelease.Count > 0, $"nuget.config lists {string.Join(", ", extra)} but every pin is stable: remove the source");
-            Assert.True(prerelease.Count == 0 || extra.Count > 0, "a prerelease pin needs a source that serves it");
             Assert.All(extra, s => Assert.StartsWith("https://nuget.pkg.github.com/PavellisLabs/", s));
         }
 
@@ -81,10 +80,12 @@ namespace Juice.Observability.Tests.Gate
                     .Where(s => s.Name is "dependencies" or "peerDependencies" or "devDependencies" && s.Value.ValueKind == JsonValueKind.Object)
                     .SelectMany(s => s.Value.EnumerateObject())
                     .Any(d => d.Name.StartsWith("@juice-js/") && (d.Value.GetString() ?? "").Contains('-')));
-            var prerelease = Pins().Any(v => v.Contains('-')) || npmPrerelease;
+            var nugetPrerelease = Pins().Any(v => v.Contains('-'));
             var stable = Run(Bash, [Script("check-stable-pins.sh"), "api-2.0.0", Repo()]);
-            Assert.Equal(prerelease ? 1 : 0, stable.Code);
-            if (prerelease) Assert.Contains("@juice-js/", stable.Err);
+            Assert.Equal(nugetPrerelease || npmPrerelease ? 1 : 0, stable.Code);
+            // Each prerelease is named where it is pinned.
+            if (npmPrerelease) Assert.Contains("@juice-js/", stable.Err);
+            if (nugetPrerelease) Assert.Contains("Directory.Packages.props", stable.Err);
             Assert.Equal(0, Run(Bash, [Script("check-stable-pins.sh"), "api-2.0.0-rc.1", Repo()]).Code);
         }
 
