@@ -62,6 +62,57 @@ Metric: `juice_incident_notices_total{type,outcome}` (`type` is `opened`, `assig
 `serviceId` or `environment` only the incidents that hold an alert of that service or environment are shown. Titles hold the incident's title and the
 assignee's name, never a note's text.
 
+## Pinned evidence
+
+An operator or admin pins a trace, a span or a log record to an incident, so its review doesn't depend on telemetry that has aged out
+(W-90). The server reads the record and keeps a snapshot of it: the client sends only what to pin.
+
+`POST /api/v1/tenants/{tenantId}/incidents/{incidentId}/evidence`, body `{ kind, id, finding?, note? }`:
+
+- `kind` is `trace`, `span` or `log`, and `id` its canonical reference (see [extensibility-evidence.md](extensibility-evidence.md#references-core-21)).
+- `finding` is a trace finding kind (`error-origin`, `time`, …), with `kind` `span` only. The server recomputes the trace's findings and
+  needs one of that kind whose evidence is that span.
+- `note` is the person's text, masked as notes are, at most 2000 characters.
+- An `Idempotency-Key` header replays the first answer.
+
+| Answer | When |
+|---|---|
+| 201 + pin | pinned |
+| 200 + pin | that item is already pinned to the incident: the existing pin, unchanged, and no new event |
+| 400 | a bad `kind`, `id` or `finding`, or a `finding` on a trace or a log |
+| 403 | a viewer (audited) |
+| 404 | no such incident, or the item isn't in the tenant (another tenant's and one past the telemetry TTL read the same) |
+| 409 `code: finding_not_present` | the trace has no finding of that kind on that span |
+| 409 `code: evidence_limit` | the incident has 100 pins |
+| 503 | the telemetry store is down; nothing is written |
+
+A pin is `{ id, kind, refId, finding, at, label, value, link, note, pinnedBy, pinnedAt, snapshotVersion }`:
+- `at`, `label` (≤ 200) and `value` (≤ 512) are the server's snapshot: the finding text, status and duration, or the masked log text.
+- `link` is `{ route, query }` (for example `traces/<id>` with `span`), or null.
+
+`DELETE …/incidents/{incidentId}/evidence/{evidenceId}` unpins: 204, and 404 when it isn't there. Pins are allowed on resolved incidents,
+as notes are. `GET …/incidents/{incidentId}` serves them in `evidence`, oldest first (`[]` when none).
+
+Each pin or unpin runs under the incident's row lock and writes an audit record (`incident.evidence.pin` or `incident.evidence.unpin`, with
+`kind` and `ref`; never the note or the snapshot) and an incident event (`evidence_pinned` or `evidence_unpinned`, its text the label). No
+notice is sent. Pins are kept as long as their incident, beyond the telemetry TTL, and go with it.
+
+## The incident's timeline
+
+`GET …/incidents/{incidentId}/timeline` (any role) answers `{ from, to, entries, truncated }`, the shape of `/timeline`, oldest first:
+
+| `type` | What | `title` / `detail` |
+|---|---|---|
+| `incident` | opened, a state change, assigned, an alert added or removed | as on `/timeline` / `by <actor>` |
+| `note` | a note | `Note` / the note's text |
+| `evidence` | a pin or an unpin (`state` `pinned` or `unpinned`) | `Pinned: <label>` or `Unpinned: <label>` / `by <actor>` |
+| `alert` | a transition of one of its alerts | as on `/timeline` |
+| `change` | a change of a (service, environment) of its alerts, matched as `/timeline` matches them | as on `/timeline` |
+
+The window runs from its earliest breach (or its opening) minus 2 hours to its resolution, or now. Only the first 7 days and the earliest
+500 entries are kept; then `truncated` is true. Another tenant's incident is a 403, as for every tenant route; an unknown one is a 404.
+Text is shown as text.
+
 ## Console
 
 The incident page has an **Assignee** card (the picker lists the people the API returns; "Assign to me" is always there); the list has an **Assignee**
