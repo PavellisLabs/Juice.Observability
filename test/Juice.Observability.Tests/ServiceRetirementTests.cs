@@ -122,7 +122,7 @@ namespace Juice.Observability.Tests
         }
 
         [Fact]
-        public async Task Only_an_admin_forgets_and_only_an_unused_service_without_open_alerts_Async()
+        public async Task Only_an_admin_forgets_and_only_an_unused_service_without_alerts_on_data_Async()
         {
             LocalStack.RequireAvailable();
             await using var database = await LocalStack.CreateDatabaseAsync();
@@ -143,25 +143,40 @@ namespace Juice.Observability.Tests
             Assert.Equal(HttpStatusCode.Conflict, (await admin.SendAsync(HttpMethod.Delete, $"{resources}/{seed.Recent}")).StatusCode);
             Assert.Equal(HttpStatusCode.NoContent, (await admin.SendAsync(HttpMethod.Delete, $"{resources}/{seed.Quiet}")).StatusCode);
 
-            // An open alert on it: resolve it first.
+            // An open alert still evaluated on its data refuses, naming its rule.
+            var alertId = Guid.Empty;
             await using (var db = database.Context())
             {
                 var rule = new Rule { TenantId = seed.Tenant, Key = "legacy-errors", Name = "Legacy errors", Definition = "{}", DefinitionHash = "x" };
-                db.Rules.Add(rule);
-                db.Alerts.Add(new Alert
+                var alert = new Alert
                 {
                     TenantId = seed.Tenant, RuleId = rule.Id, DedupKey = "legacy", SubjectKey = "legacy/billing", SubjectType = HealthSubject.Service,
-                    SubjectId = seed.Retired, State = AlertState.Firing, BreachStartedAt = DateTimeOffset.UtcNow,
-                });
+                    SubjectId = seed.Retired, State = AlertState.Firing, BreachStartedAt = DateTimeOffset.UtcNow, FiredAt = DateTimeOffset.UtcNow,
+                };
+                db.AddRange(rule, alert);
                 await db.SaveChangesAsync(Ct);
+                alertId = alert.Id;
             }
-            Assert.Equal(HttpStatusCode.Conflict, (await admin.SendAsync(HttpMethod.Delete, $"{resources}/{seed.Retired}")).StatusCode);
+            var refused = await admin.SendAsync(HttpMethod.Delete, $"{resources}/{seed.Retired}");
+            Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
+            Assert.Contains("still evaluated on its data: \"Legacy errors\"", System.Text.Json.JsonDocument.Parse(await refused.Content.ReadAsStringAsync(Ct)).RootElement.GetProperty("detail").GetString());
+
+            // Once its rule sees no data (traffic stopped), it could never resolve: the forget resolves it, and that notifies as any resolve does.
             await using (var db = database.Context())
             {
-                await db.Alerts.ExecuteUpdateAsync(a => a.SetProperty(x => x.State, AlertState.Resolved), Ct);
+                await db.Alerts.ExecuteUpdateAsync(a => a.SetProperty(x => x.NoData, true), Ct);
             }
-
+            var outboxBefore = await OutboxEventsAsync(database);
             Assert.Equal(HttpStatusCode.NoContent, (await admin.SendAsync(HttpMethod.Delete, $"{resources}/{seed.Retired}")).StatusCode);
+            await using (var db = database.Context())
+            {
+                var closed = await db.Alerts.AsNoTracking().SingleAsync(a => a.Id == alertId, Ct);
+                Assert.Equal(AlertState.Resolved, closed.State);
+                Assert.NotNull(closed.ResolvedAt);
+                Assert.Equal(Juice.Observability.Api.Endpoints.ServiceRetirement.ClosedServiceForgotten,
+                    (await db.AlertTransitions.AsNoTracking().OrderByDescending(x => x.At).FirstAsync(x => x.AlertId == alertId, Ct)).Reason);
+            }
+            Assert.Equal(outboxBefore + 1, await OutboxEventsAsync(database));
             Assert.Equal(HttpStatusCode.NotFound, (await admin.SendAsync(HttpMethod.Delete, $"{resources}/{seed.Retired}")).StatusCode);
 
             await using var check = database.Context();
@@ -185,8 +200,15 @@ namespace Juice.Observability.Tests
             Assert.Equal(2, audits.Count(a => a.Outcome == AuditOutcome.Denied));
             Assert.Equal(4, audits.Count(a => a.Outcome == AuditOutcome.Failed)); // in use (twice), not a service, open alerts; a 404 is not audited
             var forgotten = audits.Single(a => a.Outcome == AuditOutcome.Succeeded && a.Metadata["service"] == "legacy/billing");
-            Assert.Equal(("alice", "legacy/billing", "2"), (forgotten.Actor, forgotten.Metadata["service"], forgotten.Metadata["baselinesRemoved"]));
+            Assert.Equal(("alice", "legacy/billing", "2", "1"),
+                (forgotten.Actor, forgotten.Metadata["service"], forgotten.Metadata["baselinesRemoved"], forgotten.Metadata["alertsClosed"]));
             Assert.True(await check.ChangeEvents.AnyAsync(c => c.Summary == "Service legacy/billing: forgotten", Ct));
+        }
+
+        private static async Task<long> OutboxEventsAsync(ScratchDatabase database)
+        {
+            await using var db = database.Context();
+            return (await db.Database.SqlQuery<long>($"SELECT count(*) AS \"Value\" FROM outbox_events").ToListAsync(Ct)).Single();
         }
 
         private sealed record Seed(Guid Tenant, Guid Live, Guid LiveApplication, Guid Retired, Guid RetiredInstance, Guid RetiredApplication, Guid Host,
