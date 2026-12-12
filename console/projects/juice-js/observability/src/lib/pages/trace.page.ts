@@ -1,4 +1,4 @@
-import { JuiceScrollRegion, JuiceSplitPanel } from '@juice-js/layout';
+import { JuiceScrollRegion, JuiceSplitPanel, type JuiceSplitSizes } from '@juice-js/layout';
 import { LinkPipe, ObservabilityLinks } from '../core/options';
 import { OBSERVABILITY_ICON_PROVIDERS } from '../shared/icons';
 import { JuiceIcon } from '@juice-js/icons';
@@ -138,6 +138,11 @@ export function requestOrder(services: string[], spans: Span[], root: string | u
       </div>
       <div class="jc-legend">@for (s of keyed(); track s) { <span><i [style.background]="color(s)"></i>{{ s }}</span> }
         @if (busiest().length > 5) { <span><i [style.background]="color('')"></i>Other: {{ busiest().slice(5).join(', ') }}</span> }</div>
+      <!-- Side by side, a separator between the findings (with the logs and usage when open) and the spans resizes the two: fitted to the
+           findings until resized, then remembered in this browser. Stacked below 900 px. With none of them shown the spans take the height. -->
+      <juice-split-panel orientation="vertical" class="jc-trace-v" [class.jc-with-top]="hasTop()" [stacked]="!sideBySide()" [sizes]="topSizes()"
+        (sizesChange)="topSized = true" [min]="5" [minSize]="80" storageKey="pavellis.observability.trace.vsplit" label="Resize the findings" controls="jc-trace-top">
+      <juice-scroll-region #top juiceSplitStart id="jc-trace-top" class="jc-trace-top" label="Findings, logs and usage">
       @if (findings.value(); as f) { <jc-trace-findings [findings]="f" [root]="shownRoot()" [spans]="t.spans" (span)="select($event)" (log)="showLog($event)" /> }
 
       @if (showLogs()) {
@@ -193,11 +198,12 @@ export function requestOrder(services: string[], spans: Span[], root: string | u
           </juice-scroll-region>
         </section>
       }
+      </juice-scroll-region>
 
       <!-- Side by side, a separator resizes the two (remembered in this browser); stacked below 900 px. With no span open the waterfall takes the width. -->
-      <juice-split-panel class="jc-trace" [class.jc-with-detail]="selected()" [stacked]="!sideBySide()" [sizes]="[62, 38]" [min]="30" [minSize]="340"
+      <juice-split-panel juiceSplitEnd class="jc-trace"[class.jc-with-detail]="selected()" [stacked]="!sideBySide()" [sizes]="[62, 38]" [min]="30" [minSize]="340"
         storageKey="pavellis.observability.trace.split" label="Resize the waterfall" controls="jc-trace-waterfall">
-        <div #waterfall juiceSplitStart id="jc-trace-waterfall" class="jc-waterfall" role="tree" aria-label="Spans" data-juice-scroll="y" [attr.tabindex]="sideBySide() ? 0 : null">
+        <div juiceSplitStart id="jc-trace-waterfall" class="jc-waterfall" role="tree" aria-label="Spans" data-juice-scroll="y" [attr.tabindex]="sideBySide() ? 0 : null">
           <div class="jc-wf-head"><span>Span</span><span class="jc-wf-scale">
             @for (tick of ticks(); track tick.at) { <span [style.left.%]="tick.at">{{ tick.label }}</span> }</span></div>
           @for (r of visible(); track r.span.spanId) {
@@ -302,6 +308,7 @@ export function requestOrder(services: string[], spans: Span[], root: string | u
           </aside>
         }
       </juice-split-panel>
+      </juice-split-panel>
     }`,
 })
 export class TracePage {
@@ -316,19 +323,33 @@ export class TracePage {
   /** Wider than 900 px the waterfall and the detail scroll side by side (the styles stack them below): only then are they tab stops. */
   protected readonly sideBySide = signal(true);
 
-  private readonly waterfall = viewChild<ElementRef<HTMLElement>>('waterfall');
+  private readonly top = viewChild('top', { read: ElementRef });
+  /** Findings, logs or usage shown above the spans: only then is there a separator between them. */
+  protected readonly hasTop = computed(() => !!this.findings.value() || this.showLogs() || this.showUsage());
+  /** Their share of the height, fitted to them until the user resizes it or a stored size replaces it (`topSized`). */
+  protected readonly topSizes = signal<JuiceSplitSizes>([25, 75]);
+  protected topSized = false;
 
   constructor() {
-    // The waterfall's own height (its rows), for the split's floor: a short trace leaves the rest of the page to Findings (#442).
+    // Fitted, at most half: a short list of findings leaves the rest of the height to the spans, a long one scrolls in its card.
     afterRenderEffect(onCleanup => {
-      this.visible();
-      const el = this.waterfall()?.nativeElement, split = el?.parentElement?.parentElement;
-      if (!el || !split) return;
-      const fit = () => split.style.setProperty('--jc-wf-rows', `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`);
+      this.hasTop();
+      const region = this.top()?.nativeElement as HTMLElement | undefined, top = region?.firstElementChild as HTMLElement | null | undefined, pane = region?.parentElement, split = pane?.parentElement;
+      if (!top || !pane || !split || typeof ResizeObserver === 'undefined') return;
+      const fit = () => {
+        const parts = [...top.querySelectorAll<HTMLElement>(':scope > jc-trace-findings > .jc-findings, :scope > section')];
+        const extent = split.clientHeight - (split.querySelector<HTMLElement>(':scope > .juice-split-panel__separator')?.offsetHeight ?? 0);
+        if (this.topSized || !this.sideBySide() || !parts.length || extent <= 0) return;
+        const own = (p: HTMLElement) => (p.classList.contains('jc-findings') ? p.scrollHeight + p.offsetHeight - p.clientHeight : p.offsetHeight);
+        const height = parts.reduce((sum, p) => sum + own(p), 0) + (parts.length - 1) * parseFloat(getComputedStyle(top).rowGap || '0')
+          + parseFloat(getComputedStyle(pane).paddingBlockEnd || '0');
+        const share = Math.round(Math.min(50, (height / extent) * 100) * 10) / 10;
+        if (share !== this.topSizes()[0]) this.topSizes.set([share, 100 - share]);
+      };
       fit();
-      if (typeof ResizeObserver === 'undefined') return;
+      // Again when a part changes height (details opened, logs loaded) or the page does.
       const resized = new ResizeObserver(fit);
-      resized.observe(el);
+      for (const el of [split, ...top.querySelectorAll<HTMLElement>(':scope > section, .jc-findings > *')]) resized.observe(el);
       onCleanup(() => resized.disconnect());
     });
     const wide = this.host.nativeElement.ownerDocument.defaultView?.matchMedia?.('(min-width: 901px)');

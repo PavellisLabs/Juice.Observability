@@ -81,10 +81,36 @@ check(scroll.layout <= 0 && scroll.window <= 0, `trace page: layout overflow ${s
 check(scroll.detailBottom <= scroll.viewport, `trace page: span pane ends at ${scroll.detailBottom}px of ${scroll.viewport}px, scrolls itself: ${scroll.detail}`);
 // The rows' visually hidden text stays inside the waterfall: the page box doesn't scroll, and the waterfall at its end is still in view (#342).
 check(scroll.host <= 1 && scroll.top >= 0 && scroll.bottom <= scroll.viewport, `trace page: page box overflow ${scroll.host}px; scrolled to its end, the waterfall spans y=${scroll.top}–${scroll.bottom}`);
+// The waterfall and the detail reach the bottom of the splits, a short trace's too, and each separator's band sits in the middle of the
+// gap between its panes (owner, 12 Dec).
+const panes = await page.evaluate(() => {
+  const box = sel => document.querySelector(sel)?.getBoundingClientRect();
+  const v = box('.jc-trace-v'), wf = box('.jc-waterfall'), detail = box('.jc-span-detail'), sep = box('.jc-trace > .juice-split-panel__separator');
+  const findings = box('.jc-trace-top > jc-trace-findings > .jc-findings'), vsep = box('.jc-trace-v > .juice-split-panel__separator');
+  return { fill: [wf.bottom, detail.bottom].map(b => Math.round(v.bottom - b)), side: [sep.left - wf.right, detail.left - sep.right].map(Math.round),
+    stack: findings && vsep.height ? [vsep.top - findings.bottom, wf.top - vsep.bottom].map(Math.round) : null };
+});
+check(panes.fill.every(d => Math.abs(d) <= 1), `trace page: the waterfall and the detail end ${panes.fill.join(' and ')}px above the splits' bottom`);
+check(Math.abs(panes.side[0] - panes.side[1]) <= 1, `trace page: the waterfall's separator has ${panes.side.join(' and ')}px on its sides`);
+if (panes.stack) check(Math.abs(panes.stack[0] - panes.stack[1]) <= 1, `trace page: the findings' separator has ${panes.stack.join(' and ')}px above and below`);
 await page.screenshot({ path: `${out}02-trace.png` });
+// The findings' separator moves with the arrow keys and is remembered in this browser, as the waterfall's is.
+if (panes.stack) {
+  const vsep = page.locator('.jc-trace-v > [role=separator]');
+  const before = Number(await vsep.getAttribute('aria-valuenow'));
+  await vsep.focus();
+  await page.keyboard.press('ArrowDown');
+  await page.waitForFunction(v => Number(document.querySelector('.jc-trace-v > [role=separator]').getAttribute('aria-valuenow')) !== v, before, { timeout: 3000 }).catch(() => {});
+  const moved = Number(await vsep.getAttribute('aria-valuenow'));
+  await page.reload();
+  await page.waitForSelector('.jc-trace-v.jc-with-top > [role=separator]');
+  const kept = Number(await page.locator('.jc-trace-v > [role=separator]').getAttribute('aria-valuenow'));
+  check(moved > before && Math.abs(kept - moved) <= 0.1, `trace page: the findings' separator went ${before} → ${moved} with ArrowDown, ${kept} after a reload`);
+  await page.evaluate(() => localStorage.removeItem('pavellis.observability.trace.vsplit'));
+}
 
 // Long lists (#342): 24 findings and, with the Logs open, 200 logs (both stubbed, so the lists are long on any trace). At a desktop and a phone
-// size the window never scrolls. Above 900 px the content area doesn't either, the waterfall keeps min(360px, 60%, its rows' height: #442), and with findings and logs
+// size the window never scrolls. Above 900 px the content area doesn't either, the waterfall fills the splits to their bottom with at least half their height (the findings fitted above it, at most half), and with findings and logs
 // open it starts on screen.
 const traceUrl = page.url();
 await page.route('**/findings*', async route => {
@@ -109,7 +135,7 @@ for (const [width, height] of [[1280, 720], [1024, 768], [390, 844]]) {
       wf.scrollTop = wf.scrollHeight;
       const r = wf.getBoundingClientRect();
       return { window: document.scrollingElement.scrollHeight - innerHeight, layout: content.scrollHeight - content.clientHeight,
-        host: host.scrollHeight - host.clientHeight, min: Math.min(360, 0.6 * host.clientHeight, wf.scrollHeight + wf.offsetHeight - wf.clientHeight),
+        host: host.scrollHeight - host.clientHeight, split: (s => ({ bottom: Math.round(s.bottom), height: Math.round(s.height) }))(document.querySelector('.jc-trace-v').getBoundingClientRect()),
         top: Math.round(r.top), bottom: Math.round(r.bottom), waterfall: Math.round(r.height),
         label: Math.round([...wf.querySelectorAll('.jc-wf-row')].at(-1)?.querySelector('.jc-wf-time')?.getBoundingClientRect().bottom ?? 0) - Math.round(r.bottom),
         lists: [...document.querySelectorAll('.jc-findings, #jc-trace-logs')].map(e => Math.round(e.getBoundingClientRect().height)),
@@ -134,9 +160,10 @@ for (const [width, height] of [[1280, 720], [1024, 768], [390, 844]]) {
     const what = `trace page ${width}×${height} with 24 findings${open.length ? ', ' + open.join(' and ') + ' open (200 logs)' : ''}`;
     check(m.window <= 0, `${what}: window overflow ${m.window}px`);
     if (width > 900) {
-      check(m.layout <= 0 && m.waterfall >= m.min - 1, `${what}: content overflow ${m.layout}px, waterfall ${m.waterfall}px tall (at least ${Math.round(m.min)})`);
-      // Findings and logs are capped so the waterfall starts on screen; with the usage open as well the page box scrolls to it.
-      if (open.length < 2) check(m.top <= height - 120, `${what}: the waterfall starts at y=${m.top}, at least 120 px of it on screen`);
+      // The findings' pane, fitted, takes at most half the splits (less the separator and its clearance), so the waterfall starts on screen.
+      check(m.layout <= 0 && Math.abs(m.split.bottom - m.bottom) <= 1 && m.waterfall >= m.split.height / 2 - 24,
+        `${what}: content overflow ${m.layout}px, waterfall ${m.waterfall}px tall ending at y=${m.bottom} (splits ${m.split.height}px ending at y=${m.split.bottom})`);
+      check(m.top <= height - 120, `${what}: the waterfall starts at y=${m.top}, at least 120 px of it on screen`);
     }
     // Stacked, the page scrolls as a whole, but long findings and logs scroll in their cards (at most 60vh each), so the waterfall stays within reach.
     else check(m.lists.every(h => h <= 0.6 * height + 1), `${what}: findings and logs cards ${m.lists.join(', ')}px tall (at most ${Math.round(0.6 * height)})`);
