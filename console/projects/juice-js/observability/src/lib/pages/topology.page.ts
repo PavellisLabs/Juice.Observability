@@ -5,14 +5,13 @@ import { apiResource } from '../shared/resource';
 import { Router, RouterLink } from '@angular/router';
 import { ApiService } from '../core/api.service';
 import { ContextService } from '../core/context.service';
-import { Topology } from '../core/models';
+import { HEALTH_SEVERITY, HealthState, Topology } from '../core/models';
 import { DurationPipe, PercentPipe, TimeText, humanise } from '../shared/format';
 import { ConfidenceBadge, ContextBar, HealthBadge } from '../shared/ui';
 import { LoadError } from '../shared/load-error';
 import { loadErrorText, Loading } from '../shared/telemetry';
 import { DependencyGraph, EdgeStats, GraphPick } from '../shared/dependency-graph';
 import { GraphEdge, GraphNode, countByType, healthOf, impact } from '../shared/topology-graph';
-import { HealthState } from '../core/models';
 
 /**
  * The cytoscape elements of the edges integration plugins reported (integration core I2), apart from the trace edges: an edge whose endpoint
@@ -136,7 +135,17 @@ export class TopologyPage {
 
   protected readonly topology = apiResource({ params: () => this.ctx.environment(), stream: ({ params }) => this.api.topology(params || null) });
   protected readonly error = computed(() => loadErrorText(this.topology.error()));
-  private readonly nodes = computed(() => new Map((this.topology.value()?.nodes ?? []).map(n => [n.id, n])));
+  /** With no environment the topology carries no health: each service's worst state across environments, as Services shows it (2.2 UX M4). */
+  private readonly allHealth = apiResource({ params: () => (this.ctx.environment() ? undefined : true), stream: () => this.api.health({ subjectType: 'service' }) });
+  private readonly worst = computed(() => {
+    const worst = new Map<string, HealthState>();
+    for (const h of this.allHealth.value()?.items ?? []) {
+      const seen = worst.get(h.subjectId);
+      if (!seen || HEALTH_SEVERITY.indexOf(h.state) < HEALTH_SEVERITY.indexOf(seen)) worst.set(h.subjectId, h.state);
+    }
+    return worst;
+  });
+  private readonly nodes = computed(() => new Map((this.topology.value()?.nodes ?? []).map(n => [n.id, n.health ? n : { ...n, health: this.worst().get(n.id) ?? null }])));
   protected readonly selectedEdge = computed(() => this.topology.value()?.edges.find(e => e.id === this.edge()) ?? null);
   protected readonly integrationEdges = computed(() => this.topology.value()?.integration?.edges ?? []);
   /** Only the edges both of whose ends are nodes are drawn. */
@@ -156,8 +165,8 @@ export class TopologyPage {
     stream: ({ params }) => this.api.dependency(params.edge, { environment: params.env, ...this.ctx.window() }),
   });
 
-  /** The graph's data: the topology as it is, nothing added (an edge whose end isn't a node is left out). */
-  protected readonly graphNodes = computed<GraphNode[]>(() => (this.topology.value()?.nodes ?? []).map(n => ({ id: n.id, type: n.type, name: n.displayName, health: n.health })));
+  /** The graph's data: the topology as it is, with the health filled in as above (an edge whose end isn't a node is left out). */
+  protected readonly graphNodes = computed<GraphNode[]>(() => [...this.nodes().values()].map(n => ({ id: n.id, type: n.type, name: n.displayName, health: n.health })));
   protected readonly graphEdges = computed<GraphEdge[]>(() => [
     ...(this.topology.value()?.edges ?? []).filter(e => this.nodes().has(e.source) && this.nodes().has(e.target))
       .map(e => ({ id: e.id, source: e.source, target: e.target, label: relationLabel(e), confidence: e.confidence, kind: 'trace' as const })),

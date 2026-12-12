@@ -166,6 +166,13 @@ function layoutPart(nodes: string[], edgeIndices: number[], edges: readonly Edge
   return new Map(nodes.map(n => [n, at(n)]));
 }
 
+/** The same drawing with its columns `k` times as far apart (cards keep their size): corners and lanes stay in the gaps. */
+export function spreadColumns(layout: Layered, k: number): Layered {
+  const spread = (p: Point): Point => ({ x: p.x * k, y: p.y });
+  return { ...layout, nodes: new Map([...layout.nodes].map(([id, p]) => [id, spread(p)])), bends: layout.bends.map(b => b?.map(spread) ?? null),
+    width: layout.width * k };
+}
+
 /**
  * A path's corners as cytoscape's <c>segments</c> edge wants them: each as a weight along the line between the two nodes' centres
  * (0 at the source, 1 at the target) and a distance from that line, perpendicular, positive to the right of source → target.

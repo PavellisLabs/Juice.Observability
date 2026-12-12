@@ -19,6 +19,8 @@ import { MessageCard, foldedTransports, isMessagingSpan } from '../shared/messag
 
 interface Row { span: Span; depth: number; children: number; offset: number; selfError: boolean; slowest: boolean; }
 
+/** Where the separator above the spans remembers a size the user chose. */
+const TOP_SPLIT_KEY = 'pavellis.observability.trace.vsplit';
 const MaxUsageInstances = 8;
 /** How many log records the inline Logs section reads: the first page of the Logs page's size. */
 const LogsShown = 200;
@@ -100,7 +102,8 @@ export function requestOrder(services: string[], spans: Span[], root: string | u
   changeDetection: ChangeDetectionStrategy.OnPush,
   // Fills the window; the waterfall and the span scroll on their own (styles.scss).
   // Side by side (above 900 px) a named scroll region: when findings, logs and usage leave the panes too little room, the page scrolls here (#342).
-  host: { class: 'jc-fill-page', '[attr.role]': 'sideBySide() ? "region" : null', '[attr.aria-label]': 'sideBySide() ? "Trace details" : null', 'data-juice-scroll': 'y' },
+  host: { class: 'jc-fill-page', '[attr.role]': 'sideBySide() ? "region" : null', '[attr.aria-label]': 'sideBySide() ? "Trace details" : null', 'data-juice-scroll': 'y',
+    '(wheel)': 'keepInView = null', '(pointerdown)': 'keepInView = null', '(keydown)': 'keepInView = null' },
   providers: OBSERVABILITY_ICON_PROVIDERS,
   imports: [PluralPipe, JuiceScrollRegion, JuiceSplitPanel, JuiceIcon, JuiceIconButton, JuiceButton, JuiceTable, JuiceCard, LinkPipe, RouterLink, TimeText, ContextBar, KeyValueTable, LogTable, LogBody, DurationPipe, InstanceMetric, LoadError, TraceFindingsPanel, Loading, MessageCard],
   template: `
@@ -141,7 +144,7 @@ export function requestOrder(services: string[], spans: Span[], root: string | u
       <!-- Side by side, a separator between the findings (with the logs and usage when open) and the spans resizes the two: fitted to the
            findings until resized, then remembered in this browser. Stacked below 900 px. With none of them shown the spans take the height. -->
       <juice-split-panel orientation="vertical" class="jc-trace-v" [class.jc-with-top]="hasTop()" [stacked]="!sideBySide()" [sizes]="topSizes()"
-        (sizesChange)="topSized = true" [min]="5" [minSize]="80" storageKey="pavellis.observability.trace.vsplit" label="Resize the findings" controls="jc-trace-top">
+        (sizesChange)="topSized = true" (keydown.enter)="refitTop($event)" [min]="5" [minSize]="80" [storageKey]="TOP_SPLIT_KEY" label="Resize the findings" controls="jc-trace-top">
       <juice-scroll-region #top juiceSplitStart id="jc-trace-top" class="jc-trace-top" label="Findings, logs and usage">
       @if (findings.value(); as f) { <jc-trace-findings [findings]="f" [root]="shownRoot()" [spans]="t.spans" (span)="select($event)" (log)="showLog($event)" /> }
 
@@ -329,6 +332,10 @@ export class TracePage {
   /** Their share of the height, fitted to them until the user resizes it or a stored size replaces it (`topSized`). */
   protected readonly topSizes = signal<JuiceSplitSizes>([25, 75]);
   protected topSized = false;
+  private refit?: () => void;
+  protected readonly TOP_SPLIT_KEY = TOP_SPLIT_KEY;
+  /** The failing span opened on load, kept in view while the panes settle around it; let go at the first wheel, press or key. */
+  private keepInView: string | null = null;
 
   constructor() {
     // Fitted, at most half: a short list of findings leaves the rest of the height to the spans, a long one scrolls in its card.
@@ -347,10 +354,16 @@ export class TracePage {
         if (share !== this.topSizes()[0]) this.topSizes.set([share, 100 - share]);
       };
       fit();
-      // Again when a part changes height (details opened, logs loaded) or the page does.
-      const resized = new ResizeObserver(fit);
-      for (const el of [split, ...top.querySelectorAll<HTMLElement>(':scope > section, .jc-findings > *')]) resized.observe(el);
-      onCleanup(() => resized.disconnect());
+      this.refit = fit;
+      // Again when a part changes height (details opened, logs loaded) or the page does. The spans' pane resizing with it takes the
+      // opened span along: revealed before the fit, it would be left below the shrunk pane.
+      const spans = split.querySelector<HTMLElement>(':scope > .juice-split-panel__pane > .jc-trace');
+      const resized = new ResizeObserver(entries => {
+        fit();
+        if (this.keepInView && entries.some(e => e.target === spans)) this.reveal(this.keepInView, false);
+      });
+      for (const el of [split, spans, ...top.querySelectorAll<HTMLElement>(':scope > section, .jc-findings > *')]) if (el) resized.observe(el);
+      onCleanup(() => { resized.disconnect(); this.refit = undefined; });
     });
     const wide = this.host.nativeElement.ownerDocument.defaultView?.matchMedia?.('(min-width: 901px)');
     if (wide) {
@@ -364,7 +377,7 @@ export class TracePage {
       if (!t || t.traceId === this.autoSelected) return;
       this.autoSelected = t.traceId;
       const failed = this.span() ? null : this.deepestRendered();
-      if (failed) { this.select(failed.spanId); this.reveal(failed.spanId, false); }
+      if (failed) { this.select(failed.spanId); this.reveal(failed.spanId, false); this.keepInView = failed.spanId; }
     });
     // A finding's log line: once the logs are on screen, scroll to it (or to the logs, when the line isn't among those shown).
     effect(() => {
@@ -632,6 +645,15 @@ export class TracePage {
       if (detail) detail.scrollTop = 0;
       detail?.querySelector<HTMLElement>('[data-testid="span-detail-title"]')?.focus();
     }, { injector: this.injector }));
+  }
+
+  /** Enter on the separator: the split puts back the size it started with, a placeholder here; the fitted size is the reset one. */
+  protected refitTop(e: Event) {
+    if (!(e.target as HTMLElement).matches('.jc-trace-v > .juice-split-panel__separator')) return;
+    this.topSized = false;
+    try { localStorage.removeItem(TOP_SPLIT_KEY); } catch { /* storage blocked */ }
+    this.topSizes.set([...this.topSizes()]);
+    this.refit?.();
   }
 
   protected close(spanId: string) {

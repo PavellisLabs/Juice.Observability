@@ -7,15 +7,13 @@ import { EMPTY, catchError, exhaustMap, finalize, forkJoin, map, of, skip, start
 import { LoadError } from '../shared/load-error';
 import { ApiService } from '../core/api.service';
 import { ContextService } from '../core/context.service';
-import { Health, HealthState } from '../core/models';
+import { HEALTH_SEVERITY, Health } from '../core/models';
 import { ReasonPipe, TimePipe, TimeText } from '../shared/format';
 import { ContextBar, HealthBadge } from '../shared/ui';
 import { loadErrorText, Loading } from '../shared/telemetry';
 import { screenPages } from '../shared/paging';
 import { FilterChip, FilterToolbar } from '../shared/filter-toolbar';
 import { LIVE_REFRESH_MS, visibleTicks } from '../shared/live';
-
-const SEVERITY: HealthState[] = ['Critical', 'Unhealthy', 'Degraded', 'Offline', 'Unknown', 'Healthy'];
 
 /**
  * The service catalog (Console requirements §8): one row per service, environment-independent, with its health in
@@ -142,7 +140,7 @@ export class ServicesPage {
     return data.services
       .map(s => {
         const health = (byService.get(s.id) ?? []).filter(h => !env || h.environment === env);
-        const worst = [...health].sort((a, b) => SEVERITY.indexOf(a.state) - SEVERITY.indexOf(b.state))[0];
+        const worst = [...health].sort((a, b) => HEALTH_SEVERITY.indexOf(a.state) - HEALTH_SEVERITY.indexOf(b.state))[0];
         return { ...s, health, worst };
       })
       // With an environment chosen, only the services seen in it.
@@ -151,7 +149,7 @@ export class ServicesPage {
       .filter(s => !this.state() || s.health.some(h => h.state === this.state()))
       // Retired services last (they have no health), then the worst state first, then by key.
       .sort((a, b) => Number(!!a.retiredAt) - Number(!!b.retiredAt)
-        || SEVERITY.indexOf(a.worst?.state ?? 'Unknown') - SEVERITY.indexOf(b.worst?.state ?? 'Unknown') || a.key.localeCompare(b.key));
+        || HEALTH_SEVERITY.indexOf(a.worst?.state ?? 'Unknown') - HEALTH_SEVERITY.indexOf(b.worst?.state ?? 'Unknown') || a.key.localeCompare(b.key));
   });
 
   /** A refresh keeps the reader's page; a filter starts again from the first. */

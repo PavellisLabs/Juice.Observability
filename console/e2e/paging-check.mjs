@@ -1,5 +1,7 @@
 // Checks paging and the trace page's scrolling against the running stack (needs telemetry in "local" over the last 24 h).
-import { localDir, localPath, localUrl, keycloakUrl } from './stack.mjs';
+import { localDir, localPath, localUrl, keycloakUrl, collectorPort } from './stack.mjs';
+import { request } from 'node:https';
+import { randomBytes } from 'node:crypto';
 import { chromium } from 'playwright-core';
 // The scrolling content region: this journey has no lib.mjs import (it reads the .env itself), so the name is kept here; see `shell.content` in lib.mjs.
 const CONTENT = '#main-content';
@@ -178,6 +180,49 @@ for (const [width, height] of [[1280, 720], [1024, 768], [390, 844]]) {
     await page.screenshot({ path: `${out}03-trace-${width}-${open.length}.png` });
   }
 }
+// A long trace whose failing span is near its end: opened at 1440 with the findings fitted above, that span is selected and in the
+// waterfall's view, not left below the pane the separator shrank (#481).
+const traceId = randomBytes(16).toString('hex'), rootId = randomBytes(8).toString('hex'), t0 = BigInt(Date.now() - 120_000) * 1000000n, ms = 1000000n;
+const spans = [{ spanId: rootId, name: 'POST /orders', kind: 2, start: 0n, end: 1300n }];
+for (let i = 1; i < 60; i++) spans.push({ spanId: randomBytes(8).toString('hex'), parentSpanId: i < 4 ? rootId : spans[1 + ((i - 4) % 3)].spanId,
+  name: `call step ${i}`, kind: 3, start: BigInt(i * 20), end: BigInt(i * 20 + 15), error: i === 58 });
+await new Promise((resolve, reject) => {
+  const req = request(`https://localhost:${collectorPort}/v1/traces`, { method: 'POST', ca: readFileSync(`${localDir}secrets/tls/ca.crt`),
+    headers: { authorization: `Bearer ${readFileSync(`${localDir}secrets/otlp-tokens`, 'utf8').split(/\s/)[0]}`, 'content-type': 'application/json' } },
+    res => { res.resume(); res.on('end', () => (res.statusCode === 200 ? resolve() : reject(new Error(`OTLP HTTP ${res.statusCode}`)))); });
+  req.on('error', reject);
+  req.end(JSON.stringify({ resourceSpans: [{ resource: { attributes: [{ key: 'service.name', value: { stringValue: 'e2e-paging-long' } },
+    { key: 'deployment.environment.name', value: { stringValue: 'production' } }] }, scopeSpans: [{ spans: spans.map(x => ({ traceId, spanId: x.spanId,
+    parentSpanId: x.parentSpanId, name: x.name, kind: x.kind, startTimeUnixNano: `${t0 + x.start * ms}`, endTimeUnixNano: `${t0 + x.end * ms}`,
+    status: { code: x.error ? 2 : 1 } })) }] }] }));
+});
+await page.setViewportSize({ width: 1440, height: 900 });
+// Listed once it is stored: opened before, the trace page would find nothing.
+for (let tries = 0; tries < 20; tries++) {
+  await page.goto(`${base}/traces?env=production&range=24h&trace=${traceId}`);
+  if (await page.waitForSelector(`a[href*="${traceId}"]`, { timeout: 6000 }).catch(() => null)) break;
+}
+await page.goto(`${base}/traces/${traceId}?env=production&range=24h`);
+await page.waitForSelector('.jc-wf-row.jc-selected');
+await page.locator('[data-testid=finding]').nth(12).waitFor({ timeout: 15000 });
+await page.waitForTimeout(2000);
+const opened = await page.evaluate(() => {
+  const row = document.querySelector('.jc-wf-row.jc-selected')?.getBoundingClientRect(), wf = document.querySelector('.jc-waterfall').getBoundingClientRect();
+  return row ? { row: [row.top, row.bottom].map(Math.round), pane: [wf.top, wf.bottom].map(Math.round) } : null;
+});
+check(opened && opened.row[0] >= opened.pane[0] && opened.row[1] <= opened.pane[1],
+  `trace page 1440: the opened failing span is at y=${opened?.row.join('–')}, the waterfall at y=${opened?.pane.join('–')}`);
+await page.screenshot({ path: `${out}04-trace-opened-1440.png` });
+// The findings' separator: Enter puts back the fitted size, the one a first load computes, and forgets the stored one.
+const before = Number(await page.locator('.jc-trace-v > [role=separator]').getAttribute('aria-valuenow'));
+await page.locator('.jc-trace-v > [role=separator]').focus();
+await page.keyboard.press('ArrowUp');
+await page.keyboard.press('ArrowUp');
+await page.keyboard.press('Enter');
+await page.waitForTimeout(800);
+const reset = Number(await page.locator('.jc-trace-v > [role=separator]').getAttribute('aria-valuenow'));
+const stored = await page.evaluate(() => localStorage.getItem('pavellis.observability.trace.vsplit'));
+check(Math.abs(reset - before) <= 0.1 && stored === null, `trace page: Enter on the findings' separator reset it to ${reset} (fitted ${before}), stored ${stored}`);
 await page.unroute('**/findings*');
 await page.unroute('**/telemetry/logs*');
 

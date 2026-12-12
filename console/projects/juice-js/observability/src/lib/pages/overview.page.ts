@@ -32,8 +32,9 @@ const TONE_CLASS = { ok: 'jc-health-healthy', warn: 'jc-health-degraded', bad: '
   styles: `
     .jc-ov-status { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
     .jc-ov-status h2 { margin: 0; font-size: var(--jc-font-fig); font-weight: 600; }
-    .jc-ov-status p { margin: 4px 0 0; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
-    .jc-ov-status-text { flex: 1; min-width: 0; }
+    .jc-ov-status p { margin: 4px 0 0; overflow-wrap: anywhere; }
+    /* The whole summary, with room for it: when the text would get less than 14rem beside the icon, the action wraps under it. */
+    .jc-ov-status-text { flex: 1 1 14rem; min-width: 0; }
     .jc-ov-icon { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; font-size: var(--jc-font-2xl); font-weight: 600; flex: none; }
     .jc-ov-number { display: flex; flex-direction: column; gap: 4px; min-width: 0; margin-bottom: 0; }
     .jc-ov-number h2 { margin: 0; font-size: var(--jc-font-sm); font-weight: 500; }
@@ -69,7 +70,7 @@ const TONE_CLASS = { ok: 'jc-health-healthy', warn: 'jc-health-degraded', bad: '
           <span class="jc-ov-icon" [class]="tone[s.tone]" aria-hidden="true">{{ s.tone === 'ok' ? '✓' : '!' }}</span>
           <div class="jc-ov-status-text">
             <h2>{{ s.title }}</h2>
-            @if (s.body) { <p class="jc-muted" [attr.title]="s.body">{{ s.body }}</p> }
+            @if (s.body) { <p class="jc-muted">{{ s.body }}</p> }
           </div>
           @if (s.action; as a) {
             <a juiceButton variant="primary" data-testid="overview-action" [routerLink]="a.route | jcLink" [queryParams]="ctx.keep(a.query ?? {})">{{ a.label }}</a>

@@ -164,7 +164,8 @@ For .NET hosts that reference the packages, and for apps that host the Console l
   - the Services page keeps health current (#387);
   - select operations by row, open their traces by name, and copy trace IDs (#388);
   - a span's related logs, and warnings that open their span (#389);
-  - a resizable waterfall and detail split on the trace page (#443);
+  - a resizable waterfall and detail split on the trace page (#443), and a second one between its findings, logs and usage and
+    its spans; every pane fills the page (#480);
   - `Loading` (`jc-loading`) and `goToId` are exported for module pages (#346, #368).
 - **The quickstart bundle** for a standalone public quickstart repository (#396, #399, #403).
 
@@ -216,7 +217,10 @@ For .NET hosts that reference the packages, and for apps that host the Console l
   - the dependency graph sized by the shell's content area (#465);
   - stacked firing alerts are capped, with the chart legend clear of the top gridline (#462);
   - the shrunk Findings card shows its Details line whole (#463);
-  - chart, alert and graph polish from the #441 UX check (#471).
+  - chart, alert and graph polish from the #441 UX check (#471);
+  - from the 2.2 UX check: Overview's status text shows whole at every width; Dependencies shows each service's health with no
+    environment chosen, Offline among the health groups, and spreads its columns when investigating; a release page names its
+    service and links back to it; a log's links stay readable on a hovered row in Dark.
 - **The quickstart starts again** since per-source tokens and since Browser RUM (#316, #323, #433).
 
 ## Upgrade steps
