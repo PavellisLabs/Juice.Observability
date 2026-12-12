@@ -118,7 +118,14 @@ public sealed record IncidentEvidenceDto(Guid Id, string Kind, string RefId, str
 - **Error traces** stays as it is.
 - **Incident page:**
   - **Affected services**, derived from its alerts, link to the service with its environment.
-  - **Evidence by alert**: one block per alert, the newest open first. Its sections load when the block is expanded.
+  - **Evidence by alert**: one block per alert, newest first. The newest alert's block is open when the page loads; the others load
+    their sections when expanded.
+  - **Pin** on each evidence item whose `ref` is a `trace`, `span` or `log` (operators and admins only):
+    - one click opens an optional note, and **Save** pins the item to this incident: no picker;
+    - a `critical` item of `core.example-traces` is pinned with `finding: error-origin`, and any other item without a finding;
+    - an item already pinned shows **Pinned**, not **Pin**.
+  - **Path, T3 of [operator-workflow.md](operator-workflow.md):** **Alert** page › **Open an incident** (1) › **Open incident** (2)
+    › **Pin** on an example request (3) › **Save** (4).
   - **Timeline** shows `GET /incidents/{id}/timeline`.
   - **Pinned evidence** shows the snapshot, note, who and when, and the link. Operators also see **Unpin**.
 - **Pin to incident** is on the trace page (the trace, the selected span, and each Finding whose evidence is a span) and on each Logs
@@ -183,7 +190,12 @@ Integration tests marked (L) are guarded by `LocalStack.RequireAvailable()`.
 - `example_traces_section_drawn_core_changes_not_drawn_twice`
 - `example_item_links_trace_with_span`
 - `incident_affected_services_deduplicated_per_environment`
-- `incident_evidence_block_loads_on_expand_only`
+- `incident_newest_alert_block_open_on_load_others_load_on_expand`
+- `incident_evidence_item_pin_saves_to_this_incident_without_picker`
+- `incident_evidence_item_pin_error_item_sends_error_origin_finding_other_items_none`
+- `incident_evidence_item_without_pinnable_ref_has_no_pin`
+- `incident_evidence_item_already_pinned_shows_pinned`
+- `incident_evidence_item_pin_hidden_for_viewer`
 - `incident_timeline_renders_markup_as_text`
 - `pin_button_hidden_for_viewer`
 - `pin_picker_unresolved_first`
@@ -193,6 +205,9 @@ Integration tests marked (L) are guarded by `LocalStack.RequireAvailable()`.
   - The on-call operator opens a demo error-rate alert and sees example traces naming the error origin.
   - Following an example opens the trace with that span selected.
   - **Open an incident**, then pin the span and its finding with a note.
+  - **Click count (T3):** starting from the alert page, with no deep URLs, the journey reaches an open incident with an example
+    request pinned in at most 4 clicks (**Open an incident**, **Open incident**, **Pin**, **Save**). It prints the path and the count,
+    and fails above 4.
   - The incident page shows the service, the pin, and the merged timeline in order.
   - A viewer sees no **Pin** and no **Unpin**.
 

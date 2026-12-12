@@ -50,7 +50,7 @@ Each stage ends with a direct link into the next one.
 | 3 Investigate | 7 | On-call operator | **Trace** page › changes around this request | Did a change cause it? | Changes of the service around the trace | ✗ The trace page has no link to changes; today it means going back to the **Alert** page. **M3** | trace.page.ts |
 | 3 → 4 | | | **Hand-off:** **Open an incident** on the **Alert** page; **Pin to incident** on the **Trace** page | | | ✅ **Open an incident**. ✗ **Pin to incident**: **M1** | alert.page.ts:59 |
 | 4 Act | 8 | On-call operator | **Open an incident** › **New incident** › **Open incident** | Does this need coordinated work? | The alert, prefilled | ✅ | incidents.page.ts |
-| 4 Act | 9 | On-call operator | **Incident** page: under the alert's evidence, **Pin** on the example request; add a note | Save what proves the cause | The example request and its finding | ✗ **M1**. As specced, M1 pins only from the **Trace** and **Logs** pages; see target T3. | incident_evidence |
+| 4 Act | 9 | On-call operator | **Incident** page: under the alert's evidence, **Pin** on the example request; add a note | Save what proves the cause | The example request and its finding | ✗ **M1** | incident_evidence |
 | 4 Act | 10 | On-call operator | **Incident** page: **Start investigating**, **Mark mitigated**, **Comment or note**, **Add note** | What did we do? | — | ✅ (the fix itself happens outside Pavellis) | incident.page.ts |
 | 4 Act | 11 | Team lead | **Incident** page: affected services, evidence by alert, **Timeline**, pinned evidence, **Alerts** | Is the story complete, and has it recovered? | One timeline of alerts, changes, notes and pins; the alerts still open | ◐ The alerts and their recovery show today; the rest comes with **M1** | `/incidents/{id}/timeline` |
 | 4 Act | 12 | On-call operator or team lead | **Mark resolved** with a comment | Close it, with what happened | Cause, fix, cited evidence | ◐ A free-text comment only. **M4** | IncidentLifecycle.NeedsComment |
@@ -82,11 +82,11 @@ Each stage ends with a direct link into the next one.
 The clock starts when the Alert page is opened from a notification, or when Overview is opened. "Probable cause shown" means the
 error-origin finding, plus the change if there is one, is on screen.
 
-| Target | From the Alert page | From Overview | Today | With M1 as specced |
+| Target | From the Alert page | From Overview | Today | With M1 |
 |---|---|---|---|---|
 | **T1 Probable cause shown** | ≤ 1 click | ≤ 2 | 3 clicks (**Error traces**, a trace, back for the changes), and the trace is a guess from the service's window | ✅ 0 clicks: both are on the Alert page |
 | **T2 Impact understood** (affected callers and dependencies with their health) | ≤ 2 | ≤ 3 | 2 clicks to see the names (**Investigate**, **Dependencies**), then one more per caller to see its health | ✗ until **M6** |
-| **T3 Incident opened with evidence pinned** | ≤ 4 | ≤ 5 | Not possible | ✗ 7 (open the incident: 2; back to the trace: 2; **Pin to incident**, choose, save: 3) |
+| **T3 Incident opened with evidence pinned** | ≤ 4 | ≤ 5 | Not possible | ✅ 4: **Open an incident**, **Open incident**, **Pin**, **Save** |
 | **T1 for (b)**, from the release page | ≤ 2 | — | 4 or more, through the service's charts and the traces list, and not limited to after the deploy | ✗ until **M3** |
 | **T3 for (b)** | ≤ 4 | — | Not possible | ✗ until **M3** |
 
@@ -96,20 +96,18 @@ error-origin finding, plus the change if there is one, is on screen.
 - **T2 ≤ 2:** the impact is one view: the service's dependencies, with health.
 - **T3 ≤ 4:** open the incident (2 clicks), then pin and save (2 clicks).
 
-**To meet T3 in M1**, slice B needs two additions; the M1 spec doesn't have them yet:
-- a **Pin** button on each example request under the incident's evidence by alert;
-- the newest alert's evidence block expanded when the incident opens.
+M1 meets T3 because the incident page opens the newest alert's evidence block, and each example request there has its own **Pin**.
 
 ### Milestones
 
 | Milestone | Closes | Spec |
 |---|---|---|
-| **M1. Alert and incident evidence** (2.3) | (a) 1→2, 4, 5, 6, 3→4 pin, 9 and 11; (c) 1, the example section; T1 and T3 for (a). T3 needs the slice B addition above. | [alert-incident-evidence.md](alert-incident-evidence.md) |
+| **M1. Alert and incident evidence** (2.3) | (a) 1→2, 4, 5, 6, 3→4 pin, 9 and 11; (c) 1, the example section; T1 and T3 for (a). | [alert-incident-evidence.md](alert-incident-evidence.md) |
 | **M2. Workflow scenarios** (2.3) | Part 2 below: proves the journeys and the speed targets | to write after M1 merges |
 | **M3. Deploy evidence** (2.3) | (a) 7; (b) 1→3, 3, 3→4, 4: change rows link to their release; failing requests after the deploy on the release page; **Open an incident** from a release; pins for changes and releases; T1 and T3 for (b) | to write |
 | **M4. Incident summary and package** (2.4) | (a) 12: cause, fix and cited pins on resolve; export for the vendor developer | to write; needs the owner's package decisions |
 | **M5. Planned retirement** | (c) 1, the last request; (c) 3b: mark a service retired on purpose | to write; owner decision |
-| **M6. Impact view** (2.3) | (a) 3 and 2→3; T2: health and errors on dependency rows; affected callers on the Alert page; a dependency's failing request with its finding | to write |
+| **M6. Impact view** (after M1 to M3) | (a) 3 and 2→3; T2: health and errors on dependency rows; affected callers on the Alert page; a dependency's failing request with its finding | to write |
 
 ## 2. Verification: scenarios on a real stack (M2)
 
