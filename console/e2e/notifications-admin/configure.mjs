@@ -62,7 +62,7 @@ try {
     await go('integrations');
     await alice.getByTestId('integration-new').click();
     await alice.getByTestId('integration-key').fill(keys.hooks);
-    await pick('integration-kind', /^webhook \(/);   // the provider, shown with its channel
+    await pick('integration-kind', /^Webhook\b/);   // the provider, by its kind (notifications-admin 0.5.1)
     await alice.getByTestId('integration-secret-ref').fill(hookSecretRef);
     await alice.getByTestId('integration-save').click();
     await alice.waitForURL(u => u.pathname.endsWith(`/integrations/${keys.hooks}`), { timeout: 10000 });
@@ -138,10 +138,10 @@ try {
     await until(() => routeRow.count(), n => n === 0, 10);
     expect(await routeRow.count() === 0, 'the route is deleted');
     await go(`integrations/${keys.hooks}`);
-    await alice.getByTestId('integration-delete').click();
-    await alice.getByTestId('integration-delete-confirm').click();
-    await alice.getByTestId('integration-action-error').waitFor({ timeout: 10000 });
-    expect((await alice.getByTestId('integration-action-error').innerText()).includes('disable it instead'), 'an integration that sent isn\'t deleted: the page says why');
+    // A channel that sent has Delete off, with the reason beside it (notifications-admin 0.5.1).
+    await alice.getByTestId('integration-in-use').waitFor({ timeout: 10000 });
+    const inUse = await alice.getByTestId('integration-in-use').innerText();
+    expect(await alice.getByTestId('integration-delete').isDisabled() && inUse.includes('untick Enabled'), 'a channel that sent isn\'t deleted: the page says why');
     await alice.locator('[data-testid=integration-enabled] input').uncheck();
     await alice.getByTestId('integration-save').click();
     const state = await until(() => alice.getByTestId('integration-state').innerText().catch(() => ''), s => s.includes('disabled'), 10);

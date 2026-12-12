@@ -6,6 +6,16 @@
   is a 400) and `subjectId`, alone or with `state`, `rule` and `environment`. The service page asks for its own firing alerts with
   them, instead of reading the whole environment's every 15 s and picking its own in the browser.
 
+## Changed
+
+- **A resolved alert no longer adds an inbox item** (#439). The firing alert's item already shows that it resolved. Email, chat and
+  webhooks still get the resolved notice. `observability.alert.resolved` is declared with `Inbox = false`, which makes it a new
+  type version. A tenant who customised the resolved template keeps that customisation on the old version (as with #444): copy it to
+  the new version to keep using it.
+- **Juice.Notifications 0.5.0** (embedded; was 0.2.1 in 2.1), with `@juice-js/notifications-admin` 0.5.2. Its two migrations run on
+  start: `AddPriorityLabel` (two nullable columns) and `AddTypeInbox` (a bool, default true, so existing types keep the inbox).
+  It brings Juice.* 10.17.2 and EF Core 10.0.16.
+
 ## Fixed
 
 - **OTLP/HTTP exports no longer fail now and then at the 60 s mark** (#287). The Collector's OTLP HTTP receivers (`otlp`,
