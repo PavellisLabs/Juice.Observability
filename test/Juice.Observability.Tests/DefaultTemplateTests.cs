@@ -150,7 +150,14 @@ namespace Juice.Observability.Tests
 
             // A resolution that is not a measured recovery (a disabled rule) claims no recovery; a measured one does.
             var (_, resolved, closed) = Alert(AlertState.Resolved, value: 0.2, reason: "rule_disabled");
-            Assert.StartsWith("It was closed without a measured recovery: rule_disabled. It has resolved.", Why(payload, rule, resolved, closed));
+            Assert.StartsWith("It was closed without a measured recovery: Rule disabled. It has resolved.", Why(payload, rule, resolved, closed));
+            // Every close reason the platform writes reads as words; a module's own reason as it gave it.
+            foreach (var (code, words) in new[] { ("rule_changed", "Rule changed"), ("service_forgotten", "Service forgotten"),
+                ("cleared_before_firing", "Cleared before firing"), ("probe retired by its module", "probe retired by its module") })
+            {
+                var (_, a, t) = Alert(AlertState.Resolved, value: 0.2, reason: code);
+                Assert.StartsWith($"It was closed without a measured recovery: {words}. It has resolved.", Why(payload, rule, a, t));
+            }
             var (_, _, recovered) = Alert(AlertState.Resolved, value: 0.01, reason: "recovered");
             Assert.Contains("failed 1 % of ? requests in the last 5 min, back to at or below 10 %", Why(payload, rule, resolved, recovered));
             // A long sentence is kept whole up to 600 characters, past the 300 plain() allows.

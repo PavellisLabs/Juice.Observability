@@ -414,11 +414,21 @@ namespace Juice.Observability.Notifications
             if (transition.Value is { } value) evidence["value"] = value.ToString("G6", System.Globalization.CultureInfo.InvariantCulture);
             else evidence.Remove("value");
             var explanation = transition.ToState == AlertState.Resolved && transition.Reason != "recovered"
-                ? new AlertExplanation($"It was closed without a measured recovery: {transition.Reason}.", "It has resolved.")
+                ? new AlertExplanation($"It was closed without a measured recovery: {CloseReason(transition.Reason)}.", "It has resolved.")
                 : AlertExplainer.Explain(RuleDefinition.FromJson(rule.Definition), evidence, transition.ToState, alert.SubjectKey, alert.FiredAt is not null);
             json["alert"]!["explanation"] = $"{explanation.Why} {explanation.Resolves}";
             return JsonSerializer.SerializeToElement(json);
         }
+
+        /// <summary>A close reason in words; a module's own reason, or one added later, as it was given.</summary>
+        internal static string CloseReason(string reason) => reason switch
+        {
+            "rule_disabled" => "Rule disabled",
+            "rule_changed" => "Rule changed",
+            "service_forgotten" => "Service forgotten",
+            "cleared_before_firing" => "Cleared before firing",
+            _ => reason,
+        };
 
         private static string? Bounded(string? value, int max) => value is { Length: > 0 } ? value.Length > max ? value[..max] : value : null;
 
