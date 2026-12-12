@@ -21,7 +21,6 @@
     "@angular/compiler": "^22.3.2",
     "@angular/core": "^22.3.2",
     "@angular/forms": "^22.3.2",
-    "@angular/material": "22.3.2",
     "@angular/platform-browser": "^22.3.2",
     "@angular/router": "^22.3.2",
     "@fontsource-variable/inter": "5.3.0",
@@ -33,7 +32,7 @@
     "@juice-js/layout": "3.2.1",
     "@juice-js/localize": "3.2.1",
     "@juice-js/notifications": "3.2.1",
-    "@juice-js/notifications-admin": "0.5.4",
+    "@juice-js/notifications-admin": "0.6.1",
     "@juice-js/tenant": "3.2.1",
     "@juice-js/ui": "3.2.1",
     "@microsoft/signalr": "^10.0.11",
@@ -61,11 +60,5 @@
     "storybook": "11.0.3",
     "typescript": "~6.0.2",
     "vitest": "^4.0.8"
-  },
-  "overrides": {
-    "@juice-js/notifications-admin": {
-      "@juice-js/layout": "$@juice-js/layout",
-      "@juice-js/core": "$@juice-js/core"
-    }
   }
 }
