@@ -24,11 +24,14 @@ import { ContextBar } from '../shared/ui';
   template: `
     <jc-context-bar>
       <a [routerLink]="['services'] | jcLink" [queryParams]="ctx.keep()" class="jc-crumb">Services</a><span class="jc-crumb-sep">›</span>
+      @if (release.value(); as r) {
+        <a [routerLink]="['services', r.serviceId] | jcLink" [queryParams]="ctx.keep({ env: r.environment })" class="jc-crumb" data-testid="release-crumb">{{ serviceName() }}</a>
+      }
     </jc-context-bar>
     @if (release.isLoading()) { <jc-loading [refresh]="release.hasValue()" /> }
     @if (release.error()) { <jc-load-error what="the release" [detail]="error()" (retry)="release.reload()" /> }
     @if (release.value(); as r) {
-      <h1 data-testid="release-title">@if (r.fromVersion) { {{ r.fromVersion }} → }{{ r.toVersion }} <jc-release-state [release]="r" /></h1>
+      <h1 data-testid="release-title">{{ serviceName() }} @if (r.fromVersion) { {{ r.fromVersion }} → }{{ r.toVersion }} <jc-release-state [release]="r" /></h1>
       <p class="jc-muted">{{ r.environment }} · started <jc-time [at]="r.startedAt" />@if (r.completedAt) { · done <jc-time [at]="r.completedAt" /> }</p>
       <section juiceCard class="jc-card" data-testid="release-rollout">
         <h2>Rollout</h2>
@@ -52,6 +55,9 @@ export class ReleasePage {
   protected readonly ctx = inject(ContextService);
   private readonly api = inject(ApiService);
   protected readonly release = apiResource({ params: () => this.id(), stream: ({ params }) => this.api.release(params) });
+  /** The released service, for the breadcrumb and the title (2.2 UX M3). */
+  private readonly service = apiResource({ params: () => this.release.value()?.serviceId, stream: ({ params }) => this.api.resource(params) });
+  protected readonly serviceName = computed(() => this.service.value()?.displayName ?? 'Service');
   protected readonly rollout = rolloutText;
 
   constructor() {

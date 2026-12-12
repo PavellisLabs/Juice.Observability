@@ -13,6 +13,8 @@ export interface Application { id: string; key: string; displayName: string; ser
 export interface ResourceSummary { id: string; type: string; key: string; displayName: string; firstSeen: string; lastSeen: string; retiredAt: string | null; signalPacks: string[] | null; }
 
 export type HealthState = 'Healthy' | 'Degraded' | 'Unhealthy' | 'Critical' | 'Offline' | 'Unknown';
+/** Health states, worst first: how Services orders services and picks one's worst state across environments. */
+export const HEALTH_SEVERITY: readonly HealthState[] = ['Critical', 'Unhealthy', 'Degraded', 'Offline', 'Unknown', 'Healthy'];
 
 export interface Health {
   subjectType: string; subjectId: string; subjectName: string; environment: string | null; state: HealthState;

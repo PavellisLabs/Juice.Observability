@@ -4,7 +4,7 @@ import {
 import { JuiceButton, JuiceCheckbox, JuiceField, JuiceInput, JuiceSegment, JuiceSegmented } from '@juice-js/ui';
 import { ThemeService } from '@juice-js/ui/theme';
 import type { Core, ElementDefinition, StylesheetJson } from 'cytoscape';
-import { layeredPositions, segmentsOf } from './layered-layout';
+import { layeredPositions, segmentsOf, spreadColumns } from './layered-layout';
 import {
   GraphEdge, GraphNode, NODE_TYPES, edgeFigures, fitName, healthOf, matching, onChain, reachable, typeOf, visible, windowText,
 } from './topology-graph';
@@ -24,14 +24,17 @@ const EDGE_BAD_ERROR_RATE = 0.05;
 export const READABLE_ZOOM = 0.7;
 export const CROWDED_NODES = 80;
 const CARD = { width: 184, height: 44 };
+/** Investigate writes each edge's figures in the gap between columns (up to about 180 px): gaps of about 200 px, so the next card never covers them. */
+const INVESTIGATE_SPREAD = 1.6;
 const PADDING = 30;
 const DEPTHS = [1, 2, 3] as const;
 
-/** The health filter's groups: Failing covers Unhealthy, Critical and Offline. */
+/** The health filter's groups: Failing covers Unhealthy and Critical; Offline is its own, as on Services (2.2 UX M4). */
 const HEALTH_GROUPS: { word: string; mark: string; states: string[] }[] = [
   { word: 'Healthy', mark: '✓', states: ['Healthy'] },
   { word: 'Degraded', mark: '!', states: ['Degraded'] },
-  { word: 'Failing', mark: '✕', states: ['Unhealthy', 'Critical', 'Offline'] },
+  { word: 'Failing', mark: '✕', states: ['Unhealthy', 'Critical'] },
+  { word: 'Offline', mark: '✕', states: ['Offline'] },
   { word: 'Unknown', mark: '?', states: ['Unknown'] },
 ];
 const ALL_HEALTH = HEALTH_GROUPS.flatMap(g => g.states);
@@ -263,7 +266,7 @@ export class DependencyGraph implements OnDestroy {
       }
     });
     // Lay out again only when what is drawn changes (nodes or edges shown); everything else restyles in place.
-    effect(() => { this.view(); this.forced(); untracked(() => this.draw()); });
+    effect(() => { this.view(); this.forced(); this.mode(); untracked(() => this.draw()); });
     effect(() => { this.stats(); this.windowSeconds(); this.mode(); this.view(); untracked(() => this.restyle()); });
     effect(() => { this.selected(); this.chain(); this.matches(); untracked(() => this.highlight()); });
     effect(() => {
@@ -277,10 +280,11 @@ export class DependencyGraph implements OnDestroy {
     const cy = this.cy;
     if (!cy) return;
     const { nodes, edges } = this.view();
-    const key = `${this.forced()}|${nodes.map(n => n.id).join()}|${edges.map(e => e.id).join()}`;
+    const spread = this.mode() === 'investigate' ? INVESTIGATE_SPREAD : 1;
+    const key = `${this.forced()}|${spread}|${nodes.map(n => n.id).join()}|${edges.map(e => e.id).join()}`;
     if (key === this.drawn) return;
     this.drawn = key;
-    const layout = layeredPositions(nodes.map(n => n.id), edges);
+    const layout = spreadColumns(layeredPositions(nodes.map(n => n.id), edges), spread);
     cy.resize();
     const box = this.canvas().nativeElement;
     // Unmeasured (not laid out yet, or under test): drawn; a measured box decides whether the whole graph fitted would be readable.
