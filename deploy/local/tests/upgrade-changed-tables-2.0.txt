@@ -15,3 +15,6 @@ public.health_snapshots  the health worker rewrites every snapshot on every pass
 public.health_transitions  the health worker appends a transition for each state change as the load's window ages out
 public.agents  an enrolled agent reconnects to the upgraded platform and the agents module sets its last_seen_at on its heartbeats; its identity, certificate and every other column stay (checked by the drill's seed hook)
 notifications.applications  the embedded notifications application's display name follows the product's rename (Juice Observability → Pavellis Observability, eed87a0d): the upgraded API rewrites it as it registers on start
+notifications.notification_types  the embedded Notifications 0.5.0 migration AddTypeInbox adds the inbox column (true on every row), and the upgraded API declares new versions of alert.firing (#444: severity is the priority) and alert.resolved (#439: no inbox item) as it registers on start; the old versions stay
+notifications.templates  the declared templates of those two new type versions, beside the old versions' rows, which stay
+notifications.requests  the embedded Notifications 0.5.0 migration AddPriorityLabel adds the nullable priority_label column (null on every row from before)
