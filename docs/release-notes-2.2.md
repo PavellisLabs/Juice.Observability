@@ -206,6 +206,8 @@ For .NET hosts that reference the packages, and for apps that host the Console l
 - **Forgetting a service is no longer refused for its "traffic stopped" alert** (#386). An open alert whose rule finds no data
   (as a silent service's always does) resolves with the forget, as `service_forgotten`, and notifies as any resolve. An alert still
   evaluated on data refuses it, and the refusal names its rule.
+- **A notification for an alert closed without a measured recovery gives the reason in words** ("Rule disabled", "Rule changed",
+  "Service forgotten"), not its code. A module's own reason reads as it gave it.
 - **The Console:**
   - figures don't wrap, and the trace page's lists stay in their cards at every width (#361, #415, #423);
   - the trace page keeps its waterfall when findings, logs and usage are open, and doesn't scroll the window (#342, #345, #420);
