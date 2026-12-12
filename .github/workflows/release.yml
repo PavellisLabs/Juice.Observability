@@ -241,15 +241,38 @@ jobs:
           set -euo pipefail
           if [[ "$MODE" == build ]]; then
             [[ "$BUILT" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::the build gave no image digest"; exit 1; }
-            cosign sign --yes "$IMAGE@$BUILT"
+            bash tools/gate/retry.sh cosign sign --yes "$IMAGE@$BUILT"
             digest=$BUILT
           else
             [[ "$MODE" == reuse && "$REUSED" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::no verified digest"; exit 1; }
             digest=$REUSED
           fi
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
+      # Sigstore can answer 502 for a moment (api-2.2.0's first run): the attestation is tried three times, 30 s then 60 s apart, like the sign.
       - name: Attest the provenance on GitHub too
+        id: attest1
         if: steps.existing.outputs.mode == 'build'
+        continue-on-error: true
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.sign.outputs.digest }}
+          push-to-registry: true
+      - if: steps.attest1.outcome == 'failure'
+        run: sleep 30
+      - name: Attest the provenance (second try)
+        id: attest2
+        if: steps.attest1.outcome == 'failure'
+        continue-on-error: true
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.sign.outputs.digest }}
+          push-to-registry: true
+      - if: steps.attest2.outcome == 'failure'
+        run: sleep 60
+      - name: Attest the provenance (last try)
+        if: steps.attest2.outcome == 'failure'
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-name: ${{ env.IMAGE }}
@@ -261,9 +284,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          cosign verify "$IMAGE@$DIGEST" --certificate-oidc-issuer "$OIDC_ISSUER" --certificate-identity-regexp "$IDENTITY_REGEX" --certificate-github-workflow-sha "$GITHUB_SHA"
+          bash tools/gate/retry.sh cosign verify "$IMAGE@$DIGEST" --certificate-oidc-issuer "$OIDC_ISSUER" --certificate-identity-regexp "$IDENTITY_REGEX" --certificate-github-workflow-sha "$GITHUB_SHA"
           bash tools/gate/check-attestations.sh "$IMAGE@$DIGEST"
-          gh attestation verify "oci://$IMAGE@$DIGEST" --repo PavellisLabs/Juice.Observability --signer-workflow PavellisLabs/Juice.Observability/.github/workflows/release.yml
+          bash tools/gate/retry.sh gh attestation verify "oci://$IMAGE@$DIGEST" --repo PavellisLabs/Juice.Observability --signer-workflow PavellisLabs/Juice.Observability/.github/workflows/release.yml
       - name: Move X.Y, X and latest, only forwards
         env:
           DIGEST: ${{ steps.sign.outputs.digest }}
