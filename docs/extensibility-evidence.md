@@ -40,6 +40,21 @@ The answer is `{ items: [{ key, module, state, title, note, truncated, items }] 
 
 The changes of an alert's related items, from the same query as `/alerts/{id}/related` without its health items. The alert page keeps its own change block, and doesn't draw the `core` sections a second time.
 
+## `core.example-traces`
+
+Up to 5 example requests of an alert's breach (target `Alert`, `platform.read`, W-91), read from the traces of the alert's service in its
+environment, between the breach start minus the rule window (the alert's `window` evidence, else 5 minutes) and its resolution or now, at
+most 24 hours. The spans are picked with the predicate the rule counted.
+
+- **Error rate:** the 20 earliest failing traces, grouped by error origin, most traces first. Each item is `service · span`, the trace
+  page's error-origin finding and "N of the first 20 failing requests", severity `critical`, linked to the trace with the origin span selected,
+  with a `span` reference. Title "Failing requests in this breach".
+- **Latency p95:** the 5 slowest traces over the threshold. Each item is `root · 1,840 ms` and the first line of the trace's `time` finding,
+  severity `warning`, linked to that span, with a `span` reference. Title "Slowest requests in this breach".
+- **Traffic stopped, service down, or no data:** no items, and the note "No requests reached the service in this breach, so there are no
+  example traces."
+- Any other alert gets no section. No attribute value is shown. A trace read in part sets the note "some traces were read in part".
+
 ## `integrations.service-refs` and `integrations.resource-refs`
 
 The integrations module adds two contributors with the default policy. They show the external references that plugins mapped to a service and its instances (target `Service`), or to a resource that isn't a service (target `Resource`): at most 50 items, newest `last_seen` first, superseded mappings left out, read through the module's own context and always filtered by tenant. Each item's label is `kind · display name` and its link is `integrations/<instanceId>/refs/<refId>`. The value is the basis (`identifier`, `declared`, `rule`); an Inferred mapping always reads `inferred, confidence 62 %: <evidence>`. A reference past its stale time reads `…; stale since <date>` with severity `warning`. The note is "Reported by integrations; external text, not verified." All of it is plugin text: it is cleaned to plain text again before it leaves, and the console shows it as text only. With nothing mapped there is no section.
@@ -47,7 +62,16 @@ The integrations module adds two contributors with the default policy. They show
 Plugin edges also appear in `GET …/topology` as a separate optional `integration` member (`{ edges, truncated }`, at most 2000, confidence always `declared`, `evidenceSource` `integration:<instanceId>`). It is left out when there are none, so the response is otherwise unchanged. The edges never enter `edges` or the `dependencies` table.
 
 ## References (core 2.1)
-An item may carry `Ref`: a stable reference `{ kind, id }` to the record behind it, served as `"ref"` (`null` when there is none). Kinds: `alert`, `change`, `incident`, `health-transition`, `release`, `metric-window`. An id is a GUID in lower case, except a metric window: `<metric>|<subject>|<from>|<to>|<step>` with times as `yyyy-MM-ddTHH:mm:ssZ`, `to - from` up to 7 days and a step of 1 to 86400 seconds, from `EvidenceRef.MetricWindow`. A reference that isn't in exactly that form is dropped and its item kept. `core.changes` gives each change its `change` reference.
+An item may carry `Ref`: a stable reference `{ kind, id }` to the record behind it, served as `"ref"` (`null` when there is none). Kinds: `alert`, `change`, `incident`, `health-transition`, `release`, `metric-window`. Core 2.3 adds the telemetry kinds:
+
+| Kind | Id |
+|---|---|
+| `trace` | 32 lower-case hex, not all zeros (`EvidenceRef.Trace`) |
+| `span` | `<trace 32 hex>|<span 16 hex>` (`EvidenceRef.Span`) |
+| `log` | `<unix nanos>|<tie>`, both decimal with no sign or leading zero; `tie` is the logs cursor's tie (`EvidenceRef.Log`). `/telemetry/logs` items carry it as `ref`. |
+
+Upper-case hex is answered in lower case. A telemetry reference outside the tenant or past the TTL is a 404, never a 410: a trace id holds
+no time. An id is a GUID in lower case, except a metric window: `<metric>|<subject>|<from>|<to>|<step>` with times as `yyyy-MM-ddTHH:mm:ssZ`, `to - from` up to 7 days and a step of 1 to 86400 seconds, from `EvidenceRef.MetricWindow`. A reference that isn't in exactly that form is dropped and its item kept. `core.changes` gives each change its `change` reference.
 
 `GET /api/v1/tenants/{tenantId}/evidence/{kind}/{**id}` returns `{ kind, id, at, label, value, link }` for one reference, read in the route tenant:
 - 200 with the canonical id (an upper-case GUID is answered in lower case; `%7C` and `|` are the same);
