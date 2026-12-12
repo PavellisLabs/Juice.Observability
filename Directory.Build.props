@@ -1,6 +1,6 @@
 <Project>
   <PropertyGroup Label="Product Information">
-    <Company>Creatorflow.io</Company>
+    <Company>Pavellis Labs</Company>
     <Product>Pavellis Observability</Product>
     <Copyright>© $(Company)</Copyright>
     <Authors>$(Company)</Authors>
