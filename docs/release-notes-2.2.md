@@ -176,7 +176,7 @@ For .NET hosts that reference the packages, and for apps that host the Console l
   version. A tenant who customised the resolved template keeps that customisation on the old version (as with #444): copy it to the
   new version to keep using it.
 - **An alert's severity is its notification priority** (#444). Inbox titles no longer start with "[Severity]".
-- **Juice.Notifications 0.5.0** (embedded; was 0.2.1 in 2.1), with `@juice-js/notifications-admin` 0.5.2. Its migrations are in
+- **Juice.Notifications 0.5.0** (embedded; was 0.2.1 in 2.1), with `@juice-js/notifications-admin` 0.5.4. Its migrations are in
   [step 9](#deployment-breaking-changes-and-steps). It brings Juice.* 10.17.2 and EF Core 10.0.16.
 - **No tenant reaches a local deployment's user** (W-60 slice C, #248). The Console and the API's problem texts say "this
   deployment", not "tenant". Status codes, problem codes and the checks are unchanged.
@@ -244,6 +244,6 @@ For .NET hosts that reference the packages, and for apps that host the Console l
 ## 2.2 adoption order
 
 1. **Juice UI:** juice-layout 3.2.1 or later.
-2. **Notifications:** Juice.Notifications 0.5.0 and `@juice-js/notifications-admin` 0.5.2. The admin pages' peers accept layout 3.x.
+2. **Notifications:** Juice.Notifications 0.5.0 and `@juice-js/notifications-admin` 0.5.4. The admin pages' peers accept layout 3.x.
 3. **Core:** this release, with the deployment steps above.
 4. **The Pro and Agent hosts:** rebuild against 2.2's packages and move to layout 3.2.1.
