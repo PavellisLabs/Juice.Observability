@@ -362,3 +362,31 @@ test('Residue_in_other_migrations_and_build_folders_fails', () => {
     assert.equal(res.status, 1, p); assert.ok(res.stderr.includes(`${p}:1: moved name SloEndpoints`), res.stderr);
   }
 });
+
+// ── retry: three tries, 30 s then 60 s apart (scaled to 0 here); fails with the last status only when all three fail ──
+function retry(failures, status = 7) {
+  const d = tmp();
+  put(d, 'flaky', `#!/usr/bin/env bash\nn=$(( $(cat "${d}/n" 2>/dev/null || echo 0) + 1 )); echo $n > "${d}/n"\n(( n > ${failures} )) || exit ${status}\n`);
+  const r = run('retry.sh', [`${d}/flaky`], { RETRY_SLEEP: '0' });
+  return { ...r, tries: Number(readFileSync(join(d, 'n'), 'utf8')) };
+}
+test('Retry_passes_on_the_first_success_and_does_not_run_again', () => {
+  for (const [failures, tries] of [[0, 1], [1, 2], [2, 3]]) {
+    const r = retry(failures);
+    assert.equal(r.status, 0, `${failures} failures: ${r.stderr}`); assert.equal(r.tries, tries);
+  }
+});
+test('Retry_fails_with_the_last_status_after_three_tries', () => {
+  const r = retry(3);
+  assert.equal(r.status, 7); assert.equal(r.tries, 3);
+  assert.equal([...r.stderr.matchAll(/::warning::/g)].length, 2);
+});
+test('The_image_job_retries_every_sigstore_call', async () => {
+  const release = readFileSync(join(here, '..', '..', '.github', 'workflows', 'release.yml'), 'utf8');
+  const image = release.slice(release.indexOf('  image:'), release.indexOf('  # The standalone quickstart'));
+  for (const call of image.matchAll(/^\s*(.*\b(?:cosign (?:sign|verify)|gh attestation verify)\b.*)$/gm)) {
+    if (call[1].startsWith('echo') || call[1].startsWith('#')) continue;
+    assert.match(call[1], /^bash tools\/gate\/retry\.sh /, call[1]);
+  }
+  assert.equal([...image.matchAll(/uses: actions\/attest-build-provenance/g)].length, 3, 'three attest tries');
+});
